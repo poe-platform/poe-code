@@ -93,3 +93,24 @@ test("bundled exiftool displays half-second exposures as decimal seconds", async
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0.5\n0.5\n");
 });
+
+
+test("bundled exiftool normalizes EXIF date assignments and preserves raw writes", async t => {
+  const original = new Uint8Array([255,216,255,217]);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.jpg", original);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("exiftool -ModifyDate=2024-02-29T12:34:56 -CreateDate=2024-02-29T12:34:56 -DateTimeOriginal=2024-02-29T12:34:56 /photo.jpg");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "    1 image files updated\n");
+  const stored = new TextDecoder().decode(await readFuseFile(fs, "/photo.jpg"));
+  assert.equal(stored.split("2024:02:29 12:34:56\0").length - 1, 3);
+  assert.equal(stored.includes("2024-02-29"), false);
+  assert.deepEqual(await readFuseFile(fs, "/photo.jpg_original"), original);
+  const raw = await shell.exec("exiftool -overwrite_original -DateTimeOriginal#=2024-02-29T12:34:56 /photo.jpg");
+  assert.equal(raw.exitCode, 0, raw.stderr);
+  assert.equal(raw.stderr, "");
+  assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/photo.jpg")).includes("2024-02-29T12:34:56\0"));
+});

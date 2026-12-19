@@ -31,6 +31,8 @@ test("bundled ffmpeg applies numeric disposition masks without changing copied A
         ["1", ["default"]],
         ["+0", ["hearing_impaired"]],
         ["-0", ["hearing_impaired"]],
+        ["default+0", ["default"]],
+        ["+forced-0", ["forced", "hearing_impaired"]],
         ["forced", ["forced"]],
         ["+forced", ["forced", "hearing_impaired"]],
         ["-hearing_impaired", []],

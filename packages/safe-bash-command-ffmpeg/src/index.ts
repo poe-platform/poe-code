@@ -7954,11 +7954,11 @@ function applyStreamDispositions(tracks: readonly MediaTrack[], dispositions: re
         return { name, remove };
       });
       if (!operations.length) throw new Error(`Unsupported disposition: ${value}`);
-      let disposition: Record<string, number> = relative ? { ...track.disposition } : {};
+      const disposition: Record<string, number> = relative ? { ...track.disposition } : {};
       let enabled = relative ? Boolean(track.disposition?.default ?? track.enabled) : false;
       for (const { name, remove } of operations) {
-        if (name === "0") { enabled = false; disposition = {}; }
-        else if (name === "default") { enabled = !remove; delete disposition.default; }
+        if (name === "0") continue;
+        if (name === "default") { enabled = !remove; delete disposition.default; }
         else if (remove) delete disposition[name];
         else disposition[name] = 1;
       }

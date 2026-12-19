@@ -33,6 +33,22 @@ import { defaultPredicateExecutors } from "../commands/predicates.js";
 const unary = new Set(["-n", "-z", "-e", "-a", "-f", "-d", "-c", "-L", "-h", "-s", "-r", "-w", "-x", "-b", "-p", "-S", "-u", "-g", "-k", "-O", "-G", "-t", "-v", "-o", "-R", "-N"]);
 const binary = new Set(["=", "==", "!=", "<", ">", "-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef"]);
 const numeric = new Set(["-eq", "-ne", "-lt", "-le", "-gt", "-ge"]);
+// Callers admit only nonempty literal patterns.
+function replaceAllLiteral(value: string, pattern: string, replacement: string): string {
+  let match = value.indexOf(pattern);
+  if (match === -1) return value;
+  let start = 0;
+  let result = "";
+  do {
+    // Adjacent deletions contribute no fragments or temporary array entries.
+    if (match > start) result += value.slice(start, match);
+    if (replacement.length > 0) result += replacement;
+    start = match + pattern.length;
+    match = value.indexOf(pattern, start);
+  } while (match !== -1);
+  return result + value.slice(start);
+}
+
 function parseSafeIntegerFast(text: string): number | undefined {
   const len = text.length;
   if (len === 0 || len > 15) return undefined;
@@ -3118,7 +3134,7 @@ const syncExtraRuntimeMethods = {
         for (let i = 0; i < rep.length; i++) if (rep.charCodeAt(i) >= 128) return undefined;
       }
       const replaced = op === "//"
-        ? (value.includes(pat) ? value.split(pat).join(rep) : value)
+        ? replaceAllLiteral(value, pat, rep)
         : op === "/"
           ? (() => { const idx = value.indexOf(pat); return idx === -1 ? value : value.slice(0, idx) + rep + value.slice(idx + pat.length); })()
           : op === "/#"
@@ -4834,7 +4850,7 @@ const syncExtraRuntimeMethods = {
             if (fixedGlobRe) {
               fixedGlobRe.lastIndex = 0;
               replaced = val.replace(fixedGlobRe, () => rep);
-            } else if (part.operator === "//") replaced = val.includes(pat) ? val.split(pat).join(rep) : val; else if (part.operator === "/") {
+            } else if (part.operator === "//") replaced = replaceAllLiteral(val, pat, rep); else if (part.operator === "/") {
               const idx = val.indexOf(pat);
               replaced = idx === -1 ? val : val.slice(0, idx) + rep + val.slice(idx + pat.length);
             } else if (part.operator === "/#") replaced = val.startsWith(pat) ? rep + val.slice(pat.length) : val; else replaced = val.endsWith(pat) ? val.slice(0, val.length - pat.length) + rep : val;
@@ -5256,7 +5272,7 @@ const syncExtraRuntimeMethods = {
       } else {
         for (let i = 0; i < members.length; i++) {
           const m = members[i]!;
-          if (op === "//") members[i] = m.includes(pat) ? m.split(pat).join(rep) : m;
+          if (op === "//") members[i] = replaceAllLiteral(m, pat, rep);
           else if (op === "/") {
             const idx = m.indexOf(pat);
             if (idx !== -1) members[i] = m.slice(0, idx) + rep + m.slice(idx + pat.length);

@@ -29,6 +29,9 @@ impl Raster {
                     .and_then(|q| q.palette.as_ref())
                     .map_or(0, |p| p.0.len() * 16),
             )
+            .saturating_add(self.properties.iter().fold(0usize, |size, (key, value)| {
+                size.saturating_add(key.len()).saturating_add(value.len())
+            }))
     }
 
     fn sync_quantum(&mut self) {
@@ -480,6 +483,15 @@ pub(super) fn output(
                         } else {
                             &value
                         });
+                        rest = next;
+                    } else if let Some(next) = rest.strip_prefix("%[") {
+                        let (key, next) = next.split_once(']').ok_or("unsupported image format expression")?;
+                        if let Some(value) = image.properties.get(&key.to_ascii_lowercase()) {
+                            if value.len() > limit.saturating_sub(text.len()) {
+                                return Err("image exceeds memory budget");
+                            }
+                            text.push_str(value);
+                        }
                         rest = next;
                     } else {
                         let c = rest.chars().next().unwrap();

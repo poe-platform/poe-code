@@ -178,6 +178,8 @@ mod png_pixels;
 #[path = "magick_density.rs"]
 mod magick_density;
 mod magick_page;
+#[path = "magick_properties.rs"]
+mod magick_properties;
 pub use png_pixels::{crop_png, orient_png, resize_png};
 #[path = "spreadsheet/drawing_image_data.rs"]
 pub(in crate::commands) mod drawing_image_data;
@@ -423,6 +425,7 @@ fn inspect_raster(
         return Err("Invalid PNG header");
     }
     let mut meta = read_image_meta(bytes, path);
+    meta.exif.extend(magick_properties::read(bytes, limit)?);
     let (depth, channels, dpi) = if netpbm::signature(bytes)
         && let Ok(im) = netpbm::Netpbm::parse(bytes, limit)
     {
@@ -13510,34 +13513,9 @@ fn cmd_magick(
     {
         return cmd_media_doc(first, &args[1..], stdin, cwd, fs, budget);
     }
-    if let Some(list_out) = try_magick_list_option(args) {
-        return list_out;
-    }
-    if cmd != "mogrify"
-        && args.iter().any(|a| a == "-composite")
-        && let Some(r) = magick_composite::run(cmd, args, cwd, fs, budget)
-    {
-        return r;
-    }
     let is_mogrify = cmd == "mogrify";
     if !is_mogrify && args.is_empty() {
         return ok_out("Usage: magick [input-options] input-file [operators] output-file\n");
-    }
-    for a in args {
-        if a == "--" {
-            break;
-        }
-        if !is_mogrify && (a == "-version" || a == "--version") {
-            return ok_out("Version: ImageMagick 7.1.1-safe-bash (@poe-code/image-ast)\n");
-        }
-        if a == "-help" || a == "--help" || a == "-h" {
-            if !is_mogrify {
-                return ok_out(
-                    "Usage: magick [input-options] input-file [operators] output-file\n",
-                );
-            }
-            return ok_out("");
-        }
     }
     let mut size_opt: Option<(u32, u32)> = None;
     use magick_coordinates::{Geometry, Gravity};
@@ -13556,6 +13534,7 @@ fn cmd_magick(
     let (mut delay, mut repeat) = (None, None);
     let mut resolution_settings = magick_density::Settings::default();
     enum PixelOp<'a> {
+        Property(&'a str, Option<&'a str>),
         ResetPage,
         Transpose(bool),
         Resolution(magick_density::Settings),
@@ -13658,6 +13637,34 @@ fn cmd_magick(
             continue;
         }
         match args[i].as_str() {
+            "-set" | "+set" => {
+                let count = if arg == "-set" { 2 } else { 1 };
+                if i + count >= args.len() - usize::from(!is_mogrify) {
+                    return err_out(&format!("magick: missing argument for '{arg}'\n"), 1);
+                }
+                ops.push(PixelOp::Property(
+                    &args[i + 1],
+                    (arg == "-set").then(|| args[i + 2].as_str()),
+                ));
+                i += count + 1;
+            }
+            "-list" | "--list" => {
+                return try_magick_list_option(&args[i..]).unwrap();
+            }
+            "-version" | "--version" if !is_mogrify => {
+                return ok_out("Version: ImageMagick 7.1.1-safe-bash (@poe-code/image-ast)\n");
+            }
+            "-help" | "--help" | "-h" => {
+                return ok_out(if is_mogrify { "" } else {
+                    "Usage: magick [input-options] input-file [operators] output-file\n"
+                });
+            }
+            "-composite" if !is_mogrify => {
+                if let Some(result) = magick_composite::run(cmd, args, cwd, fs, budget) {
+                    return result;
+                }
+                i += 1;
+            }
             "-density" | "-units" => {
                 let Some(value) = args.get(i + 1)
                     .filter(|_| i + 1 < args.len() - usize::from(!is_mogrify)) else {
@@ -14421,10 +14428,26 @@ fn cmd_magick(
                         _ => return Err("Invalid stored image dimensions"),
                     }
                 }
-                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..) | PixelOp::Resolution(..)) {
+                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..) | PixelOp::Resolution(..) | PixelOp::Property(..)) {
                     return Err("operator does not support retained quantum samples");
                 }
                 match op {
+                    PixelOp::Property(key, value) => {
+                        let key = key.to_ascii_lowercase();
+                        if let Some(value) = value {
+                            let size = image.properties.iter()
+                                .filter(|(name, _)| **name != key)
+                                .fold(key.len().saturating_add(value.len()), |n, (k, v)| {
+                                    n.saturating_add(k.len()).saturating_add(v.len())
+                                });
+                            if size > budget.limits.max_input_bytes {
+                                return Err("image properties exceed memory budget");
+                            }
+                            image.properties.insert(key, (*value).to_owned());
+                        } else {
+                            image.properties.remove(&key);
+                        }
+                    }
                     PixelOp::ResetPage => image.page = Default::default(),
                     PixelOp::Transpose(transverse) => image.orient(if *transverse { 7 } else { 5 }),
                     PixelOp::Resolution(settings) => settings.apply(image),
@@ -15277,7 +15300,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
     {
         let mut sheet = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: canvas_w,
             height: canvas_h,
@@ -23260,7 +23283,7 @@ mod media_unit_tests {
     fn reads_image_ast_heif_by_content() {
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 4,
             height: 5,
@@ -23357,7 +23380,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 2,
             height: 1,
@@ -23400,7 +23423,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 9,
             height: 7,
@@ -23440,7 +23463,7 @@ mod media_unit_tests {
         for (orientation, page_x, page_y) in [(5, 0, 0), (7, 2, -2)] {
             let im = png_pixels::Raster {
                 page: Default::default(),
-                quantum: None,
+                quantum: None, properties: Default::default(),
                 resolution: Default::default(),
                 width: 9,
                 height: 7,
@@ -23479,7 +23502,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 3,
             height: 1,
@@ -23539,7 +23562,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 9,
             height: 7,
@@ -23668,7 +23691,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 9,
             height: 7,
@@ -24722,7 +24745,7 @@ mod media_unit_tests {
                 for pixel in &mut pixels { pixel[3] = 255; }
             }
             let input = png_pixels::Raster {
-                page: Default::default(), quantum: None, resolution: Default::default(),
+                page: Default::default(), quantum: None, properties: Default::default(), resolution: Default::default(),
                 width: 3, height: 1, alpha, gray: false,
                 density: 72, orientation: None, pixels: pixels.clone(),
             }.png();
@@ -29990,7 +30013,7 @@ mod media_unit_tests {
             let fs = MemoryVfs::new().fuse();
             let red = png_pixels::Raster {
                 page: Default::default(),
-                quantum: None,
+                quantum: None, properties: Default::default(),
                 resolution: Default::default(),
                 width: 1,
                 height: 1,
@@ -30168,7 +30191,7 @@ mod media_unit_tests {
     fn soffice_docx_table_pictures_preserve_content_and_atomic_failure() {
         let raster = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 1,
             height: 1,
@@ -30270,7 +30293,7 @@ mod media_unit_tests {
     fn soffice_docx_picture_dimensions() {
         let raster = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 1,
             height: 1,
@@ -30423,7 +30446,7 @@ mod media_unit_tests {
             let fs = MemoryVfs::new().fuse();
             let blue = png_pixels::Raster {
                 page: Default::default(),
-                quantum: None,
+                quantum: None, properties: Default::default(),
                 resolution: Default::default(),
                 width: 1,
                 height: 1,
@@ -39746,7 +39769,7 @@ mod media_unit_tests {
         let pixels = vec![[230, 40, 80, 120], [10, 20, 30, 0]];
         let image = png_pixels::Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 2, height: 1, alpha: true, gray: false,
             density: 72, orientation: None, pixels: pixels.clone(),

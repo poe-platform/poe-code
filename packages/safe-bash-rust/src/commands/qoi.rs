@@ -58,7 +58,7 @@ impl<'a> Image<'a> {
         decoder.finish().expect("validated QOI end marker");
         Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: self.width,
             height: self.height,

@@ -460,7 +460,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
     };
     Ok(Raster {
         page: Default::default(),
-        quantum: None,
+        quantum: None, properties: Default::default(),
         resolution: h.resolution,
         width,
         height,

@@ -135,6 +135,12 @@ pub(super) fn format(
             "\\r" => "\r".into(),
             "\\t" => "\t".into(),
             "\\\\" | "\\N" | "\\R" | "\\T" => token[1..].into(),
+            "%c" => meta.exif.get("comment").map_or("", String::as_str).into(),
+            _ if key.starts_with("%[") => {
+                let name = &key[2..key.len() - 1];
+                meta.exif.get(name).map(String::as_str)
+                    .unwrap_or(if name.contains(':') { token } else { "" }).into()
+            }
             _ => token.into(),
         };
         append(&value)?;

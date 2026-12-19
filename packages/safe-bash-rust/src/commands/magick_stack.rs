@@ -768,7 +768,7 @@ pub(super) fn evaluate(
                 }
                 let mut out = Raster {
                     page: Default::default(),
-                    quantum: None,
+                    quantum: None, properties: stack[0].0.image.properties.clone(),
                     resolution: stack[0].0.image.resolution,
                     width: w,
                     height: h,

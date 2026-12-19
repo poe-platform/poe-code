@@ -354,7 +354,7 @@ impl<'a> Image<'a> {
             .collect();
         Ok(Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: self.width,
             height: self.height,

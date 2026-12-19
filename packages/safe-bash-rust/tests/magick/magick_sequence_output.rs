@@ -168,7 +168,9 @@ fn sequence_output_limits_do_not_replace_existing_files() {
     for format in ["tiff", "webp"] {
         let (mut shell, fs) = Shell::with_memory_fs();
         shell.set_limits(ShellLimits {
-            max_input_bytes: 1024,
+            // Admit six in-memory scenes, including their property maps,
+            // while keeping both encoded sequences above the output budget.
+            max_input_bytes: 1200,
             ..Default::default()
         });
         run_fuse_future(write_fuse_file(

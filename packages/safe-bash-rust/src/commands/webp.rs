@@ -217,7 +217,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         .ok_or("image exceeds memory budget")?;
     let mut im = Raster {
         page: Default::default(),
-        quantum: None,
+        quantum: None, properties: Default::default(),
         resolution: Default::default(),
         width: w,
         height: h,

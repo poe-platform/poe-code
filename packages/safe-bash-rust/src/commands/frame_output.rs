@@ -242,7 +242,10 @@ pub(super) fn encode(
     if density == im.density && matches!(format, "png" | "png24" | "png32" | "png48" | "png64" | "jpeg" | "bmp") {
         im.resolution.write(&mut data);
     }
-    if matches!(format, "png" | "png24" | "png32" | "png48" | "png64") { im.page.write(&mut data); }
+    if matches!(format, "png" | "png24" | "png32" | "png48" | "png64") {
+        im.page.write(&mut data);
+        super::magick_properties::write_png(&im.properties, &mut data);
+    }
     if data.len() > limit {
         return Err("output byte limit exceeded");
     }
@@ -439,7 +442,7 @@ pub(super) fn decode_still(bytes: &[u8], limit: usize) -> Result<Raster, &'stati
             let (w, h, _) = still_info(bytes, limit)?;
             Raster {
                 page: Default::default(),
-                quantum: None,
+                quantum: None, properties: Default::default(),
                 resolution: Default::default(),
                 width: w,
                 height: h,

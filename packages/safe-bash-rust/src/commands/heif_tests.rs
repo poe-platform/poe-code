@@ -170,7 +170,7 @@ fn traversal_retains_only_selected_properties_and_handles_the_maximum_associatio
 fn associated_transforms_take_precedence_over_exif() {
     let image = Raster {
         page: Default::default(),
-        quantum: None,
+        quantum: None, properties: Default::default(),
         resolution: Default::default(),
         width: 3,
         height: 2,

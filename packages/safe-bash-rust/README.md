@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `magick -set key value` assigns an image property and `+set key` removes it from the current images. PNG output retains text properties, including comments and labels, through later image operations. Read them with `identify -format '%[comment]' image.png` or `magick image.png -format '%[comment]' info:`.
+
 Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly.
 
 Native `ffmpeg` decodes FLAC, AAC Main, multichannel AAC-LC, and HE-AAC/SBR to PCM without host codecs. The existing mono/stereo AAC-LC path remains available for small memory budgets; the extended AAC decoder reserves 50 MiB for its maximum codec state before decoding. Input-byte and memory limits apply separately. Mono PCM16 audio can be encoded losslessly to FLAC using `-c:a flac`, `-f flac`, or a `.flac` output filename. The encoder uses bounded verbatim frames and preserves existing output when admission or cancellation fails. Compressed FLAC stream copy remains unsupported.

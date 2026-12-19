@@ -555,7 +555,7 @@ mod shadow_tests {
     fn fractional_shadow_reads_only_source_bytes() {
         let mut image = Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 1,
             height: 1,
@@ -583,7 +583,7 @@ mod crop_tests {
             width,
             height,
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             pixels: (0..width * height)
                 .map(|i| [i as u8, (i / width) as u8, 93, (i * 37) as u8])

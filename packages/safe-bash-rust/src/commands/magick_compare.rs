@@ -123,7 +123,7 @@ pub(super) fn compare(
     };
     let mut stdout = String::new();
     if let Some((pixels,dest)) = diff.zip(dest) {
-        let out=Raster{width:w,height:h,alpha:true,gray:false,density:opts.density,orientation:None,page:Default::default(), quantum:None, resolution:Default::default(),pixels}.publish(dest,opts.quality,cwd,fs, budget);
+        let out=Raster{width:w,height:h,alpha:true,gray:false,density:opts.density,orientation:None,page:Default::default(), quantum:None, properties:Default::default(), resolution:Default::default(),pixels}.publish(dest,opts.quality,cwd,fs, budget);
         if out.exit_code!=0{return out;}
         stdout=out.stdout;
     }

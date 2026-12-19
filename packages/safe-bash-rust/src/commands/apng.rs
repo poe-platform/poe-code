@@ -180,7 +180,7 @@ impl Document {
                             packet: std::mem::take(&mut packet),
                             image: Raster {
                                 page: Default::default(),
-                                quantum: None,
+                                quantum: None, properties: Default::default(),
                                 resolution: Default::default(),
                                 width: doc.width,
                                 height: doc.height,

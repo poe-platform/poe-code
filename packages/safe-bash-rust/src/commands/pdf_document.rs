@@ -516,7 +516,7 @@ mod tests {
     fn decoded_docx_images_cannot_silently_exceed_the_pdf_budget() {
         let image = Raster {
             page: Default::default(),
-            quantum: None,
+            quantum: None, properties: Default::default(),
             resolution: Default::default(),
             width: 64,
             height: 64,

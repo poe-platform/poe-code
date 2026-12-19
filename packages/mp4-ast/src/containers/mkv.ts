@@ -715,6 +715,11 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       decodedVideoFrames = [...decodeH264Samples(rawSamples, [{ formatFourCC: "avc1", codecName: "h264", avcC }], width, height, timescale)];
     }
 
+    if ((info.displayUnit === undefined || info.displayUnit === 0) && width && height) {
+      info.displayWidth ??= width;
+      info.displayHeight ??= height;
+    }
+
     let sarWidth: number | undefined;
     let sarHeight: number | undefined;
     if ((info.displayUnit === undefined || info.displayUnit === 0 || info.displayUnit === 3) &&

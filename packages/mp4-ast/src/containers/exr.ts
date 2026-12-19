@@ -4,9 +4,24 @@ import { MediaBudgetTracker, type ParseMediaOptions } from "../types.js";
 
 /** Preserve linear EXR samples and use FFmpeg's float-to-RGBA conversion. */
 export function decodeExr(bytes: Uint8Array, options?: ParseMediaOptions) {
-  const { metadata: { width, height, hasAlpha, space }, channels: sourceChannels } = readExrHeader(bytes);
+  const { metadata: { width, height, hasAlpha, space }, channels: sourceChannels, pixelAspectRatio } = readExrHeader(bytes);
   const pixelType = sourceChannels.find(channel => channel.name === (space === "b-w" ? "Y" : "R"))!.type;
   const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
+  // FFmpeg's EXR decoder approximates the header float with av_d2q(value, 255).
+  let sarWidth = 0, sarHeight = 1;
+  if (pixelAspectRatio !== undefined && pixelAspectRatio > 0 && pixelAspectRatio <= 510) {
+    let error = pixelAspectRatio;
+    for (let denominator = 1; denominator <= 255; denominator++) {
+      const numerator = Math.min(255, Math.round(pixelAspectRatio * denominator));
+      const distance = Math.abs(pixelAspectRatio - numerator / denominator);
+      if (distance < error) {
+        sarWidth = numerator; sarHeight = denominator; error = distance;
+        if (distance === 0) break;
+      }
+    }
+  }
+  // ff_set_sar rejects ratios that collapse either display dimension below one pixel.
+  if (width * sarWidth < sarHeight || height * sarHeight < sarWidth) sarWidth = 0;
   budget.recordFrame(width, height);
   // RGBA8/16/float decode buffers and scanline scratch, planar floats, and converted RGBA.
   budget.allocateMemory(width * height * 76);
@@ -23,5 +38,5 @@ export function decodeExr(bytes: Uint8Array, options?: ParseMediaOptions) {
   const native = { rgba: image.data, pixels, width, height,
     format: hasAlpha ? 177 : 175, colorspace: 5, fullRange: 1 };
   const data = scaleVideoPicture({ ...image, native }, width, height)!;
-  return { ...image, data, pixelType, native: { ...native, rgba: data } };
+  return { ...image, data, pixelType, sarWidth, sarHeight, native: { ...native, rgba: data } };
 }

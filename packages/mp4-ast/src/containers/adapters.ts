@@ -2426,6 +2426,7 @@ export function image2Ast(): MediaAstPlugin {
       const tga = options?.filename?.toLowerCase().endsWith(".tga");
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
       let native: MediaVideoFrame["native"];
+      let sarWidth: number | undefined, sarHeight: number | undefined;
       let pixFmt = "rgb24";
       if (isPngSignature(bytes) && bytes.byteLength >= 29) {
         const depth = bytes[24];
@@ -2446,6 +2447,7 @@ export function image2Ast(): MediaAstPlugin {
         } : jpegMetadata ? { ...readImageMetadata(bytes), data: new Uint8Array(0) }
           : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
         if (exr) {
+          sarWidth = exr.sarWidth; sarHeight = exr.sarHeight;
           native = exr.native;
           pixFmt = exr.pixelType === 0
             ? exr.space === "b-w" ? (exr.hasAlpha ? "ya16le" : "gray16le") : (exr.hasAlpha ? "rgba64le" : "rgb48le")
@@ -2528,6 +2530,8 @@ export function image2Ast(): MediaAstPlugin {
                 width,
                 height,
                 pixFmt,
+                sarWidth,
+                sarHeight,
                 ...(codecName === "qoi" && bytes[13] === 1 ? { colorMetadata: { transfer: 8 } } : {}),
                 colorTransfer: codecName === "exr" || codecName === "qoi" && bytes[13] === 1 ? "linear" : undefined
               }

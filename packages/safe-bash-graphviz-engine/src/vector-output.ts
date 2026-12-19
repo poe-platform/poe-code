@@ -154,12 +154,12 @@ export function imageMap(graph: GraphLayout, format: string): string {
     label: string,
     shape: "rect" | "poly" | "circle",
     points: number[][],
-    nodeName = label,
+    nodeName?: string,
     edge?: GraphLayout["edges"][number]
   ) => {
     let href = attributes.href ?? attributes.URL ?? attributes.url ?? "";
     const substitutions: Record<string, string> = {
-      "\\N": nodeName,
+      "\\N": nodeName ?? label,
       "\\G": name,
       "\\L": edge ? edge.attributes.label ?? "" : label,
       ...(edge && {
@@ -169,7 +169,28 @@ export function imageMap(graph: GraphLayout, format: string): string {
       })
     };
     href = href.replace(/\\[NGLTHE]/g, (escape) => substitutions[escape] ?? escape);
-    const title = attributes.tooltip ?? label;
+    let title = label;
+    if (attributes.tooltip !== undefined) {
+      title = "";
+      const tooltip = attributes.tooltip;
+      for (let i = 0; i < tooltip.length; i++) {
+        let character = tooltip[i]!;
+        if (character === "\\" && i + 1 < tooltip.length) {
+          character = tooltip[++i]!;
+          if (character === "n" || character === "l") character = "\n";
+          else if (character === "r") character = "\r";
+        }
+        title += character;
+      }
+      // Graphviz decodes tooltip text before expanding any surviving escapes.
+      title = title.replace(/\\(\\|[NGLTHE])/g, (escape) => {
+        if (escape === "\\\\") return "\\";
+        if (escape === "\\N") return nodeName ?? escape;
+        if (escape === "\\L") return attributes.label ?? "";
+        if (escape === "\\E") return substitutions[escape] ?? "";
+        return substitutions[escape] ?? escape;
+      });
+    }
     if ((!href && !attributes.tooltip) || attributes.style?.includes("invis")) return;
     if (rectangles && shape === "poly") {
       shape = "rect";

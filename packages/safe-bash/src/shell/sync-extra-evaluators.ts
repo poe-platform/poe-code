@@ -264,6 +264,8 @@ const lastEreMatches = new WeakMap<IndexedBinding, {
   status: number;
   version: number;
 }>();
+// Expanded fields belong to an execution, never to globally cached syntax.
+const arrayAssignmentSplits = new WeakMap<Budget, WeakMap<Word, { source: string; words: readonly string[] }>>();
 const defaultValueScopeReserve = ValueScope.prototype.reserve;
 const defaultStringCodePointAt = String.prototype.codePointAt;
 const defaultFloat64Array = globalThis.Float64Array;
@@ -5752,11 +5754,24 @@ const syncExtraRuntimeMethods = {
                 return false;
               }
               if (typeof unsplit !== "string" || hasGlobOrEscape(unsplit, !!rawState.extglob)) return false;
-              const cw = entry.value as { _cachedSplitSrc?: string; _cachedSplitWords?: readonly string[] };
-              const splitWords = (cw._cachedSplitSrc === unsplit && cw._cachedSplitWords !== undefined)
-                ? cw._cachedSplitWords
-                : (cw._cachedSplitSrc = unsplit, cw._cachedSplitWords = unsplit.split(/[ \t\n]+/).filter(w => w.length > 0));
-              if (splitWords.length > 1500) return false;
+              const budget: Budget = this.budget;
+              let cache = arrayAssignmentSplits.get(budget);
+              const cached = cache?.get(entry.value);
+              const splitWords = cached?.source === unsplit
+                ? cached.words
+                : unsplit.split(/[ \t\n]+/).filter(w => w.length > 0);
+              if (splitWords.length > 1500) {
+                cache?.delete(entry.value);
+                return false;
+              }
+              if (cached?.source !== unsplit) {
+                if (!cache) {
+                  cache = new WeakMap();
+                  arrayAssignmentSplits.set(budget, cache);
+                  budget.executionCleanup.register(() => { arrayAssignmentSplits.delete(budget); }, true);
+                }
+                cache.set(entry.value, { source: unsplit, words: splitWords });
+              }
               for (let swIdx = 0; swIdx < splitWords.length; swIdx++) {
                 const sw = splitWords[swIdx]!;
                 items.push({ explicitIdx: undefined, val: sw, bLen: shellValueByteLength(sw) });

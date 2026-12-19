@@ -68,30 +68,38 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
     );
   });
 
-  it("03 sed missing -f script file (readFile), missing input file (readStream), and missing -i target (lstat) diagnostics", async () => {
-    const h = await SafeBashE2EHarness.create();
+  it("03 sed missing input files in normal, separate, and in-place modes", async () => {
+    const h = await SafeBashE2EHarness.create({ includeExtendedCommands: false });
     const res = await h.exec(`
-      sed -f /workspace/missing.sed 2>e1; echo "RC1=$?"
       sed 'p' /workspace/missing.txt 2>e2; echo "RC2=$?"
       sed -s 'p' /workspace/missing_sep.txt 2>e3; echo "RC3=$?"
       sed -i 's/a/b/' /workspace/missing_inp.txt 2>e4; echo "RC4=$?"
-      cat e1 e2 e3 e4
+      cat e2 e3 e4
     `);
     assert.equal(res.exitCode, 0);
+    assert.equal(res.stderr, "");
+    // Recorded GNU sed 4.9 data-file failures: EXIT_BAD_INPUT (2).
     assert.equal(
       res.stdout,
       [
-        "RC1=1",
-        "RC2=1",
-        "RC3=1",
-        "RC4=1",
-        "sed: ENOENT: no such file or directory, readFile '/workspace/missing.sed'",
-        "sed: ENOENT: no such file or directory, readStream '/workspace/missing.txt'",
-        "sed: ENOENT: no such file or directory, readStream '/workspace/missing_sep.txt'",
-        "sed: ENOENT: no such file or directory, lstat '/workspace/missing_inp.txt'",
+        "RC2=2",
+        "RC3=2",
+        "RC4=2",
+        "sed: can't read /workspace/missing.txt: No such file or directory",
+        "sed: can't read /workspace/missing_sep.txt: No such file or directory",
+        "sed: can't read /workspace/missing_inp.txt: No such file or directory",
         "",
       ].join("\n"),
     );
+  });
+
+  it("03 sed missing -f script file reports a fatal I/O error", async () => {
+    const h = await SafeBashE2EHarness.create({ includeExtendedCommands: false });
+    const res = await h.exec("sed -f /workspace/missing.sed");
+    assert.equal(res.exitCode, 4);
+    assert.equal(res.stdout, "");
+    assert.ok(res.stderr.startsWith("sed: ENOENT: no such file or directory, "), res.stderr);
+    assert.ok(res.stderr.endsWith("'/workspace/missing.sed'\n"), res.stderr);
   });
 
   it("04 awk --help / -h output and missing program / unsupported option diagnostics", async () => {

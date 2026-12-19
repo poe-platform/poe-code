@@ -26,7 +26,7 @@ for (const rate of ["25:1", "30000:1001"]) {
           const duration = rate === "25:1"
             ? (tagged ? "0.240000" : "0.160000")
             : (tagged ? "0.200200" : "0.133467");
-          const bitRate = rate === "25:1" ? (tagged ? "4900" : "5550") : (tagged ? "6114" : "7013");
+          const bitRate = rate === "25:1" ? (tagged ? "4900" : "5550") : (tagged ? "6113" : "7012");
           assert.equal(probe.format.size, String(input.length));
           assert.equal(probe.format.duration, duration);
           assert.equal(probe.format.bit_rate, bitRate);

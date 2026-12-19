@@ -55,17 +55,18 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     );
   });
 
-  test("4. jq missing and directory input file readStream diagnostics", async () => {
-    const bash = await createEnv();
+  test("4. jq distinguishes missing-file open errors from directory read errors", async () => {
+    const bash = await SafeBashE2EHarness.create({ includeExtendedCommands: false });
     const r = await bash.exec(`
       mkdir -p /tmp/jqdir
-      jq '.' /tmp/no_such_jq.json 2>&1; echo "rc1=$?"
-      jq '.' /tmp/jqdir 2>&1; echo "rc2=$?"
+      printf '{"a":1}\\n' > /tmp/good_jq.json
+      jq -c '.' /tmp/no_such_jq.json /tmp/good_jq.json 2>&1; echo "rc1=$?"
+      jq -c '.' /tmp/jqdir /tmp/good_jq.json 2>&1; echo "rc2=$?"
     `);
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "jq: ENOENT: no such file or directory, readStream '/tmp/no_such_jq.json'\nrc1=2\njq: EISDIR: illegal operation on a directory, readStream '/tmp/jqdir'\nrc2=2\n"
+      'jq: error: Could not open file /tmp/no_such_jq.json: No such file or directory\n{"a":1}\nrc1=2\njq: error: Is a directory\n{"a":1}\nrc2=2\n'
     );
   });
 

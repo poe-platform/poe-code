@@ -161,6 +161,7 @@ test("bundled neato preserves pinned placement and honors preferred edge lengths
   try {
     for (const [source, expected] of [
       ['graph { a [pos="0,0!"]; b [pos="4,0!"]; a -- b }', 288],
+      ['graph { inputscale=2; a [pos="2,3!"]; b [pos="7,5!"]; a -- b }', Math.hypot(180, 72)],
       ['graph { a -- b [len=5] }', 360]
     ] as const) {
       const result = await shell.exec("neato -Tjson", { stdin: source });

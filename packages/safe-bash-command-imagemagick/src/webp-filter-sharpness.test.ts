@@ -10,7 +10,7 @@ it("selects WebP sharpness in buffered and retained output and restores it with 
     const value = 30 + x * 2 + (y % 16 < 8 ? 15 : 0);
     data.set([value, value, value, (x * 7 + y * 11) % 256], (y * width + x) * 4);
   }
-  const input = encodeImage({ width, height, data, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
+  const input = encodeImage({ width, height, data, format: "png" as const, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
   const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
   onTestFinished(() => filesystem.destroy());
   await writeFuseFile(filesystem, "/in.png", input);

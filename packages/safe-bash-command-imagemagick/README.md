@@ -34,6 +34,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Lossy WebP supports `-define webp:filter-type=0` for simple luma filtering and
+`webp:filter-type=1` for normal luma and chroma filtering. `+define webp:filter-type`
+restores the default normal filter.
+
 Lossy WebP supports `-define webp:preprocessing=2` for deterministic color-conversion
 dithering. `+define webp:preprocessing` restores the default of 0; sharp YUV
 conversion takes precedence over dithering.

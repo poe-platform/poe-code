@@ -132,20 +132,20 @@ test("ls long directory listings include totals before pipeline consumers", asyn
   const result = await shell.exec("mkdir d; echo hi > d/f; ls -l d | head -1; ls -la d | wc -l");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.equal(result.stdout, "total 4\n4\n");
+  assert.equal(result.stdout, "total ?\n4\n");
 });
 
-test("ls totals cover empty, filtered, recursive and human-readable directory listings", async context => {
+test("ls totals preserve unknown allocation in filtered, recursive and human-readable directory listings", async context => {
   const fs = await fixture({ "d/f": "hi\n", "d/.hidden": "hidden", "d/empty": "" });
   await mkdirFusePath(fs, "/work/d/sub");
   const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [script, expected] of [
     ["ls -l d/sub", "total 0\n"],
-    ["ls -l d | head -1", "total 4\n"],
-    ["ls -lA d | head -1", "total 8\n"],
-    ["ls -lh d | head -1", "total 4.0K\n"],
-    ["ls -lR d | grep '^total'", "total 4\ntotal 0\n"],
+    ["ls -l d | head -1", "total ?\n"],
+    ["ls -lA d | head -1", "total ?\n"],
+    ["ls -lh d | head -1", "total ?\n"],
+    ["ls -lR d | grep '^total'", "total ?\ntotal 0\n"],
     ["ls -l d/sub d/sub", "d/sub:\ntotal 0\n\nd/sub:\ntotal 0\n"],
     ["ls -l d/f | wc -l", "1\n"],
     ["ls -ld d | wc -l", "1\n"],

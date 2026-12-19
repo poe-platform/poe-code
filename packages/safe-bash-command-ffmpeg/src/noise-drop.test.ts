@@ -87,7 +87,7 @@ for (const sync of [false, true]) {
 }
 
 for (const flag of ["-bsf:v", "-bsf:a"]) {
-  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop='eq(pts,0)+eq(dts,unknown)'", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
+  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop='key+unknown'", "noise=drop='eq(pts,0)+eq(dts,unknown)'", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
     it(`preserves output for invalid ${flag} ${filter}`, async () => {
       const volume = Volume.fromJSON({
         "/in.mp4": Buffer.from(createSyntheticMp4({ width: 16, height: 16, frameCount: 4, includeAudio: true })),
@@ -151,4 +151,11 @@ it("checks the CPU budget while accumulating retained packet bytes", () => {
   budget.checkCpu = () => { if (++checks === 3) throw new Error("CPU budget exhausted"); };
   assert.throws(() => filterBitstream([{ ...track, samples: [{ ...track.samples[0]!, data: new Uint8Array(8192) }] }],
     "noise=drop=0", budget), /CPU budget exhausted/);
+});
+
+it("checks the CPU budget while selecting packets by keyframe status", () => {
+  const budget = new MediaBudgetTracker();
+  budget.checkCpu = () => { throw new Error("CPU budget exhausted"); };
+  assert.throws(() => filterBitstream(parseMp4(gray).tracks, "noise=drop='key'", budget),
+    /CPU budget exhausted/);
 });

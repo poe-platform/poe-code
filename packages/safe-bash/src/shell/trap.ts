@@ -42,16 +42,21 @@ export function isIdlePortableTrapInstance(instance: ShellExtensionInstance, eve
 
 function quote(source: ShellValue): Uint8Array {
   const bytes = shellValueBytes(source);
-  const parts: Uint8Array[] = [new TextEncoder().encode("'")];
-  let start = 0;
-  for (let index = 0; index < bytes.length; index++) if (bytes[index] === 39) {
-    parts.push(bytes.subarray(start, index), new TextEncoder().encode("'\\''"));
-    start = index + 1;
-  }
-  parts.push(bytes.subarray(start), new TextEncoder().encode("'"));
-  const result = new Uint8Array(parts.reduce((length, part) => length + part.byteLength, 0));
+  let length = bytes.length + 2;
+  for (let index = 0; index < bytes.length; index++) if (bytes[index] === 39) length += 3;
+  const result = new Uint8Array(length);
   let offset = 0;
-  for (const part of parts) { result.set(part, offset); offset += part.byteLength; }
+  result[offset++] = 39;
+  for (let index = 0; index < bytes.length; index++) {
+    const byte = bytes[index]!;
+    if (byte === 39) {
+      result[offset++] = 39;
+      result[offset++] = 92;
+      result[offset++] = 39;
+    }
+    result[offset++] = byte;
+  }
+  result[offset] = 39;
   return result;
 }
 

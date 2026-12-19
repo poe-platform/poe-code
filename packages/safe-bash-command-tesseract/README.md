@@ -67,6 +67,7 @@ Artifacts use the output base plus `.txt`, `.tsv`, `.hocr`, `.pdf`, `.xml`
 (ALTO), `.page.xml`, `.box`, `.unlv`, or `.processed.tif`. Select one box renderer
 per invocation because they share `.box`. `stdout` and `-` stream renderer bytes;
 processed images always go to `OUTPUTBASE.processed.tif`. All selected artifacts
-share the OCR output byte limit.
+share the OCR output byte limit. hOCR page titles preserve the input operand
+with HTML escaping, including every page of a multipage TIFF.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

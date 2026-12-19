@@ -178,6 +178,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         retain(2 * maxOutputBytes);
         const result = await recognize(image, {
+          inputName: request.input,
           language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm,
           ...(request.dpi === undefined ? {} : { dpi: request.dpi }),
           ...(model === undefined ? {} : { model }), sublanguages,

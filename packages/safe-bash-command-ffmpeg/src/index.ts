@@ -5721,7 +5721,7 @@ async function applyVideoFilterChain(
     } else if (name === "drawtext") {
       const rawText = (named.text ?? positional[0] ?? "").replace(/^['"]|['"]$/g, "");
       const fontSize = parseInt(named.fontsize ?? "12", 10) || 12;
-      const fontColor = parseColorRgba(named.fontcolor ?? "white");
+      const fontColor = parseColorRgba(named.fontcolor ?? "black");
       const drawBox = named.box === "1" || named.box === "true";
       const boxColor = parseColorRgba(named.boxcolor ?? "black");
       current = await mapWork(current, async (f, fIdx) => {

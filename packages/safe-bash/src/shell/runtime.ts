@@ -2825,7 +2825,7 @@ export class Runtime {
   declare private _contextFs: FuseFileSystem | undefined;
   declare private _redirectFsMask: number;
   declare private _redirectFsRoot: ResolvedFusePath | undefined;
-  declare private _redirectFs: FuseFileSystem | undefined;
+  declare private _redirectFs: { fs: FuseFileSystem; lifetime: DescriptorLifetime } | undefined;
   declare _fileWrites: Map<string, Promise<void>> | undefined;
   declare _outputFiles: Map<string, OutputFile> | undefined;
   declare private _syncArithState: State | undefined;
@@ -2927,19 +2927,38 @@ export class Runtime {
     }
     return created;
   }
-  private getRedirectFs(umask: number, scope: InvocationScope, directory?: { entry: ResolvedFusePath; fs: FuseFileSystem }): FuseFileSystem {
-    if (this._redirectFs && this._redirectFsMask === umask && this._redirectFsRoot === directory?.entry) return this._redirectFs;
-    // Borrow the cwd scope's live inode. Symlinks need the full namespace walk,
-    // including follow confirmation; abandon this leaf-only open before following.
-    const fs = directory ? { ...directory.fs, root: directory.entry.ino,
-      async readlink(): Promise<Uint8Array> { throw relativeRedirectSymlink; } } : this.sourceFs;
-    const created = scopeFuseFileSystem(fs, this.budget.chargeFs, this.commandSignal,
-      { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
+  private async getRedirectFs(umask: number, scope: InvocationScope, directory?: { entry: ResolvedFusePath; fs: FuseFileSystem }): Promise<{ fs: FuseFileSystem; release(): Promise<void> }> {
+    while (this._redirectFs && (this._redirectFsMask !== umask || this._redirectFsRoot !== directory?.entry)) {
+      const previous = this._redirectFs;
+      this._redirectFs = undefined;
+      await previous.lifetime.release();
+    }
     while (scope.parent) scope = scope.parent;
-    scope.registerFinalizer(() => created.destroy());
-    this._redirectFsMask = umask;
-    this._redirectFsRoot = directory?.entry;
-    return this._redirectFs = created;
+    if (!this._redirectFs) {
+      // Borrow the cwd scope's live inode. Symlinks need the full namespace walk,
+      // including follow confirmation; abandon this leaf-only open before following.
+      const fs = directory ? { ...directory.fs, root: directory.entry.ino,
+        async readlink(): Promise<Uint8Array> { throw relativeRedirectSymlink; } } : this.sourceFs;
+      const created = scopeFuseFileSystem(fs, this.budget.chargeFs, this.commandSignal,
+        { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
+      const lifetime = new DescriptorLifetime(async () => {
+        try { await created.destroy(); }
+        finally { scope.removeSealCallback(cleanup); }
+      });
+      const cleanup = () => lifetime.release();
+      scope.registerFinalizer(cleanup);
+      this._redirectFsMask = umask;
+      this._redirectFsRoot = directory?.entry;
+      this._redirectFs = { fs: created, lifetime };
+    }
+    // Descriptors can outlive the cached mask and their command's invocation.
+    const { fs, lifetime } = this._redirectFs;
+    const release = lifetime.acquire();
+    scope.registerFinalizer(release);
+    return { fs, async release() {
+      try { await release(); }
+      finally { scope.removeSealCallback(release); }
+    } };
   }
   private async ereDiagnostic(io: IO, detail: string): Promise<void> {
     try { await this.diagnostic(io, detail); }
@@ -6660,7 +6679,10 @@ export class Runtime {
         const path = pathOf(state, target);
         const options = { signal: this.commandSignal };
         if (redirect.operator === "<" || redirect.operator === "<>") {
-          const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+          const resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+          const resourceFs = resource.fs;
+          let retained = false;
+          try {
           const readwrite = redirect.operator === "<>";
           const resolved = readwrite ? undefined : await resolveFusePath(resourceFs, path, options);
           try {
@@ -6677,14 +6699,16 @@ export class Runtime {
               try { await cleanup(); }
               catch (error) { if (!failures.some(failure => Object.is(failure, error))) failures.push(error); }
             }
+            try { await resource.release(); } catch (error) { failures.push(error); }
             throwCleanupFailures(failures.filter(error => !(error instanceof PipelineClosed
               && this.signal.aborted && Object.is(error, this.signal.reason))));
           })();
-          const lifetime = new DescriptorLifetime(readwrite ? async () => {
+          const lifetime = new DescriptorLifetime(async () => {
             try { await close(); }
             finally { retireCleanup(); }
-          } : close);
+          });
           const retireCleanup = io[invocationScope].register(() => lifetime.release());
+          retained = true;
           const finalize: OutputFinalizer = () => lifetime.release();
           if (readwrite) outputs.add(finalize);
           else inputs.add({ close: () => lifetime.release() });
@@ -6726,6 +6750,7 @@ export class Runtime {
             throw error;
           }
           await resolved?.forget();
+          } finally { if (!retained) await resource.release(); }
         } else {
           const append = redirect.operator === ">>" || redirect.operator === "&>>";
           const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
@@ -6734,12 +6759,16 @@ export class Runtime {
             && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)
             ? cwd : undefined;
           const outputPath = directory ? target : path;
-          const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
+          const resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
+          const resourceFs = resource.fs;
+          const resources = [resource];
+          let retained = false;
+          const retireOutputCleanups: (() => void)[] = [];
+          try {
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";
           // Opening can create a PATH candidate; an idle handle cannot.
           this.budget.beginPathLookupSuspension();
           let fileOutput;
-          const retireOutputCleanups: (() => void)[] = [];
           let outputOwner = io[invocationScope];
           while (outputOwner.parent) outputOwner = outputOwner.parent;
           try {
@@ -6752,7 +6781,9 @@ export class Runtime {
               try { fileOutput = await openFileOutput(context, outputPath, { flag }); }
               catch (error) {
                 if (error !== relativeRedirectSymlink) throw error;
-                context.fs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+                const fallback = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+                resources.push(fallback);
+                context.fs = fallback.fs;
                 fileOutput = await openFileOutput(context, path, { flag });
               }
             } catch (error) {
@@ -6800,9 +6831,11 @@ export class Runtime {
               }
             } finally {
               this.budget.endPathLookupSuspension();
+              for (const resource of resources) await resource.release();
             }};
           let completion: Parameters<OutputFinalizer>[0] | undefined;
           const lifetime = new DescriptorLifetime(() => finalize(completion ?? { status: 0 }));
+          retained = true;
           const ownerFinalize: OutputFinalizer = value => { completion ??= value; return lifetime.release(); };
           outputs.add(Object.assign(ownerFinalize, fileOutput.descriptor ? { descriptor: fileOutput.descriptor } : {}));
           const output = fileOutput.sink;
@@ -6823,6 +6856,13 @@ export class Runtime {
           if (bothOutput) {
             replaced.add(2);
             await replaceDescriptor(2, { ...binding });
+          }
+          } finally {
+            if (!retained) {
+              // Failed output acquisition has already drained its registered cleanup.
+              for (const retire of retireOutputCleanups) retire();
+              for (const resource of resources) await resource.release();
+            }
           }
         }
       }

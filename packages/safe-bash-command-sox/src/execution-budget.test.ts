@@ -103,7 +103,7 @@ it.each([
 it.each([
   ["fir", "0.5", "0.5"], ["lowpass", "1000"], ["rate", "16000"],
   ["synth", "sine", "440"], ["compand", "0,0", "-60,-60,0,0"], ["reverb"],
-  ["gain", "-6"], ["stat"], ["stats"]
+  ["gain", "-6"], ["gain", "-l", "6"], ["stat"], ["stats"]
 ])("rechecks the owner as %j work grows", async (...effects) => {
   const checks: number[] = [];
   for (const frames of [16, 8192]) {

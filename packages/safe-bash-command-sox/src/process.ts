@@ -591,15 +591,23 @@ export function processAudio(
         };
       } else if (effect === "norm" || effect === "gain") {
         const normalized = effect === "norm" || args[i + 1] === "-n";
-        if (effect === "gain" && normalized) next();
+        const limited = effect === "gain" && args[i + 1] === "-l";
+        if (effect === "gain" && (normalized || limited)) next();
         const db = optional() ? numeric(next(), "gain") : 0;
         const gain = 10 ** (db / 20);
         if (!Number.isFinite(gain)) throw new Error("Gain is out of range");
+        const limiter = limited ? (1 - 1 / gain) / (2 ** 31 - 1) : 0;
         pcm = normalized
           ? memory.allocate(frames() * pcm.channels.length * 8, () => normalize(pcm, db + 20 * Math.log10(1 - 2 ** -31)))
           : { ...pcm, channels: pcm.channels.map((ch) => memory.allocate(ch.byteLength, () => ch.map((value, frame) => {
             if (frame % 4096 === 0) charge(0);
-            return value * gain;
+            if (!limited) return value * gain;
+            // SoX gain.c limits before clipping, then rounds away from zero
+            // at half a sample in its signed 32-bit internal representation.
+            const sample = value * gain * 2 ** 31;
+            if (sample === 0) return 0;
+            const result = 1 / (1 / sample + Math.sign(sample) * limiter);
+            return Math.trunc(result + Math.sign(result) * .5) / 2 ** 31;
           }))) };
       } else if (effect === "speed") {
         const values = effectArgs();

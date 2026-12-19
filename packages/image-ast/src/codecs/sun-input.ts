@@ -12,25 +12,27 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint32(4), height = view.getUint32(8);
   if (!width || !height || !Number.isSafeInteger(width * height * 4)) throw new Error("Invalid SUN dimensions");
-  if (view.getUint32(12) !== 24 || view.getUint32(20) !== 3 || view.getUint32(24) !== 0 || view.getUint32(28) !== 0)
+  const channels = view.getUint32(12) / 8;
+  if ((channels !== 3 && channels !== 4) || view.getUint32(20) !== 3 || view.getUint32(24) !== 0 || view.getUint32(28) !== 0)
     throw new Error("Unsupported SUN pixel layout");
-  const stride = Math.ceil(width * 3 / 2) * 2;
+  const stride = Math.ceil(width * channels / 2) * 2;
   if (size - 32 < stride * height) throw new Error("Truncated SUN pixels");
-  const metadata: ImageMetadata = { format: "sun", width, height, channels: 3, space: "srgb", depth: "uchar", bitsPerSample: 8, density: 72, hasAlpha: false, size };
+  const metadata: ImageMetadata = { format: "sun", width, height, channels, space: "srgb", depth: "uchar", bitsPerSample: 8, density: 72, hasAlpha: channels === 4, size };
   return { metadata, stride };
 }
 
-// Type 3 stores RGB triples, top row first, with rows padded to an even byte count.
+// Type 3 stores RGB or ARGB, top row first, with rows padded to an even byte count.
 function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ position: number; length: number } | Uint8Array, void, Uint8Array> {
-  const { metadata: { width, height }, stride } = header;
+  const { metadata: { width, height, channels }, stride } = header;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
     const count = Math.min(1024, width - x), data = new Uint8Array(count * 4);
-    const bytes = yield { position: 32 + y * stride + x * 3, length: count * 3 };
+    const bytes = yield { position: 32 + y * stride + x * channels, length: count * channels };
     for (let i = 0; i < count; i++) {
-      data[i * 4] = bytes[i * 3]!;
-      data[i * 4 + 1] = bytes[i * 3 + 1]!;
-      data[i * 4 + 2] = bytes[i * 3 + 2]!;
-      data[i * 4 + 3] = 255;
+      const rgb = i * channels + (channels === 4 ? 1 : 0);
+      data[i * 4] = bytes[rgb]!;
+      data[i * 4 + 1] = bytes[rgb + 1]!;
+      data[i * 4 + 2] = bytes[rgb + 2]!;
+      data[i * 4 + 3] = channels === 4 ? bytes[i * channels]! : 255;
     }
     yield data;
   }

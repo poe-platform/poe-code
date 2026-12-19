@@ -1,4 +1,4 @@
-import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
+import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { visualizationOptions } from "./visualization-options.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 /*
@@ -22,6 +22,12 @@ export async function oscilloscope(
 ): Promise<MediaVideoFrame> {
   const options = visualizationOptions("oscilloscope", arguments_);
   const { width, height } = frame;
+  const retained = frame.native;
+  const native = retained?.format === 5 && retained.rgba === frame.data &&
+    retained.width === width && retained.height === height ? retained : undefined;
+  const planeSize = width * height;
+  const offset = (x: number, y: number, c: number) => native
+    ? c * planeSize + y * width + x : (y * width + x) * 4 + c;
   const traceWidth = Math.trunc(Math.fround(options.tw! * width));
   const traceHeight = Math.trunc(Math.fround(options.th! * height));
   const ox = Math.trunc(Math.fround((width - traceWidth) * options.tx!));
@@ -34,18 +40,19 @@ export async function oscilloscope(
   const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let error = Math.trunc((dx > dy ? dx : -dy) / 2);
   const capacity = Math.max(dx, dy) + 1;
-  budget.allocateMemory(frame.data.byteLength + capacity * 3);
-  const data = new Uint8Array(frame.data);
+  budget.allocateMemory(frame.data.byteLength + (native?.pixels.byteLength ?? 0) + capacity * 3);
+  const data = new Uint8Array(native ? native.pixels : frame.data);
   const samples = new Uint8Array(capacity * 3);
   const checkpoint = async () => { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); };
   let count = 0, steps = 0;
   for (;;) {
     if (steps++ % 4096 === 0) await checkpoint();
     if (x0 >= 0 && y0 >= 0 && x0 < width && y0 < height) {
-      const offset = (y0 * width + x0) * 4;
       for (let c = 0; c < 3; c++) {
-        samples[count * 3 + c] = data[offset + c]!;
-        if (options.sc) data[offset + c] = 255 * ((count + 2 + frameIndex) & 1);
+        const position = offset(x0, y0, c);
+        samples[count * 3 + c] = data[position]!;
+        // Planar input marks only luma, leaving the sampled chroma untouched.
+        if (options.sc && (!native || c === 0)) data[position] = 255 * ((count + 2 + frameIndex) & 1);
       }
       count++;
     }
@@ -55,19 +62,22 @@ export async function oscilloscope(
     if (previous < dy) { error += dx; y0 += sy; }
   }
   const opacity = Math.trunc(Math.fround(options.o! * 255));
+  const alpha = 0x10203 * opacity + 2;
+  const black = native ? [16, 128, 128] : [0, 0, 0];
+  const white = native ? [235, 128, 128] : [255, 255, 255];
   for (let y = oy; y < Math.min(height, oy + traceHeight + 20 * options.st!); y++) {
     await checkpoint();
     for (let x = ox; x < ox + traceWidth; x++) for (let c = 0; c < 3; c++) {
-      const offset = (y * width + x) * 4 + c;
+      const position = offset(x, y, c);
       // FFmpeg drawutils uses 24-bit fixed-point alpha, truncating the result.
-      data[offset] = Math.floor(data[offset]! * (0x1010101 - (0x10203 * opacity + 2)) / 0x1000000);
+      data[position] = Math.floor((data[position]! * (0x1010101 - alpha) + black[c]! * alpha) / 0x1000000);
     }
   }
   const pixel = (x: number, y: number, color: readonly number[]) => {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
-    data.set(color, (y * width + x) * 4);
+    for (let c = 0; c < 3; c++) data[offset(x, y, c)] = color[c]!;
   };
-  const gray = [128, 128, 128];
+  const gray = native ? [126, 128, 128] : [128, 128, 128];
   if (options.g && height >= 10) {
     for (let x = 0; x < traceWidth; x++) {
       if (x % 4096 === 0) await checkpoint();
@@ -80,7 +90,8 @@ export async function oscilloscope(
       pixel(ox + traceWidth - 1, oy + y, gray);
     }
   }
-  const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+  // FFmpeg's limited-range BT.601 drawing colors: white, cyan and magenta.
+  const colors = native ? [white, [170, 166, 16], [106, 202, 222]] : [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
   let work = 0;
   for (let i = 1; i < count; i++) for (let c = 0; c < 3; c++) {
     if (!(options.c! & (1 << c))) continue;
@@ -116,15 +127,21 @@ export async function oscilloscope(
       // printf's nearest-even rounding at the one-decimal boundary.
       const scaled = average * 10;
       const rounded = scaled % 1 === 0.5 ? 2 * Math.round(scaled / 2) : Math.round(scaled);
-      const text = `${"RGB"[c]} avg:${(rounded / 10).toFixed(1)} min:${min} max:${max}`;
+      const text = `${(native ? "YUV" : "RGB")[c]} avg:${(rounded / 10).toFixed(1)} min:${min} max:${max}`;
       for (const [i, char] of [...text].entries()) {
         const glyph = glyphs[char as keyof typeof glyphs];
         for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-          if (glyph[y]! & (128 >> x)) pixel(ox + 2 + column * 280 + i * 8 + x, oy + traceHeight + 4 + y, [255, 255, 255]);
+          if (glyph[y]! & (128 >> x)) pixel(ox + 2 + column * 280 + i * 8 + x, oy + traceHeight + 4 + y, white);
         }
       }
       column++;
     }
+  }
+  if (native) {
+    await checkpoint();
+    const output = { ...frame, native: { ...native, pixels: data } };
+    const rgba = scaleVideoPicture(output, width, height)!;
+    return { ...output, data: rgba, native: { ...output.native, rgba } };
   }
   const { native: ignoredNative, ...rest } = frame;
   return { ...rest, data };

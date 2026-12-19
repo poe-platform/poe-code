@@ -9335,7 +9335,9 @@ function rescaleVideoTracks(doc: MediaDocument, requestedTimescale: number, budg
   return { ...doc, tracks: doc.tracks.map(track => {
     if (track.type !== "video") return track;
     // MP4 clocks are integers; a rate n/d needs n ticks per second and d per frame.
-    const timescale = requestedTimescale || (Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]);
+    let timescale = requestedTimescale || (Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]);
+    // FFmpeg's MOV muxer doubles the default video clock until it reaches 10000 Hz.
+    if (!requestedTimescale) while (timescale < 10000) timescale *= 2;
     if (track.timescale === timescale) return track;
     const scale = timescale / track.timescale;
     return { ...track, timescale, duration: Math.round(track.duration * scale),

@@ -2768,7 +2768,9 @@ export function buildProbeResultFromDoc(
             ...(stream.sample_aspect_ratio ? { sample_aspect_ratio: stream.sample_aspect_ratio } : {}),
             pix_fmt: track.type === "video" ? desc?.pixFmt : undefined,
             ...(track.type === "video" && desc?.colorTransfer ? { color_transfer: desc.colorTransfer } : {}),
-            pict_type: undefined,
+            // VP8's three-byte frame tag stores I/P in bit zero (RFC 6386, section 9.1).
+            pict_type: track.type === "video" && desc?.codecName === "vp8" && frame.data.length >= 3
+              ? (frame.data[0]! & 1 ? "P" : "I") : undefined,
             sample_fmt: sampleFormat,
             nb_samples: track.type === "audio"
               ? doc.containerFormat === "matroska" && desc?.codecName?.startsWith("pcm_") && (desc.channels ?? 0) > 0 && (desc.bitsPerSample ?? 0) > 0

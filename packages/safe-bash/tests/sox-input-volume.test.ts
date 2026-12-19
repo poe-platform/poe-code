@@ -105,3 +105,22 @@ test("bundled SoX rejects output-position volume without creating an output", as
     assert.ok(result.stderr.includes("can be given only for an input file"), result.stderr);
   }
 });
+
+// Four input occurrences give each input a power-balanced gain of exactly 1/2.
+test("bundled SoX retains power-mix gain across missing channels and unequal tails", async () => {
+  const a = [-8192, 4096, 8192, -4096, -8192, 4096, 8192, -4096];
+  const b = [4096, -8192, 0, 8192, 4096];
+  const inputs = [[a], [b, b.map(sample => sample / 2)]];
+  for (const args of [
+    ["--combine", "mix-power", "/in0.wav", "/in1.wav", "/in0.wav", "/in1.wav"],
+    ["--combine=mix-power", "/in1.wav", "/in0.wav", "/in1.wav", "/in0.wav"]
+  ]) {
+    const result = await run(inputs, 16, args);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(result.stderr.includes("Input files don't have the same # channels"), result.stderr);
+    assert.deepEqual(result.channels, [
+      [-268435456, -268435456, 536870912, 268435456, -268435456, 268435456, 536870912, -268435456],
+      [134217728, -268435456, 0, 268435456, 134217728, 0, 0, 0]
+    ]);
+  }
+});

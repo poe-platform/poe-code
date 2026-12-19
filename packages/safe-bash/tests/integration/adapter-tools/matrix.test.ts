@@ -18,12 +18,12 @@ const sedMutationError = "sed: ENOTSUP: operation not supported\n";
 // These are independently declared provider guarantees, not runtime capability
 // probes that could silently turn a regression into a passing unsupported case.
 const profiles = {
-  memory: { patchPublication: true, sedInPlaceError: null },
-  real: { patchPublication: false, sedInPlaceError: sedConditionalWriteError },
-  s3: { patchPublication: false, sedInPlaceError: sedMutationError },
-  webdav: { patchPublication: false, sedInPlaceError: sedMutationError },
-  mount: { patchPublication: false, sedInPlaceError: "sed: ENOTSUP: native filesystem cannot compare exact revisions\n" },
-  overlay: { patchPublication: true, sedInPlaceError: null },
+  memory: { revisionGuards: true, patchPublication: true, sedInPlaceError: null },
+  real: { revisionGuards: false, patchPublication: false, sedInPlaceError: sedConditionalWriteError },
+  s3: { revisionGuards: true, patchPublication: false, sedInPlaceError: sedMutationError },
+  webdav: { revisionGuards: true, patchPublication: false, sedInPlaceError: sedMutationError },
+  mount: { revisionGuards: false, patchPublication: false, sedInPlaceError: "sed: ENOTSUP: native filesystem cannot compare exact revisions\n" },
+  overlay: { revisionGuards: true, patchPublication: true, sedInPlaceError: null },
 };
 const patchPublicationError = "patch: filesystem does not support conditional patch publication\n";
 
@@ -104,6 +104,8 @@ for (const backend of writableAdapters) {
   const patchError = backend === "s3"
     ? "patch: commit stopped; 0/1 files committed; failing operation may have side effects; path /work/target.txt: ENOTSUP: operation not supported\n"
     : backend === "webdav" ? "patch: ENOTSUP: operation not supported\n" : patchPublicationError;
+  // Mount exposes publication, so its unguarded patch file is rejected first.
+  const patchFileError = backend === "mount" ? "patch: diff input requires revision guards\n" : patchError;
   test(`${backend}: aggregate six-family flow with ${profile.patchPublication ? "patch publication" : "explicit publication refusal"}`, options, async () => {
     await withFixture(backend, async fixture => {
       const { exec, fs, dispatched } = fixture;
@@ -113,6 +115,15 @@ for (const backend of writableAdapters) {
       success(await exec("set -o pipefail; cat < payload.bin | gzip -c > payload.gz"), "");
       success(await exec("set -o pipefail; gzip -dc < payload.gz | sha256sum"), `${digest}  -\n`);
       const diff = await exec("diff -u --label target.txt --label target.txt old.txt new.txt > generated.diff");
+      if (!profile.revisionGuards) {
+        refusal(diff, "diff: diff input requires revision guards\n");
+        assert.deepEqual(await readFuseFile(fs, "/work/generated.diff"), new Uint8Array());
+        const beforePatch = await snapshotTree(fs);
+        refusal(await exec("patch -i change.diff"), patchFileError);
+        assert.deepEqual(await snapshotTree(fs), beforePatch, "unguarded input is refused before any target mutation");
+        allFamiliesDispatched(dispatched);
+        return;
+      }
       assert.equal(diff.exitCode, 1, diff.stderr);
       assert.equal(diff.stderr, "");
       assert.equal(Buffer.from(await readFuseFile(fs, "/work/generated.diff")).toString(), change);
@@ -214,7 +225,7 @@ for (const backend of writableAdapters) {
       const beforePatch = await snapshotTree(fs);
       if (!profile.patchPublication) {
         for (const source of ["cat change.diff | patch", "patch --batch -R -i change.diff", "patch -i change.diff"]) {
-          refusal(await exec(source), patchError, 2, source === "patch --batch -R -i change.diff" ? reverseStatus : patchStatus);
+          refusal(await exec(source), source.startsWith("cat ") ? patchError : patchFileError, 2, source === "patch --batch -R -i change.diff" ? reverseStatus : patchStatus);
           assert.deepEqual(await snapshotTree(fs), beforePatch);
         }
       }
@@ -223,11 +234,13 @@ for (const backend of writableAdapters) {
       else {
         refusal(patched, patchError);
         assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus) });
-        refusal(await exec("patch --batch -R -i change.diff > reverse.log"), patchError);
+        refusal(await exec("patch --batch -R -i change.diff > reverse.log"), patchFileError);
         assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus), "/work/reverse.log": new TextEncoder().encode(reverseStatus) });
         success(await exec("cat target.txt"), original);
       }
       assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), original);
+      // The six-family flow above verifies refusal before reading native inputs.
+      if (!profile.revisionGuards) return;
       const diff = await exec(`diff -u --label target.txt --label target.txt target.txt new.txt | tee streamed.diff | patch${profile.patchPublication ? "" : " --dry-run"} > patch.log`);
       success(diff, "");
       assert.equal(Buffer.from(await readFuseFile(fs, "/work/streamed.diff")).toString(), change);

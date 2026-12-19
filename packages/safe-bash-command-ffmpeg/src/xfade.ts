@@ -84,7 +84,7 @@ export function createXfadeTransition(option: string, expression?: string) {
             const horizontal = transition.endsWith("left") || transition.endsWith("right");
             const size = horizontal ? w : h;
             const direction = transition.endsWith("left") || transition.endsWith("up") ? -1 : 1;
-            const position = (horizontal ? x : y) + Math.trunc(direction * p * size);
+            const position = (horizontal ? x : y) + Math.trunc(Math.fround(direction * p * size));
             const wrapped = (position % size + size) % size;
             const shifted = (horizontal ? y * w + wrapped : wrapped * w + x) * 4;
             weight = position >= 0 && position < size ? 0 : 1;

@@ -13835,8 +13835,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 for (let k = 0; k < overlapFrames; k++) {
                   const a = f0[Math.min(f0.length - 1, preCount + k)]!;
                   const b = f1[Math.min(f1.length - 1, k)]!;
-                  const progress = Math.min(1, (elapsedFrames + k) / (fadeDur * fps));
-                  const blended = await renderTransition(a, b, 1 - progress, budget, context.signal);
+                  // FFmpeg divides and subtracts in float32 before passing progress to the kernel.
+                  const progress = Math.fround(1 - Math.min(1, Math.fround(Math.fround(elapsedFrames + k) / Math.fround(fadeDur * fps))));
+                  const blended = await renderTransition(a, b, progress, budget, context.signal);
                   outFrames.push({
                     width: a.width,
                     height: a.height,

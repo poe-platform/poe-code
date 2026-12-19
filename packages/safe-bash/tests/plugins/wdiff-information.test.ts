@@ -37,7 +37,7 @@ test("published wdiff preserves execution-budget denial without output", async (
   const reason = new Error("owning execution budget exhausted");
   const output: Uint8Array[] = [];
   const sink = { async write(bytes: Uint8Array) { output.push(bytes); } };
-  await assert.rejects(createWdiffCommand({ limits: { maxMatrixCells: 33489 } }).execute({
+  await assert.rejects(async () => createWdiffCommand({ limits: { maxMatrixCells: 33489 } }).execute({
     command: "wdiff", args: createCommandArguments(["old", "new"]).args,
     cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: sink, stderr: sink,

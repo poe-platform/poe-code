@@ -17,9 +17,9 @@ for (const list of ["", ' in "$@"', ' in "${@}"']) {
         if (this.length === count && this[0] === "1") copied += result.length;
         return result;
       };
-      const result = await shell.exec(`set -- {1..${count}}; ${count === 100 ? "shift;" : ""} for i in {1..4}; do for x${list}; do break; done; done; say "$x $#"`, {
-        limits: count === 100 ? { maxExpansionBytes: 65536, maxExpansionFields: 1024 } : undefined,
-      });
+      const result = await shell.exec(`set -- {1..${count}}; ${count === 100 ? "shift;" : ""} for i in {1..4}; do for x${list}; do break; done; done; say "$x $#"`, count === 100 ? {
+        limits: { maxExpansionBytes: 65536, maxExpansionFields: 1024 },
+      } : {});
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, count === 100 ? `2 ${count - 1}\n` : `1 ${count}\n`);

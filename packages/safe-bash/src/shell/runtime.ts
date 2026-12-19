@@ -12114,9 +12114,13 @@ export class Runtime {
       const capture = new SubstitutionCapture();
       // The target is already expanded. Reading it needs no bindings or restoration
       // records, unless extension hooks can execute shell code in the child.
-      const child = fileShortcut && !hasActiveExtensions(state)
+      const child: State = fileShortcut && !hasActiveExtensions(state)
         ? Object.assign(new RootShellState(state.cwd, Object.create(null), undefined, undefined), {
-            profile: state.profile, depth: state.depth, umask: state.umask, posix: state.posix, errexit: state.errexit,
+            depth: state.depth,
+            ...(state.profile === undefined ? {} : { profile: state.profile }),
+            ...(state.umask === undefined ? {} : { umask: state.umask }),
+            ...(state.posix === undefined ? {} : { posix: state.posix }),
+            ...(state.errexit === undefined ? {} : { errexit: state.errexit }),
           })
         : await cloneState(state, this.signal);
       child.isolated = true;

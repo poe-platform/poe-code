@@ -102,6 +102,35 @@ test("physical cd fallback shares the logical lookup probe budget", async t => {
   assert.equal(result.state?.cwd, "/work");
 });
 
+for (const depth of [12, 24, 48, 96]) {
+  test(`logical cd climbs ${depth} inherited parents within a linear work budget`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    const cwd = `/${Array(depth).fill("a".repeat(36)).join("/")}`;
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    const shell = new Shell({ fs, cwd });
+    t.after(() => shell.dispose());
+    const operand = "../".repeat(depth);
+    const rawBytes = Buffer.byteLength(`${cwd}/${operand}`);
+
+    const result = await shell.createSession().exec(`cd -L ${operand} && pwd`, {
+      limits: { maxCdWork: 4 * rawBytes },
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, "/\n");
+    assert.equal(result.state?.cwd, "/");
+    assert.equal(result.state?.variables?.PWD, "/");
+    assert.equal(result.state?.variables?.OLDPWD, cwd);
+
+    const limited = await shell.createSession().exec(`cd -L ${operand}`, {
+      limits: { maxCdWork: rawBytes },
+    });
+    assert.equal(limited.exitCode, 1);
+    assert.equal(limited.stderr, "shell: line 1: cd: helper work limit exceeded\n");
+    assert.equal(limited.state?.cwd, cwd);
+  });
+}
+
 for (const depth of [16, 32, 64, 128]) {
   test(`logical cd validates ${depth} parent components with linear filesystem work`, async t => {
     const fs = createMemoryFuseFileSystem();

@@ -101,6 +101,24 @@ function sinc(x: number): number {
     return Math.abs(x) < 1e-12 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
 }
 
+// ImageMagick Q16 uses this minimax polynomial for SincFast and Lanczos.
+// Its small difference from sin(pi*x)/(pi*x) survives repeated HDRI filtering.
+function sincFast(x: number): number {
+    if (x > 4) return sinc(x);
+    const xx = x * x;
+    const p = 0.0017361110735732023
+        + xx * (-0.0003842409211149466
+        + xx * (3.942011823593181e-05
+        + xx * (-2.509633016091172e-06
+        + xx * (1.1190203281809579e-07
+        + xx * (-3.728951014087796e-09
+        + xx * (9.576941966775726e-11
+        + xx * (-1.872085777765907e-12
+        + xx * (2.5352432142686477e-14
+        + xx * -1.770848050107011e-16))))))));
+    return (xx - 1) * (xx - 4) * (xx - 9) * (xx - 16) * p;
+}
+
 // J1(pi*x)/x, evaluated on Jinc's bounded three-lobe support (x <= 3.239).
 function jinc(x: number): number {
     const squared = (Math.PI * x / 2) ** 2;
@@ -137,7 +155,8 @@ function windowWeight(kernel: MagickResizeKernel, x: number): number {
         case "kaiser": return besselI0(6.5 * Math.sqrt(Math.max(0, 1 - x * x))) / besselI0(6.5);
         case "parzen": return x < 0.5 ? 2 / 3 - 4 * x * x + 4 * x * x * x : 4 / 3 * (1 - x) ** 3;
         case "welch": return 1 - x * x;
-        default: return sinc(x);
+        case "sinc": return sinc(x);
+        default: return sincFast(x);
     }
 }
 
@@ -161,7 +180,8 @@ export function resizeFilter(kernel: MagickResizeKernel, settings: ResizeFilterS
             : ((kernel === "mitchell" || kernel === "cubic" || kernel === "catrom" || kernel === "robidoux" || kernel === "robidouxsharp" || kernel === "cubicspline") && x >= 2) || (kernel === "hermite" && x >= 1) || (kernel === "quadratic" && x >= 1.5) ? 0
             : kernel === "gaussian" ? Math.exp(-x * x / (2 * (settings.sigma ?? 0.5) ** 2))
             : kernel === "jinc" ? jinc(x)
-            : kernel === "sinc" || kernel === "sincfast" ? sinc(x)
+            : kernel === "sinc" ? sinc(x)
+            : kernel === "sincfast" ? sincFast(x)
             : kernel === "lagrange" ? (x < 1 ? (x + 1) * (x - 1) * (x - 2) / 2 : -(x - 1) * (x - 2) * (x - 3) / 6)
             : kernel === "magickernelsharp2013" ? (x < 0.5 ? 0.625 + 1.75 * (0.5 - x) * (0.5 + x)
                 : x < 1.5 ? (1 - x) * (1.75 - x) : -0.125 * (2.5 - x) ** 2)
@@ -176,7 +196,7 @@ export function resizeFilter(kernel: MagickResizeKernel, settings: ResizeFilterS
             : kernel === "mitchell" || kernel === "cubic" || kernel === "catrom" || kernel === "robidoux" || kernel === "robidouxsharp"
                 ? (x < 1 ? ((12 - 9 * b - 6 * c) * x ** 3 + (-18 + 12 * b + 6 * c) * x * x + 6 - 2 * b) / 6
                     : ((-b - 6 * c) * x ** 3 + (6 * b + 30 * c) * x * x + (-12 * b - 48 * c) * x + 8 * b + 24 * c) / 6)
-            : sinc(x) * windowWeight(settings.window ?? kernel, x / radius);
+            : sincFast(x) * windowWeight(settings.window ?? kernel, x / radius);
         if (!windowedJinc && settings.window && kernel === "sinc") weight *= windowWeight(settings.window, x / radius);
         return weight;
     } };
@@ -252,7 +272,8 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
     // An explicit window selects the Sinc weighting function with four-lobe support.
     if (settings.window) kernel = "sinc";
     // Working CMYK rows use C, M, Y, alpha, K; black is never an alpha weight.
-    const range = highDepth ? 65535 : 255, stride = inks ? 5 : 4;
+    // Filter in native Q16 units: rescaling before accumulation changes HDRI ties.
+    const range = highDepth || axis ? 65535 : 255, stride = inks ? 5 : 4;
     // Identity sampling clones stored colors, including RGB beneath zero alpha.
     const associateAlpha = image.hasAlpha && !(scale && image.width === width && image.height === height);
     // A mixed CMYK morph still reads the other frame's working colorspace samples.
@@ -299,11 +320,11 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                         if (samples?.length) {
                             pixels = new Float64Array(samples.slice().buffer);
                             // Native HDRI channels are float quantum values before filtering.
-                            if (hue || highDepth) pixels = pixels.map(value => Math.fround(value * (hue ? 65535 : 257)) / (highDepth ? 1 : 257));
+                            if (hue || highDepth || axis) pixels = pixels.map(value => Math.fround(value * (hue ? 65535 : 257)) / (highDepth || axis ? 1 : 257));
                         } else {
                             const bytes = yield { kind: "read", highDepth, position, length: length * 4 };
                             if (!bytes || bytes.length !== length * 4 * (highDepth ? 2 : 1)) throw new Error("Truncated resize pixels");
-                            pixels = highDepth ? new Uint16Array(bytes.slice().buffer) : bytes;
+                            pixels = highDepth ? new Uint16Array(bytes.slice().buffer) : axis ? Float64Array.from(bytes, value => value * 257) : bytes;
                         }
                         let cmyk: Float64Array | undefined;
                         if (inks && image.space === "cmyk") {
@@ -318,13 +339,14 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                             const contribution = horizontal[x]!;
                             for (let sx = Math.max(start, contribution.first); sx < Math.min(start + length, contribution.first + contribution.weights.length); sx++) {
                                 const i = sx - start, weight = contribution.weights[sx - contribution.first]!;
-                                const alpha = image.hasAlpha ? pixels[i * 4 + 3]! / range : 1;
+                                // Keep native weight * QuantumScale * alpha evaluation order.
+                                const alpha = image.hasAlpha ? axis ? weight * (1 / range) * pixels[i * 4 + 3]! : pixels[i * 4 + 3]! / range : axis ? weight : 1;
                                 for (let channel = 0; channel < stride; channel++) {
                                     if (channel === 3) continue;
                                     const value = cmyk ? cmyk[i * 4 + (channel === 4 ? 3 : channel)]! * range : channel === 4 ? 0 : pixels[i * 4 + channel]!;
-                                    row[x * stride + channel]! += value * (associateAlpha ? alpha : 1) * weight;
+                                    row[x * stride + channel]! += axis ? value * (associateAlpha && axis !== "vertical" ? alpha : weight) : value * (associateAlpha ? alpha : 1) * weight;
                                 }
-                                row[x * stride + 3]! += alpha * weight;
+                                row[x * stride + 3]! += axis === "vertical" ? pixels[i * 4 + 3]! : axis ? alpha : alpha * weight;
                             }
                         }
                     }
@@ -345,14 +367,20 @@ function* resizeSamples(image: ResizeImage, width: number, height: number, thumb
                     if (rows.size === 64) rows.delete(rows.keys().next().value!);
                     rows.set(key, row);
                 }
-                for (let i = 0; i < sums.length; i++) sums[i]! += row[i]! * vertical.weights[k]!;
+                for (let x = 0; x < count; x++) {
+                    const weight = vertical.weights[k]!;
+                    const alpha = axis === "vertical" ? image.hasAlpha ? weight * (1 / range) * row[x * stride + 3]! : weight : row[x * stride + 3]! * weight;
+                    for (let channel = 0; channel < stride; channel++) if (channel !== 3)
+                        sums[x * stride + channel]! += row[x * stride + channel]! * (axis === "vertical" && associateAlpha ? alpha : weight);
+                    sums[x * stride + 3]! += alpha;
+                }
             }
             for (let x = 0; x < count; x++) {
                 const alpha = sums[x * stride + 3]!;
-                for (let channel = 0; channel < stride; channel++) if (channel !== 3) sums[x * stride + channel] = !associateAlpha ? sums[x * stride + channel]! : Math.abs(alpha) < 1e-12 ? 0 : sums[x * stride + channel]! / alpha;
+                for (let channel = 0; channel < stride; channel++) if (channel !== 3) sums[x * stride + channel] = !associateAlpha ? sums[x * stride + channel]! : Math.abs(alpha) < 1e-12 ? 0 : axis ? (1 / alpha) * sums[x * stride + channel]! : sums[x * stride + channel]! / alpha;
                 sums[x * stride + 3] = image.hasAlpha ? alpha * range : range;
             }
-            yield { kind: "samples", position: (y * width + left) * 4, data: sums };
+            yield { kind: "samples", position: (y * width + left) * 4, data: axis && !highDepth ? sums.map(value => value / 257) : sums };
             } finally { for (const release of horizontalReleases) release(); }
         }
         } finally { for (const release of verticalReleases) release(); }
@@ -409,8 +437,8 @@ export function* resizePixelSteps(image: ResizeImage, width: number, height: num
             for (let i = 0; i < request.data.length; i += stride) {
                 if (image.alphaSeparate) { request.data[i + 3] = 0; continue; }
                 const pixel = request.position / 4 + i / stride;
-                const sx = resizeCopyIndex(pixel % width, image.width, width);
-                const sy = resizeCopyIndex(Math.floor(pixel / width), image.height, height);
+                const sx = axis === "vertical" ? pixel % width : resizeCopyIndex(pixel % width, image.width, width);
+                const sy = axis === "horizontal" ? Math.floor(pixel / width) : resizeCopyIndex(Math.floor(pixel / width), image.height, height);
                 const position = (sy * image.width + sx) * 4;
                 const samples = yield { kind: "read", evaluate: true, position, length: 4 };
                 const bytes = samples?.length ? samples : (yield { kind: "read", highDepth, position, length: 4 })!;

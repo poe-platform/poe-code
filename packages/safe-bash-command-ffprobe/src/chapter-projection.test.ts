@@ -19,8 +19,8 @@ const writers = {
   ini: {
     prefix: "# ffprobe output\n\n[chapters.chapter.0]\n", suffix: "",
     id: "id=0\n", time: "start_time=0.000000\n", fields,
-    tagged: "id=0\n[chapters.chapter.0.tags]\ntitle=One\n",
-    full: fields + "[chapters.chapter.0.tags]\ntitle=One\n"
+    tagged: "id=0\n\n[chapters.chapter.0.tags]\ntitle=One\n",
+    full: fields + "\n[chapters.chapter.0.tags]\ntitle=One\n"
   },
   xml: {
     prefix: '<?xml version="1.0" encoding="UTF-8"?>\n<ffprobe>\n    <chapters>\n',

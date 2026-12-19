@@ -3,7 +3,7 @@ import { decodeImage } from "@poe-code/image-ast/portable";
 import { expect, it, onTestFinished } from "vitest";
 import { runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
-import fixture from "../../../tests/fixtures/media/mat-input.json";
+import fixture from "../../../tests/fixtures/media/mat-input.json" with { type: "json" };
 const bytes = Buffer.from(fixture.input, "base64");
 function checkPixels(data: Uint8Array) {
     for (const { x, y, rgba } of fixture.pixels) expect([...data.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)]).toEqual(rgba);

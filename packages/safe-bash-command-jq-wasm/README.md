@@ -20,7 +20,7 @@ matching names; omit it when those names are not registered. Individual
 `create<Name>Command` factories and `createJqCommands` are also exported.
 
 The runtime is built from the official jq 1.8.2 source release with pinned
-checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+checksums. It runs on Node.js, Bun, browsers and Web Workers through the Safe Bash Wasm worker runtime.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 

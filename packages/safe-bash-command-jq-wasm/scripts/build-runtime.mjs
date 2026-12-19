@@ -18,7 +18,9 @@ const link = ['-O2', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONME
 const directory = join(root, 'jq-1.8.2');
 run('./configure', ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-docs', '--with-oniguruma=builtin', '--disable-maintainer-mode'], directory);
-run('make', ['-j4'], directory);
+// Emscripten's linkable pthread stubs satisfy configure, but this build cannot
+// create threads. Disable jq's threaded tests and thread-local allocator paths.
+run('make', ['-j4', 'CPPFLAGS=' + env.CPPFLAGS + ' -UHAVE_PTHREAD'], directory);
 run(join(emscripten, 'emcc'), [...link, join(directory, 'src/main.o'), join(directory, '.libs/libjq.a'),
   join(directory, 'vendor/oniguruma/src/.libs/libonig.a'), '-lm', '-o', join(destination, 'jq.cjs')]);
 const licenses = ['jq-1.8.2/COPYING', 'jq-1.8.2/vendor/oniguruma/COPYING'];

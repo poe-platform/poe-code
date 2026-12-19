@@ -45,6 +45,17 @@ test('jq preserves syntax and false-result exit statuses', async () => {
   } finally { await fs.destroy(); }
 });
 
+test('jq runs user test suites without attempting to create native threads', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(createJqCommand(), ['--run-tests'], fs, '.[]\n[1,2]\n1\n2\n\n');
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.ok(result.stdout.startsWith("Test #1: '.[]' at line number 1\n1 of 1 tests passed (0 malformed, 0 skipped)\n"));
+    assert.ok(result.stdout.includes('Test jq exhaust and reuse\n'));
+  } finally { await fs.destroy(); }
+});
+
 test('cancellation stops an unbounded jq generator and releases its reservation', async () => {
   const fs = createMemoryFuseFileSystem();
   const abort = new AbortController(), reason = new Error('stop jq');

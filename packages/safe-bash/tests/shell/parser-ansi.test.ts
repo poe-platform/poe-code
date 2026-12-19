@@ -62,10 +62,60 @@ for (const byteSource of [false, true]) {
 }
 
 test("ANSI-C NUL escapes truncate values while retaining the closing quote", () => {
-  for (const escape of ["\\0", "\\x00", "\\u0000"]) {
+  for (const escape of ["\\0", "\\x00", "\\u0000", "\\U00000000"]) {
     const source = `args $'before${escape}after\\'quote' tail`;
     const { script, next } = parseShellUnit(source);
     assert.equal(literalValue(script), "before");
     assert.equal(next, source.length);
   }
 });
+
+for (const escape of [String.raw`\x41`, String.raw`\u0041`, String.raw`\U00000041`]) {
+  test(`ANSI-C hexadecimal matcher allocations stay bounded: ${escape}`, context => {
+    let constructions = 0;
+    context.mock.method(globalThis, "RegExp", new Proxy(RegExp, {
+      construct(target, args) {
+        constructions++;
+        return Reflect.construct(target, args);
+      },
+    }));
+    for (const count of [1, 256]) {
+      constructions = 0;
+      assert.equal(literalValue(parseShellUnit(`args $'${escape.repeat(count)}'`).script), "A".repeat(count));
+      assert.ok(constructions <= 3, `${constructions} matcher constructions for ${count} escapes`);
+    }
+  });
+}
+
+for (const [escape, expected] of [
+  [String.raw`\x414`, "A4"],
+  [String.raw`\u00414`, "A4"],
+  [String.raw`\U000000414`, "A4"],
+  [String.raw`\x4Z\u41Z\U41Z`, "\x04ZAZAZ"],
+  [String.raw`\x\u\U`, String.raw`\x\u\U`],
+  [String.raw`\xg\uG\U/`, String.raw`\xg\uG\U/`],
+  [String.raw`\x3a\x4A\x5f\x5F`, ":J__"],
+  [String.raw`\u00e9\U0001F600`, "é😀"],
+] as const) {
+  test(`ANSI-C hexadecimal digit widths and boundaries: ${escape}`, () => {
+    const source = `args $'${escape}' tail`;
+    const { script, next } = parseShellUnit(source);
+    assert.equal(literalValue(script), expected);
+    assert.equal(next, source.length);
+  });
+}
+
+test("ANSI-C hexadecimal escapes preserve raw bytes and byte-locale Unicode spellings", () => {
+  const source = String.raw`args $'\xff\u00e9\U0001f600\x00discarded' tail`;
+  const { script, next } = parseShellUnit(source, 0, true);
+  assert.deepEqual(shellValueBytes(literalValue(script)), Uint8Array.from([
+    255, ...new TextEncoder().encode(String.raw`\u00E9\U0001F600`),
+  ]));
+  assert.equal(next, source.length);
+});
+
+for (const escape of [String.raw`\uD800`, String.raw`\U00110000`, String.raw`\UFFFFFFFF`]) {
+  test(`ANSI-C hexadecimal escapes reject non-scalars: ${escape}`, () => {
+    assert.throws(() => parseShellUnit(`args $'${escape}'`), /Unsupported non-scalar ANSI-C Unicode escape/u);
+  });
+}

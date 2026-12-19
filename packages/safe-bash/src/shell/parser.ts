@@ -1164,10 +1164,18 @@ class Lexer {
         bytes.push(parseInt(digits, 8) & 255);
       } else if (["x", "u", "U"].includes(escape)) {
         const maximum = escape === "x" ? 2 : escape === "u" ? 4 : 8;
-        const digits = new RegExp(`^[0-9a-fA-F]{1,${maximum}}`, "u").exec(this.source.slice(this.position))?.[0];
-        if (!digits) { bytes.push(92, escape.charCodeAt(0)); continue; }
-        this.position += digits.length;
-        const code = parseInt(digits, 16);
+        const start = this.position;
+        let code = 0;
+        while (this.position - start < maximum) {
+          const digit = this.source.charCodeAt(this.position);
+          const value = digit >= 48 && digit <= 57 ? digit - 48
+            : digit >= 65 && digit <= 70 ? digit - 55
+            : digit >= 97 && digit <= 102 ? digit - 87 : -1;
+          if (value < 0) break;
+          code = code * 16 + value;
+          this.position++;
+        }
+        if (this.position === start) { bytes.push(92, escape.charCodeAt(0)); continue; }
         if (escape === "x") bytes.push(code);
         else if (this.byteLocale && code > 127) {
           bytes.push(...encoder.encode(`\\${code <= 0xffff ? "u" : "U"}${code.toString(16).toUpperCase().padStart(code <= 0xffff ? 4 : 8, "0")}`));

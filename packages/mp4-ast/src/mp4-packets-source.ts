@@ -208,7 +208,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb'].includes(codec?.codecName ?? '')
       ? result.value?.mediaStart : undefined;
     let firstPacket = true;
-    let cursor = 0, previousPts = -Infinity, primingPackets = 0;
+    let cursor = 0, previousPts = -Infinity, hiddenFrames = 0;
     const stats: ProbeSampleStats = { totalBytes: 0, count: 0, ticks: 0, firstPts: startPts, hasReorderedSamples: false };
     const packet = (sample: ProbeSample['sample']): ProbeSample => {
       if (mode === 'streams') {
@@ -260,9 +260,12 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
         // Map media time to the movie timeline, retaining negative decoder preroll.
         const sample = { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset };
+        const hiddenVideo = type === 'video' && result.value !== undefined &&
+          (sample.pts < startPts || sample.pts >= trackDuration);
+        if (hiddenVideo) hiddenFrames++;
         // Audio packets wholly before the edit's media start only prime the decoder.
         if (audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) {
-          primingPackets++;
+          hiddenFrames++;
           if (mode === 'frames') continue;
         }
         if (type !== 'subtitle' || !count || allPacked) {
@@ -282,6 +285,8 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
             const decoded = await decodeSamples.next();
             row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset;
           }
+          // Advance decoder DTS even for preroll; only visible pictures are reported.
+          if (mode === 'frames' && hiddenVideo) continue;
           if (mode !== 'streams') yield row;
           continue;
         }
@@ -305,7 +310,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         initialPadding: result.value && count
           ? Math.max(0, Math.round((result.value.mediaStart - firstPts) * (codec?.sampleRate ?? timescale) / timescale)) : 0
       }, index, 'mp4'),
-      ...(primingPackets ? { nb_read_frames: String(stats.count - primingPackets) } : {})
+      ...(hiddenFrames ? { nb_read_frames: String(stats.count - hiddenFrames) } : {})
     };
   }
   if (mode === 'packets') {

@@ -2652,10 +2652,14 @@ export function buildProbeResultFromDoc(
       const timecode = decodeMp4Timecode(desc.extraData, firstSample.data);
       if (timecode !== undefined) stream = { ...stream, tags: { ...stream.tags, timecode } };
     }
-    const timestampOffset = audioMediaStart === undefined ? 0 : firstPts - audioMediaStart;
-    const primingPackets = audioMediaStart === undefined ? 0 : materialized.samples.reduce(
-      (count, sample) => count + (sample.pts + sample.duration <= audioMediaStart ? 1 : 0), 0);
-    streams.push(primingPackets ? { ...stream, nb_read_frames: String(materialized.samples.length - primingPackets) } : stream);
+    const videoMediaStart = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") && track.type === "video"
+      ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
+    const mediaStart = videoMediaStart ?? audioMediaStart;
+    const timestampOffset = mediaStart === undefined ? 0 : firstPts - mediaStart;
+    const hiddenFrames = materialized.samples.reduce((count, sample) => count + (
+      audioMediaStart !== undefined && sample.pts + sample.duration <= audioMediaStart ||
+      videoMediaStart !== undefined && (sample.pts < videoMediaStart || sample.pts >= videoMediaStart + duration) ? 1 : 0), 0);
+    streams.push(hiddenFrames ? { ...stream, nb_read_frames: String(materialized.samples.length - hiddenFrames) } : stream);
     const w = stream.width, h = stream.height, sampleFormat = stream.sample_fmt;
 
     if (options.showPackets || options.showFrames) {
@@ -2692,7 +2696,9 @@ export function buildProbeResultFromDoc(
           });
         }
         firstPacket = false;
-        if (options.showFrames && track.type !== "data" && !(audioMediaStart !== undefined && s.pts + s.duration <= firstPts)) {
+        if (options.showFrames && track.type !== "data" &&
+          !(audioMediaStart !== undefined && s.pts + s.duration <= firstPts) &&
+          !(videoMediaStart !== undefined && (s.pts < firstPts || s.pts >= firstPts + duration))) {
           const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, firstPts - s.pts);
           const frame = skipTicks ? { ...s, pts: s.pts + skipTicks, dts: s.dts + skipTicks, duration: s.duration - skipTicks } : s;
           const ptsTime = (frame.pts / Math.max(1, track.timescale)).toFixed(6);

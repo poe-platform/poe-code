@@ -68,8 +68,16 @@ export function nistSphereAst(): MediaAstPlugin {
     detect: bytes => new TextDecoder().decode(bytes.subarray(0, 8)) === "NIST_1A\n",
     parse: parseNistSphere,
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseNistSphere(bytes, { ...options, decodeAudio: false }),
-        bytes.length, options.filename,
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      const doc = parseNistSphere(bytes, { ...options, budget, decodeAudio: false });
+      // FFprobe reads custom values as whitespace-delimited tokens.
+      for (const [name, value] of Object.entries(doc.metadata.custom)) {
+        budget.checkCpu();
+        let end = 0;
+        while (end < value.length && !" \t\n\r\v\f".includes(value[end]!)) end++;
+        doc.metadata.custom[name] = value.slice(0, end);
+      }
+      return buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "nistsphere", formatLongName: "NIST SPeech HEader REsources" });
     },
     serialize() { throw new Error("NIST SPHERE output is not supported"); }

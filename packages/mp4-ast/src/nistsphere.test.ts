@@ -46,3 +46,22 @@ it("enforces NIST input, header memory, decoded memory, duration and packet limi
   assert.equal(nistSphereAst().parse(fixture, { decodeAudio: false, limits: { maxMemoryBytes: 2048 } })
     .tracks[0]!.decodedAudio, undefined);
 });
+
+for (const separator of [" ", "\t", "\r", "\v", "\f"]) {
+  it(`stops probe tags at ${JSON.stringify(separator)} while retaining parsed metadata and PCM`, () => {
+    const bytes = Buffer.from(fixture);
+    bytes.fill(32, 16, 1024);
+    bytes.write(`channel_count -i 2\nsample_count -i 4\nsample_rate -i 8000\nsample_n_bytes -i 2\nsample_byte_format -s2 01\nsample_coding -s3 pcm\nspeaker -s8 Jo${separator}Smith\nnote -s3 A=B\nroom -i 5\nend_head\n`, 16);
+    const ast = nistSphereAst();
+    const doc = ast.parse(bytes);
+    assert.deepEqual(doc.metadata.custom, { speaker: `Jo${separator}Smith`, note: "A=B", room: "5" });
+    assert.deepEqual(doc.tracks[0]!.decodedAudio, ast.parse(fixture).tracks[0]!.decodedAudio);
+    assert.deepEqual(ast.probe(bytes).format.tags, { speaker: "Jo", note: "A=B", room: "5" });
+  });
+}
+
+it("enforces CPU and header memory budgets while probing NIST metadata", () => {
+  for (const limits of [{ maxCpuMs: -1 }, { maxMemoryBytes: 2047 }]) {
+    assert.throws(() => nistSphereAst().probe(fixture, { limits }), /Resource limit exceeded/);
+  }
+});

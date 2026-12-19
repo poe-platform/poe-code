@@ -357,6 +357,7 @@ function initializeSyncPrototypes(): void {
     this.braceProducts = undefined;
     this.commands = 0;
     this.iterations = 0;
+    this.getoptsPendingSteps = 0;
     this.bytes = 0;
     this.sourceBytes = 0;
     this.globstarEntries = 0;

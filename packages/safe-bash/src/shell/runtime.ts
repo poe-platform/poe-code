@@ -440,6 +440,8 @@ export class Budget {
   declare private _executionCleanup: ExecutionCleanup | undefined;
   declare commands: number;
   declare iterations: number;
+  directoryStackPendingSteps = 0;
+  getoptsPendingSteps = 0;
   declare bytes: number;
   declare sourceBytes: number;
   declare sourceContent: { revision: FuseRevision; chunks: Uint8Array[]; byteLength: number } | undefined;
@@ -9805,8 +9807,16 @@ export class Runtime {
       if (typeof value !== "string") throw new CommandFailure("getopts: arguments must be strings without NUL", 2);
       if (value.length > bytes || shellValueByteLength(value) > bytes) this.budget.fail("maxExpansionBytes");
       if (value.includes("\0")) throw new CommandFailure("getopts: arguments must be strings without NUL", 2);};
-    const checkpoint = async (): Promise<void> => {
+    const checkpoint = async (steps = 128): Promise<void> => {
       this.signal.throwIfAborted();
+      this.budget.getoptsPendingSteps += steps;
+      // Cached scans flush only a few steps; share their turn budget across calls.
+      if (this.budget.getoptsPendingSteps < 128 && !hasYieldCheckpoint(this.signal)) {
+        runInternalYieldCheckpoint(this.signal);
+        this.signal.throwIfAborted();
+        return;
+      }
+      this.budget.getoptsPendingSteps = 0;
       await yieldTurn(this.signal);
       this.signal.throwIfAborted();};
     if (!Array.isArray(context.args)) throw new CommandFailure("getopts: argument array required", 2);

@@ -22,7 +22,7 @@ for (const stdin of [false, true]) {
     expect(result.exitCode, diagnostic).toBe(0);
     const probe = JSON.parse(output);
     const frame = { width: 64, height: 48, sample_aspect_ratio: '4:3' };
-    expect(probe.frames).toEqual([frame, frame]);
+    expect(probe.frames).toEqual([{ ...frame, side_data_list: [{}] }, frame]);
     expect(probe.streams).toEqual([{ ...frame, display_aspect_ratio: '16:9' }]);
   });
 }

@@ -24,6 +24,7 @@ import { parseReadIntervals, readPacketIntervals } from "./read-intervals.js";
 import { formatProbeText, probeTextEquals, textChunks, xmlSection, iniSection, sexagesimalRow, prefixRow, isProbeText, probeJsonSteps, type ProbeOutputPart } from './probe-text.js';
 import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import { probeStoredOgg } from "./ogg-probe.js";
+import { probeOggOpusRecords } from "./ogg-records.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
 import { SourceAudioTags } from "./source-tags.js";
@@ -566,7 +567,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (k === "side_data_list" && Array.isArray(v)) {
         const fields = entryFilter.get(`${sectionName}_side_data`);
         if (fields === null || (fields === undefined && (allowed === null || allowed?.has(k)))) out[k] = v;
-        else if (fields?.size || sectionName === "packet" || sectionName === "stream" && fmt === "json") {
+        else if (fields?.size || sectionName === "packet" || sectionName === "frame" || sectionName === "stream" && fmt === "json") {
           // Text writers project each child only when they reach it, before output admission.
           out[k] = ["json", "ini", "xml"].includes(fmt) ? v.map(row => projectSideData(row, sectionName)) : v;
         }
@@ -1225,6 +1226,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     const flac = await probeOggFlacSource(source, probeOptions);
     if (flac) return flac;
     const ogg = await probeStoredOgg(source, context, budget, retain);
+    if (!onAudio && ogg.first.codec === "opus") return probeOggOpusRecords(source, ogg.index, probeOptions);
     return onAudio ? { oggRows: ogg.rows } : probeOggStreamMetadata(ogg.first, source.size, probeOptions);
   }
   let result: MediaProbeSourceRecords = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits });

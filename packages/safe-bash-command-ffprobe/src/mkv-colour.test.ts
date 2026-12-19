@@ -31,7 +31,7 @@ for (const mode of ["file", "stdin", "sync"]) {
     }
     expect(JSON.parse(output).streams).toEqual([{
       codec_name: "vp9", width: 32, height: 24, color_range: "tv",
-      color_space: "bt2020nc", color_transfer: "smpte2084", color_primaries: "bt2020"
+      color_space: "bt2020nc", color_transfer: "smpte2084", color_primaries: "bt2020", side_data_list: [{}]
     }]);
   });
 }

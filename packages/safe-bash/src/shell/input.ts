@@ -1676,6 +1676,24 @@ export class ShellInput implements ByteSource, CommandInput {
               scope.reserve(64, 1);
               return Object.freeze([Object.freeze({ start: 0, end: bytes.length, value: shellValue })]);
             }
+            // One raw default-IFS destination retains the whole interior verbatim.
+            if (raw && maximum === 1 && asciiStringValue !== undefined && ifs === " \t\n") {
+              scope.reserve(128, 2);
+              let start = 0;
+              let end = bytes.length;
+              let steps = 0;
+              while (start < end && (bytes[start] === 32 || bytes[start] === 9 || bytes[start] === 10)) {
+                start++;
+                if (++steps % 1024 === 0) { await yieldTurn(this.signal); assertOpen(); }
+              }
+              while (end > start && (bytes[end - 1] === 32 || bytes[end - 1] === 9 || bytes[end - 1] === 10)) {
+                end--;
+                if (++steps % 1024 === 0) { await yieldTurn(this.signal); assertOpen(); }
+              }
+              if (start === end) return Object.freeze([]);
+              scope.reserve(64, 1);
+              return Object.freeze([Object.freeze({ start, end, value: asciiStringValue.slice(start, end) })]);
+            }
             // Direct comparisons stay bounded for common IFS sets; larger sets use indexed membership below.
             if (asciiStringValue !== undefined && asciiStringValue.length <= 512 && (maximum === undefined || maximum > 0) && escapedByteOffsets.length === 0 && typeof ifs === "string" && ifs.length <= 3) {
               let asciiIfs = true;

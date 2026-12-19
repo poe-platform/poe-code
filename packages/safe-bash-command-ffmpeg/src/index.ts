@@ -14169,7 +14169,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const horizontalGrid = format.startsWith("yuv420") || format.startsWith("yuv422") ? 2 : 1;
                 const verticalGrid = format.startsWith("yuv420") ? 2 : 1;
                 const stopAtShortest = named.shortest === "1" || named.eof_action === "endall";
-                const mainFrames = stopAtShortest ? f0.slice(0, f1.length) : f0;
+                // Framesync ends one shared clock tick after the secondary's last PTS.
+                // Both streams lie on that clock, so only main PTS at or before it survive.
+                const lastOverlayPts = f1.at(-1)?.ptsSeconds ?? -Infinity;
+                const mainFrames = stopAtShortest
+                  ? f0.filter(frame => frame.ptsSeconds <= lastOverlayPts + 1e-9) : f0;
                 const overlaid: MediaVideoFrame[] = mainFrames.map((a, idx) => {
                   const b = named.eof_action === "pass" || named.repeatlast === "0"
                     ? f1[idx] : f1[Math.min(idx, f1.length - 1)];

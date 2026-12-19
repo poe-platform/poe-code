@@ -41,6 +41,7 @@ for (const [filter, expected] of cases) {
     });
     const errors: Uint8Array[] = [];
     const result = await executeWithVolume(createFfmpegCommand(), {
+      command: "ffmpeg",
       args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "yuv444p", "-video_size", "16x12",
         "-framerate", "4", "-i", "/in", "-vf", filter, "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
@@ -66,6 +67,7 @@ for (const filter of ["drawbox", "drawgrid"]) {
       const volume = Volume.fromJSON({ "/in": Buffer.alloc(16 * 12 * 3), "/out": "original" });
       const errors: Uint8Array[] = [];
       const result = await executeWithVolume(createFfmpegCommand(), {
+        command: "ffmpeg",
         args: ["-y", "-v", "error", "-f", "rawvideo", "-pixel_format", "yuv444p", "-video_size", "16x12",
           "-i", "/in", "-vf", `${filter}=${geometry}`, "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out"],
         cwd: "/", env: {}, signal: new AbortController().signal,

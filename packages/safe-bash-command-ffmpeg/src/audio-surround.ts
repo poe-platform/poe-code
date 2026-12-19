@@ -10,7 +10,8 @@ import { audioSpeakerMasks, parseAudioChannelLayout } from "./audio-channel-layo
 export async function surroundAudio(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number,
   filter: string, budget: MediaBudgetTracker, signal?: AbortSignal,
-  commands: readonly { sample: number; action: string; expression: string }[] = []
+  commands: readonly { sample: number; action: string; expression: string }[] = [],
+  inputChannelMask?: number
 ): Promise<{ channels: Float32Array[]; frameSize: number; channelMask: number }> {
   let size = 4096, lfe = true;
   let windowFunction = "hann";
@@ -20,7 +21,8 @@ export async function surroundAudio(
   let lfeLow = 128, lfeHigh = 256;
   let focus = 0, angle = 90;
   let outputLayout = parseAudioChannelLayout("5.1");
-  const inputLevels = [1, 1];
+  let inputLayout = parseAudioChannelLayout("stereo");
+  const inputLevels = [1, 1, 1];
   const outputLevels = { fl_out: 1, fr_out: 1, fc_out: 1, lfe_out: 1, bl_out: 1, br_out: 1, sl_out: 1, sr_out: 1, bc_out: 1 };
   const spread = {
     flx: 0.5, frx: 0.5, fcx: 0.5, blx: 0.5, brx: 0.5, slx: 0.5, srx: 0.5, bcx: 0.5,
@@ -36,7 +38,11 @@ export async function surroundAudio(
       }
       outputLayout = layout;
     } else if (key === "chl_in") {
-      if (parseAudioChannelLayout(value).join("+") !== "FL+FR") throw new Error("surround: supported input layout is stereo");
+      const layout = parseAudioChannelLayout(value);
+      if (!["FL+FR", "FL+FR+LFE"].includes(layout.join("+"))) {
+        throw new Error("surround: supported input layouts are stereo and 2.1");
+      }
+      inputLayout = layout;
     } else if (key === "level_in" || key === "level_out") {
       const number = parseFilterExpression(value, "surround", { min: 0, max: 10, default: 1 });
       if (!Number.isFinite(number) || number < 0 || number > 10) {
@@ -51,6 +57,7 @@ export async function surroundAudio(
       }
       // Absent speakers validate their gains but have no samples to scale.
       if (key === "fl_in" || key === "fr_in") inputLevels[key === "fl_in" ? 0 : 1] = Math.fround(number);
+      else if (key === "lfe_in") inputLevels[2] = Math.fround(number);
       else if (Object.hasOwn(outputLevels, key)) outputLevels[key as keyof typeof outputLevels] = Math.fround(number);
     } else if (key === "focus") {
       const number = parseFilterExpression(value, "surround", { min: -1, max: 1, default: 0 });
@@ -125,7 +132,11 @@ export async function surroundAudio(
   }
   if (lfeLow >= lfeHigh) throw new Error(`surround: low cutoff ${lfeLow} must be less than high cutoff ${lfeHigh}`);
   if (size % 4 !== 0) throw new Error("surround: unsupported transform size");
-  if (channels.length !== 2) throw new Error("surround: stereo input required");
+  const inputMask = inputLayout.reduce((mask, speaker) => mask + audioSpeakerMasks[speaker]!, 0);
+  if (channels.length !== inputLayout.length || (inputChannelMask && inputChannelMask !== inputMask)) {
+    throw new Error(`surround: input must use ${inputLayout.join("+")} layout`);
+  }
+  const inputLfe = inputLayout.includes("LFE");
   // Global spreads override speaker options regardless of argument order.
   // LFE has zero exponents by default and only global options change them.
   const outputChannels = outputLayout.length;
@@ -140,10 +151,10 @@ export async function surroundAudio(
   const length = channels[0]!.length;
   const hop = Math.max(1, Math.trunc(size * (1 - windowOverlap)));
   const scratchLength = (size & (size - 1)) === 0 ? 0 : 4 * 2 ** Math.ceil(Math.log2(2 * size - 1));
-  // Output and overlap planes for each channel, two complex input transforms,
+  // Output and overlap planes for each channel, one complex transform per input,
   // one complex inverse workspace, the window, and float FFT cosine tables.
   const cosineLength = scratchLength ? 0 : size / 4 + 1;
-  budget.allocateMemory(length * outputChannels * 4 + size * (outputChannels * 4 + 6 * 8 + 4) + scratchLength * 8 + cosineLength * 4);
+  budget.allocateMemory(length * outputChannels * 4 + size * (outputChannels * 4 + (channels.length * 2 + 2) * 8 + 4) + scratchLength * 8 + cosineLength * 4);
   // Only intermediate strengths need history; both endpoints use current factors.
   const smoothingLength = smooth > 0 && smooth < 1 ? size / 2 + 1 : 0;
   budget.allocateMemory(outputChannels * smoothingLength * 4);
@@ -195,7 +206,7 @@ export async function surroundAudio(
         setOption(action, expression.trim());
       } catch { /* Native keeps the previous value after a rejected command. */ }
     }
-    for (let c = 0; c < 2; c++) {
+    for (let c = 0; c < channels.length; c++) {
       for (let i = 0; i < size; i++) real[c]![i] = f(f(f(channels[c]![start - (size - hop) + i] ?? 0) * window[i]!) * inputLevels[c]!);
       imaginary[c]!.fill(0);
       if (scratch) transform(real[c]!, imaginary[c]!, false, scratch);
@@ -247,19 +258,22 @@ export async function surroundAudio(
         const vertical = speaker === "LFE" || speaker === "SL" || speaker === "SR" ? f(1 - Math.abs(y))
           : speaker === "BC" ? f(f(1 - y) * 0.5)
           : speaker === "BL" || speaker === "BR" ? f(1 - front) : front;
-        let factor = f(f(Math.pow(horizontal, spreadX[c]!)) * f(Math.pow(vertical, spreadY[c]!)));
+        // The 2.1 path retains LFE independently of soundfield position and spread.
+        let factor = speaker === "LFE" && inputLfe ? 1
+          : f(f(Math.pow(horizontal, spreadX[c]!)) * f(Math.pow(vertical, spreadY[c]!)));
         if (smoothingLength) {
           const history = smoothedFactors[c]!;
           factor = f(f(smooth * factor) + f(f(1 - smooth) * history[n]!));
           history[n] = factor;
         }
-        const lowpass = !lfe || !hasLfe || n >= high ? 0 : n < low ? 1
+        const lowpass = inputLfe || !lfe || !hasLfe || n >= high ? 0 : n < low ? 1
           : f(0.5 * f(1 + f(Math.cos(f(f(pi * f(low - n)) / f(low - high))))));
-        const bass = f(lowpass * center);
+        const bass = inputLfe ? f(Math.hypot(f(real[2]![n]!), f(imaginary[2]![n]!))) : f(lowpass * center);
         const total = f(Math.hypot(lm, rm));
         // Subtract bass before distributing energy to front/rear speakers; center is unchanged.
-        const magnitude = f((speaker === "LFE" ? bass : speaker === "FC" ? center : lfeMode ? f(total - bass) : total) * factor);
-        const phaseOut = centerSpeaker ? centerPhase : leftSpeaker ? lp : rp;
+        const magnitude = f((speaker === "LFE" ? bass : speaker === "FC" ? center : lfeMode && !inputLfe ? f(total - bass) : total) * factor);
+        const phaseOut = speaker === "LFE" && inputLfe ? phaseAngle(f(imaginary[2]![n]!), f(real[2]![n]!))
+          : centerSpeaker ? centerPhase : leftSpeaker ? lp : rp;
         outReal[n] = f(magnitude * f(Math.cos(phaseOut)));
         outImaginary[n] = n === 0 || n === size / 2 ? 0 : f(magnitude * f(Math.sin(phaseOut)));
         if (n > 0 && n < size / 2) {

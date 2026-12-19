@@ -16234,11 +16234,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         continue;
                       }
                       if (filterName === "surround") {
-                        if (filteredChannelMask && filteredChannelMask !== 3) throw new Error("surround: stereo input required");
                         const commands = audioCommands.filter(command => command.target === "surround" || command.target === filterTarget)
                           .sort((a, b) => a.sample - b.sample);
                         audioCommands = audioCommands.filter(command => command.target !== "surround" && command.target !== filterTarget);
-                        const surround = await surroundAudio(stretched, origRate, trimmed, budget, context.signal, commands);
+                        const surround = await surroundAudio(stretched, origRate, trimmed, budget, context.signal, commands, filteredChannelMask);
                         stretched = surround.channels;
                         const length = stretched[0]?.length ?? 0;
                         budget.allocateMemory(Math.ceil(length / surround.frameSize) * 32);

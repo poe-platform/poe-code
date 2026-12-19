@@ -207,7 +207,8 @@ function capacity(
   };
 }
 
-function codewords(bits: number[], version: number, level: number, micro: boolean): number[] {
+function* codewords(bits: number[], version: number, level: number, micro: boolean): Generator<void, number[], void> {
+  yield;
   const cap = capacity(version, level, micro);
   put(bits, 0, Math.min(cap.bits - bits.length, micro ? version * 2 + 1 : 4));
   while (bits.length < cap.bits && bits.length % 8) bits.push(0);
@@ -228,6 +229,7 @@ function codewords(bits: number[], version: number, level: number, micro: boolea
     longCount = bytes.length % cap.blocks;
   let offset = 0;
   for (let i = 0; i < cap.blocks; i++) {
+    yield;
     const length = shortLength + (i >= cap.blocks - longCount ? 1 : 0);
     const block = bytes.subarray(offset, offset + length);
     offset += length;
@@ -264,11 +266,12 @@ function maskBit(mask: number, x: number, y: number): boolean {
   );
 }
 
-function penalty(grid: boolean[][]): number {
+function* penalty(grid: boolean[][]): Generator<void, number, void> {
   const n = grid.length;
   let score = 0,
     dark = 0;
-  for (let y = 0; y < n; y++)
+  for (let y = 0; y < n; y++) {
+    if (y % 16 === 0) yield;
     for (let x = 0; x < n; x++) {
       if (grid[y]![x]) dark++;
       if (
@@ -280,8 +283,10 @@ function penalty(grid: boolean[][]): number {
       )
         score += 3;
     }
+  }
   for (let axis = 0; axis < 2; axis++)
     for (let i = 0; i < n; i++) {
+      if (i % 16 === 0) yield;
       const line = Array.from({ length: n }, (_, j) => (axis ? grid[j]![i]! : grid[i]![j]!));
       let run = 1;
       for (let j = 1; j <= n; j++) {
@@ -318,7 +323,8 @@ function penalty(grid: boolean[][]): number {
   return score;
 }
 
-function matrix(bits: number[], version: number, level: number, micro: boolean): boolean[][] {
+function* matrix(bits: number[], version: number, level: number, micro: boolean): Generator<void, boolean[][], void> {
+  yield;
   const n = micro ? 9 + version * 2 : 17 + version * 4;
   const base = Array.from({ length: n }, () => Array<boolean>(n).fill(false));
   const fixed = Array.from({ length: n }, () => Array<boolean>(n).fill(false));
@@ -391,6 +397,7 @@ function matrix(bits: number[], version: number, level: number, micro: boolean):
   let bit = 0,
     upward = true;
   for (let right = n - 1; right > 0; right -= 2) {
+    yield;
     if (!micro && right === 6) right--;
     for (let row = 0; row < n; row++) {
       const y = upward ? n - 1 - row : row;
@@ -401,11 +408,13 @@ function matrix(bits: number[], version: number, level: number, micro: boolean):
   let best = base,
     bestScore = micro ? -Infinity : Infinity;
   for (let mask = 0; mask < (micro ? 4 : 8); mask++) {
-    const grid = base.map((row, y) =>
-      row.map((value, x) =>
+    const grid: boolean[][] = [];
+    for (let y = 0; y < n; y++) {
+      if (y % 16 === 0) yield;
+      grid.push(base[y]!.map((value, x) =>
         fixed[y]![x] ? value : value !== maskBit(micro ? [1, 4, 6, 7][mask]! : mask, x, y)
-      )
-    );
+      ));
+    }
     if (micro) {
       const type =
         version === 1 ? 0 : version === 2 ? 1 + level : version === 3 ? 3 + level : 5 + level;
@@ -432,7 +441,7 @@ function matrix(bits: number[], version: number, level: number, micro: boolean):
         b += Number(grid[i]![n - 1]);
       }
       score = Math.min(a, b) * 16 + Math.max(a, b);
-    } else score = penalty(grid);
+    } else score = yield* penalty(grid);
     if (micro ? score > bestScore : score < bestScore) {
       best = grid;
       bestScore = score;
@@ -472,7 +481,7 @@ export function* encodeQrSteps(
     if (cached && cached.length <= cap.bits)
       return {
         version,
-        modules: matrix(codewords(cached.slice(), version, level, micro), version, level, micro)
+        modules: yield* matrix(yield* codewords(cached.slice(), version, level, micro), version, level, micro)
       };
   }
   throw new QrEncodingError("Input does not fit the requested QR symbol");

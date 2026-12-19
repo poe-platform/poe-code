@@ -31,7 +31,8 @@ export async function renderQr(
   symbol: QrSymbol,
   options: RenderOptions,
   maxMemoryBytes: number,
-  reserve?: (bytes: number) => void
+  reserve?: (bytes: number) => void,
+  checkBudget?: () => void
 ): Promise<Uint8Array> {
   const { type, size, margin, dpi, foreground: fg, background: bg } = options;
   const n = symbol.modules.length,
@@ -61,6 +62,7 @@ export async function renderQr(
       const stride = Math.ceil(pixels / 8);
       const bitmap = new Uint8Array(stride * pixels).fill(0xff);
       for (let y = 0; y < pixels; y++) {
+        checkBudget?.();
         for (let x = 0; x < pixels; x++) {
           if (dark(Math.floor(x / size), Math.floor(y / size))) {
             const i = y * stride + (x >>> 3);
@@ -71,9 +73,11 @@ export async function renderQr(
       return encodeBitmapPng(pixels, pixels, bitmap, fg, bg, ppm);
     }
     const data = new Uint8Array(pixels * pixels * 4);
-    for (let y = 0; y < pixels; y++)
+    for (let y = 0; y < pixels; y++) {
+      checkBudget?.();
       for (let x = 0; x < pixels; x++)
         data.set(dark(Math.floor(x / size), Math.floor(y / size)) ? fg : bg, (y * pixels + x) * 4);
+    }
     return encodeImage(
       {
         width: pixels,
@@ -96,6 +100,7 @@ export async function renderQr(
       color.slice(0, 3).map(value => value.toString(16).padStart(2, "0")).join("");
     text = `/* XPM */\nstatic const char *const qrcode_xpm[] = {\n/* width height ncolors chars_per_pixel */\n"${pixels} ${pixels} 2 1",\n/* colors */\n"F c #${hex(fg)}",\n"B c #${hex(bg)}",\n/* pixels */\n`;
     for (let y = 0; y < width; y++) {
+      checkBudget?.();
       let row = "";
       for (let x = 0; x < width; x++) row += (dark(x, y) ? "F" : "B").repeat(size);
       for (let repeat = 0; repeat < size; repeat++) {
@@ -117,6 +122,7 @@ export async function renderQr(
       text += `\t\t<path style="stroke:${color(fg)}${fg[3] === 255 ? "" : `;stroke-opacity:${opacity(fg)}`}" transform="translate(${margin},${margin}.5)" d="`;
     else text += `\t\t<g id="Pattern" transform="translate(${margin},${margin})">\n`;
     for (let y = 0; y < n; y++) {
+      checkBudget?.();
       for (let x = 0; x < n; x++) {
         if (!symbol.modules[y]![x]) continue;
         const start = x;
@@ -136,13 +142,16 @@ export async function renderQr(
         .map((v) => v / 255)
         .join(" ");
     text = `%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 ${pixels} ${pixels}\n%%EndComments\n${rgb(bg)} setrgbcolor\n0 0 ${pixels} ${pixels} rectfill\n${rgb(fg)} setrgbcolor\n`;
-    for (let y = 0; y < n; y++)
+    for (let y = 0; y < n; y++) {
+      checkBudget?.();
       for (let x = 0; x < n; x++)
         if (symbol.modules[y]![x])
           text += `${(x + margin) * size} ${(width - y - margin - 1) * size} ${size} ${size} rectfill\n`;
+    }
     text += "showpage\n%%EOF\n";
   } else if (type === "ASCII" || type === "ASCIIi") {
     for (let y = 0; y < width; y++) {
+      checkBudget?.();
       for (let x = 0; x < width; x++) text += dark(x, y) !== (type === "ASCIIi") ? "##" : "  ";
       text += "\n";
     }
@@ -150,6 +159,7 @@ export async function renderQr(
     const white = type === "ANSI" ? "\x1b[47m" : "\x1b[48;5;231m",
       black = type === "ANSI" ? "\x1b[40m" : "\x1b[48;5;16m";
     for (let y = 0; y < width; y++) {
+      checkBudget?.();
       text += white;
       let previous = false;
       for (let x = 0; x < width; x++) {
@@ -167,6 +177,7 @@ export async function renderQr(
       : type.startsWith("ANSI") ? "\x1b[40;37;1m" : "";
     // The vertical quiet zone uses whole terminal rows, each two modules high.
     for (let y = margin % 2; y < width; y += 2) {
+      checkBudget?.();
       text += colors;
       for (let x = 0; x < width; x++) {
         const top = dark(x, y) !== inverted,

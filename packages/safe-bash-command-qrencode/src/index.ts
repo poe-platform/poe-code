@@ -11,7 +11,7 @@ import {
   type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { isFsError } from "safe-bash-contracts/errors";
-import { yieldTurn, drainCooperativeSteps } from "safe-bash-contracts/yield";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   QrEncodingError,
   encodeQrSteps,
@@ -201,18 +201,29 @@ async function* symbols(
   data: Uint8Array,
   options: EncodeOptions,
   structured: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  checkBudget: () => void
 ): AsyncGenerator<QrSymbol> {
+  const encode = async (input: Uint8Array, encoding: EncodeOptions): Promise<QrSymbol> => {
+    const steps = encodeQrSteps(input, encoding);
+    for (;;) {
+      checkBudget();
+      const next = steps.next();
+      if (next.done) return next.value;
+      await yieldTurn(signal);
+    }
+  };
+  checkBudget();
   await yieldTurn(signal);
   if (!structured) {
-    yield await drainCooperativeSteps(encodeQrSteps(data, options), signal);
+    yield await encode(data, options);
     return;
   }
   try {
-    yield await drainCooperativeSteps(encodeQrSteps(data, { ...options, strict: true }), signal);
+    yield await encode(data, { ...options, strict: true });
     return;
   } catch (error) {
-    signal.throwIfAborted();
+    checkBudget();
     if (!(error instanceof QrEncodingError))
       throw error; /* Split a payload that does not fit one symbol. */
   }
@@ -227,17 +238,14 @@ async function* symbols(
     while (low < high) {
       const length = Math.ceil((low + high) / 2);
       try {
-        await drainCooperativeSteps(
-          encodeQrSteps(data.subarray(offset, offset + length), {
-            ...options,
-            strict: true,
-            append: [0, 16, parity]
-          }),
-          signal
-        );
+        await encode(data.subarray(offset, offset + length), {
+          ...options,
+          strict: true,
+          append: [0, 16, parity]
+        });
         low = length;
       } catch (error) {
-        signal.throwIfAborted();
+        checkBudget();
         if (!(error instanceof QrEncodingError)) throw error;
         high = length - 1;
       }
@@ -257,14 +265,11 @@ async function* symbols(
   }
   for (let index = 0; index < parts.length; index++) {
     await yieldTurn(signal);
-    yield await drainCooperativeSteps(
-      encodeQrSteps(parts[index]!, {
-        ...options,
-        strict: true,
-        append: [index, parts.length, parity]
-      }),
-      signal
-    );
+    yield await encode(parts[index]!, {
+      ...options,
+      strict: true,
+      append: [index, parts.length, parity]
+    });
   }
 }
 
@@ -287,6 +292,19 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
       };
       let releaseEncoding: (() => void) | undefined;
       let admissionFailed = false;
+      let executionFailed = false;
+      let executionReason: unknown;
+      const checkBudget = () => {
+        if (executionFailed) throw executionReason;
+        try {
+          context.signal.throwIfAborted();
+          context.checkBudget?.();
+        } catch (error) {
+          executionFailed = true;
+          executionReason = error;
+          throw error;
+        }
+      };
       const reserve = (bytes: number) => {
         try {
           return context.memoryBudget?.reserve(bytes);
@@ -392,7 +410,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         }
         let outputBytes = 0;
         let i = 0;
-        for await (const code of symbols(data, parsed.encode, parsed.structured, context.signal)) {
+        for await (const code of symbols(data, parsed.encode, parsed.structured, context.signal, checkBudget)) {
           let name = parsed.output;
           if (name !== undefined && parsed.structured) {
             const ext = type === "PNG" || type === "SVG" || type === "EPS" || type === "XPM" ? "." + type.toLowerCase() : ".txt";
@@ -402,6 +420,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           if (parsed.verbose)
             await writeBytes(context.stderr, new TextEncoder().encode(`File: ${name ?? "(stdout)"}, Version: ${code.version}\n`), context.signal);
           await yieldTurn(context.signal);
+          checkBudget();
           let releaseOutput: (() => void) | undefined;
           try {
             const output = await renderQr(
@@ -411,10 +430,12 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
               bytes => {
                 releaseOutput = reserve(bytes);
                 context.signal.throwIfAborted();
-              }
+              },
+              checkBudget
             );
             outputBytes += output.length;
             if (outputBytes > limits.maxOutputBytes) throw new Error("QR output exceeds byte limit");
+            checkBudget();
             if (name !== undefined && (parsed.structured || name !== "-")) {
               if (!name) return fail("Failed to create file: \nNo such file or directory");
               await writeFileOutput(context, output, (bytes) =>
@@ -430,6 +451,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         }
         return { exitCode: 0 };
       } catch (error) {
+        if (executionFailed) throw executionReason;
         if (admissionFailed) throw error;
         context.signal.throwIfAborted();
         if (

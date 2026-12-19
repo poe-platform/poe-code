@@ -6,7 +6,7 @@ import { parseFlv, probeFlv } from "./index.js";
 // Recorded FFprobe 5.1.4 frame=nb_samples results for the retained FLV fixtures.
 for (const [file, count, samples, duration] of [
   ["aac-lc.flv", 88, 1024, 23],
-  ["mp3.flv", 78, 1152, 1152 / 44100 * 1000],
+  ["mp3.flv", 78, 1152, 26],
   ["g711-alaw.flv", 1, 256, 32],
   ["g711-mulaw.flv", 1, 256, 32]
 ] as const) {

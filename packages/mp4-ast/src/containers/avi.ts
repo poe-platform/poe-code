@@ -985,7 +985,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         audioSamples.push({
           offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
-          duration: frame.count / frame.rate * 1000, size: payload.byteLength,
+          duration: Math.floor(frame.count * 1000 / frame.rate), size: payload.byteLength,
           decodedSampleCount: frame.count,
           isKeyframe: true, sampleDescriptionIndex: 1
         });

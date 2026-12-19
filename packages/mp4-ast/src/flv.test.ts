@@ -7,14 +7,36 @@ it("discovers and copies native FLV MP3 packets without AAC headers", () => {
   // ffmpeg -f lavfi -i testsrc2=s=64x48:r=5:d=2 -f lavfi -i sine=f=880:r=44100:d=2
   // -c:v flv1 -threads 1 -c:a libmp3lame mp3.flv
   const source = new Uint8Array(readFileSync(new URL("./fixtures/mp3.flv", import.meta.url)));
-  const doc = parseFlv(source);
+  const options = { limits: {
+    maxMemoryBytes: 8388608, maxInputBytes: source.length, maxOutputBytes: 65536, maxCpuMs: 1000
+  } };
+  const doc = parseFlv(source, options);
   const audio = doc.tracks.find(track => track.type === "audio")!;
   assert.ok(audio);
   assert.equal(audio.codecDescriptions[0]!.codecName, "mp3");
   assert.equal(audio.codecDescriptions[0]!.sampleRate, 44100);
   assert.equal(audio.codecDescriptions[0]!.channels, 1);
   assert.equal(audio.samples.length, 78);
-  assert.ok(Math.abs(audio.samples[0]!.duration - 1152 / 44100 * 1000) < 0.001);
+  assert.ok(audio.samples.every(sample => sample.duration === 26));
+  // Recorded FFprobe 5.1.4 timestamps: keep the original FLV clock, including 27ms gaps.
+  const timestamps = [
+    0, 26, 52, 78, 104, 131, 157, 183, 209, 235, 261, 287, 313,
+    340, 366, 392, 418, 444, 470, 496, 522, 549, 575, 601, 627, 653,
+    679, 705, 731, 757, 784, 810, 836, 862, 888, 914, 940, 966, 993,
+    1019, 1045, 1071, 1097, 1123, 1149, 1175, 1202, 1228, 1254, 1280, 1306, 1332,
+    1358, 1384, 1411, 1437, 1463, 1489, 1515, 1541, 1567, 1593, 1620, 1646, 1672,
+    1698, 1724, 1750, 1776, 1802, 1829, 1855, 1881, 1907, 1933, 1959, 1985, 2011
+  ];
+  assert.equal(audio.timescale, 1000);
+  assert.deepEqual(audio.samples.map(sample => sample.dts), timestamps);
+  assert.deepEqual(audio.samples.map(sample => sample.pts), timestamps);
+  const packets = probeFlv(source, { ...options, showPackets: true }).packets!
+    .filter(packet => packet.codec_type === "audio");
+  assert.equal(packets.length, 78);
+  for (const packet of packets) {
+    assert.equal(packet.duration, 26);
+    assert.equal(packet.duration_time, "0.026000");
+  }
   const output = serializeFlv({ ...doc, tracks: [audio] });
   assert.equal(output[24]! >>> 4, 2, "first audio tag is MP3, without a sequence header");
   const copied = parseFlv(output).tracks[0]!;

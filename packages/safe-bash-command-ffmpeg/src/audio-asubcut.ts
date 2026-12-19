@@ -5,7 +5,8 @@ import { parseFilterExpressionSteps } from "./filter-expression.js";
 export async function cutSubAudio(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number, filter: string,
   codec: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal,
-  frames: readonly { start: number; end: number; pts: number; pos?: number | undefined }[] = [{ start: 0, end: channels[0]?.length ?? 0, pts: 0 }]
+  frames: readonly { start: number; end: number; pts: number; pos?: number | undefined }[] = [{ start: 0, end: channels[0]?.length ?? 0, pts: 0 }],
+  commands: readonly { sample: number; action: string; expression: string }[] = []
 ): Promise<Float64Array[]> {
   async function evaluate(value: string, label: string, variables: Record<string, number>, registers?: Float64Array, randomStates?: BigUint64Array[]): Promise<number> {
     signal?.throwIfAborted();
@@ -30,6 +31,28 @@ export async function cutSubAudio(
   const defaults = { cutoff: 20, order: 10, level: 1 };
   const options = { ...defaults };
   const ranges = { cutoff: [2, 200], order: [3, 20], level: [0, 1] };
+  const readLevel = async (value: string): Promise<number> => {
+    signal?.throwIfAborted();
+    budget.checkCpu();
+    budget.allocateMemory(value.length * 2);
+    const expression = parseFilterExpressionSteps(value, "asubcut", {
+      min: 0, max: 1, default: defaults.level, none: 0, all: -1
+    });
+    try {
+      for (;;) {
+        let step: IteratorResult<void, number>;
+        try { step = expression.next(); }
+        catch { return NaN; } // Invalid runtime expressions leave the level unchanged.
+        if (step.done) return step.value;
+        await yieldTurn(signal);
+        signal?.throwIfAborted();
+        budget.checkCpu();
+      }
+    } finally {
+      expression.return(0);
+      budget.releaseMemory(value.length * 2);
+    }
+  };
   const names = Object.keys(options) as (keyof typeof options)[];
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
@@ -94,6 +117,8 @@ export async function cutSubAudio(
   }
   let work = 0;
   for (const samples of output) {
+    let level = options.level;
+    let nextCommand = 0;
     for (const [section, coefficients] of sections.entries()) {
       const [b0, b1, b2, a1, a2] = coefficients.map(round);
       let state0 = 0;
@@ -106,9 +131,20 @@ export async function cutSubAudio(
           budget.checkCpu();
         }
         while (frameIndex + 1 < frames.length && i >= frames[frameIndex]!.end) frameIndex++;
+        if (section === 0) while (nextCommand < commands.length && commands[nextCommand]!.sample <= i) {
+          const command = commands[nextCommand++]!;
+          if (++work % 1024 === 0) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+          }
+          if (command.action !== "level") continue;
+          const value = await readLevel(command.expression);
+          if (Number.isFinite(value) && value >= 0 && value <= 1) level = value;
+        }
         // Generic bypass preserves each section's history without consuming input.
         if (!enabled[frameIndex]) continue;
-        const input = section === 0 ? round(round(samples[i]!) * options.level) : samples[i]!;
+        const input = section === 0 ? round(round(samples[i]!) * level) : samples[i]!;
         const value = round(round(input * b0!) + state0);
         state0 = round(round(round(b1! * input) + state1) + round(a1! * value));
         state1 = round(round(b2! * input) + round(a2! * value));

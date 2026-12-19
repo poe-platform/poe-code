@@ -15756,6 +15756,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             || target === "adelay" || target?.startsWith("adelay@")
                             || target === "amix" || target?.startsWith("amix@")
                             || ["level", "shift", "order"].includes(action!) && ["afreqshift", "aphaseshift"].some(name => target === name || target?.startsWith(`${name}@`))
+                            || action === "level" && (target === "asubcut" || target?.startsWith("asubcut@"))
                             || action === "wet" && (target === "asubboost" || target?.startsWith("asubboost@"))
                             || action === "strength" && (target === "virtualbass" || target?.startsWith("virtualbass@"))
                             || ["mm", "cm", "m", "dry", "wet", "temp", "enable"].includes(action!) && (target === "compensationdelay" || target?.startsWith("compensationdelay@"))
@@ -16941,7 +16942,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             start = end;
                           }
                         }
-                        stretched = await cutSubAudio(stretched, origRate, trimmed, t.codecDescriptions[0]?.codecName, budget, context.signal, audioTimestamps);
+                        const commands = audioCommands.filter(command => command.target === "asubcut" || command.target === filterTarget)
+                          .sort((a, b) => a.sample - b.sample);
+                        audioCommands = audioCommands.filter(command => command.target !== "asubcut" && command.target !== filterTarget);
+                        stretched = await cutSubAudio(stretched, origRate, trimmed, t.codecDescriptions[0]?.codecName, budget, context.signal, audioTimestamps, commands);
                       } else if (["highpass", "lowpass", "bandpass", "bandreject", "equalizer", "bass", "lowshelf", "treble", "highshelf"].includes(filterName)) {
                         if (!audioTimestamps) {
                           audioTimestamps = [];

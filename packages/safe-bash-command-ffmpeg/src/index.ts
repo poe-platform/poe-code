@@ -158,6 +158,7 @@ import { parseTempo, tempoHelp } from "./audio-tempo.js";
 import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame } from "./scale.js";
+import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
 import { epxFrame } from "./epx.js";
@@ -3521,6 +3522,8 @@ async function applyVideoFilterChain(
             data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, named.flags)
           };
         }
+        const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal);
+        if (yuvScaled) return yuvScaled;
         const resized = resizeImage(makeRgbaImg(f.width, f.height, f.data), {
           width: targetW,
           height: targetH,

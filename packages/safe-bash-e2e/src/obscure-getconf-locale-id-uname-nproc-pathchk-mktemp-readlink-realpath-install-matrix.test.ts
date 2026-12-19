@@ -168,7 +168,7 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
           'noexpr="^[nN]"',
           'd_fmt="%m/%d/%y"',
           't_fmt="%H:%M:%S"',
-          "grouping=-1",
+          "grouping=3",
           "---",
           "LC_CTYPE",
           'charmap="ANSI_X3.4-1968"',
@@ -178,10 +178,11 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
           "LC_MESSAGES",
           'yesexpr="^[yY]"',
           'noexpr="^[nN]"',
-          'yesstr="yes"',
-          'nostr="no"',
+          'yesstr=""',
+          'nostr=""',
+          'messages-codeset="UTF-8"',
           "---",
-          "locale: C               archive: /usr/lib/locale/locale-archive",
+          "locale: C               profile: virtual",
           "  codeset | UTF-8",
           "",
         ].join("\n"),
@@ -189,7 +190,7 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
 
       const bad = await h.exec("locale unknown_keyword_xyz");
       assert.equal(bad.exitCode, 1);
-      assert.match(bad.stderr, /Unknown keyword 'unknown_keyword_xyz'/);
+      assert.equal(bad.stderr, 'locale: unknown name "unknown_keyword_xyz"\n');
     });
   });
 

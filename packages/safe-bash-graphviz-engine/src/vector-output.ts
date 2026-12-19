@@ -149,6 +149,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
       : [];
   const add = (
     attributes: Attributes,
+    id: string,
     label: string,
     shape: "rect" | "poly" | "circle",
     points: number[][],
@@ -168,7 +169,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
     const coords = points.map((point) => point.map((value) => Math.round(value * scale)));
     if (client)
       lines.push(
-        `<area shape="${shape}"${href ? ` href="${xml(href)}"` : ""}${attributes.target ? ` target="${xml(attributes.target)}"` : ""} title="${xml(title)}" alt="" coords="${coords.flat().join(",")}"${wrapped ? " /" : ""}>`
+        `<area shape="${shape}"${href ? ` href="${xml(href)}"` : ""}${attributes.target ? ` target="${xml(attributes.target)}"` : ""} title="${xml(title)}" alt="" coords="${coords.flat().join(",")}" id="${xml(id)}"${wrapped ? " /" : ""}>`
       );
     else if (href) {
       // Server-map URLs occupy one token; encode whitespace rather than emitting new directives.
@@ -181,12 +182,14 @@ export function imageMap(graph: GraphLayout, format: string): string {
     }
   };
   // More specific regions precede the graph's default link.
-  for (const node of graph.nodes) {
+  for (const [index, node] of graph.nodes.entries()) {
+    const id = node.attributes.id || `node${index + 1}`;
     const shape = node.attributes.shape ?? "ellipse";
     const vertices = polygonVertices(node.attributes, node.width, node.height);
     if (vertices)
       add(
         node.attributes,
+        id,
         node.attributes.label ?? node.id,
         "poly",
         vertices.map((point) => [node.x + point.x, node.y + point.y]),
@@ -196,6 +199,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
       if (!rectangles && node.width === node.height) {
         add(
           node.attributes,
+          id,
           node.attributes.label ?? node.id,
           "circle",
           [[node.x, node.y, node.width / 2]],
@@ -207,10 +211,11 @@ export function imageMap(graph: GraphLayout, format: string): string {
         node.x + (node.width / 2) * Math.cos((i * Math.PI) / 10),
         node.y + (node.height / 2) * Math.sin((i * Math.PI) / 10)
       ]);
-      add(node.attributes, node.attributes.label ?? node.id, "poly", points, node.id);
+      add(node.attributes, id, node.attributes.label ?? node.id, "poly", points, node.id);
     } else
       add(
         node.attributes,
+        id,
         node.attributes.label ?? node.id,
         "rect",
         [
@@ -220,9 +225,10 @@ export function imageMap(graph: GraphLayout, format: string): string {
         node.id
       );
   }
-  for (const edge of graph.edges) {
+  for (const [index, edge] of graph.edges.entries()) {
     if (edge.attributes.style?.includes("invis")) continue;
     const a = edge.attributes;
+    const id = a.id || `edge${index + 1}`;
     // Endpoint/label links take precedence over the general edge link.
     for (const kind of ["head", "tail", "label"] as const) {
       const label = kind === "label" ? a.label : a[`${kind}label`];
@@ -236,7 +242,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
       const size = Math.max(1, Number(a.fontsize) || 14);
       const halfWidth = label ? label.length * size * 0.35 : 4;
       const halfHeight = label ? size * 0.6 : 4;
-      add(attributes, label ?? "", "rect", [
+      add(attributes, `${id}-${kind === "label" ? "label" : `${kind}label`}`, label ?? "", "rect", [
         [point.x - halfWidth, point.y - halfHeight],
         [point.x + halfWidth, point.y + halfHeight]
       ]);
@@ -251,6 +257,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
           target: a.edgetarget ?? a.target ?? "",
           tooltip: a.edgetooltip ?? a.tooltip ?? a.label ?? ""
         },
+        id,
         edge.attributes.label ?? `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`,
         "rect",
         [
@@ -260,18 +267,24 @@ export function imageMap(graph: GraphLayout, format: string): string {
       );
     }
   }
-  for (const cluster of graph.clusters)
-    add(cluster.attributes, cluster.attributes.label ?? cluster.id, "rect", [
-      [cluster.x, cluster.y],
-      [cluster.x + cluster.width, cluster.y + cluster.height]
-    ]);
+  for (const [index, cluster] of graph.clusters.entries())
+    add(
+      cluster.attributes,
+      cluster.attributes.id || `clust${index + 1}`,
+      cluster.attributes.label ?? cluster.id,
+      "rect",
+      [
+        [cluster.x, cluster.y],
+        [cluster.x + cluster.width, cluster.y + cluster.height]
+      ]
+    );
   const href = graph.attributes.href ?? graph.attributes.URL ?? graph.attributes.url;
   if (href && !client)
     lines.push(
       `default ${[...href].map((c) => (c.codePointAt(0)! <= 32 ? encodeURIComponent(c) : c)).join("")}`
     );
   else
-    add(graph.attributes, name, "rect", [
+    add(graph.attributes, graph.attributes.id || "graph0", name, "rect", [
       [0, 0],
       [graph.width, graph.height]
     ]);

@@ -9002,6 +9002,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "pict";
     case "avs":
       return "avs";
+    case "mtv":
+      return "mtv";
     case "aai":
       return "aai";
     case "pcd":
@@ -9639,7 +9641,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         }
         return yield* applyMod(frames);
     }
-    const format = (["aai", "avs"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
+    const format = (["mtv", "aai", "avs"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
     const coderOptions = format ? { format } : {};
     rawBytes = yield* readMpc(rawBytes, cleanToken, files);
     let totalPages = 1;
@@ -10123,7 +10125,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
             .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
-        const format = (["aai", "avs"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
+        const format = (["mtv", "aai", "avs"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const coderOptions = format ? { format } : {};
         const readerPath = requestedCoder && ["apng", "heic", "heif", "avif"].includes(requestedCoder) ? parsed.baseToken : baseInPath;
         const inlineInput = baseInPath.toLowerCase().startsWith("xc:") || baseInPath.toLowerCase().startsWith("canvas:");
@@ -10260,7 +10262,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             readState.resources.checkCount(targets.length);
             readState.resources.check([meta], !!reader);
             validateCoder(meta);
-            if (pageIdx === undefined && ["avs", "dcx", "tiff", "gif", "webp", "apng", "mng", "ico", "cur", "miff", "psd", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt", "fits"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
+            if (pageIdx === undefined && ["mtv", "avs", "dcx", "tiff", "gif", "webp", "apng", "mng", "ico", "cur", "miff", "psd", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt", "fits"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
                     targets.splice(targetIndex + page, 0, { path: `${format ? parsed.baseToken : readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
@@ -23509,7 +23511,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     else if (readOptions.source !== null) await backend.read(path, consume);
     return image;
    }
-   const format = (["aai", "avs"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
+   const format = (["mtv", "aai", "avs"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
     await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping,format);

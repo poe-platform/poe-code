@@ -98,6 +98,8 @@ Read DCX with `magick input.dcx output.png` or `magick dcx:input.dcx output.png`
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
+MTV input (`image.mtv` or `mtv:image`) supports conversion and identification of RGB images, including concatenated frames. Metadata reads skip pixels; retained decoding bounds reads and checks storage limits and cancellation.
+
 AAI input (`image.aai` or `aai:image`) supports conversion and identification, including concatenated frames. It reads RGB pixels like ImageMagick, with bounded retained reads.
 
 AAI output (`image.aai` or `aai:image`) stores BGRA pixels with little-endian

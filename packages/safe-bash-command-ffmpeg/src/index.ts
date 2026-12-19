@@ -3305,17 +3305,23 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async f => {
         const source = f.native;
         const planar = source && source.rgba === f.data && source.width === f.width && source.height === f.height &&
-          [0, 4, 5, 12, 13, 14].includes(source.format) ? source : undefined;
+          [0, 4, 5, 8, 12, 13, 14, 30, 68].includes(source.format) ? source : undefined;
+        const depth = planar?.format === 30 ? 16 : planar?.format === 68 ? 10 : 8;
+        const sampleBytes = depth > 8 ? 2 : 1;
+        const samples = planar && sampleBytes === 2
+          ? new DataView(planar.pixels.buffer, planar.pixels.byteOffset, planar.pixels.byteLength) : undefined;
         const pixels = render ? new Uint8Array(planar ? planar.pixels : f.data) : undefined;
+        const output = pixels && samples ? new DataView(pixels.buffer) : undefined;
         const metadata = { ...f.filterMetadata };
         let offset = 0;
         // RGB is negotiated as planar GBR by native FFmpeg.
-        for (const [plane, channel] of [1, 2, 0].entries()) {
+        for (const [plane, channel] of (planar && [8, 30].includes(planar.format) ? [0] : [1, 2, 0]).entries()) {
           const width = planar && plane > 0 && [0, 4, 12, 13].includes(planar.format) ? Math.ceil(f.width / 2) : f.width;
           const height = planar && plane > 0 && [0, 12].includes(planar.format) ? Math.ceil(f.height / 2) : f.height;
           let count = 0;
-          const sample = (x: number, y: number) => planar
-            ? planar.pixels[offset + y * width + x]! & mask
+          const sample = (x: number, y: number) => samples
+            ? samples.getUint16((offset + y * width + x) * sampleBytes, true) & mask
+            : planar ? planar.pixels[offset + y * width + x]! & mask
             : f.data[(y * width + x) * 4 + channel]! & mask;
           for (let y = 0; y < height; y++) {
             if (y % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -3328,7 +3334,8 @@ async function applyVideoFilterChain(
               const b = x === 0 ? sample(right, neighborY) : x === width - 1 ? sample(left, neighborY) : sample(right, y);
               const bit = Number(Number(value === a) + Number(value === b) + Number(value === sample(x, neighborY)) > 1);
               count += bit;
-              if (pixels) pixels[planar ? offset + y * width + x : (y * width + x) * 4 + channel] = 255 * bit;
+              if (output) output.setUint16((offset + y * width + x) * sampleBytes, (2 ** depth - 1) * bit, true);
+              else if (pixels) pixels[planar ? offset + y * width + x : (y * width + x) * 4 + channel] = 255 * bit;
             }
           }
           metadata[`lavfi.bitplanenoise.${plane}.${bitplane}`] = (1 - 2 * Math.abs(Math.fround(count / (width * height)) - 0.5)).toFixed(6);

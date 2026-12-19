@@ -9,6 +9,7 @@ import { arrayStore, requireArrays, stateMonitor, trackState } from "./arrays/st
 import type { InvocationScope } from "./cleanup.js";
 import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
+import { cloneScalarVariables } from "./scalar-variables.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
 import { writableFunctions, type Budget, type State } from "./runtime.js";
 import type {
@@ -67,6 +68,10 @@ function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArrayS
 }
 
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
+const cachedScalarSnapshots = new WeakMap<ShellSessionState, {
+  variables: Record<string, string>;
+  get: PropertyDescriptor["get"];
+}>();
 // Bodies are replaced on redefinition; weak keys release text with its AST.
 const cachedFunctionTexts = new WeakMap<Command, Map<string, string>>();
 
@@ -85,10 +90,19 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   const monitor = stateMonitor(state);
   const store = arrayStore(state);
   const arrayNames = new Set<string>(store ? store.bindings.keys() : []);
-  const variables: Record<string, ShellSessionValue> = {};
-  for (const [key, value] of Object.entries(state.variables)) {
-    if (arrayNames.has(key)) continue;
-    variables[key] = captureValue(monitor?.values.get(key, value) ?? value);
+  // Strings can share the existing copy-on-write store. Byte values still
+  // need an owned serialization before this invocation's value arena closes.
+  let sharedVariables = monitor?.values.hasObjectValues() ? undefined
+    : cloneScalarVariables(monitor?.raw.variables ?? state.variables);
+  let variables: Record<string, ShellSessionValue> | undefined;
+  if (sharedVariables) {
+    for (const name of arrayNames) delete sharedVariables[name];
+  } else {
+    variables = {};
+    for (const [key, value] of Object.entries(state.variables)) {
+      if (arrayNames.has(key)) continue;
+      variables[key] = captureValue(monitor?.values.get(key, value) ?? value);
+    }
   }
 
   const arrays: Record<string, ShellSessionArraySnapshot> = {};
@@ -221,7 +235,21 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     ...(state.logicalCwd === undefined || state.logicalCwd === state.cwd ? {} : { physicalCwd: state.cwd }),
     umask: state.umask ?? 0o022,
     variablesComplete: true,
-    variables,
+    get variables() {
+      // Public reads expose the same editable plain dictionary as before.
+      // Once exposed, restore must honor edits rather than the private store.
+      if (sharedVariables) {
+        variables = { ...sharedVariables };
+        sharedVariables = undefined;
+        cachedScalarSnapshots.delete(snapshot);
+      }
+      return variables;
+    },
+    set variables(value: Record<string, ShellSessionValue> | undefined) {
+      variables = value;
+      sharedVariables = undefined;
+      cachedScalarSnapshots.delete(snapshot);
+    },
     exported: [...state.exported],
     readonlyVariables: state.readonlyVariables ? [...state.readonlyVariables] : [],
     variableAttributes,
@@ -235,6 +263,10 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     status: exitCode,
   };
   cachedFunctionAsts.set(snapshot, astMap);
+  if (sharedVariables) cachedScalarSnapshots.set(snapshot, {
+    variables: sharedVariables,
+    get: Object.getOwnPropertyDescriptor(snapshot, "variables")!.get,
+  });
   return snapshot;
 }
 
@@ -312,11 +344,23 @@ export async function restoreShellSessionState(
     state.status = snapshot.status;
   }
 
-  if (snapshot.variablesComplete) {
-    for (const name of Object.keys(state.variables)) delete state.variables[name];
+  const cachedScalars = cachedScalarSnapshots.get(snapshot);
+  const reuseScalars = cachedScalars && snapshot.variablesComplete && !stateMonitor(state)
+    && Object.getOwnPropertyDescriptor(snapshot, "variables")?.get === cachedScalars.get;
+  if (reuseScalars) {
+    state.variables = cloneScalarVariables(cachedScalars.variables);
+    // The new invocation installs accessors bound to its own options.
+    delete state.variables.SHELLOPTS;
+    delete state.variables.BASHOPTS;
+    state.exported.clear();
+  } else if (snapshot.variablesComplete) {
+    for (const name of Object.keys(state.variables)) {
+      // Byte positionals may have already installed the live option accessors.
+      if (name !== "SHELLOPTS" && name !== "BASHOPTS") delete state.variables[name];
+    }
     state.exported.clear();
   }
-  if (snapshot.variables) {
+  if (!reuseScalars && snapshot.variables) {
     for (const [name, value] of Object.entries(snapshot.variables)) {
       // These accessors are rebuilt from the restored options, not their text.
       if (name === "SHELLOPTS" || name === "BASHOPTS") continue;

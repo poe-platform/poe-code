@@ -50,7 +50,7 @@ import {isBmpBytes,isNetpbmBytes,isTiffBytes,readBmpHeaderMetadata} from "./netp
 import {netpbmMetadata} from "./netpbm-metadata-storage.js";
 import {netpbmSequenceSteps} from "./netpbm-header.js";
 import {SourceBytes} from "./storage-source.js";
-import {UnsupportedStoredResource,rejectUnknownImage} from "./unsupported-storage.js";
+import {UnsupportedStoredResource,UnsupportedImageFormat,isJp2Bytes,rejectUnknownImage} from "./unsupported-storage.js";
 import {checkLimitInputPixels} from "../limits.js";
 
 /** Inspect caller-retained encoded ranges. Source ownership stays with the caller. */
@@ -62,6 +62,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  const length=Math.min(138,source.size),borrowed=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(borrowed instanceof Uint8Array)||borrowed.length!==length)throw new Error("Truncated image metadata source");
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
+ if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isSunBytes(prefix))metadata=readSunHeader(prefix,source.size).metadata;
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;
  else if(isSgiBytes(prefix))metadata=readSgiHeader(prefix,source.size).metadata;

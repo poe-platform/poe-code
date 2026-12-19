@@ -29,7 +29,7 @@ import { isIcoBytes } from "./ico-input.js";
 import { decodeIcoToStorage } from "./ico-input-storage.js";
 import { isMngBytes } from "./mng-input.js";
 import { decodeMngToStorage } from "./mng-input-storage.js";
-import {rejectUnknownImage} from "./unsupported-storage.js";
+import {UnsupportedImageFormat,isJp2Bytes,rejectUnknownImage} from "./unsupported-storage.js";
 import {isSvgBytes,isPdfBytes} from "./svg-pdf.js";
 import {decodeSvgSourceToStorage} from "./svg-storage.js";
 import {detectHeifFormatFromSource} from "./heif-format.js";
@@ -51,6 +51,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
+ if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isDdsBytes(prefix))return decodeDdsToStorage;
  if(isSixelBytes(prefix))return decodeSixelToStorage;
  if(isSgiBytes(prefix))return decodeSgiToStorage;

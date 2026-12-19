@@ -1,3 +1,4 @@
+import { isJp2Bytes, UnsupportedImageFormat } from "./unsupported-storage.js";
 import { isSgiBytes, readSgiHeader, decodeSgiImage } from "./sgi-input.js";
 import { isSunBytes, readSunHeader, decodeSunImage } from "./sun-input.js";
 import { encodeSunImage } from "./sun-output.js";
@@ -96,6 +97,7 @@ import {
 
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
+  if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
   if (isDdsBytes(bytes)) return "dds";
   if (isSgiBytes(bytes)) return "sgi";
   if (isSixelBytes(bytes)) return "sixel";

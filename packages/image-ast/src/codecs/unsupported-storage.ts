@@ -19,3 +19,9 @@ export async function rejectUnknownImage(source: ImageByteSource, signal: AbortS
     }
     throw new UnsupportedImageFormat();
 }
+
+// ISO/IEC 15444-1 Annex I: the JP2 signature box precedes all other boxes.
+const jp2Signature = [0, 0, 0, 12, 106, 80, 32, 32, 13, 10, 135, 10];
+export function isJp2Bytes(bytes: Uint8Array): boolean {
+    return jp2Signature.every((byte, offset) => bytes[offset] === byte);
+}

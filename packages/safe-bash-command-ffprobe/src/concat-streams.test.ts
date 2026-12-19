@@ -61,6 +61,6 @@ it("matches declared IDs across reordered source streams and retains the first s
   for (const [records, source] of [[result.packets!, base.packets!], [result.frames!, base.frames!]] as const) {
     expect(records.length).toBe(source.length * 4);
     expect(records.map(record => record.stream_index)).toEqual([1, 0, 0, 1].flatMap(index => source.map(() => index)));
-    expect(records.map(record => record.pts)).toEqual([0, 0, 8000, 8000].flatMap(offset => source.map(record => record.pts + offset)));
+    expect(records.map(record => record.pts)).toEqual([0, 0, 8000, 8000].flatMap(offset => source.map(record => record.pts! + offset)));
   }
 });

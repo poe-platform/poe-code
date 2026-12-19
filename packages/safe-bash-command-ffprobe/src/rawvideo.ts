@@ -1,4 +1,4 @@
-import type { MediaBudgetTracker, MediaProbeRecords, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
+import type { MediaBudgetTracker, MediaProbeRecords, MediaProbeFrame } from "@poe-code/mp4-ast";
 
 const videoRateAliases = new Map([
   ["pal", "25/1"], ["qpal", "25/1"], ["spal", "25/1"],
@@ -23,11 +23,11 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
   budget.checkSamples(packets);
   const durationTicks = Math.round(bytes.length / frameBytes);
   const duration = (durationTicks / fps).toFixed(6);
-  function* packetRows(): Generator<MediaProbePacket> {
+  function* packetRows() {
     for (let index = 0; index < packets; index++) {
       budget.checkCpu();
       const time = (index / fps).toFixed(6);
-      yield { codec_type: "video", stream_index: 0, pts: index, pts_time: time, dts: index, dts_time: time,
+      yield { codec_type: "video" as const, stream_index: 0, pts: index, pts_time: time, dts: index, dts_time: time,
         duration: 1, duration_time: (1 / fps).toFixed(6), pos: String(index * frameBytes),
         size: String(Math.min(frameBytes, bytes.length - index * frameBytes)), flags: "K_" };
     }

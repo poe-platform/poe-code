@@ -248,8 +248,11 @@ export async function probeConcat(
       if (Number(packet.dts_time) < inpoint || segment.outpoint !== undefined && Number(packet.dts_time) >= segment.outpoint) continue;
       budget.checkSamples(packets.length + 1);
       packetCounts[index] = (packetCounts[index] ?? 0) + 1;
-      packets.push({ ...packet, stream_index: index, pts: packet.pts + ticks(packet.stream_index), dts: packet.dts + ticks(packet.stream_index),
-        pts_time: (Number(packet.pts_time) + offset).toFixed(6), dts_time: (Number(packet.dts_time) + offset).toFixed(6),
+      packets.push({ ...packet, stream_index: index,
+        ...(packet.pts !== undefined ? { pts: packet.pts + ticks(packet.stream_index) } : {}),
+        ...(packet.dts !== undefined ? { dts: packet.dts + ticks(packet.stream_index) } : {}),
+        ...(packet.pts_time !== undefined ? { pts_time: (Number(packet.pts_time) + offset).toFixed(6) } : {}),
+        ...(packet.dts_time !== undefined ? { dts_time: (Number(packet.dts_time) + offset).toFixed(6) } : {}),
         ...(Object.keys(tags).length ? { tags, side_data_list: [...(packet.side_data_list ?? []), { side_data_type: "Strings Metadata" }] } : {}) });
     }
     for (const frame of probe.frames ?? []) {

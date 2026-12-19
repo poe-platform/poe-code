@@ -6,7 +6,7 @@ type Rows<T> = Iterable<T> | AsyncIterable<T>;
 // DTS are decoder flush output and follow the final packet. Audio skip samples
 // can advance frame DTS within its packet; its byte position still identifies it.
 function released(frame: MediaProbeFrame, packet: MediaProbePacket): boolean {
-  return frame.stream_index === packet.stream_index && frame.pkt_dts !== undefined && (frame.pkt_dts <= packet.dts
+  return frame.stream_index === packet.stream_index && frame.pkt_dts !== undefined && (packet.dts !== undefined && frame.pkt_dts <= packet.dts
     || frame.media_type === "audio" && Number(frame.pkt_pos) >= 0 && frame.pkt_pos === packet.pos);
 }
 

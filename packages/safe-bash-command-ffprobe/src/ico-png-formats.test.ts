@@ -11,12 +11,14 @@ it("reports per-entry PNG formats through automatic, explicit and selected ICO p
   try {
     await writeFuseFile(fs, "/in.ico", bytes);
     for (const options of [[], ["-f", "ico"], ["-select_streams", "v:1"]]) {
-      const args = ["-v", "error", ...options, "-show_entries", "stream=index,codec_name,width,height,pix_fmt", "-of", "json", "/in.ico"];
+      const args = ["-v", "error", ...options, "-show_entries", "stream=index,codec_name,width,height,pix_fmt:packet=stream_index,pts,pts_time,dts,dts_time,duration,duration_time", "-of", "json", "/in.ico"];
       const streams = [
         { index: 0, codec_name: "png", width: 4, height: 4, pix_fmt: "gray" },
         { index: 1, codec_name: "png", width: 8, height: 8, pix_fmt: "rgba" }
       ];
-      const expected = { programs: [], stream_groups: [], streams: options[0] === "-select_streams" ? streams.slice(1) : streams };
+      const selected = options[0] === "-select_streams" ? streams.slice(1) : streams;
+      const expected = { programs: [], stream_groups: [], streams: selected,
+        packets: selected.map(({ index }) => ({ stream_index: index })) };
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,

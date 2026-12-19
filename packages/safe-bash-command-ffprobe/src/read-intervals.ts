@@ -209,7 +209,7 @@ export async function readPacketIntervals(
         }
         if (!next) break;
         const packet = next[1].head!.packet;
-        next[1].head = pcm ? pcmHead(packet.pts + Math.ceil(Number(packet.size) / pcm.blockAlign)) : await read(next[1].head!.next);
+        next[1].head = pcm ? pcmHead(packet.pts! + Math.ceil(Number(packet.size) / pcm.blockAlign)) : await read(next[1].head!.next);
         if (!selected.has(next[0])) continue;
         current = Number(packet.pts_time);
         if (first && interval.relativeEnd && !interval.packets && end !== undefined) end += current;
@@ -226,14 +226,16 @@ export async function readPacketIntervals(
     counts.set(packet.stream_index, (counts.get(packet.stream_index) ?? 0) + 1);
     const index = membership.get(packet.stream_index);
     if (!index) continue;
-    index.firstDts = Math.min(index.firstDts, packet.dts);
-    index.lastDts = Math.max(index.lastDts, packet.dts);
+    if (packet.dts !== undefined) {
+      index.firstDts = Math.min(index.firstDts, packet.dts);
+      index.lastDts = Math.max(index.lastDts, packet.dts);
+    }
     if (pcm) {
       for await (const template of storedFrames(frameFirst)) {
         if (template.stream_index !== packet.stream_index) continue;
-        await appendFrame({ ...template, pts: packet.pts, pts_time: packet.pts_time,
-          pkt_dts: packet.dts, pkt_dts_time: packet.dts_time,
-          best_effort_timestamp: packet.pts, best_effort_timestamp_time: packet.pts_time,
+        await appendFrame({ ...template, pts: packet.pts!, pts_time: packet.pts_time!,
+          pkt_dts: packet.dts!, pkt_dts_time: packet.dts_time!,
+          best_effort_timestamp: packet.pts!, best_effort_timestamp_time: packet.pts_time!,
           duration: packet.duration!, duration_time: packet.duration_time!,
           pkt_duration: packet.duration!, pkt_duration_time: packet.duration_time!,
           pkt_pos: packet.pos, pkt_size: packet.size, nb_samples: packet.duration });
@@ -241,7 +243,7 @@ export async function readPacketIntervals(
       }
     } else {
       if (Number(packet.pos) >= 0) await index.positions.set(BigInt(packet.pos), intervalId);
-      await index.times.set(BigInt.asUintN(64, BigInt(packet.pts)), intervalId);
+      if (packet.pts !== undefined) await index.times.set(BigInt.asUintN(64, BigInt(packet.pts)), intervalId);
     }
   }
   return { packets: { [Symbol.asyncIterator]: scan }, counts,

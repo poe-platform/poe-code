@@ -16604,7 +16604,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             if (!value || !Number.isFinite(speed) || speed < 2.2250738585072014e-308) throw new Error("arealtime: invalid speed");
                           } else if (key === "limit") {
                             limit = parseHlsDuration(value);
-                            if (!Number.isFinite(limit)) throw new Error("arealtime: invalid limit");
+                            if (!Number.isFinite(limit) || limit < 0) throw new Error("arealtime: invalid limit");
                           } else throw new Error(`arealtime: unsupported option ${key}`);
                         }
                         let origin: number | undefined;

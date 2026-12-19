@@ -1,0 +1,69 @@
+[
+  {
+    "name": "pair",
+    "fields": "speaker -s3 Kay\nroom -i 5\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "speaker": "Kay",
+          "room": "5"
+        }
+      }
+    }
+  },
+  {
+    "name": "space",
+    "fields": "speaker -s8 Jo Smith\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "speaker": "Jo"
+        }
+      }
+    }
+  },
+  {
+    "name": "tab",
+    "fields": "speaker -s8 Jo\tSmith\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "speaker": "Jo"
+        }
+      }
+    }
+  },
+  {
+    "name": "long31",
+    "fields": "speaker -s31 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "speaker": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  },
+  {
+    "name": "key31",
+    "fields": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -s3 Kay\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "Kay"
+        }
+      }
+    }
+  },
+  {
+    "name": "equals",
+    "fields": "note -s3 A=B\n",
+    "expected": {
+      "format": {
+        "tags": {
+          "note": "A=B"
+        }
+      }
+    }
+  }
+]

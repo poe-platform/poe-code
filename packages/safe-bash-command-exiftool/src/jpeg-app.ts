@@ -91,7 +91,14 @@ function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add
     resources.admit("decoded", field.raw.length * 2);
     resources.admit("retained", field.raw.length * 8 + 128);
     resources.admit("work", field.raw.length * 4);
-    const value = field.id === 0 && field.raw.length === 2 ? String(field.raw[0]! * 256 + field.raw[1]!) : new TextDecoder(utf8 ? "utf-8" : "latin1").decode(field.raw);
+    let value = field.id === 0 && field.raw.length === 2 ? String(field.raw[0]! * 256 + field.raw[1]!) : new TextDecoder(utf8 ? "utf-8" : "latin1").decode(field.raw);
+    // IPTC uses ExifDate/ExifTime ValueConv, including for numeric output (-n).
+    if ([30, 37, 47, 55, 62].includes(field.id)) {
+      value = value.replace(/\0$/, "").replace(/(\d{4})\D*(\d{2})\D*(\d{2})$/, "$1:$2:$3");
+    } else if ([35, 38, 60, 63].includes(field.id)) {
+      value = value.replaceAll(" ", ":").replace(/\0$/, "")
+        .replace(/^(\d{2})(\d{2})(\d{2})/, "$1:$2:$3").replace(/([+-]\d{2})(\d{2})\s*$/, "$1:$2");
+    }
     const existing = values.get(name);
     if (existing) existing.values.push(value);
     else values.set(name, { values: [value], offset: absolute + field.start });

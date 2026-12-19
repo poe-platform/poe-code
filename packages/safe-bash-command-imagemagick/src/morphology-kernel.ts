@@ -10,8 +10,12 @@ import type { MorphologyPattern } from "./morphology-patterns.js";
 export type MorphologyRow = number | readonly number[];
 
 /** Hit-and-miss is the positive difference between minimum foreground and maximum background. */
-export function* hitAndMissPixelSteps(image: { width: number; height: number }, kernels: readonly MorphologyPattern[], channels?: readonly boolean[], method: "hitandmiss" | "thinning" | "thicken" = "hitandmiss"): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* hitAndMissPixelSteps(image: { width: number; height: number }, kernels: readonly MorphologyPattern[], channels?: readonly boolean[], method: "hitandmiss" | "thinning" | "thicken" = "hitandmiss", virtualPixel: VirtualPixelMethod = "edge", background?: RgbaColor): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const { width, height } = image;
+    const gray = virtualPixel === "white" ? 255 : virtualPixel === "gray" ? 128 : 0;
+    const fill = (virtualPixel === "background" || virtualPixel.endsWith("-tile")) && background
+        ? [background.r, background.g, background.b, background.a]
+        : [gray, gray, gray, virtualPixel === "transparent" ? 0 : 255];
     let work = 0;
     for (let y = 0; y < height; y++) {
         yield;
@@ -28,9 +32,8 @@ export function* hitAndMissPixelSteps(image: { width: number; height: number }, 
                         const offsets = rows[row]!;
                         for (const offset of offsets) {
                             if (++work % 4096 === 0) yield;
-                            const sx = Math.max(0, Math.min(width - 1, x + offset));
-                            const sy = Math.max(0, Math.min(height - 1, y + row - ry));
-                            const bytes = yield { kind: "read", position: (sy * width + sx) * 4, length: 4 };
+                            const pixel = virtualPixelIndex(x + offset, y + row - ry, width, height, virtualPixel);
+                            const bytes = pixel < 0 ? fill : yield { kind: "read", position: pixel * 4, length: 4 };
                             if (!bytes || bytes.length !== 4) throw new Error("Truncated morphology pixels");
                             for (let c = 0; c < 4; c++) {
                                 if (rows === foreground) minimum[c] = Math.min(minimum[c]!, bytes[c]!);

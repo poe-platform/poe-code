@@ -1070,7 +1070,7 @@ function* applyMagickMorphology4ChSteps(img: RgbaImage, plan: ReturnType<typeof 
             let source = images.at(-1)!;
             for (let pass = 0; pass < plan.iterations; pass++)
                 for (const kernels of step.mode === "hitandmiss" ? [step.kernels] : step.kernels.map(kernel => [kernel]))
-                    source = yield* applyMagickRasterSteps(source, hitAndMissPixelSteps(source, kernels, channels, step.mode), signal);
+                    source = yield* applyMagickRasterSteps(source, hitAndMissPixelSteps(source, kernels, channels, step.mode, virtualPixel, background), signal);
             images.push(source);
         } else if (step.mode === "diff") {
             const a = images[step.a]!, b = images[step.b]!;
@@ -18487,7 +18487,7 @@ async function morphStoredMagickImage(image: StoredRgbaImage, backend: CompareFi
             let source = images.at(-1)!;
             for (let pass = 0; pass < plan.iterations; pass++)
                 for (const kernels of step.mode === "hitandmiss" ? [step.kernels] : step.kernels.map(kernel => [kernel]))
-                    source = await transformStoredMagickRaster(source, backend, hitAndMissPixelSteps(source, kernels, channels, step.mode), signal);
+                    source = await transformStoredMagickRaster(source, backend, hitAndMissPixelSteps(source, kernels, channels, step.mode, virtualPixel, background), signal);
             images.push(source);
         } else if (step.mode === "diff") {
             const a = images[step.a]!, b = images[step.b]!;

@@ -17,7 +17,7 @@ export const exifTags: Readonly<Record<number, string>> = {
   0x9101: "ComponentsConfiguration", 0x9102: "CompressedBitsPerPixel", 0x9201: "ShutterSpeedValue",
   0x9202: "ApertureValue", 0x9203: "BrightnessValue", 0x9204: "ExposureCompensation",
   0x9205: "MaxApertureValue", 0x9206: "SubjectDistance", 0x9207: "MeteringMode", 0x9208: "LightSource",
-  0x9209: "Flash", 0x920a: "FocalLength", 0x9214: "SubjectArea", 0x927c: "MakerNote",
+  0x9209: "Flash", 0x920a: "FocalLength", 0x920b: "FlashEnergy", 0x9214: "SubjectArea", 0x927c: "MakerNote",
   0x9286: "UserComment", 0x9290: "SubSecTime", 0x9291: "SubSecTimeOriginal", 0x9292: "SubSecTimeDigitized",
   0x9400: "AmbientTemperature", 0x9401: "Humidity", 0x9402: "Pressure", 0x9403: "WaterDepth",
   0x9404: "Acceleration", 0x9405: "CameraElevationAngle", 0x9c9b: "XPTitle", 0x9c9c: "XPComment",

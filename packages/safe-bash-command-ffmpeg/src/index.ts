@@ -3948,10 +3948,10 @@ async function applyVideoFilterChain(
       const iw = current[0]!.width;
       const ih = current[0]!.height;
       // Preserve the decoded chroma grid even after earlier RGBA filter operations.
-      // AVPixelFormat: YUV420P/YUVJ420P and YUV422P/YUVJ422P.
+      // AVPixelFormat: planar YUV420 (including alpha and 10/16-bit) and YUV422.
       const format = current[0]!.native?.format;
-      const inputHsub = format === 0 || format === 12 || format === 4 || format === 13 ? 2 : 1;
-      const inputVsub = format === 0 || format === 12 ? 2 : 1;
+      const inputHsub = format !== undefined && [0, 4, 12, 13, 33, 45, 62].includes(format) ? 2 : 1;
+      const inputVsub = format !== undefined && [0, 12, 33, 45, 62].includes(format) ? 2 : 1;
       const hsub = exact ? 1 : inputHsub;
       const vsub = exact ? 1 : inputVsub;
       const inputSar = { sar: diagnostics.sar, width: diagnostics.sarWidth, height: diagnostics.sarHeight };
@@ -4061,29 +4061,30 @@ async function applyVideoFilterChain(
           return { ...f, width: cw, height: ch, data, native: { ...native, rgba: data } };
         }
         if (source && source.rgba === f.data && source.width === f.width && source.height === f.height &&
-            [0, 4, 5, 12, 13, 14, 29, 30, 34, 104].includes(source.format)) {
-          const pixelBytes = (source.format === 29 || source.format === 30) ? 2 : source.format === 34 ? 6 : source.format === 104 ? 8 : 1;
-          const packed = pixelBytes > 1;
+            [0, 4, 5, 12, 13, 14, 33, 45, 49, 62, 68, 79].includes(source.format)) {
+          const pixelBytes = [45, 49, 62, 68].includes(source.format) ? 2 : 1;
+          const alpha = source.format === 33 || source.format === 79;
           const chromaWidth = Math.ceil(cw / inputHsub);
           const chromaHeight = Math.ceil(ch / inputVsub);
-          const byteLength = packed ? cw * ch * pixelBytes : cw * ch + 2 * chromaWidth * chromaHeight;
+          const byteLength = (cw * ch * (alpha ? 2 : 1) + 2 * chromaWidth * chromaHeight) * pixelBytes;
           budget.allocateMemory(byteLength + cw * ch * 4);
           const pixels = new Uint8Array(byteLength);
           let offset = 0;
           let outputOffset = 0;
-          for (let plane = 0; plane < (packed ? 1 : 3); plane++) {
-            const sx = plane === 0 ? 1 : inputHsub;
-            const sy = plane === 0 ? 1 : inputVsub;
+          for (let plane = 0; plane < (alpha ? 4 : 3); plane++) {
+            const chroma = plane === 1 || plane === 2;
+            const sx = chroma ? inputHsub : 1;
+            const sy = chroma ? inputVsub : 1;
             const width = Math.ceil(f.width / sx) * pixelBytes;
             const height = Math.ceil(f.height / sy);
-            const outputWidth = (plane === 0 ? cw : chromaWidth) * pixelBytes;
-            const outputHeight = plane === 0 ? ch : chromaHeight;
+            const outputWidth = (chroma ? chromaWidth : cw) * pixelBytes;
+            const outputHeight = chroma ? chromaHeight : ch;
             // Even exact crops address chroma at the containing subsampled pixel.
             const x = Math.floor(left / sx) * pixelBytes;
             const y = Math.floor(top / sy);
             // NV12/NV21 exact crops shift the interleaved plane by left bytes.
             // Our storage is planar, so an odd shift swaps U/V and advances one plane.
-            const shiftedChroma = plane > 0 && left % 2 !== 0 &&
+            const shiftedChroma = chroma && left % 2 !== 0 &&
               (pixelFormat === "nv12" || pixelFormat === "nv21");
             const sourceOffset = shiftedChroma
               ? f.width * f.height + (plane === 1 ? width * height : 0) +

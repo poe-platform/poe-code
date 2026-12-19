@@ -1,0 +1,148 @@
+[
+  {
+    "width": 8,
+    "height": 6,
+    "inputHex": "00254a6f94b9de03284d7297bce1062b50759abfe4092e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cb53789dc2e70c31567ba0c5eaa6cbf0153a5f84a9cef3183df91e43688db2d7fc21466b90b5daff24496e93b8dd02274c7196bbe0052a4f7499bee3082d52779cc1e60b30557a9fc4355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0088add2f71c41668bb0d5fa1fdb00254a6f94b9de03284d722e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cbf0153a5f84a9cef3183d6287acd1f61b40658aafd4f96a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb1035bde2072c51769bc0e50a2f5410355a7fa4c9ee13385d82a76388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d7297bce1062b50759abfe4092e",
+    "cases": [
+      {
+        "filter": "null",
+        "outputWidth": 8,
+        "outputHeight": 6,
+        "expectedHex": "00254a6f94b9de03284d7297bce1062b50759abfe4092e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cb53789dc2e70c31567ba0c5eaa6cbf0153a5f84a9cef3183df91e43688db2d7fc21466b90b5daff24496e93b8dd02274c7196bbe0052a4f7499bee3082d52779cc1e60b30557a9fc4355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0088add2f71c41668bb0d5fa1fdb00254a6f94b9de03284d722e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cbf0153a5f84a9cef3183d6287acd1f61b40658aafd4f96a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb1035bde2072c51769bc0e50a2f5410355a7fa4c9ee13385d82a76388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d7297bce1062b50759abfe4092e"
+      },
+      {
+        "filter": "crop=4:2:2:2",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "9abfe409c2e70c310c315f8493b8dd02bbe0052acff4193ef71c4166416694b9c8ed1237f0153a5f04294e732c51769b769bc9eefd22476c254a6f94"
+      },
+      {
+        "filter": "crop=3:3:1:1",
+        "outputWidth": 2,
+        "outputHeight": 2,
+        "expectedHex": "0025284d53a6f91e2146355a5d8288db2e53567b6a8f92b7bd1063888bb0"
+      },
+      {
+        "filter": "crop=3:3:2:2:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "9abfe4c2e70cea0f340c31a0c55f84f31893b8ddbbe005e3082dcff419f71c411f44694166d5fa94b9284dc8ed12f0153a183d6204294e2c517654799e769b0a2fc9ee5d82fd2247254a6f4d7297"
+      },
+      {
+        "filter": "crop=5:3:0:0",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "00254a6f284d72975378a6cbf91e436821466b90355a7fa45d82a7cc88addb002e53789d567ba0c56a8fb4d992b7dc01bde210356388add28bb0d5fa"
+      },
+      {
+        "filter": "crop=4:2:100:100",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "34597ea35c81a6cbc5ea183d2d52779c557a9fc4698eb3d891b6db00fa1f4d726287acd18aafd4f99ec3e80dc6eb10352f5482a797bce106bfe4092e"
+      },
+      {
+        "filter": "crop=3:3:1:1:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "4d7297759abf9dc2e75378e70ca6cb3a5f466b906e93b896bbe082a7ccaacff4d2f71c88ad1c41db006f947ba0c5a3c8edcbf015b7dc01df0429072c51bde251761035a4c9b0d5fad8fd2200254a"
+      },
+      {
+        "filter": "crop=hsub*2:vsub:hsub:vsub",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "9abfe409c2e70c310c315f8493b8dd02bbe0052acff4193ef71c4166416694b9c8ed1237f0153a5f04294e732c51769b769bc9eefd22476c254a6f94"
+      },
+      {
+        "filter": "crop=hsub+1:vsub+1:hsub-1:vsub-1:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "4d7297759abf9dc2e75378e70ca6cb3a5f466b906e93b896bbe082a7ccaacff4d2f71c88ad1c41db006f947ba0c5a3c8edcbf015b7dc01df0429072c51bde251761035a4c9b0d5fad8fd2200254a"
+      },
+      {
+        "filter": "crop=4:2:-100:-100",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "00254a6f284d72975378a6cbf91e436821466b90355a7fa45d82a7cc88addb002e53789d567ba0c56a8fb4d992b7dc01bde210356388add28bb0d5fa"
+      },
+      {
+        "filter": "crop=3:3:100:100:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "31567b597ea381a6cb3156c5ea84a9183d2a4f7452779c7a9fc4668bb08eb3d8b6db00668bfa1fb9de4d725f84a987acd1afd4f99bc0e5c3e80deb10359bc02f54ee1382a794b9debce106e4092e"
+      }
+    ]
+  },
+  {
+    "width": 7,
+    "height": 5,
+    "inputHex": "00254a6f94b9de03284d7297bce1062b50759abfe4092e53789dc2e70c31567ba0c5ea53789dc2e70c31567ba0c5eaa6cbf0153a5f84a9cef3183df91e43688db2d7fc21466b90b5daff24496e93b8dd02274c7196bbe0052a4f7499bee3355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f88add2f71c41668bb0d5fa1fdb00254a6f94b9de03284d722e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cbf0153a5f84a9cef3186a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54bde2072c51769bc0e50a2f5410355a7fa4c9ee13385d82a76388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d",
+    "cases": [
+      {
+        "filter": "null",
+        "outputWidth": 7,
+        "outputHeight": 5,
+        "expectedHex": "00254a6f94b9de03284d7297bce1062b50759abfe4092e53789dc2e70c31567ba0c5ea53789dc2e70c31567ba0c5eaa6cbf0153a5f84a9cef3183df91e43688db2d7fc21466b90b5daff24496e93b8dd02274c7196bbe0052a4f7499bee3355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f88add2f71c41668bb0d5fa1fdb00254a6f94b9de03284d722e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cbf0153a5f84a9cef3186a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54bde2072c51769bc0e50a2f5410355a7fa4c9ee13385d82a76388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d"
+      },
+      {
+        "filter": "crop=4:2:2:2",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "50759abf53789dc20c315f84496e93b84c7196bb85aacff488add2f7416694b97ea3c8ed81a6cbf0badf0429bde2072c769bc9eeb3d8fd22b6db0025"
+      },
+      {
+        "filter": "crop=3:3:1:1",
+        "outputWidth": 2,
+        "outputHeight": 2,
+        "expectedHex": "0025032853a6f91efc21355a385d88db2e5331566a8f6d92bd106388668b"
+      },
+      {
+        "filter": "crop=3:3:2:2:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "50759a53789d567ba00c31a0c55f84f318496e934c71964f749985aacf88add28bb0d54166d5fa94b9284d7ea3c881a6cb84a9cebadf04bde207c0e50a769b0a2fc9ee5d82b3d8fdb6db00b9de03"
+      },
+      {
+        "filter": "crop=5:3:0:0",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "00254a6f03284d725378a6cbf91e4368fc21466b355a7fa4385d82a788addb002e53789d31567ba06a8fb4d96d92b7dcbde210356388add2668bb0d5"
+      },
+      {
+        "filter": "crop=4:2:100:100",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "50759abf53789dc20c315f84496e93b84c7196bb85aacff488add2f7416694b97ea3c8ed81a6cbf0badf0429bde2072c769bc9eeb3d8fd22b6db0025"
+      },
+      {
+        "filter": "crop=3:3:1:1:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "284d722b50752e53785378e70ca6cb3a5f21466b24496e274c715d82a76085aa6388ad88ad1c41db006f94567ba0597ea35c81a692b7dc95badf98bde2bde251761035a4c98bb0d58eb3d891b6db"
+      },
+      {
+        "filter": "crop=hsub*2:vsub:hsub:vsub",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "50759abf53789dc20c315f84496e93b84c7196bb85aacff488add2f7416694b97ea3c8ed81a6cbf0badf0429bde2072c769bc9eeb3d8fd22b6db0025"
+      },
+      {
+        "filter": "crop=hsub+1:vsub+1:hsub-1:vsub-1:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "284d722b50752e53785378e70ca6cb3a5f21466b24496e274c715d82a76085aa6388ad88ad1c41db006f94567ba0597ea35c81a692b7dc95badf98bde2bde251761035a4c98bb0d58eb3d891b6db"
+      },
+      {
+        "filter": "crop=4:2:-100:-100",
+        "outputWidth": 4,
+        "outputHeight": 2,
+        "expectedHex": "00254a6f03284d725378a6cbf91e4368fc21466b355a7fa4385d82a788addb002e53789d31567ba06a8fb4d96d92b7dcbde210356388add2668bb0d5"
+      },
+      {
+        "filter": "crop=3:3:100:100:exact=1",
+        "outputWidth": 3,
+        "outputHeight": 3,
+        "expectedHex": "9abfe49dc2e7a0c5ea3156c5ea84a9183d93b8dd96bbe099bee3cff419d2f71cd5fa1f668bfa1fb9de4d72c8ed12cbf015cef31804294e072c510a2f549bc02f54ee1382a7fd224700254a03284d"
+      }
+    ]
+  }
+]

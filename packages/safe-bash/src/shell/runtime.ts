@@ -2224,7 +2224,8 @@ class CdLookup {
   private spent = 0;
   private probes = 0;
 
-  constructor(private readonly signal: AbortSignal, private readonly limits: ResolvedShellLimits, private readonly paths: PathLookup) {}
+  constructor(private readonly signal: AbortSignal, private readonly limits: ResolvedShellLimits, private readonly paths: PathLookup,
+    private readonly cwd?: { path: string; entry: ResolvedFusePath; fs: FuseFileSystem; charge(): void }) {}
 
   async charge(amount: number): Promise<void> {
     this.signal.throwIfAborted();
@@ -2277,6 +2278,7 @@ class CdLookup {
     const eligible = !absolute && target !== "." && target !== ".." && !target.startsWith("./") && !target.startsWith("../");
     const search = eligible && cdpath ? await this.scan(cdpath, true) : undefined;
     let directory: ResolvedFusePath | undefined;
+    let pinnedFs: FuseFileSystem | undefined;
     let reusable = !!search && cwd === normalizePath(cwd, "/");
     const prefix = cwd === "/" ? "" : cwd;
     const parents: { name: string; entry: ResolvedFusePath }[] = [];
@@ -2323,6 +2325,7 @@ class CdLookup {
       await this.charge(1);
       this.signal.throwIfAborted();
       let entry;
+      let entryFs = fs;
       let resolvedPrefix: string | undefined;
       try {
         // Keep only the current absolute ancestry. Siblings share its lookups,
@@ -2373,17 +2376,22 @@ class CdLookup {
         }
         // A borrowed root changes symlink and parent traversal boundaries. Use it
         // only for ordinary relative paths, retaining the full resolver otherwise.
-        if (search && reusable && !absolute && !component.startsWith("/") && !raw.split("/").includes("..")
+        const pinned = resolvePhysical && path !== cwd && this.cwd?.path === cwd ? this.cwd.entry : undefined;
+        if ((pinned || search && reusable) && !absolute && !component.startsWith("/") && !raw.split("/").includes("..")
           && operand.startsWith(`${prefix}/`) && operand.length > prefix.length + 1
           && isWellFormedString(operand, false) && !operand.includes("\0")
           && (resolvePhysical ? rawBytes : pathBytes) <= (fs.pathLimits?.maxPathBytes ?? Infinity)
           && operand.split("/").filter(Boolean).length <= (fs.pathLimits?.maxPathComponents ?? Infinity)) {
           try {
             // Byte operands leave error annotation to us, using the full path.
-            directory ??= await resolveFusePath(fs, new BytePath(new TextEncoder().encode(cwd)), { signal: this.signal, maxSymlinks: 0 });
-            entry = await resolveFusePath(fs, new BytePath(new TextEncoder().encode(operand.slice(prefix.length + 1))), {
-              signal: this.signal, root: directory.ino, maxSymlinks: 0,
+            if (pinned) pinnedFs ??= scopeFuseFileSystem({ ...this.cwd!.fs, root: pinned.ino }, this.cwd!.charge, this.signal,
+              { maxPathComponents: fs.pathLimits?.maxPathComponents ?? Infinity });
+            const parent = pinned ?? (directory ??= await resolveFusePath(fs, new BytePath(new TextEncoder().encode(cwd)), { signal: this.signal, maxSymlinks: 0 }));
+            const borrowed = pinned ? pinnedFs! : fs;
+            entry = await resolveFusePath(borrowed, new BytePath(new TextEncoder().encode(operand.slice(prefix.length + 1))), {
+              signal: this.signal, root: parent.ino, maxSymlinks: 0,
             });
+            entryFs = borrowed;
             resolvedPrefix = prefix;
           } catch (error) {
             this.signal.throwIfAborted();
@@ -2409,7 +2417,7 @@ class CdLookup {
         if (entry.attr.type !== "directory") throw new FsError("ENOTDIR", { path });
         await this.charge(1);
         this.signal.throwIfAborted();
-        await fs.access(entry.ino, ACCESS_MODES.X_OK, { signal: this.signal });
+        await entryFs.access(entry.ino, ACCESS_MODES.X_OK, { signal: this.signal });
         this.signal.throwIfAborted();
         await this.charge(1);
         try { physicalPath = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
@@ -2423,6 +2431,14 @@ class CdLookup {
         await releaseParents();
         this.signal.throwIfAborted();
         if (resolvePhysical) path = physicalPath;
+        if (entryFs === pinnedFs) {
+          // The selected cwd owns this scope; it must outlive the probe's parent.
+          entry = { ...entry, forget: pinnedFs.destroy.bind(pinnedFs) };
+          pinnedFs = undefined;
+        } else {
+          await pinnedFs?.destroy();
+          pinnedFs = undefined;
+        }
         return {
           path, physicalPath, entry, ...(component ? { print: physical ? `${component}${component.endsWith("/") ? "" : "/"}${target}` : path } : {}), };
       } catch (error) {
@@ -2454,7 +2470,10 @@ class CdLookup {
     } catch (error) { failed = true; throw error; }
     finally {
       try { await directory?.forget().catch(error => { if (!failed) throw error; }); }
-      finally { await releaseParents().catch(error => { if (!failed) throw error; }); }
+      finally {
+        try { await releaseParents().catch(error => { if (!failed) throw error; }); }
+        finally { await pinnedFs?.destroy().catch(error => { if (!failed) throw error; }); }
+      }
     }
   }
 }
@@ -10097,7 +10116,9 @@ export class Runtime {
   private async changeDirectory(context: CommandContext & IO, state: State, args: readonly string[], diagnose?: (error: unknown, diagnostic: string) => void, stackHooks?: { name: string; onCwdPublished(): void; emit(text: string): Promise<void> }, assignments?: Map<string, SavedVariable>): Promise<number> {
     const name = stackHooks?.name ?? "cd";
     this.signal.throwIfAborted();
-    const lookup = new CdLookup(this.signal, this.budget.limits, this.budget.pathLookup);
+    const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+    const lookup = new CdLookup(this.signal, this.budget.limits, this.budget.pathLookup,
+      directory?.physical && directory.path === state.cwd ? { path: directory.path, entry: directory.entry, fs: this.sourceFs, charge: this.budget.chargeFs } : undefined);
     let offset = 0;
     let physical = !!state.physical;
     if (!stackHooks) for (; offset < args.length; offset++) {

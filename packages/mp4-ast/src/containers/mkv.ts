@@ -618,7 +618,9 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         (info.sampleRate ?? 0) > 0 && (info.channels ?? 0) > 0 && (info.bitDepth ?? 0) > 0
         ? Math.floor(Math.floor(cur.size / (info.channels! * (waveTag === 0x45 ? info.bitDepth! / 8 : Math.ceil(info.bitDepth! / 8)))) * timescale / info.sampleRate!)
         : undefined;
-      const dur = cur.duration > 0 ? cur.duration : pcmTicks ?? (defaultTicks || inferred);
+      // Encoded Opus duration is independent of rounded timestamps and end trimming.
+      const dur = info.codecId === "A_OPUS" ? opusPacketDuration(cur.data) * timescale / 48000
+        : cur.duration > 0 ? cur.duration : pcmTicks ?? (defaultTicks || inferred);
       rawSamples[i] = { ...cur, dts: cur.dts - codecDelayTicks, pts: cur.pts - codecDelayTicks, duration: dur };
       if (webvttKind) {
         const identifierEnd = cur.data.indexOf(10);

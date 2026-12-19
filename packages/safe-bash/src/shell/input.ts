@@ -1550,7 +1550,9 @@ export class ShellInput implements ByteSource, CommandInput {
           while (offset === chunk.length) {
             if (++pulls % 128 === 0) await yieldTurn(this.signal);
             let result: IteratorResult<Uint8Array>;
-            try { result = await this._cursor.take(deadline?.signal ?? this.signal); }
+            // Start with one byte per remaining character; NULs, escapes and
+            // multibyte continuations can fetch more without reading a whole file.
+            try { result = await this._cursor.take(deadline?.signal ?? this.signal, count === undefined ? undefined : count - units); }
             catch (error) {
               this.signal.throwIfAborted();
               if (deadline?.expired()) { outcome.reason = "timeout"; return undefined; }

@@ -74,7 +74,8 @@ for (const read of ["read -r x", "read -N 1 x"]) {
     assert.equal(result.stdout, read === "read -r x" ? "1000\n" : "2000\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    assert.deepEqual({ reads, bytes }, { reads: 2, bytes: 2000 });
+    // Counted reads fetch only their requested byte; unbounded lines read ahead.
+    assert.deepEqual({ reads, bytes }, { reads: read === "read -r x" ? 2 : 2001, bytes: 2000 });
   });
 }
 

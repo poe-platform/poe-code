@@ -12,5 +12,6 @@ for (const [bits, hex] of fixtures) {
     assert.deepEqual(Array.from(doc.tracks[0]!.decodedAudio!.channelData[0]!, value => value * 32768), [100, -200, 300, -400]);
     assert.equal(doc.durationSeconds, 4 / 8000);
     assert.equal(aiffAst().probe(bytes).streams[0]!.codec_name, `pcm_f${bits}be`);
+    assert.equal(aiffAst().probe(bytes).streams[0]!.codec_long_name, `PCM ${bits}-bit floating point big-endian`);
   });
 }

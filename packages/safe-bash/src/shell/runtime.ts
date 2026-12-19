@@ -70,7 +70,7 @@ export const customRegisteredCommands = new WeakSet<object>();
 export const customRegisteredRegistries = new WeakSet<CommandRegistry>();
 export const replacedBuiltinCommands = new WeakSet<object>();
 import { pathOf, UsageError } from "../commands/internal.js";
-import { cloneGetoptsState, createGetoptsInput, createGetoptsState, GetoptsError, getoptsInputAllocationSize, scanGetopts, withGetoptsIndex } from "./getopts.js";
+import { borrowGetoptsInput, cloneGetoptsState, createGetoptsInput, createGetoptsState, GetoptsError, getoptsInputAllocationSize, scanGetopts, withGetoptsIndex } from "./getopts.js";
 import type { GetoptsState } from "./getopts.js";
 import {
   activateChildCancellation, admitCancellationSubscriptionCapacity, prepareChildCancellation, selectRuntimeCancellationOutcome, subscribeCancellationOwner, unsubscribeCancellationOwner, } from "./cancellation.js";
@@ -6833,7 +6833,7 @@ export class Runtime {
     assignmentCache.set(word, result);
     return result;
   }
-  private async trace(words: readonly string[] | string, state: State, io: IO, assignment?: string): Promise<void> {
+  private async trace(words: readonly string[] | string, state: State, io: IO, assignment?: string, output = io.stderr): Promise<void> {
     const quote = (value: string): string => {
       let plain = value.length > 0;
       for (const character of value) {
@@ -6881,7 +6881,7 @@ export class Runtime {
       state.substitutionStatus = substitutionStatus;
     }
     try {
-      await writeText(io.stderr, `${(prefix[0] ?? "").repeat(state.xtraceDepth ?? 0)}${prefix}${assignment === undefined ? "" : `${assignment}=`}${typeof words === "string" ? words : words.map(quote).join(" ")}\n`);
+      await writeText(output, `${(prefix[0] ?? "").repeat(state.xtraceDepth ?? 0)}${prefix}${assignment === undefined ? "" : `${assignment}=`}${typeof words === "string" ? words : words.map(quote).join(" ")}\n`);
     } catch (error) {
       this.signal.throwIfAborted();
       if (!(error instanceof PublicDiagnostic || error instanceof FsError) || (error as { code?: string }).code !== "EBADF") throw error;
@@ -7009,8 +7009,25 @@ export class Runtime {
     let io = snapshotScope ? { ...originalIO, [invocationScope]: snapshotScope } : originalIO;
     const previous = words.length > 0 ? (assignments.length > 0 || declaration ? new LocalVariables() : emptySavedVariables) : undefined;
     const assign = async () => {
+      const traceOutput = state.xtrace && assignments.length > 1 ? this.bufferedFileOutput(io, 2) : undefined;
+      const flushTrace = async (): Promise<void> => {
+        try { await traceOutput?.flush(); }
+        catch (error) {
+          this.signal.throwIfAborted();
+          if (!(error instanceof PublicDiagnostic || error instanceof FsError) || (error as { code?: string }).code !== "EBADF") throw error;
+        }
+      };
       try {
       for (const original of assignments) {
+        // Only literal scalar assignments and a literal PS4 can defer their trace.
+        // Everything else may expand commands, emit diagnostics or touch descriptors.
+        const prefix = state.variables.PS4 ?? "";
+        const bufferedTrace = traceOutput && !original.kind && !original.append
+          && !original.name.includes("[") && !state.variableAttributes?.get(original.name)
+          && !state.readonlyVariables?.has(original.name) && !arrayStore(state)?.get(original.name)
+          && original.value.parts.every(part => part.kind === "text" && (part.quoted || !part.value.includes("~")))
+          && !prefix.includes("$") && !prefix.includes("`") && !prefix.includes("\\");
+        if (!bufferedTrace) await flushTrace();
         // A command's scalar prefix shadows the supplied name, including namerefs.
         const refName = words.length && !original.kind ? original.name : this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
@@ -7076,14 +7093,14 @@ export class Runtime {
           if (assignment.append) value = await this.attributeValue(state, assignment.name, value, io);
           state.variableAttributes?.delete(assignment.name);
         }
-        if (state.xtrace) await this.trace([shellValueText(value)], state, io, assignment.name);
+        if (state.xtrace) await this.trace([shellValueText(value)], state, io, assignment.name, bufferedTrace ? traceOutput : io.stderr);
         await this.writeVariable(state, assignment.name, value, io);
         if (words.length) state.exported.add(assignment.name);
       }
       } catch (error) {
         if (error instanceof NegativeArrayIndexFailure) throw new FatalCommandFailure(error.message, 1);
         throw error;
-      }
+      } finally { await flushTrace(); }
     };
     let overlayOpen = false;
     try {
@@ -8122,9 +8139,11 @@ export class Runtime {
         return { path: dotted, validated: true };
       }
       if (entry.path.startsWith(".")) {
+        const parent = dirname(entry.path);
+        if (parent === ".") return undefined;
         try {
           const options = { signal: this.signal };
-          const directory = await interruptible(realpathFusePath(this.fs, pathOf(state, dirname(entry.path)), options), this.signal);
+          const directory = await interruptible(realpathFusePath(this.fs, pathOf(state, parent), options), this.signal);
           const cwd = await interruptible(realpathFusePath(this.fs, state.cwd, options), this.signal);
           if (directory === cwd) return undefined;
         } catch (error) {
@@ -9318,8 +9337,9 @@ export class Runtime {
     let allocation: ValueScope | undefined;
     let result;
     try {
-      const values = input?.args ?? (explicit ? carrier.values
-        : monitor?.positionals.hasObjectValues() ? this.positionalValues(state) : positionalOffset ? supplied.slice(positionalOffset) : supplied);
+      const objectPositionals = !explicit && monitor?.positionals.hasObjectValues();
+      const values = input?.args ?? (explicit ? carrier.values : objectPositionals ? this.positionalValues(state) : supplied);
+      const valueOffset = explicit ? offset + 2 : objectPositionals ? 0 : positionalOffset;
       // Explicit snapshots retain extra payload across commands. Keep capped executions
       // on the offset path so the cache cannot crowd out OPTARG or subsequent work.
       if (!input && monitor && (!explicit || allStrings && bytes === Infinity && fields === Infinity)) {
@@ -9330,11 +9350,18 @@ export class Runtime {
         if (size.bytes + payload + 64 <= arena.maximumBytes - usage.bytes && size.slots + 1 <= arena.maximumSlots - usage.slots) {
           allocation = arena.scope();
           if (payload) allocation.reserveBytes(payload);
-          input = await createGetoptsInput(values, allocation, work, explicit ? offset + 2 : 0);
+          input = await createGetoptsInput(values, allocation, work, valueOffset);
+        } else if (!explicit && !objectPositionals) {
+          const metadata = getoptsInputAllocationSize(0);
+          if (metadata.bytes + 64 <= arena.maximumBytes - usage.bytes && metadata.slots + 1 <= arena.maximumSlots - usage.slots) {
+            allocation = arena.scope();
+            input = borrowGetoptsInput(supplied, allocation, positionalOffset);
+          }
         }
       }
       const args = input?.args ?? values;
-      if (!explicit && (!input || allocation)) for (let index = 0; index < args.length; index++) {
+      const argumentOffset = input ? input.offset ?? 0 : valueOffset;
+      if (!explicit && (!input || allocation)) for (let index = argumentOffset; index < args.length; index++) {
         this.signal.throwIfAborted();
         admit(shellValueText(args[index]!));
         if ((index + 1) % 128 === 0) await checkpoint();
@@ -9342,7 +9369,7 @@ export class Runtime {
       state.getopts ??= cloneGetoptsBinding(state);
       try {
         result = await scanGetopts(state.getopts.cursor, optstring, input ?? args, {
-          argumentOffset: input ? 0 : explicit ? offset + 2 : 0,
+          argumentOffset,
           reportErrors: state.variables.OPTERR === undefined || state.variables.OPTERR === "" || decimalIndex(state.variables.OPTERR) !== 0, work, });
       } catch (error) {
         this.signal.throwIfAborted();
@@ -12311,17 +12338,23 @@ export class Runtime {
       const separator = io.nameExpansionContext === "document" || part.name === "@" && (this.ifs(state) === "" || !split && !part.quoted) ? " " : this.ifsSeparator(state, io);
       return concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
     }
+    let positionalValue: ShellValue | undefined;
+    if ((part.name === "@" || part.name === "*") && part.operator !== "+") {
+      const separator = io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : this.ifsSeparator(state, io);
+      const values = this.positionalValues(state);
+      positionalValue = concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
+    }
     const namerefName = part.indirect && state.variableAttributes?.get(part.name)?.includes("n");
     let value = namerefName ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
       : part.specialParameter ? specialValue === undefined ? undefined : shellValueText(specialValue)
       : part.name === "?" ? String(state.status)
       : part.name === "-" ? Object.entries(setOptionFlags).filter(([, name]) => name === "braceexpand" || name === "hashall" ? state[name] !== false : state[name]).map(([flag]) => flag).join("")
       : part.name === "#" ? String(state.positional.length - (state.positionalOffset ?? 0))
-      : part.name === "@" || part.name === "*" ? part.operator === "+" ? state.positional.length > (state.positionalOffset ?? 0) ? "set" : undefined : state.positional.slice(state.positionalOffset ?? 0).join(io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : Array.from(this.ifs(state) ?? " ")[0] ?? "")
+      : part.name === "@" || part.name === "*" ? part.operator === "+" ? state.positional.length > (state.positionalOffset ?? 0) ? "set" : undefined : shellValueText(positionalValue!)
       : /^0+$/u.test(part.name) ? state.arg0 ?? "virtual-bash"
       : /^\d+$/u.test(part.name) ? state.positional[(state.positionalOffset ?? 0) + Number(part.name) - 1]
       : part.name === "LINENO" ? (state.extensions ? String(io.diagnosticLine ?? part.line ?? 1) : state.variables.LINENO ?? String(io.diagnosticLine ?? part.line ?? 1)) : this.variable(state, part.name);
-    let retained: ShellValue | undefined = part.specialParameter ? specialValue : value;
+    let retained: ShellValue | undefined = part.specialParameter ? specialValue : positionalValue ?? value;
     let lengthName: string | undefined;
     if (value !== undefined && !namerefName) {
       if (/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name)) {
@@ -12332,11 +12365,6 @@ export class Runtime {
         if (part.length && !part.operator && !part.specialParameter && !binding && !dynamicVariableNames.has(name) && name !== "LINENO") lengthName = name;
       } else if (/^0+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(zeroPositionKey, value) ?? value;
       else if (/^[0-9]+$/u.test(part.name)) retained = stateMonitor(state)?.positionals.get(String((state.positionalOffset ?? 0) + Number(part.name) - 1), value) ?? value;
-      else if ((part.name === "@" || part.name === "*") && part.operator !== "+") {
-        const separator = io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : this.ifsSeparator(state, io);
-        const values = this.positionalValues(state);
-        retained = concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
-      }
     }
     if (part.substring) {
       this.requireParameter(value, part.name, state, io, part.line);

@@ -159,7 +159,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         }
       }
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
-      if (name === "FNumber") printValue = Number(value).toFixed(1);
+      if (name === "FNumber" && Number(value) > 0) printValue = Number(value).toFixed(Number(value) < 1 ? 2 : 1);
       if (name === "Flash" && value === "0") printValue = "No Flash";
       if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;
       add(name, value, group, base + start, { id, ...(printValue === undefined ? {} : { printValue }) });

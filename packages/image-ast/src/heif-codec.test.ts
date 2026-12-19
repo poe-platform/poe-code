@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
-import { decodeHeifImage, encodeHeifImage } from "./codecs/heif.js";
-import { decodeImage } from "./codecs/index.js";
+import { describe, expect, it } from "vitest";
+import { decodeHeifImage, encodeHeifImage, readHeifMetadata } from "./codecs/heif.js";
+import { decodeImage, encodeImage } from "./codecs/index.js";
 import { heifFixtures } from "./heif-fixtures.js";
 
 it.each(Object.entries(heifFixtures))("decodes compressed %s primary pixels", (_format, fixture) => {
@@ -63,6 +63,7 @@ it("decodes and re-encodes retained AVIF in bounded chunks with exact alpha and 
     expect(length).toBeLessThanOrEqual(4096); return alphaInput.slice(position, position + length);
   } }, backing, signal);
   expect(backing.bytes).toEqual(decodeHeifImage(alphaInput).data);
+  backing.bytes.set([32, 48, 176]);
   const chunks = [];
   for await (const bytes of encodeHeifFromStorage(image, backing, signal, { format: "avif", lossless: true })) {
     expect(bytes.length).toBeLessThanOrEqual(4096); chunks.push(bytes);
@@ -78,4 +79,31 @@ it("enforces pixel limits before retained writes and honors cancellation", async
   await expect(decodeHeifToStorage(source, storage(), abort.signal)).rejects.toThrow("cancelled");
   const image = decodeImage(undefined, { create: { width: 1, height: 1, channels: 4, background: "red" } });
   expect(() => encodeHeifImage({ ...image, width: 16777217 })).toThrow("megapixel limit");
+});
+
+// Nontrivial RGB values expose rounding in an intermediate YCbCr conversion.
+describe.each([
+  ["color", [32, 48, 176, 56, 80, 176, 1, 127, 253, 254, 128, 2]],
+  ["gray", [0, 0, 0, 17, 17, 17, 127, 127, 127, 255, 255, 255]]
+] as const)("lossless AVIF %s samples", (_name, rgb) => {
+  it.each([false, true])("preserves RGBA with alpha=%s", hasAlpha => {
+    const input = { ...decodeImage(undefined, { create: { width: 2, height: 2, channels: 4, background: "red" } }), hasAlpha };
+    input.data.set(rgb.flatMap((value, index) => index % 3 === 2
+      ? [value, hasAlpha ? [0, 85, 170, 255][Math.floor(index / 3)]! : 255] : [value]));
+    const encoded = encodeImage(input, { format: "avif", lossless: true }).data;
+    expect(decodeImage(encoded).data).toEqual(input.data);
+    expect(readHeifMetadata(encoded).properties?.["heic:cicp"]).toBe("1/13/0/1");
+    const configuration = Buffer.from(encoded).indexOf("av1C");
+    expect(configuration).toBeGreaterThan(0);
+    expect(encoded[configuration + 6]! & 28).toBe(0); // Color 4:4:4, no monochrome/subsampling bits.
+  });
+});
+
+it("keeps color primaries and transfer while lossless AVIF requires full-range RGB 4:4:4", () => {
+  const input = { ...decodeImage(undefined, { create: { width: 1, height: 1, channels: 4, background: "red" } }),
+    properties: { "heic:cicp": "9/16/9/0" } };
+  input.data.set([32, 48, 176, 85]);
+  const encoded = encodeImage(input, { format: "avif", lossless: true, chromaSubsampling: "4:2:0" }).data;
+  expect(readHeifMetadata(encoded).properties?.["heic:cicp"]).toBe("9/16/0/1");
+  expect(decodeImage(encoded).data).toEqual(input.data);
 });

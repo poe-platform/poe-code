@@ -122,10 +122,25 @@ int codec_encode(int av1, int quality, int lossless, int alpha, int orientation,
         !check(heif_encoder_set_parameter_integer(encoder, "threads", 1))) return 0;
   }
   if (chroma || (av1 && lossless)) {
-    const char* sampling = chroma == 420 ? "420" : "444";
+    const char* sampling = chroma == 420 && !(av1 && lossless) ? "420" : "444";
     if (!check(heif_encoder_set_parameter_string(encoder, "chroma", sampling))) return 0;
   }
+  heif_color_profile_nclx* nclx = nullptr;
+  if (av1 && lossless) {
+    auto error = heif_image_get_nclx_color_profile(image, &nclx);
+    if (error.code == heif_error_Color_profile_does_not_exist) {
+      nclx = heif_nclx_color_profile_alloc();
+      if (!nclx) return 0;
+      nclx->color_primaries = heif_color_primaries_ITU_R_BT_709_5;
+      nclx->transfer_characteristics = heif_transfer_characteristic_IEC_61966_2_1;
+    } else if (!check(error)) return 0;
+    // Lossless AV1 cannot recover RGB samples rounded by a YCbCr conversion.
+    nclx->matrix_coefficients = heif_matrix_coefficients_RGB_GBR;
+    nclx->full_range_flag = true;
+  }
   auto* options = heif_encoding_options_alloc();
+  options->output_nclx_profile = nclx;
+  if (nclx) options->save_two_colr_boxes_when_ICC_and_nclx_available = 1;
   if (downsampling) {
     options->color_conversion_options.preferred_chroma_downsampling_algorithm =
       static_cast<heif_chroma_downsampling_algorithm>(downsampling);
@@ -135,6 +150,7 @@ int codec_encode(int av1, int quality, int lossless, int alpha, int orientation,
   options->image_orientation = static_cast<heif_orientation>(orientation);
   auto error = heif_context_encode_image(context, image, encoder, options, &handle);
   heif_encoding_options_free(options);
+  heif_nclx_color_profile_free(nclx);
   if (!check(error)) return 0;
   heif_writer writer{1, write_output};
   return check(heif_context_write(context, &writer, nullptr));

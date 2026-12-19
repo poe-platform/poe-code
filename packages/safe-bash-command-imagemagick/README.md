@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Lossy WebP supports `-define webp:low-memory=true` to reduce encoder scratch memory and work, at the cost of larger files. Decoded pixels are preserved; `+define webp:low-memory` restores the default strategy.
+
 Lossy WebP supports `-define webp:segments=1..4` for spatial quantization. Use 1 for a single quantizer; `+define webp:segments` restores the default of 4.
 
 Lossy WebP supports `-define webp:filter-type=0` for simple luma filtering and

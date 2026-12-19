@@ -11,17 +11,18 @@ import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type: "json"};
 import sharedFooters from "./fixtures/docx-pdf-shared-footer-sequence/pdf.json" with {type: "json"};
 import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
+import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
-// fields (explicit ARABIC increment/restart controls) while TXT retains their stale presentation.
+// fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation.
 // Shared footer names continue 1/1/2 as 3/2/4 on both pages; renaming only
 // footer masters leaves independent 1/1/2 counters. No live oracle in tests.
-for (const reference of [...references, ...sharedFooters, ...restarts.filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
+for (const reference of [...references, ...sharedFooters, ...[...restarts, ...repeats].filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -104,13 +105,13 @@ async function convert(input: Uint8Array) {
 // interactions between separate stories or between a story and the body.
 for (const complex of [false, true]) it(`keeps story names independent of distinct body names and counts through table probes (${complex})`, async () => {
   const cell = (name: string) => `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${field(name, complex)}</w:p></w:tc>`;
-  const header = `<w:p>${run("Start ")}${field("Figure \\r 7", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Table")}${cell("Figure")}</w:tr></w:tbl><w:p>${field("Figure", complex)}${run(" End")}</w:p>`;
+  const header = `<w:p>${run("Start ")}${field("Figure \\r 7", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Figure \\c")}${cell("Table")}${cell("Figure")}</w:tr></w:tbl><w:p>${field("Figure", complex)}${run(" End")}</w:p>`;
   const pdf = await convert(document(header, run("Body ") + field("BodyCaption", complex) + run(" ") + field("BodyCaption", complex)));
   for (let index = 0; index < 2; index++) {
     const text = pdf.getPage(index).extractText();
     assert.ok(text.includes(index ? "Second" : "Body 1 2"), text);
     const values = pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450 && ["1", "7", "8", "9"].includes(glyph.unicode)).map(glyph => glyph.unicode);
-    assert.deepEqual(values, ["7", "1", "8", "9"]);
+    assert.deepEqual(values, ["7", "7", "1", "8", "9"]);
   }
 });
 
@@ -148,13 +149,14 @@ for (const complex of [false, true]) it(`continues arbitrary body names through 
   assert.deepEqual(painted(1), painted(0));
 });
 
+for (const fixture of ["docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps shared footer sequence PDF output atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps footer sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-pdf-shared-footer-sequence/body-footer-same.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

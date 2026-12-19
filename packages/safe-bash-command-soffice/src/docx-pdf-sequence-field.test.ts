@@ -8,15 +8,16 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-odt-sequence-field/pdf.json" with {type: "json"};
 import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
+import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
-// fields (explicit ARABIC increment/restart controls) while TXT retains their stale presentation. No live oracle in tests.
-for (const reference of [...references, ...restarts.filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
+// fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation. No live oracle in tests.
+for (const reference of [...references, ...[...restarts, ...repeats].filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -67,12 +68,12 @@ async function convert(input: Uint8Array) {
 }
 for (const complex of [false, true]) it(`replaces split caches once before wrapping and preserves formatting (${complex})`, async () => {
   const caption = (name: string, cache: string) => field(`SEQ ${name} \\* ARABIC`, run(cache, "<w:b/>") + run(" stale", "<w:i/>"), complex);
-  const body = run("Before ") + caption("Figure \\r 9", "77") + caption("Table", "88") + caption("Figure", "99") + run(" After", "<w:i/>");
-  const expected = run("Before ") + run("9110", "<w:b/>") + run(" After", "<w:i/>");
+  const body = run("Before ") + caption("Figure \\r 9", "77") + caption("Figure \\c", "88") + caption("Table", "88") + caption("Figure", "99") + run(" After", "<w:i/>");
+  const expected = run("Before ") + run("99110", "<w:b/>") + run(" After", "<w:i/>");
   const section = '<w:sectPr><w:pgSz w:w="2400" w:h="6000"/><w:pgMar w:left="200" w:right="200" w:top="200" w:bottom="200"/></w:sectPr>';
   const actual = (await convert(document(`<w:p>${body}</w:p>`, section))).getPage(0);
   const control = (await convert(document(`<w:p>${expected}</w:p>`, section))).getPage(0);
-  assert.equal(actual.extractText().trim(), "Before 9110 After");
+  assert.equal(actual.extractText().trim(), "Before 99110 After");
   const painted = (page: typeof actual) => page.evaluateDisplayList().glyphs.map(({unicode, fontName, fontSize, bbox, matrix, color}) => ({unicode, fontName, fontSize, bbox: bbox.map(value => Number(value.toFixed(6))), matrix: matrix.map(value => Number(value.toFixed(6))), color}));
   assert.deepEqual(painted(actual), painted(control));
 });
@@ -87,16 +88,16 @@ it("counts fields in source order across table measurements and body paragraphs"
 
 it("retains many independent names and field occurrences across counter digit boundaries", async () => {
   const names = Array.from({length: 64}, (_, index) => `Caption_${index}`);
-  const captions = [...names, ...names, ...Array.from({length: 9}, () => names[0]!)];
+  const captions = [...names, ...names.map(name => `${name} \\c`), ...names, ...Array.from({length: 9}, () => names[0]!)];
   const pdf = await convert(document(`<w:p>${captions.map(name => field(`SEQ ${name} \\* ARABIC`, run("77"), false) + run(" ")).join("")}</w:p>`));
   const text = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText()).join(" ").trim().split(/\s+/);
-  assert.deepEqual(text, [...names.map(() => "1"), ...names.map(() => "2"), ...Array.from({length: 9}, (_, index) => String(index + 3))]);
+  assert.deepEqual(text, [...names.map(() => "1"), ...names.map(() => "1"), ...names.map(() => "2"), ...Array.from({length: 9}, (_, index) => String(index + 3))]);
 });
 
 for (const complex of [false, true]) it(`keeps unsupported switches opaque without advancing the supported counter (${complex})`, async () => {
   const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\r 12 \\* roman', 'SEQ Figure \\* ARABIC'];
   const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), complex) + run(" ")).join("")}</w:p>`));
-  assert.equal(pdf.getPage(0).extractText().trim(), "1 7 Cache Cache Cache 8");
+  assert.equal(pdf.getPage(0).extractText().trim(), "1 7 7 Cache Cache 8");
 });
 
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
@@ -105,7 +106,7 @@ it(`keeps sequence PDF output atomic and releases scratch storage (${mode})`, as
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-restart/restart-body-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-repeat/repeat-body-complex.docx", import.meta.url)));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

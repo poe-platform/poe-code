@@ -217,7 +217,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     );
   });
 
-  test("14. xmllint strict XML parser diagnostics and missing/directory file readStream errors", async () => {
+  test("14. xmllint strict XML parser diagnostics, missing-input warning and directory error", async () => {
     const bash = await createEnv();
     const r = await bash.exec(`
       mkdir -p /tmp/xmldir
@@ -230,7 +230,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "xmllint: Invalid XML: incomplete document\nrc1=1\nxmllint: Invalid XML: mismatched closing tag\nrc2=1\nxmllint: Invalid XML: DTD and entity declarations are forbidden\nrc3=1\nxmllint: ENOENT: no such file or directory, readStream '/tmp/missing_xml.xml'\nrc4=1\nxmllint: EISDIR: illegal operation on a directory, readStream '/tmp/xmldir'\nrc5=1\n"
+      "xmllint: Invalid XML: incomplete document\nrc1=1\nxmllint: Invalid XML: mismatched closing tag\nrc2=1\nxmllint: Invalid XML: DTD and entity declarations are forbidden\nrc3=1\nwarning: failed to load external entity \"/tmp/missing_xml.xml\"\nrc4=1\nxmllint: EISDIR: illegal operation on a directory, readStream '/tmp/xmldir'\nrc5=1\n"
     );
   });
 

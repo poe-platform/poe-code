@@ -37,7 +37,7 @@ for (const [args, input, output, exitCode] of [
   [["--xpath", "/root/missing"], '<root xmlns:p="urn:p"/>', "", 11],
   [["--xpath", "count(/root/missing)"], "<root/>", "0\n", 0],
   [["--xpath", "/root"], "<root>", "", 4],
-  [["--noout", "/missing.xml"], "", "", 4],
+  [["--noout", "/missing.xml"], "", "", 1],
   [["--noout"], "<root>", "", 4]
 ] as const)
   test(`private command executes ${args.join(" ")} with canonical argv`, async () => {
@@ -67,6 +67,7 @@ for (const [args, input, output, exitCode] of [
     assert.equal(stdout.map((b) => new TextDecoder().decode(b)).join(""), output);
     const diagnostic = stderr.map((b) => new TextDecoder().decode(b)).join("");
     if (exitCode === 11) assert.equal(diagnostic, "xmllint: XPath set is empty\n");
+    else if (exitCode === 1) assert.equal(diagnostic, 'warning: failed to load external entity "/missing.xml"\n');
     else if (exitCode) assert.ok(diagnostic.startsWith("xmllint: "), diagnostic);
     else assert.equal(diagnostic, "");
   });

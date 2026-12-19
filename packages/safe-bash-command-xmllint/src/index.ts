@@ -396,6 +396,13 @@ async function executeDocument(
     completed = true;
     return { exitCode: validation?.exitCode ?? 0 };
   } catch (error) {
+    if (!outputFailed && error instanceof FsError && error.code === "ENOENT" &&
+        file && file !== "-" && error.path === runtime.pathOf(context, file)) {
+      context.signal.throwIfAborted();
+      await runtime.writeDiagnostic(context.stderr,
+        `warning: failed to load external entity "${file}"\n`, context.signal);
+      return { exitCode: 1 };
+    }
     return reportError(context, runtime, error, outputFailed);
   } finally {
     try { if (fileOutput) await fileOutput.close().catch(error => { if (completed) throw error; }); }

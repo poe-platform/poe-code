@@ -243,10 +243,11 @@ export function parseY4m(bytes: Uint8Array): MediaDocument {
   const timescale = fpsNum;
   const frameTicks = Math.max(1, fpsDen);
   let cursor = newlineIdx + 1;
-  let frameIdx = 0;
   let demuxError: MediaTrack["demuxError"];
 
   while (cursor < bytes.byteLength) {
+    // FFmpeg timestamps use the physical header offset and a nominal bare FRAME\n record.
+    const frameIdx = Math.floor((cursor - newlineIdx - 1) / (frameByteSize + 6));
     let fEnd = cursor;
     while (fEnd < bytes.byteLength && fEnd - cursor < 80 && bytes[fEnd] !== 0x0a) fEnd++;
     if (fEnd - cursor >= 80 || decodeUtf8(bytes.subarray(cursor, cursor + 5)) !== "FRAME") {
@@ -293,7 +294,6 @@ export function parseY4m(bytes: Uint8Array): MediaDocument {
       sampleDescriptionIndex: 1
     });
     cursor += frameByteSize;
-    frameIdx++;
   }
 
   return {

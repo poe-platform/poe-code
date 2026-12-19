@@ -33,7 +33,7 @@ for (const rate of ["25:1", "30000:1001"]) {
         }
         assert.equal(probe.streams[0]!.nb_read_packets, "4");
         assert.equal(probe.streams[0]!.nb_read_frames, "4");
-        assert.deepEqual(probe.packets!.map(packet => packet.pts), [0, 1, 2, 3]);
+        assert.deepEqual(probe.packets!.map(packet => packet.pts), tagged ? [0, 1, 3, 4] : [0, 1, 2, 3]);
       });
     }
   }

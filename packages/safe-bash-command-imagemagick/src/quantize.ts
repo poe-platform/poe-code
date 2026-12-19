@@ -106,9 +106,9 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
         for (let i = 0; i < size; i += 4) {
             while (images && position + i >= imageStart + images[imageIndex]!.length) imageStart += images[imageIndex++]!.length;
             // An active alpha channel selects different octants even when fully opaque.
-            const alpha = images?.[imageIndex]?.hasAlpha;
+            const alpha = images?.[imageIndex]?.hasAlpha ?? hasAlpha;
             const sampleKey = key(data, i);
-            const id = typeof sampleKey === "number" && alpha ? sampleKey + 0x100000000 : sampleKey;
+            const id = typeof sampleKey === "number" && images && alpha ? sampleKey + 0x100000000 : sampleKey;
             let bin = bins.get(id);
             if (!bin) { bin = { alpha, count: 0, sums: [0, 0, 0, 0, 0, 0, 0], associated: [0, 0, 0], color: [] }; bins.set(id, bin); }
             bin.count++;
@@ -129,7 +129,7 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
             let work = 0;
             for (const [id, bin] of bins) {
                 if (++work % 1024 === 0) yield;
-                const next = typeof id === "number" ? (id & mask) + (bin.alpha ? 0x100000000 : 0) : key(Float64Array.from(id.split(","), Number), 0), existing = reduced.get(next);
+                const next = typeof id === "number" ? (id & mask) + (images && bin.alpha ? 0x100000000 : 0) : key(Float64Array.from(id.split(","), Number), 0), existing = reduced.get(next);
                 if (!existing) reduced.set(next, bin);
                 else {
                     existing.count += bin.count;
@@ -205,16 +205,17 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
             if (node.level > depth) yield* prune(node);
         }
         function classify(pixel: number[], sums: number[], count: number, activeChannels: number, levels: number) {
-            const midpoint = [127.5, 127.5, 127.5, 127.5];
+            const midpoint = [32767.5, 32767.5, 32767.5, 32767.5];
             let node = root;
             for (let bit = 7; bit >= 8 - levels; bit--) {
                 let id = 0, distance = 0;
                 for (let c = 0; c < activeChannels; c++) {
                     const high = (Math.round(clamp(pixel[c]!)) >>> bit) & 1;
                     id |= high << c;
-                    // ImageMagick's Q16 cube centers, expressed in byte units.
-                    midpoint[c]! += (high ? 1 : -1) * (128 << bit) / 257;
-                    distance += (pixel[c]! - midpoint[c]!) ** 2;
+                    // Keep native Q16 arithmetic: rounding near tied errors changes pruning order.
+                    midpoint[c]! += (high ? 1 : -1) * (128 << bit);
+                    const error = (1 / 65535) * (pixel[c]! * 257 - midpoint[c]!);
+                    distance += error * error;
                 }
                 let child = node.children.get(id);
                 if (!child || child.removed) {

@@ -126,6 +126,42 @@ test("VFS input, output, PNG colors and density", async () => {
   assert.deepEqual([...png.data.slice((2 * 46 + 2) * 4, (2 * 46 + 2) * 4 + 4)], [255, 0, 0, 128]);
 });
 
+for (const type of ["PNG32", "PNG"]) {
+  for (const [dpi, ppm] of [[undefined, 2834], [72, 2834], [127, 5000], [300, 11811]] as const) {
+    test(`${type} preserves exact resolution at ${dpi ?? "default"} DPI`, async () => {
+      const result = await run([
+        "-t", type, "-s", "1", "-m", "2", "-o", "-",
+        "--foreground=FF000080", "--background=00FF0040",
+        ...(dpi === undefined ? [] : ["-d", String(dpi)]), "01234567"
+      ]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const chunks = new Map<string, Buffer>();
+      for (let offset = 8; offset < result.stdout.length;) {
+        const length = result.stdout.readUInt32BE(offset);
+        chunks.set(result.stdout.toString("ascii", offset + 4, offset + 8),
+          result.stdout.subarray(offset + 8, offset + 8 + length));
+        offset += length + 12;
+      }
+      const phys = chunks.get("pHYs");
+      assert.ok(phys, "PNG must include pHYs resolution metadata");
+      assert.equal(phys.length, 9);
+      assert.equal(phys.readUInt32BE(0), ppm);
+      assert.equal(phys.readUInt32BE(4), ppm);
+      assert.equal(phys[8], 1);
+      const header = chunks.get("IHDR")!;
+      assert.equal(header[8], type === "PNG32" ? 8 : 1);
+      assert.equal(header[9], type === "PNG32" ? 6 : 3);
+      const { decodeImage } = await import("@poe-code/image-ast/portable");
+      const png = decodeImage(result.stdout);
+      assert.equal(png.width, 25);
+      assert.equal(png.height, 25);
+      assert.deepEqual([...png.data.subarray(0, 4)], [0, 255, 0, 64]);
+      const finder = (2 * png.width + 2) * 4;
+      assert.deepEqual([...png.data.subarray(finder, finder + 4)], [255, 0, 0, 128]);
+    });
+  }
+}
+
 test("rejects invalid options and admits memory before large output", async () => {
   for (const args of [
     ["-s", "0"],

@@ -87,8 +87,9 @@ export async function renderQr(
         space: "srgb",
         channels: 4,
         depth: "uchar",
-        // qrencode truncates pixels per metre, while the PNG encoder rounds DPI.
-        density: ppm * 0.0254,
+        density: dpi,
+        // Preserve qrencode's truncated pixels per metre without a DPI round trip.
+        resolution: { x: ppm, y: ppm, unit: "meter" },
         hasAlpha: true
       },
       { format: "png" }

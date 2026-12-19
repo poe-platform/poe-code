@@ -25,6 +25,7 @@ export class QpdfJsonDocument {
   rootRef: PdfCosRef | undefined;
   infoRef: PdfCosRef | undefined;
   private readonly store: PdfMutableObjectStore;
+  private readonly trailer: PdfMutableObjectStore;
   private readonly backing: PagedStorage;
   private readonly positions: IntegerTable;
   private readonly order: IntegerTable;
@@ -42,6 +43,7 @@ export class QpdfJsonDocument {
       ? AbortSignal.any([options.signal, this.controller.signal])
       : this.controller.signal;
     this.store = new PdfMutableObjectStore(storage, { signal: this.signal });
+    this.trailer = new PdfMutableObjectStore(storage, { signal: this.signal });
     this.backing = new PagedStorage(
       { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }
     );
@@ -66,6 +68,8 @@ export class QpdfJsonDocument {
     try {
       owner.rootRef = document.crossReference.rootRef;
       owner.infoRef = document.crossReference.infoRef;
+      if (document.crossReference.trailer)
+        await owner.trailer.set({ objectNumber: 1, generationNumber: 0, value: document.crossReference.trailer });
       for await (const object of retainedCosObjects(document, storage, { signal: owner.signal })) {
         await owner.store.set(object);
         const type =
@@ -202,7 +206,7 @@ export class QpdfJsonDocument {
           const value = await property(entry, "value");
           if ((await tree.smallText(key, 7)) === "trailer") {
             if (value !== undefined) {
-              for await (const bytes of values.chunks(value)) void bytes;
+              await this.trailer.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { chunks: values.chunks(value) } });
               const root = await values.property(value, "Root"),
                 info = await values.property(value, "Info");
               if (root !== undefined) rootRef = (await values.reference(root)) ?? rootRef;
@@ -354,12 +358,17 @@ export class QpdfJsonDocument {
     await this.pending;
     this.signal.throwIfAborted();
     if (!this.rootRef) throw new Error("missing trailer /Root");
+    const value = (await this.trailer.get(1))?.value;
+    const trailer = value?.kind === "dict" ? value : undefined;
+    const id = trailer && dictGet(trailer, "ID");
     yield* serializeRetainedCosDocumentChunks(
       {
         ...options,
         objects: this.store.outputObjects(),
         rootRef: this.rootRef,
         infoRef: this.infoRef,
+        trailer,
+        idArray: id?.kind === "array" ? id : undefined,
         signal: this.signal
       },
       this.storage
@@ -369,7 +378,7 @@ export class QpdfJsonDocument {
     this.controller.abort(new PdfError("E_CANCELLED", "QPDF JSON document closed"));
     return (this.closing ??= (async () => {
       await this.pending;
-      const results = await Promise.allSettled([this.store.close(), this.backing.close()]);
+      const results = await Promise.allSettled([this.store.close(), this.trailer.close(), this.backing.close()]);
       for (const result of results) if (result.status === "rejected") throw result.reason;
     })());
   }

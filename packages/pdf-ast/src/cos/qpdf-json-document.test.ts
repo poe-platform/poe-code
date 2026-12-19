@@ -261,3 +261,39 @@ it("finds a catalog through escaped JSON type names without a trailer", async ()
   } finally { await document.close(); }
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+for (const mode of ["empty", "trailer"]) it(`preserves JSON trailer identity and application graphs (${mode})`, async () => {
+  const { PdfRetainedDocument } = await import("../retained-document.js");
+  const { cosArray, cosDict, cosString, cosBool } = await import("../ast.js");
+  const fs = createMemoryFuseFileSystem(), storage = { fs, directory: "/" };
+  const original = PdfDocument.create(); original.addPage(); original.setTitle("Trailer identity");
+  original.cos.idArray = cosArray([cosString(encoder.encode("original-id")), cosString(encoder.encode("revision-id"))]);
+  original.cos.trailer = cosDict({ QAFlag: cosBool(true), QAAudit: original.cos.allocateObject(cosDict({ Record: cosString(encoder.encode("000731")) })) });
+  const source = await PdfFileSource.fromStream(fs, "/", [original.save()]);
+  const retained = await PdfRetainedDocument.open(source, storage);
+  const document = await QpdfJsonDocument.fromDocument(retained, source, storage);
+  try {
+    const ref = (node: { objectNumber: number; generationNumber: number }) => `${node.objectNumber} ${node.generationNumber} R`;
+    const auditRef = retained.crossReference.trailer && dictGet(retained.crossReference.trailer, "QAAudit");
+    if (auditRef?.kind !== "ref") throw new Error("missing source audit");
+    const objects = { qpdf: [{ jsonversion: 2 }, {
+      trailer: { value: { "/Root": ref(retained.crossReference.rootRef!), "/Info": ref(retained.crossReference.infoRef!), "/ID": ["u:original-id", "u:revision-id"], "/QAFlag": true, "/QAAudit": ref(auditRef) } as Record<string, unknown> }
+    }] as const };
+    if (mode !== "empty") {
+      const trailer = objects.qpdf[1].trailer.value;
+      trailer["/Prev"] = 123; trailer["/XRefStm"] = 456; trailer["/Size"] = 999;
+    }
+    await document.apply(json(mode === "empty" ? { qpdf: [{ jsonversion: 2 }, {}] } : objects));
+    const output = await read(document);
+    expect(output.cos.idArray?.items[0]).toMatchObject({ kind: "string", bytes: encoder.encode("original-id") });
+    expect(dictGet(output.cos.trailer!, "QAFlag")).toMatchObject({ kind: "boolean", value: true });
+    const audit = output.cos.resolveDict(dictGet(output.cos.trailer!, "QAAudit"));
+    expect(audit && dictGet(audit, "Record")).toMatchObject({ kind: "string", bytes: encoder.encode("000731") });
+    expect(output.getMetadata().title).toBe("Trailer identity");
+    expect(output.getPageCount()).toBe(1);
+    expect(dictGet(output.cos.trailer!, "Prev")).toBeUndefined();
+    expect(dictGet(output.cos.trailer!, "XRefStm")).toBeUndefined();
+    expect(dictGet(output.cos.trailer!, "Size")).not.toMatchObject({ value: 999 });
+  } finally { await document.close(); await retained.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});

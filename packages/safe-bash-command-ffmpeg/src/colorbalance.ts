@@ -9,6 +9,7 @@ export async function colorbalance(
   const keys = ["rs", "gs", "bs", "rm", "gm", "bm", "rh", "gh", "bh", "pl"];
   const coefficients = Array<number>(9).fill(0);
   let preserveLightness = false;
+  let enable: string | undefined;
   let position = 0;
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
@@ -18,6 +19,7 @@ export async function colorbalance(
     if (separator < 0) position++;
     else position = position === 0 ? 1 : 0;
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
+    if (key === "enable") { enable = text; continue; }
     const index = key === undefined ? -1 : keys.indexOf(key);
     if (index < 0) throw new Error(`colorbalance: unsupported option ${key}`);
     if (key === "pl") {
@@ -33,9 +35,22 @@ export async function colorbalance(
     coefficients[index] = Math.fround(value);
   }
 
+  const variables = { n: 0, t: 0, w: 0, h: 0, pos: NaN, NAN: NaN, INF: Infinity };
+  if (enable !== undefined) parseFilterExpression(enable, "colorbalance enable", variables, undefined, new Float64Array(10));
+  const registers = new Float64Array(10);
   const output: MediaVideoFrame[] = [];
   const rgb = [0, 0, 0];
-  for (const frame of frames) {
+  for (const [n, frame] of frames.entries()) {
+    await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+    if (enable !== undefined) {
+      Object.assign(variables, { n, t: frame.ptsSeconds, w: frame.width, h: frame.height, pos: frame.offset ?? NaN });
+      // FFmpeg evaluates the generic timeline before and during frame dispatch.
+      parseFilterExpression(enable, "colorbalance enable", variables, undefined, registers);
+      if (!(Math.abs(parseFilterExpression(enable, "colorbalance enable", variables, undefined, registers)) >= 0.5)) {
+        output.push(frame);
+        continue;
+      }
+    }
     const retained = frame.native;
     const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height &&
       [34, 35, 104, 105].includes(retained.format) ? retained : undefined;

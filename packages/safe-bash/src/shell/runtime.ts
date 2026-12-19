@@ -9643,7 +9643,8 @@ export class Runtime {
       this.signal.throwIfAborted();
       await this.releaseCwd(state);
       this.signal.throwIfAborted();
-      if (this.sourceFs.getpath) {
+      // Middleware dispatch closes command-scoped lookups before the next command.
+      if (this.sourceFs.getpath && !this.fsScope) {
         const entry = selected.entry;
         const lifetime = new DescriptorLifetime(() => entry.forget());
         // The execution filesystem owns the lookup; cwd metadata stays uncharged.

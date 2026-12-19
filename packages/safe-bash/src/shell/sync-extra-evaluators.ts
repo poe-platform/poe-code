@@ -4515,8 +4515,12 @@ const syncExtraRuntimeMethods = {
                   let sliceOut = "";
                   let allStrings = true;
                   let count = 0;
-                  for (let k = startIdx; k <= arrayBinding.maximum && count < maxCount; k++) {
-                    if (!arrayBinding.values.has(k)) continue;
+                  // Dense bindings need no key list; sparse joins visit only occupied indices.
+                  const indices = arrayBinding.values.size - 1 === arrayBinding.maximum ? undefined
+                    : [...arrayBinding.values.keys()].sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
+                  for (let i = indices ? 0 : startIdx; (indices ? i < indices.length : i <= arrayBinding.maximum) && count < maxCount; i++) {
+                    const k = indices ? indices[i]! : i;
+                    if (k < startIdx) continue;
                     let ev = isKeys ? (arrayBinding.associative ? arrayBinding.keys.get(arrayBinding.keyByIndex.get(k)!)?.text.shellValue : String(k)) : arrayBinding.getValue(k);
                     if (typeof ev !== "string") { allStrings = false; break; }
                     if (part.operator !== undefined) {

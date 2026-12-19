@@ -64,8 +64,14 @@ fn information_options_preserve_earlier_errors_and_end_of_options() {
     for (args, error) in [
         ("--bad --help", "unrecognized option '--bad'"),
         ("--bad --version", "unrecognized option '--bad'"),
-        ("-?H", "invalid option -- '?'"),
-        ("-?V", "invalid option -- '?'"),
+        (
+            "-?H",
+            "invalid option -- '?'\nTry 'col --help' for more information.",
+        ),
+        (
+            "-?V",
+            "invalid option -- '?'\nTry 'col --help' for more information.",
+        ),
         ("-lbad -H", "bad -l argument"),
         ("-lH", "bad -l argument"),
         ("-lV", "bad -l argument"),

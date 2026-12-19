@@ -12,15 +12,15 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} short-option Unic
   }
   try {
     for (const character of ["?", "é", "😀", "𐐀"]) {
-      for (const clustered of [false, true]) {
-        for (const [command, args, exitCode] of [
-          ["basenc", `--base64 '-${clustered ? "di" : ""}${character}z'`, 1],
-          ["col", `'-${clustered ? "bx" : ""}${character}z'`, 1],
-          ["zgrep", `'-${clustered ? "in" : ""}${character}z' x`, 2],
+      for (const position of ["single", "first", "after-known"]) {
+        for (const [command, args, exitCode, hint] of [
+          ["basenc", `--base64 '-${position === "after-known" ? "di" : ""}${character}${position === "single" ? "" : "z"}'`, 1, ""],
+          ["col", `'-${position === "after-known" ? "bx" : ""}${character}${position === "single" ? "" : "z"}'`, 1, "Try 'col --help' for more information.\n"],
+          ["zgrep", `'-${position === "after-known" ? "in" : ""}${character}${position === "single" ? "" : "z"}' x`, 2, ""],
         ]) await t.test(`${command} ${args}`, async () => {
           const result = await shell.exec(`${command} ${args}`);
           assert.deepEqual([result.exitCode, result.stdout, result.stderr],
-            [exitCode, "", `${command}: invalid option -- '${character}'\n`]);
+            [exitCode, "", `${command}: invalid option -- '${character}'\n${hint}`]);
         });
       }
       await t.test(`zgrep preserves ${character} in attached pattern arguments`, async () => {
@@ -28,6 +28,13 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} short-option Unic
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, `1:${character}\n`, ""]);
       });
     }
+    await t.test("col rejects an unknown short option before reading input", async () => {
+      const result = await shell.exec("col '-?z'", {
+        stdin: { [Symbol.asyncIterator]() { return { next() { assert.fail("invalid option consumed stdin"); } }; } },
+      });
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr],
+        [1, "", "col: invalid option -- '?'\nTry 'col --help' for more information.\n"]);
+    });
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

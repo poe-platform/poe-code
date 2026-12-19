@@ -297,7 +297,11 @@ pub(super) fn run(
                     buffer_lines = i64::from(lines);
                     break;
                 }
-                _ => return fail(&format!("invalid option -- '{flag}'")),
+                _ => {
+                    return fail(&format!(
+                        "invalid option -- '{flag}'\nTry 'col --help' for more information."
+                    ));
+                }
             }
         }
     }

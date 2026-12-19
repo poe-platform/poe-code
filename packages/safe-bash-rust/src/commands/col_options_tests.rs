@@ -95,3 +95,41 @@ fn single_and_repeated_spacing_options_remain_valid() {
         assert_eq!(result.stderr, "", "{args:?}");
     }
 }
+
+#[test]
+fn unknown_short_options_include_help_without_reading_input() {
+    for character in ['?', 'é', '😀', '𐐀'] {
+        for argument in [
+            format!("-{character}"),
+            format!("-{character}z"),
+            format!("-bx{character}z"),
+        ] {
+            let budget = ExecutionBudget::new(ShellLimits::default(), None);
+            let chunks =
+                RefCell::new(|_: &ExecutionBudget| panic!("invalid options must not read stdin"));
+            let result = run(
+                std::slice::from_ref(&argument),
+                CommandInput {
+                    text: &mut String::new(),
+                    file: Some(FileCommandInput {
+                        position: &RefCell::new(Default::default()),
+                        unread: &RefCell::new(String::new()),
+                        source: InputSource::Chunks(&chunks),
+                        budget: &budget,
+                    }),
+                },
+                &budget,
+                &mut |_, _, _| panic!("invalid options must return before streaming output"),
+            );
+            assert_eq!(result.exit_code, 1, "{argument}");
+            assert_eq!(result.stdout, "", "{argument}");
+            assert_eq!(
+                result.stderr,
+                format!(
+                    "col: invalid option -- '{character}'\nTry 'col --help' for more information.\n"
+                ),
+                "{argument}"
+            );
+        }
+    }
+}

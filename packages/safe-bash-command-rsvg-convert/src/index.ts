@@ -1,6 +1,7 @@
-import { readFuseFile, scopeFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { SvgMemory } from "./memory.js";
+import { scopeFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/io";
+import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -27,6 +28,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
       runInternalYieldCheckpoint(context.signal);
       checkBudget();
     });
+    const memory = new SvgMemory(context.memoryBudget);
     return new InputByteBudget(maxInputBytes, context.inputBudget).run({ ...context, signal: operation.signal }, async context => {
       const inputFs = scopeFuseFileSystem(context.fs, checkBudget, operation.signal);
       try {
@@ -88,29 +90,29 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
         if (inputs.length > 1 && (format === "png" || format === "svg")) return diagnostic(`multiple inputs are not supported for ${format}`);
         const sources: string[] = [];
         for (const input of inputs.length ? inputs : ["-"]) {
-          const bytes = input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(inputFs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
-          sources.push(new TextDecoder().decode(bytes));
+          sources.push(await memory.read({ ...context, fs: inputFs }, input === "-" ? undefined : input, maxInputBytes, operation.signal));
         }
         if (renderOptions.acceptLanguage === undefined) {
           const locale = context.env.LANGUAGE || context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG;
           if (locale) renderOptions.acceptLanguage = locale.split(":").map(value => value.split(".")[0]!.split("@")[0]!.replaceAll("_", "-")).map(value => value === "C" || value === "POSIX" ? "en" : value).join(",");
         }
         if (context.env.SOURCE_DATE_EPOCH !== undefined) renderOptions.sourceDateEpoch = context.env.SOURCE_DATE_EPOCH;
-        if (stylesheet !== undefined) renderOptions.stylesheet = new TextDecoder().decode(await readFuseFile(inputFs, resolvePath(context.cwd, stylesheet), { signal: operation.signal, maxBytes: maxInputBytes }));
+        if (stylesheet !== undefined) renderOptions.stylesheet = await memory.read({ ...context, fs: inputFs }, stylesheet, maxInputBytes, operation.signal);
         let rendered: Uint8Array;
-        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels }); }
-        catch (error) { if (budgetFailure) throw budgetFailure.reason; operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
+        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels, maxInputBytes, onAllocation: bytes => { memory.reserve(bytes); } }); }
+        catch (error) { memory.throwIfRefused(); if (budgetFailure) throw budgetFailure.reason; operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
         checkBudget();
         if (output && output !== "-") await writeFileOutput(context, rendered, data => writeFuseFile(context.fs, resolvePath(context.cwd, output!), data, { signal: operation.signal }));
         else await writeBytes(operation.child(context.stdout).output, rendered, operation.signal);
         return { exitCode: 0 };
       } finally { await inputFs.destroy(); }
     }).catch(async error => {
+      memory.throwIfRefused();
       if (budgetFailure) throw budgetFailure.reason;
       context.signal.throwIfAborted();
       await writeBytes(context.stderr, new TextEncoder().encode(`rsvg-convert: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
       return { exitCode: 1 };
-    }).finally(() => operation.close());
+    }).finally(async () => { try { await operation.close(); } finally { memory.close(); } });
   } };
 }
 export function createRsvgConvertCommands(options: RsvgConvertCommandsOptions = {}): readonly CommandDefinition[] { return [createRsvgConvertCommand(options)]; }

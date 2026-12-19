@@ -12,6 +12,9 @@ import {
   encodeUtf8
 } from "../binary.js";
 import {
+  COLOR_PRIMARIES,
+  COLOR_TRANSFERS,
+  H264_COLOR_SPACES,
   buildAudioSpecificConfig,
   buildAvcC,
   buildEsdsBox,
@@ -106,6 +109,29 @@ function readEbmlFloat(payload: Uint8Array): number {
   if (payload.byteLength === 4) return view.getFloat32(0, false);
   if (payload.byteLength === 8) return view.getFloat64(0, false);
   return 0;
+}
+
+function parseMkvColour(bytes: Uint8Array) {
+  const values: Record<number, number> = {};
+  for (let pos = 0; pos < bytes.length;) {
+    const id = readVint(bytes, pos, false);
+    if (!id) break;
+    pos += id.length;
+    const size = readVint(bytes, pos, true);
+    if (!size || size.unknownSize) break;
+    pos += size.length;
+    if (size.value > bytes.length - pos) break;
+    if (id.value === 0x55ba || id.value === 0x55b1 || id.value === 0x55bb || id.value === 0x55b9) {
+      values[id.value] = readEbmlUint(bytes.subarray(pos, pos + size.value));
+    }
+    pos += size.value;
+  }
+  return {
+    colorTransfer: COLOR_TRANSFERS[values[0x55ba] ?? 2],
+    colorSpace: H264_COLOR_SPACES[values[0x55b1] ?? 2],
+    colorPrimaries: COLOR_PRIMARIES[values[0x55bb] ?? 2],
+    colorRange: values[0x55b9] === 1 ? "tv" as const : values[0x55b9] === 2 ? "pc" as const : undefined
+  };
 }
 
 const FIELD_ORDERS: Readonly<Record<number, MediaCodecDescription["fieldOrder"]>> = {
@@ -707,6 +733,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       fieldOrder: info.flagInterlaced === 2 ? "progressive"
         : info.flagInterlaced === 1 ? FIELD_ORDERS[info.fieldOrder ?? 2] ?? "unknown"
         : undefined,
+      ...(info.rawColourBytes ? parseMkvColour(info.rawColourBytes) : {}),
       rawMkvColourBytes: info.rawColourBytes,
       rawMkvProjectionBytes: info.rawProjectionBytes,
       pixFmt: type === "video" ? "yuv420p" : undefined,

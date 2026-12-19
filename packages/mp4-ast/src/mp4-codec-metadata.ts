@@ -1,6 +1,6 @@
 import type { ImageMetadata } from "@poe-code/image-ast/portable";
 import { BinaryReader } from './binary.js';
-import { H264_COLOR_SPACES, parseH264Sps } from './codecs.js';
+import { COLOR_PRIMARIES, COLOR_TRANSFERS, H264_COLOR_SPACES, parseH264Sps } from './codecs.js';
 import type { MediaCodecDescription, MediaTrackType } from './types.js';
 import type { Mp4AudioSpecificMetadata } from './esds-source.js';
 
@@ -111,13 +111,8 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
     if (state.nclx) {
       const reader = new BinaryReader(state.nclx);
       reader.skip(4);
-      metadata.colorPrimaries = ({ 1: 'bt709', 4: 'bt470m', 5: 'bt470bg', 6: 'smpte170m',
-        7: 'smpte240m', 8: 'film', 9: 'bt2020', 10: 'smpte428', 11: 'smpte431',
-        12: 'smpte432', 22: 'ebu3213' } as Record<number, string>)[reader.readU16BE()];
-      metadata.colorTransfer = ({ 1: 'bt709', 4: 'gamma22', 5: 'gamma28', 6: 'smpte170m',
-        7: 'smpte240m', 8: 'linear', 9: 'log100', 10: 'log316', 11: 'iec61966-2-4',
-        12: 'bt1361e', 13: 'iec61966-2-1', 14: 'bt2020-10', 15: 'bt2020-12',
-        16: 'smpte2084', 17: 'smpte428', 18: 'arib-std-b67' } as Record<number, string>)[reader.readU16BE()];
+      metadata.colorPrimaries = COLOR_PRIMARIES[reader.readU16BE()];
+      metadata.colorTransfer = COLOR_TRANSFERS[reader.readU16BE()];
       metadata.colorSpace = H264_COLOR_SPACES[reader.readU16BE()];
       metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
       if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)

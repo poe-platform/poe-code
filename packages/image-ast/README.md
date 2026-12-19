@@ -38,6 +38,7 @@ try {
 | Encode an image                | Output-format methods such as `.png()`                 |
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+Lossy WebP accepts `filterSharpness` (0–7, default 0) to preserve sharper edges during deblocking.
 Lossless WebP compresses repeated pixels and uses `effort` (0–6) to control prediction and match searching, including when writing through caller storage.
 Palm inputs support uncompressed 1-, 2-, 4-, and 8-bit indexed bitmaps, with grayscale, explicit color tables, and the standard Palm palette.
 DDS inputs support DXT1 and uncompressed 32-bit RGB/RGBA, including padded rows.

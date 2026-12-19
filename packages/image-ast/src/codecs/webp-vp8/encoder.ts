@@ -15,6 +15,7 @@ const I16_DC_PRED = 0;
 export interface VP8EncodeOptions {
     quality?: number;
     effort?: number;
+    filterSharpness?: number;
     smartSubsample?: boolean;
 }
 export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, probabilities = DEFAULT_COEF_PROBS): Uint8Array {
@@ -26,6 +27,9 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const baseQ = options.quality ?? 60;
     if (baseQ < 0 || baseQ > 127)
         throw new Error('VP8: quality must be 0..127');
+    const sharpness = options.filterSharpness ?? 0;
+    if (!Number.isInteger(sharpness) || sharpness < 0 || sharpness > 7)
+        throw new RangeError("WebP filter sharpness must be an integer from 0 to 7");
     const effort = options.effort ?? 4;
     if (!Number.isInteger(effort) || effort < 0 || effort > 6)
         throw new RangeError("WebP effort must be an integer from 0 to 6");
@@ -61,7 +65,7 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     // Intra prediction uses unfiltered reconstruction; filtering is applied
     // by the decoder after reconstruction, not to Yrec/Urec/Vrec here.
     bw.writeLiteral(Math.min(63, Math.round(baseQ / 2)), 6);
-    bw.writeLiteral(0, 3);
+    bw.writeLiteral(sharpness, 3);
     bw.writeBitUniform(0);
     bw.writeLiteral(0, 2);
     bw.writeLiteral(baseQ, 7);

@@ -633,6 +633,7 @@ export interface OutputEncodeOptions {
   readonly webpExact?: boolean;
   readonly alphaCompression?: 0 | 1;
   readonly alphaQuality?: number;
+  readonly filterSharpness?: number;
   readonly smartSubsample?: boolean;
   readonly density?: number;
   readonly orientation?: number;

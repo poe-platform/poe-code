@@ -123,7 +123,7 @@ export async function readPacketIntervals(
   // for one-shot sources. Replaying each interval preserves presentation order
   // and duplicates without retaining all selected frames in working memory.
   let frameFirst = 0, frameLast = 0, outputFirst = 0, outputLast = 0;
-  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; firstDts: number; lastDts: number }>();
+  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; untimed?: bigint; firstDts: number; lastDts: number }>();
   const frameCounts = new Map<number, number>();
   let intervalId = 1n;
   async function storeFrame(frame: MediaProbeFrame, previous: number): Promise<number> {
@@ -167,7 +167,7 @@ export async function readPacketIntervals(
       const pts = frame.media_type === "subtitle" ? Math.round(Number(frame.pts_time) * 1e6) : frame.pts;
       const mark = frame.pkt_pos !== undefined && Number(frame.pkt_pos) >= 0
         ? await index.positions.get(BigInt(frame.pkt_pos))
-        : await index.times.get(BigInt.asUintN(64, BigInt(pts)));
+        : pts === undefined ? index.untimed : await index.times.get(BigInt.asUintN(64, BigInt(pts)));
       if (mark !== intervalId) continue;
       if (frame.pkt_dts !== undefined && (frame.pkt_dts < index.firstDts || frame.pkt_dts > index.lastDts)) {
         // Flushing at the interval boundary has no unread packet DTS.
@@ -260,7 +260,7 @@ export async function readPacketIntervals(
       if (packet.pts !== undefined) {
         const pts = packet.codec_type === "subtitle" ? Math.round(Number(packet.pts_time) * 1e6) : packet.pts;
         await index.times.set(BigInt.asUintN(64, BigInt(pts)), intervalId);
-      }
+      } else if (!(Number(packet.pos) >= 0)) index.untimed = intervalId;
     }
   }
   return { packets: { [Symbol.asyncIterator]: scan }, counts,

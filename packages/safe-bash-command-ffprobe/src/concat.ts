@@ -262,7 +262,9 @@ export async function probeConcat(
       budget.checkSamples(frames.length + 1);
       frameCounts[index] = (frameCounts[index] ?? 0) + 1;
       const shift = ticks(frame.stream_index);
-      frames.push({ ...frame, stream_index: index, pts: frame.pts + shift, pts_time: (Number(frame.pts_time) + offset).toFixed(6),
+      frames.push({ ...frame, stream_index: index,
+        ...(frame.pts !== undefined ? { pts: frame.pts + shift } : {}),
+        ...(frame.pts_time !== undefined ? { pts_time: (Number(frame.pts_time) + offset).toFixed(6) } : {}),
         ...(frame.pkt_dts !== undefined ? { pkt_dts: frame.pkt_dts + shift, pkt_dts_time: (Number(frame.pkt_dts_time) + offset).toFixed(6) } : {}),
         ...(frame.best_effort_timestamp !== undefined ? { best_effort_timestamp: frame.best_effort_timestamp + shift, best_effort_timestamp_time: (Number(frame.best_effort_timestamp_time) + offset).toFixed(6) } : {}) });
     }

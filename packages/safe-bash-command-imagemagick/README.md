@@ -160,3 +160,7 @@ Lossy WebP supports `-define webp:partition-limit=0..100` to reduce 4×4 predict
 
 AVS output (`image.avs` or `avs:image`) stores big-endian dimensions followed by
 8-bit alpha, red, green and blue samples, preserving transparent pixel colors.
+
+MATLAB output (`image.mat` or `mat:image`) writes MATLAB 5.0 arrays with
+8-bit column-major grayscale or RGB samples. Alpha is omitted. Retained
+conversions transpose bounded tiles in virtual scratch storage.

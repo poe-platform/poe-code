@@ -8975,6 +8975,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
   const rawCoder = ext.toLowerCase();
   if (isRawCoder(rawCoder)) return rawCoder;
   switch (ext.toLowerCase()) {
+    case "mat":
+      return "mat";
     case "pict":
     case "pct":
       return "pict";

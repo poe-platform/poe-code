@@ -40,13 +40,15 @@ export function fastDecimalLiteral(text: string | undefined, budget: ParseBudget
   if (text === undefined || text === "0") { budget.admit(2); return 0n; }
   if (text === "") { budget.admit(1); return 0n; }
   const len = text.length;
-  if (len > 16) return undefined;
+  // A signed 64-bit counter needs at most 20 characters, including its sign.
+  if (len > 20) return undefined;
   let start = 0;
   let negative = false;
-  if (text.charCodeAt(0) === 45) {
+  if (text.charCodeAt(0) === 45 || text.charCodeAt(0) === 43) {
     if (len === 1) return undefined;
-    if (text === "-0") { budget.admit(4); return 0n; }
-    negative = true;
+    if (budget.maxSyntaxDepth < 2) return undefined;
+    if (text === "-0" || text === "+0") { budget.admit(4); return 0n; }
+    negative = text.charCodeAt(0) === 45;
     start = 1;
   }
   const first = text.charCodeAt(start);
@@ -57,8 +59,8 @@ export function fastDecimalLiteral(text: string | undefined, budget: ParseBudget
     if (code < 48 || code > 57) return undefined;
     num = num * 10 + (code - 48);
   }
-  budget.admit(negative ? 4 : 2);
-  if (!Number.isSafeInteger(num)) return BigInt(text);
+  budget.admit(start ? 4 : 2);
+  if (!Number.isSafeInteger(num)) return BigInt.asIntN(64, BigInt(text));
   return BigInt(negative ? -num : num);
 }
 

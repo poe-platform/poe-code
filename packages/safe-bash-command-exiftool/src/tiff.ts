@@ -1,9 +1,9 @@
 import { editScalar } from "./shifts.js";
-import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
+import { exifPrintConversions, inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
-export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, FocalLength: 0x920a, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
+export const tiffWriteTags: Readonly<Record<string, number>> = Object.freeze({ ExposureTime: 0x829a, FNumber: 0x829d, ISO: 0x8827, SensitivityType: 0x8830, Flash: 0x9209, FocalLength: 0x920a, LensInfo: 0xa432, LensModel: 0xa434, Author: 0x013b, DateTime: 0x0132, XResolution: 0x011a, YResolution: 0x011b, ResolutionUnit: 0x0128, ImageDescription: 0x010e, Make: 0x010f, Model: 0x0110, Orientation: 0x0112, Software: 0x0131, ModifyDate: 0x0132, UserComment: 0x9286, DateTimeOriginal: 0x9003, CreateDate: 0x9004, Artist: 0x013b, Copyright: 0x8298 });
 const jpegReadIfd0Tags: Readonly<Record<number, string>> = Object.freeze({
   0x010e: "ImageDescription",
   0x010f: "Make",
@@ -21,12 +21,39 @@ const jpegReadExifIfdTags: Readonly<Record<number, string>> = Object.freeze({
   0x829a: "ExposureTime",
   0x829d: "FNumber",
   0x8827: "ISO",
+  0x8830: "SensitivityType",
   0x9003: "DateTimeOriginal",
   0x9004: "CreateDate",
   0x9286: "UserComment",
+  0x9209: "Flash",
   0x920a: "FocalLength",
+  0xa432: "LensInfo",
   0xa434: "LensModel"
 });
+function lensInfoValues(value: string, numeric: boolean): string[] {
+  if (!numeric) {
+    const mm = value.indexOf("mm");
+    if (mm >= 0) {
+      const focal = value.slice(0, mm).trimEnd();
+      let start = focal.length;
+      while (start && "0123456789.-".includes(focal[start - 1]!)) start--;
+      const focalRange = focal.slice(start).split("-");
+      for (let index = mm + 2; index < value.length; index++) {
+        if (value[index] !== "f" && value[index] !== "F") continue;
+        let aperture = index + 1;
+        if (value[aperture] === "/") aperture++;
+        while (aperture < value.length && !value[aperture]!.trim()) aperture++;
+        let end = aperture;
+        while (end < value.length && "0123456789.-".includes(value[end]!)) end++;
+        const apertureRange = value.slice(aperture, end).split("-");
+        if ([focalRange, apertureRange].every(range => range.length <= 2 && range.every(term => term !== "" && Number.isFinite(Number(term))))) {
+          return [focalRange[0]!, focalRange[1] || focalRange[0]!, apertureRange[0]!, apertureRange[1] || apertureRange[0]!];
+        }
+      }
+    }
+  }
+  return value.replaceAll("\t", " ").replaceAll("\r", " ").replaceAll("\n", " ").trim().split(" ").filter(Boolean);
+}
 function tiff(bytes: Uint8Array) {
   if (bytes.length < 8) throw new Error("Truncated EXIF header");
   const little = bytes[0] === 73 && bytes[1] === 73;
@@ -57,27 +84,36 @@ for (const [tag, change] of changes) {
       const data = new Uint8Array(2);
       new DataView(data.buffer).setUint16(0, Number(value), base.little);
       encoded = { type: 3, count: 1, bytes: data };
-    } else if (tag === 0x8827) {
+    } else if (tag === 0x8827 || tag === 0x8830 || tag === 0x9209) {
+      const name = jpegReadExifIfdTags[tag]!;
+      if (exifPrintConversions[name] && !change.numeric) {
+        value = Object.entries(exifPrintConversions[name]).find(([, label]) => label.toLowerCase() === value.toLowerCase())?.[0] ?? value;
+      }
       const number = Number(value);
-      if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error("ISO must be an integer from 0 to 65535");
+      if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error(name + " must be an integer from 0 to 65535");
       const data = new Uint8Array(2);
       new DataView(data.buffer).setUint16(0, number, base.little);
       encoded = { type: 3, count: 1, bytes: data };
-    } else if ([0x011a, 0x011b, 0x829a, 0x829d, 0x920a].includes(tag)) {
-      const terms = value.split("/");
-      let numerator = Number(terms[0]), denominator = terms.length === 2 ? Number(terms[1]) : 1;
-      if (terms.length > 2 || !value.trim() || !Number.isFinite(numerator) || !Number.isFinite(denominator) || numerator <= 0 || denominator <= 0) throw new Error("Resolution must be a positive rational");
-      if (terms.length === 1) {
-        while (!Number.isInteger(numerator) && denominator < 1000000) { numerator *= 10; denominator *= 10; }
-        numerator = Math.round(numerator);
+    } else if ([0x011a, 0x011b, 0x829a, 0x829d, 0x920a, 0xa432].includes(tag)) {
+      const lens = tag === 0xa432;
+      const values = lens ? lensInfoValues(value, change.numeric === true) : [value];
+      if (lens && values.length !== 4) throw new Error("LensInfo must contain four unsigned rationals");
+      const data = new Uint8Array(values.length * 8), view = new DataView(data.buffer);
+      for (const [index, value] of values.entries()) {
+        const terms = value.split("/");
+        let numerator = Number(terms[0]), denominator = terms.length === 2 ? Number(terms[1]) : 1;
+        if (terms.length > 2 || !terms[0]!.trim() || !Number.isFinite(numerator) || !Number.isFinite(denominator) || (lens ? numerator < 0 : numerator <= 0) || denominator <= 0) throw new Error(lens ? "LensInfo must contain four unsigned rationals" : "Resolution must be a positive rational");
+        if (terms.length === 1) {
+          while (!Number.isInteger(numerator) && denominator < 1000000) { numerator *= 10; denominator *= 10; }
+          numerator = Math.round(numerator);
+        }
+        let a = numerator, b = denominator;
+        while (b) { const remainder = a % b; a = b; b = remainder; }
+        numerator /= a; denominator /= a;
+        if (!Number.isInteger(numerator) || numerator < (lens ? 0 : 1) || numerator > 0xffffffff || !Number.isInteger(denominator) || denominator <= 0 || denominator > 0xffffffff) throw new Error(lens ? "LensInfo is outside the TIFF RATIONAL range" : "Resolution is outside the TIFF RATIONAL range");
+        view.setUint32(index * 8, numerator, base.little); view.setUint32(index * 8 + 4, denominator, base.little);
       }
-      let a = numerator, b = denominator;
-      while (b) { const remainder = a % b; a = b; b = remainder; }
-      numerator /= a; denominator /= a;
-      if (![numerator, denominator].every(n => Number.isInteger(n) && n > 0 && n <= 0xffffffff)) throw new Error("Resolution is outside the TIFF RATIONAL range");
-      const data = new Uint8Array(8), view = new DataView(data.buffer);
-      view.setUint32(0, numerator, base.little); view.setUint32(4, denominator, base.little);
-      encoded = { type: 5, count: 1, bytes: data };
+      encoded = { type: 5, count: values.length, bytes: data };
     } else if (tag === 0x9286) {
       const ascii = [...value].every(char => char.charCodeAt(0) < 128);
       const data = new Uint8Array(8 + (ascii ? value.length : value.length * 2));

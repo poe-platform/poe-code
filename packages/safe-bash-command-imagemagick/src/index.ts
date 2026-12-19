@@ -27035,8 +27035,17 @@ async function executeVfsMagickTool(
       accountedBytes += bytes;
       context.inputBudget?.check(accountedBytes);
     };
+    const memoryBudget = context.memoryBudget ? { reserve(bytes: number) {
+        try { return context.memoryBudget!.reserve(bytes); }
+        catch (error) {
+            // Budget refusal belongs to the invocation, not an image diagnostic.
+            void invocation.abort(error).catch(() => {});
+            throw error;
+        }
+    } } : undefined;
+    const fileInput: ConvertFileInput = { ...(memoryBudget ? { memoryBudget } : {}), filesystem: context.fs, cwd: context.cwd, env: context.env, stdin: context.stdin, stderr: context.stderr, stdout: invocation.child(context.stdout).output, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}), inputBudget: { check(total) { chargeInput(total - accountedBytes); } } };
     if(runner===runCompareCli||(runner===runMagickCli&&argv[0]==="compare")){
-      const result=await runCompareCli(runner===runMagickCli?argv.slice(1):argv,{filesystem:context.fs,cwd:context.cwd,env:context.env,stdin:context.stdin,stdout:invocation.child(context.stdout).output,...(context.registerCleanup?{registerCleanup:context.registerCleanup}:{}),inputBudget:{check(total){chargeInput(total-accountedBytes);}}},undefined,invocation.signal);
+      const result=await runCompareCli(runner===runMagickCli?argv.slice(1):argv,fileInput,undefined,invocation.signal);
       if(result.stderr)await writeBytes(context.stderr,new TextEncoder().encode(result.stderr),invocation.signal);
       if(result.stdout)await writeBytes(invocation.child(context.stdout).output,new TextEncoder().encode(result.stdout),invocation.signal);
       return {exitCode:result.exitCode};
@@ -27047,15 +27056,6 @@ async function executeVfsMagickTool(
       if(result.stdout)await writeBytes(invocation.child(context.stdout).output,new TextEncoder().encode(result.stdout),invocation.signal);
       return {exitCode:result.exitCode};
     }
-    const memoryBudget = context.memoryBudget ? { reserve(bytes: number) {
-        try { return context.memoryBudget!.reserve(bytes); }
-        catch (error) {
-            // Budget refusal belongs to the invocation, not an image diagnostic.
-            void invocation.abort(error).catch(() => {});
-            throw error;
-        }
-    } } : undefined;
-    const fileInput: ConvertFileInput = { ...(memoryBudget ? { memoryBudget } : {}), filesystem: context.fs, cwd: context.cwd, env: context.env, stdin: context.stdin, stderr: context.stderr, stdout: invocation.child(context.stdout).output, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}), inputBudget: { check(total) { chargeInput(total - accountedBytes); } } };
     const isConvert = runner === runConvertCli || (runner === runMagickCli && !["mogrify", "composite", "montage"].includes(argv[0] ?? ""));
     const isComposite = runner === runCompositeCli || (runner === runMagickCli && argv[0] === "composite");
     const isMontage = runner === runMontageCli || (runner === runMagickCli && argv[0] === "montage");

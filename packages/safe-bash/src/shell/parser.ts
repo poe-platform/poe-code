@@ -4,6 +4,7 @@ import { ShellSyntaxError } from "./types.js";
 import type { ShellParseOptions } from "./types.js";
 import { ParseBudget } from "./parse-budget.js";
 import { SourceLineIndex } from "./source-line-index.js";
+import { sliceScalarString } from "./string-operations.js";
 import { arithmeticEnd, prepareArithmetic } from "./arithmetic.js";
 import type { ArithmeticProgram } from "./arithmetic.js";
 import { arraySelector, compoundEntry, compoundHead, elementAssignment, getArrayAssignment, getArraySelector, isQuoteMarker, prefixNameQuoteGroups, scalarAssignmentName, setArrayAssignment, setArraySelector, setQuoteMarker, stringIndex } from "./arrays/syntax.js";
@@ -576,7 +577,8 @@ class Lexer {
         const nextC = pPos < this.source.length ? this.source.charCodeAt(pPos) : 0;
         if (pPos === this.source.length || nextC === 32 || nextC === 9 || nextC === 10 || nextC === 59 || nextC === 124 || nextC === 38 || nextC === 40 || nextC === 41 || ((nextC === 60 || nextC === 62) && this.source.charCodeAt(pPos + 1) !== 40)) {
           this.budget.admit(3);
-          const str = this.source.slice(offset, pPos);
+          // Literal values can outlive the script in session variables.
+          const str = sliceScalarString(this.source, offset, pPos);
           this.position = pPos;
           const fastWord: Word = { parts: [{ kind: "text", value: str, quoted: false }], offset, printedNewlines: 0, plain: str, spelling: str };
           return { kind: "word", value: str, offset, end: pPos, word: fastWord };

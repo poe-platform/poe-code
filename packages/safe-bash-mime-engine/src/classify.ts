@@ -105,6 +105,11 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (bytes.length >= 16) description += view.getUint32(12);
       yield result(description, "application/octet-stream");
     }
+    // FILE5_45 searches 256 possible starts, then checks the following byte.
+    const miffSignature = "id=imagemagick";
+    const miffOffset = ascii(bytes, 0, 255 + miffSignature.length).toLowerCase().indexOf(miffSignature);
+    if (miffOffset >= 0 && bytes.length > miffOffset + miffSignature.length
+      && (bytes[miffOffset + miffSignature.length]! & 0xd5) === 0) yield result("MIFF image data", "image/x-miff");
     if (ascii(bytes, 0, 9) === "SIMPLE  =") yield result("FITS image data", "image/fits");
     if (ascii(bytes, 0, 11) === "#?RADIANCE\n") yield result("Radiance HDR image data", "image/vnd.radiance");
     if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"

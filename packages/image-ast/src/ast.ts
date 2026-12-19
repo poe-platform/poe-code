@@ -380,6 +380,8 @@ export interface SharpInputOptions {
   /** Explicit virtual filesystem for path inputs and outputs. */
   readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;
+  /** Check the owning budget between bounded SVG raster batches. */
+  readonly checkBudget?: () => void;
   /** Scratch directory in the supplied filesystem. Defaults to output directory for toFile, input directory for file stats, or "." for byte/generated stats. */
   readonly workingDirectory?: string;
   readonly density?: number;

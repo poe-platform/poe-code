@@ -194,7 +194,8 @@ export function blendSvgPixel(data: Uint8Array, idx: number, r: number, g: numbe
   data[idx + 3] = Math.round(outA * 255);
 }
 
-export function decodeSvgImage(bytes: Uint8Array, options?: {readonly density?: number}): RgbaImage {
+export function decodeSvgImage(bytes: Uint8Array, options?: Pick<SharpInputOptions, "density" | "checkBudget">): RgbaImage {
+  options?.checkBudget?.();
   const meta = readSvgMetadata(bytes, options), {width, height, density} = meta;
   const data = new Uint8Array(new ArrayBuffer(width * height * 4 + height), 0, width * height * 4);
   for (const pixel of svgRasterSteps(bytes, options, meta)) {if (!pixel) continue; const [x, y, r, g, b, a] = pixel; blendSvgPixel(data, (y * width + x) * 4, r, g, b, a);}
@@ -203,9 +204,10 @@ export function decodeSvgImage(bytes: Uint8Array, options?: {readonly density?: 
 
 export function* svgRasterSteps(
   bytes: Uint8Array,
-  options?: { readonly density?: number },
+  options?: Pick<SharpInputOptions, "density" | "checkBudget">,
   meta: ImageMetadata = readSvgMetadata(bytes, options)
 ): Generator<SvgPixel | undefined, void, unknown> {
+  options?.checkBudget?.();
   const { width, height, density } = meta;
   const text = new TextDecoder().decode(bytes);
   if (new SvgArtworkProbe().write(text)) { yield* svgArtworkPixels(text, meta); return; }
@@ -278,13 +280,14 @@ export function* svgRasterSteps(
     return {pts, closed: next.value};
   };
 
-  let syntaxWork = 0;
+  let syntaxWork = 0, pixelWork = 0;
   const ctmStack: Mat2D[] = [rootCtm];
   const styleStack: Array<Record<string,string|undefined>> = [Object.fromEntries(svgInheritedFields.map(name=>[name,getAttr(svgTag,name)]))];
   // Rasterize <rect>, <circle>, <ellipse>, <line>, <polygon>, and <polyline> elements in document order
   const elemRegex = /<text\b([^>]*)>([\s\S]*?)<\/text>|<(\/?)(g|rect|circle|ellipse|line|polygon|polyline|path)\b([^>]*)\/?>/gi;
   let match: RegExpExecArray | null;
   while ((match = elemRegex.exec(text)) !== null) {
+    options?.checkBudget?.();
     if (++syntaxWork % 16384 === 0) yield undefined;
     const isTextTag = match[1] !== undefined && match[3] === undefined && match[4] === undefined;
     const isClose = !isTextTag && match[3] === "/";
@@ -318,6 +321,7 @@ export function* svgRasterSteps(
     let next = steps.next();
     try { while (!next.done) {
       const event = next.value;
+      if (!event || ++pixelWork % 1024 === 0) options?.checkBudget?.();
       if (event && "kind" in event) next = steps.next(event.kind === "point" ? points[event.index] : textContent.charCodeAt(event.index));
       else { yield event; next = steps.next(); }
     }} finally { steps.return(); }

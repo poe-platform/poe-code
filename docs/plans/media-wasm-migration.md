@@ -233,3 +233,18 @@ to 190.82 MiB; separate fresh anonymous npm and Bun consumers passed media/PDF/O
 startup, font-table equality and spreadsheet PDF export. Packaging regression
 checks pass (109 finalizer checks and seven font-sharing checks). The corrected
 provenance publication and final public consumer pins remain pending.
+
+The corrected 1.0.461 upload was accepted by npm. Its exact archive is
+200,098,497 bytes and passed CI's fresh credential-free npm/Bun installation and
+runtime checks. Public receipt verification is still pending; an accepted upload
+is not yet a verified public release.
+
+The ECS consumer was qualified against that exact uploaded archive and SafeFS
+1.0.461: 57 sandbox/media/host-limit tests, 17 Fargate image-layout/task tests,
+161 worker tests, service type checking, scoped lint, and 38 Terraform tests pass.
+The filesystem suites pass 1,147 tests; 198 database-dependent checks are skipped
+locally and remain for the configured CI database environment. A final two-CPU,
+four-host 1080p YUV run passes in 18.3 s, peaking at 2807 MiB combined RSS including
+the test parent, 697 MiB per host and 101 combined threads. The consumer still
+uses a temporary pin to the exact uploaded archive until the matching registry
+receipt is available; no consumer PR or deployment is claimed yet.

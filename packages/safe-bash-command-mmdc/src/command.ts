@@ -452,7 +452,15 @@ export async function runMmdc(
   const signal = controller.signal;
   inheritYieldCheckpoint(context.signal, signal);
   const onContextAbort = (): void => controller.abort(context.signal.reason);
-  const budget = new MermaidBudget(hostLimits, signal);
+  const budget = new MermaidBudget(hostLimits, signal, () => {
+    try {
+      context.checkBudget?.();
+    } catch (error) {
+      // Owner refusals must bypass command diagnostics, including MermaidError/FsError.
+      controller.abort(error);
+      throw error;
+    }
+  });
   const fs = scopeFuseFileSystem(context.fs, () => {}, signal);
   let inputBytes = 0;
   const chargeInput = (bytes: number): void => {

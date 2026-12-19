@@ -164,12 +164,17 @@ export class MermaidBudget {
   private memoryBytesUsed = 0;
   private outputBytesUsed = 0;
 
-  constructor(limits: MermaidLimits = defaultMermaidLimits, signal?: AbortSignal) {
+  constructor(
+    limits: MermaidLimits = defaultMermaidLimits,
+    signal?: AbortSignal,
+    private readonly checkBudget?: () => void
+  ) {
     this.limits = limits;
     this.signal = signal;
   }
 
   check(): void {
+    this.checkBudget?.();
     if (this.signal?.aborted) {
       const reason = this.signal.reason;
       if (reason instanceof MermaidError) throw reason;

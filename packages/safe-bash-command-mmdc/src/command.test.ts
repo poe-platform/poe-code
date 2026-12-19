@@ -11,6 +11,7 @@ import {
   createMmdcCommand,
   decodePngToRgba,
   mmdcCommands,
+  MermaidError,
   parseMmdcArguments,
   renderMermaidPng,
   renderMermaidSvg,
@@ -101,6 +102,60 @@ function createMockContext(
     stderrText: () => new TextDecoder().decode(concatBytes(stderrChunks))
   };
 }
+
+describe("caller execution budget", () => {
+  const source = "flowchart LR\nA[Start] --> B[Done]\n";
+
+  it("propagates an entry refusal without replacing the destination", async () => {
+    const vfs = await createTestVfs({ "/vfs/input.mmd": source, "/vfs/out.svg": "original" });
+    const run = createMockContext(["-i", "input.mmd", "-o", "out.svg", "-w", "160", "-H", "100"], vfs);
+    const stop = new Error("owner-entry-stop");
+    await assert.rejects(async () => createMmdcCommand().execute({
+      ...run.context,
+      checkBudget() { throw stop; }
+    }), error => error === stop);
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.svg")), "original");
+    assert.equal(run.stdoutText(), "");
+    assert.equal(run.stderrText(), "");
+  });
+
+  for (const format of ["svg", "png", "pdf"]) {
+    it(`checks throughout ${format} rendering and before publication`, async () => {
+      const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+      const args = ["-i", "input.mmd", "-o", `out.${format}`, "-e", format, "-w", "160", "-H", "100", "--quiet"];
+      const control = createMockContext(args, vfs);
+      let checks = 0;
+      assert.equal((await createMmdcCommand().execute({
+        ...control.context,
+        checkBudget() { checks++; }
+      })).exitCode, 0, control.stderrText());
+      const expected = await readFuseFile(vfs.fs, `/vfs/out.${format}`);
+      assert.ok(expected.byteLength > 0);
+      assert.ok(checks > 10, "substantial rendering must consult the owner repeatedly");
+
+      for (const stopAt of [1, Math.floor(checks / 2), checks]) {
+        for (const output of [`out.${format}`, `new.${format}`, "-"]) {
+          await writeFuseFile(vfs.fs, `/vfs/out.${format}`, new TextEncoder().encode("original"));
+          const run = createMockContext([
+            "-i", "input.mmd", "-o", output, "-e", format, "-w", "160", "-H", "100", "--quiet"
+          ], vfs);
+          // Even errors recognized by mmdc belong to the owner and must escape unchanged.
+          const stop = stopAt === 1 ? new Error("owner-stop") : new MermaidError("E_LIMIT", "owner-stop");
+          let observed = 0;
+          await assert.rejects(runMmdc({
+            ...run.context,
+            checkBudget() { if (++observed === stopAt) throw stop; }
+          }), error => error === stop);
+          assert.equal(observed, stopAt);
+          assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, `/vfs/out.${format}`)), "original");
+          await assert.rejects(resolveFusePath(vfs.fs, `/vfs/new.${format}`), { code: "ENOENT" });
+          assert.equal(run.stdoutText(), "");
+          assert.equal(run.stderrText(), "");
+        }
+      }
+    });
+  }
+});
 
 describe("caller input budget", () => {
   const source = "flowchart LR\nA[Start] --> B[Done]\n";

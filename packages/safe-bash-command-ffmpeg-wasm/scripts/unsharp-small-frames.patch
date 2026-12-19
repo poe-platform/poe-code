@@ -1,0 +1,11 @@
+--- a/libavfilter/vf_unsharp.c
++++ b/libavfilter/vf_unsharp.c
+@@ -301,7 +301,7 @@
+     // ensure (height / nb_threads) > 4 * steps_y,
+     // so that we don't have too much overlap between two threads
+     s->nb_threads = FFMIN(ff_filter_get_nb_threads(inlink->dst),
+-                          inlink->h / (4 * s->luma.steps_y));
++                          FFMAX(1, inlink->h / (4 * s->luma.steps_y)));
+ 
+     ret = init_filter_param(inlink->dst, &s->luma,   "luma",   inlink->w);
+     if (ret < 0)

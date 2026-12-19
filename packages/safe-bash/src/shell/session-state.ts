@@ -67,6 +67,8 @@ function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArrayS
 }
 
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
+// Bodies are replaced on redefinition; weak keys release text with its AST.
+const cachedFunctionTexts = new WeakMap<Command, Map<string, string>>();
 
 function captureValue(value: ShellValue): ShellSessionValue {
   return typeof value === "string" ? value : Array.from(shellValueBytes(value));
@@ -129,7 +131,14 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   const functionSources: Record<string, NonNullable<ShellSessionState["functionSources"]>[string]> = {};
   const astMap = new Map<string, Command>();
   for (const [name, body] of state.functions.entries()) {
-    functions[name] = `function ${functionDisplay(name, body)}`;
+    let texts = cachedFunctionTexts.get(body);
+    if (!texts) cachedFunctionTexts.set(body, texts = new Map());
+    let text = texts.get(name);
+    if (text === undefined) {
+      text = `function ${functionDisplay(name, body)}`;
+      texts.set(name, text);
+    }
+    functions[name] = text;
     functionSources[name] = { sourceName: body.sourceName, sourceFile: body.sourceFile, byteLocale: body.byteLocale };
     astMap.set(name, body);
   }

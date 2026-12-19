@@ -966,7 +966,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
 
 function isImagePipe(codec: string | undefined, bytes: Uint8Array): boolean {
   // Netpbm pipe probes require a newline, then a digit or comment marker.
-  return codec === "png" || codec === "tiff" || bytes[0] === 0x50
+  return codec === "png" || codec === "tiff" || codec === "qoi" || bytes[0] === 0x50
     && bytes[1]! >= 0x34 && bytes[1]! <= 0x37 && bytes[2] === 0x0a
     && (bytes[3] === 0x23 || bytes[3]! >= 0x30 && bytes[3]! <= 0x39);
 }

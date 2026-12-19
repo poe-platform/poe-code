@@ -673,7 +673,7 @@ describe("obscure diff, diff3, patch, apply_patch, cmp, and wdiff parity matrix"
     assert.equal(await h.readText("/work/moved_raw.txt"), "move-without-hunks-no-nl");
   });
 
-  it("20. apply_patch validation (existing Move destination exit 1, ancestor/descendant path conflict exit 2) and wdiff word-diff verification", async () => {
+  it("20. apply_patch ordered operations (existing Move destination exit 0, ancestor/descendant path conflict exit 1) and wdiff word-diff verification", async () => {
     const h = await SafeBashE2EHarness.create({
       cwd: "/work",
       files: {
@@ -684,13 +684,18 @@ describe("obscure diff, diff3, patch, apply_patch, cmp, and wdiff parity matrix"
     const moveExists = await h.exec(
       "apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: src.txt\n*** Move to: existing.txt\n@@\n-The quick brown fox\n+The fast brown fox\n*** End Patch\nEOF",
     );
-    assert.equal(moveExists.exitCode, 1);
+    assert.equal(moveExists.exitCode, 0);
+    assert.equal(await h.readText("/work/existing.txt"), "The fast brown fox\n");
+    assert.equal(await h.exists("/work/src.txt"), false);
 
     const ancestorConflict = await h.exec(
       "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: pkg/sub\n+file\n*** Add File: pkg/sub/nested.txt\n+nested\n*** End Patch\nEOF",
     );
-    assert.equal(ancestorConflict.exitCode, 2);
+    assert.equal(ancestorConflict.exitCode, 1);
+    assert.equal(await h.readText("/work/pkg/sub"), "file\n");
+    assert.equal(await h.exists("/work/pkg/sub/nested.txt"), false);
 
+    await h.writeText("/work/src.txt", "The quick brown fox\n");
     const validUpdate = await h.exec(
       "cp /work/src.txt /work/before.txt && apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: src.txt\n@@\n-The quick brown fox\n+The fast red fox\n*** End Patch\nEOF",
     );

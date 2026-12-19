@@ -8906,16 +8906,20 @@ function expandFilenameProperties(spec: string, properties: ImageMetadata["prope
 function pngOutputExcludedChunks(state: Pick<MagickState, "strip" | "optionProperties">): string[] {
     const exclude = state.optionProperties?.["png:exclude-chunk"]?.split(",").map(name => name.trim().toLowerCase()) ?? [];
     const include = state.optionProperties?.["png:include-chunk"]?.split(",").map(name => name.trim().toLowerCase()) ?? [];
-    const stripped = state.strip ? ["gama", "chrm", "text", "ztxt", "itxt", "iccp", "zccp"] : [];
-    const excluded = ["bkgd", "canv", "chrm", "date", "exif", "gama", "iccp", "itxt", "offs", "ornt", "phys", "srgb", "text", "time", "trns", "zccp", "ztxt"].filter(name => {
+    const stripped = state.strip ? ["gama", "chrm", "text", "ztxt", "iccp", "zccp"] : [];
+    const excluded = ["bkgd", "canv", "chrm", "date", "exif", "gama", "iccp", "offs", "ornt", "phys", "srgb", "text", "time", "trns", "zccp", "ztxt"].filter(name => {
         let omit = exclude.includes(name) || exclude.includes("all") && !exclude.includes("none") || stripped.includes(name);
         if (include.includes("all")) omit = false;
         if (include.includes("none")) omit = true;
         if (include.includes(name)) omit = false;
         return omit;
     });
-    // Native PNG writes profiles only when at least one text chunk is enabled.
-    if (excluded.includes("text") && excluded.includes("ztxt") && !excluded.includes("iccp")) excluded.push("iccp");
+    // Native PNG enables properties and profiles through tEXt/zTXt selection.
+    // Our encoder stores properties as iTXt, including ordinary ASCII text.
+    if (excluded.includes("text") && excluded.includes("ztxt")) {
+        if (!excluded.includes("iccp")) excluded.push("iccp");
+        excluded.push("itxt");
+    }
     return excluded;
 }
 

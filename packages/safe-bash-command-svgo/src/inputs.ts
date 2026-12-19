@@ -1,9 +1,11 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import {
   basename,
   FsError,
   iterateFuseDirectory,
   joinPath,
   pathOf,
+  readBytes,
   statFusePath,
   type CommandContext
 } from "safe-bash-contracts";
@@ -39,16 +41,17 @@ export async function collectInputs(
   exclusions: readonly string[],
   limits: SvgoLimits
 ): Promise<{ input: string; output: string }[]> {
-  const patterns = exclusions.map(
-    (source) =>
-      new Pattern(source, true, false, "jq", "", {
-        maxPatternInstructions: limits.maxLayoutCost
-      })
-  );
+  const patterns = exclusions.map((source) => {
+    context.checkBudget?.();
+    return new Pattern(source, true, false, "jq", "", {
+      maxPatternInstructions: limits.maxLayoutCost
+    });
+  });
   const budget = new Budget(context, { maxSteps: Math.max(1, limits.maxLayoutCost) });
   const jobs: { input: string; output: string }[] = [];
   let entries = 0;
   const admit = () => {
+    context.checkBudget?.();
     if (++entries > limits.maxEntries) throw new UsageError("directory entry limit exceeded");
   };
   const folders: { input: string; output: string }[] = [];
@@ -71,6 +74,7 @@ export async function collectInputs(
     const before = jobs.length;
     while (pending.length) {
       const current = pending.pop()!;
+      context.checkBudget?.();
       await yieldTurn(context.signal);
       for await (const entry of iterateFuseDirectory(context.fs, pathOf(context, current.input), {
         signal: context.signal,
@@ -103,4 +107,46 @@ export async function collectInputs(
       throw new UsageError(`No SVG files have been found in '${root.input}' directory.`);
   }
   return jobs;
+}
+
+// One bounded buffer avoids retaining a separate allocation for every stdin chunk.
+export function inputReader(context: CommandContext, limits: SvgoLimits, reserve: (bytes: number) => void) {
+  let total = 0;
+  return async (name: string, literal?: string): Promise<string> => {
+    context.signal.throwIfAborted();
+    context.checkBudget?.();
+    const remaining = limits.maxInputBytes - total;
+    // Input buffer, decoded UTF-16 string, and one filesystem read chunk overlap.
+    reserve(remaining * 3 + 65536);
+    const buffer = new Uint8Array(remaining);
+    let size = 0;
+    if (literal !== undefined) {
+      const encoded = new TextEncoder().encodeInto(literal, buffer);
+      if (encoded.read !== literal.length) throw new UsageError("input byte limit exceeded");
+      size = encoded.written;
+      total += size;
+      context.inputBudget?.check(total);
+    } else {
+      const source = name === "-" ? readBytes(context.stdin, context.signal)
+        : readFuseFileStream(context.fs, pathOf(context, name), { signal: context.signal, maxBytes: remaining, chunkSize: 65536 });
+      for await (const bytes of source) {
+        context.signal.throwIfAborted();
+        context.checkBudget?.();
+        total += bytes.length;
+        context.inputBudget?.check(total);
+        if (total > limits.maxInputBytes) throw new UsageError("input byte limit exceeded");
+        for (let offset = 0; offset < bytes.length; offset += 65536) {
+          context.checkBudget?.();
+          buffer.set(bytes.subarray(offset, offset + 65536), size + offset);
+        }
+        size += bytes.length;
+      }
+    }
+    context.checkBudget?.();
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size)); }
+    catch (error) {
+      if (error instanceof TypeError) throw new UsageError("input is not valid UTF-8");
+      throw error;
+    }
+  };
 }

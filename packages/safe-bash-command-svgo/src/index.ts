@@ -1,6 +1,6 @@
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
-import { collectInputs, isDirectory } from "./inputs.js";
+import { collectInputs, inputReader, isDirectory } from "./inputs.js";
 import { ProgramError } from "safe-bash-regex-engine/text/budget";
 import { optimize } from "./optimize.js";
 import { version } from "#svgo-runtime";
@@ -18,7 +18,6 @@ import {
 } from "safe-bash-contracts";
 import {
   settings,
-  inputReader,
   output,
   diagnostic,
   plugin,
@@ -41,13 +40,29 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
     async execute(context) {
       const operation = createOutputOperation(context, { write: async () => {} });
       inheritYieldCheckpoint(context.signal, operation.signal);
+      const owner = context;
+      let budgetFailure: { reason: unknown } | undefined;
+      const releases: (() => void)[] = [];
+      const reserve = (bytes: number) => {
+        if (!bytes) return;
+        try {
+          const release = owner.memoryBudget?.reserve(bytes);
+          if (release) releases.push(release);
+        } catch (reason) { budgetFailure = { reason }; throw reason; }
+      };
       context = {
         ...context,
         signal: operation.signal,
+        checkBudget() {
+          if (budgetFailure) throw budgetFailure.reason;
+          try { owner.checkBudget?.(); }
+          catch (reason) { budgetFailure = { reason }; throw reason; }
+        },
         stdout: operation.child(context.stdout).output
       };
       try {
         context.signal.throwIfAborted();
+        context.checkBudget?.();
         const args = getCommandArguments(context).args;
         const inputs: string[] = [],
           operands: string[] = [],
@@ -68,6 +83,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           showPlugins = false,
           end = false;
         for (let i = 0; i < args.length; i++) {
+          context.checkBudget?.();
           let arg = args[i]!;
           let attached: string | undefined;
           if (!end && arg.startsWith("--") && arg.includes("=")) {
@@ -170,7 +186,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           }
         }
         if (showPlugins) {
-          const result = await optimize(context, limits, "", { showPlugins: true });
+          const result = await optimize(context, limits, "", { showPlugins: true }, reserve);
+          reserve(result.data.length * 3);
           await output(context, new TextEncoder().encode(result.data), "-", limits);
           return { exitCode: 0 };
         }
@@ -188,56 +205,67 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         );
         if (literal !== undefined || (!selectedInputs.length && folder === undefined))
           jobs.push({ input: "-", output: outputs[0] ?? "-" });
-        const read = inputReader(context, limits);
+        const read = inputReader(context, limits, reserve);
         let outputBytes = 0;
         for (const job of jobs) {
-          const source = await read(job.input, job.input === "-" ? literal : undefined);
-          await yieldTurn(context.signal);
-          const result = await optimize(context, limits, source, {
-            ...(config !== undefined && { config }),
-            ...(precision !== undefined && { precision }),
-            ...(indent !== undefined && { indent }),
-            ...(pretty !== undefined && { pretty }),
-            ...(multipass !== undefined && { multipass }),
-            ...(datauri !== undefined && { datauri }),
-            ...(eol !== undefined && { eol }),
-            ...(finalNewline !== undefined && { finalNewline }),
-            ...(quiet !== undefined && { quiet }),
-            stringInput: literal !== undefined,
-            ...(job.input !== "-" && { path: job.input }),
-            showPlugins: false
-          });
-          const bytes = new TextEncoder().encode(result.data);
-          outputBytes += bytes.length;
-          if (outputBytes > limits.maxOutputBytes)
-            throw new UsageError("output byte limit exceeded");
-          let target = job.output;
-          if (target !== "-") {
-            if (job.input !== "-" && (await isDirectory(context, target)))
-              target = joinPath(target, basename(job.input));
-            await mkdirFusePath(context.fs, dirname(pathOf(context, target)), {
-              signal: context.signal,
-              recursive: true
-            });
+          try {
+            const source = await read(job.input, job.input === "-" ? literal : undefined);
+            await yieldTurn(context.signal);
+            const result = await optimize(context, limits, source, {
+              ...(config !== undefined && { config }),
+              ...(precision !== undefined && { precision }),
+              ...(indent !== undefined && { indent }),
+              ...(pretty !== undefined && { pretty }),
+              ...(multipass !== undefined && { multipass }),
+              ...(datauri !== undefined && { datauri }),
+              ...(eol !== undefined && { eol }),
+              ...(finalNewline !== undefined && { finalNewline }),
+              ...(quiet !== undefined && { quiet }),
+              stringInput: literal !== undefined,
+              ...(job.input !== "-" && { path: job.input }),
+              showPlugins: false
+            }, reserve);
+            context.checkBudget?.();
+            // Admit encoding and statistics before any destination mutation.
+            reserve(3 * (result.data.length + result.info.length + job.input.length + 4));
+            const bytes = new TextEncoder().encode(result.data);
+            outputBytes += bytes.length;
+            if (outputBytes > limits.maxOutputBytes)
+              throw new UsageError("output byte limit exceeded");
+            let target = job.output;
+            if (target !== "-") {
+              if (job.input !== "-" && (await isDirectory(context, target)))
+                target = joinPath(target, basename(job.input));
+              context.checkBudget?.();
+              await mkdirFusePath(context.fs, dirname(pathOf(context, target)), {
+                signal: context.signal,
+                recursive: true
+              });
+            }
+            const info =
+              target !== "-" && result.info
+                ? (job.input !== "-" ? `\n${basename(job.input)}:\n` : "") + result.info
+                : "";
+            outputBytes += new TextEncoder().encode(info).length;
+            if (outputBytes > limits.maxOutputBytes)
+              throw new UsageError("output byte limit exceeded");
+            await output(context, bytes, target, limits);
+            if (info) await writeText(context.stdout, info);
+          } finally {
+            for (const release of releases) release();
+            releases.length = 0;
           }
-          const info =
-            target !== "-" && result.info
-              ? (job.input !== "-" ? `\n${basename(job.input)}:\n` : "") + result.info
-              : "";
-          outputBytes += new TextEncoder().encode(info).length;
-          if (outputBytes > limits.maxOutputBytes)
-            throw new UsageError("output byte limit exceeded");
-          await output(context, bytes, target, limits);
-          if (info) await writeText(context.stdout, info);
         }
         return { exitCode: 0 };
       } catch (error) {
+        if (budgetFailure) throw budgetFailure.reason;
         return diagnostic(
           context,
           error instanceof ProgramError ? new UsageError(error.message) : error
         );
       } finally {
-        await operation.close();
+        try { await operation.close(); }
+        finally { for (const release of releases) release(); }
       }
     }
   };

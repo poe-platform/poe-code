@@ -20,10 +20,18 @@ export async function optimize(
     stringInput?: boolean;
     path?: string;
     showPlugins: boolean;
-  }
+  },
+  reserve: (bytes: number) => void
 ): Promise<{ data: string; info: string }> {
+  context.checkBudget?.();
   // JSON can escape each output byte as six characters, plus small status metadata.
   const transportBytes = limits.maxOutputBytes * 6 + 4096;
+  // QuickJS owns the AST and all multipass intermediates within this heap cap.
+  reserve(64 * 1024 * 1024);
+  // JSON escaping, script concatenation and the guest-source bridge can coexist.
+  // The static runtime is borrowed, but its encoded bridge copies are owned.
+  const optionCharacters = Object.values(options).reduce<number>((size, value) => size + (typeof value === "string" ? value.length : 32), 0);
+  reserve(65536 + 64 * (source.length + optionCharacters) + runtime.length * 6);
   const node = createNodeCommand({
     limits: {
       memoryBytes: 64 * 1024 * 1024,
@@ -120,17 +128,22 @@ export async function optimize(
     argumentValues: arguments_,
     stdout: {
       async write(chunk) {
+        context.checkBudget?.();
         bytes += chunk.length;
         if (bytes > transportBytes) throw new UsageError("output byte limit exceeded");
+        // Decoded transport, flattened JSON and parsed strings overlap until output.
+        reserve(chunk.length * 6 + 64);
         result += decoder.decode(chunk, { stream: true });
       }
     },
     stderr: {
       async write(chunk) {
+        reserve(chunk.length * 6 + 64);
         error += new TextDecoder().decode(chunk);
       }
     }
   });
+  context.checkBudget?.();
   if (status.exitCode !== 0) throw new UsageError(error.trim() || "optimizer failed");
   if (error) await writeText(context.stderr, error);
   return JSON.parse(result + decoder.decode());

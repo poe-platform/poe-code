@@ -948,6 +948,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
             pts: timestampMs,
             cts: 0,
             duration: 23,
+            decodedSampleCount: 1024,
             size: payload.byteLength,
             isKeyframe: true,
             sampleDescriptionIndex: 1
@@ -965,6 +966,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
           duration: payload.byteLength / channels / 8000 * 1000, size: payload.byteLength,
+          decodedSampleCount: Math.floor(payload.byteLength / channels),
           isKeyframe: true, sampleDescriptionIndex: 1
         });
       } else if ((soundFormat === 2 || soundFormat === 14) && tagData.byteLength >= 5) {
@@ -979,6 +981,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
           duration: frame.count / frame.rate * 1000, size: payload.byteLength,
+          decodedSampleCount: frame.count,
           isKeyframe: true, sampleDescriptionIndex: 1
         });
       }

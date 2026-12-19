@@ -234,6 +234,8 @@ export interface MediaSample {
   readonly pts: number; // in track timescale units (dts + cts)
   readonly cts: number; // composition offset (pts - dts)
   readonly duration: number; // in track timescale units
+  /** Decoded PCM samples per channel, independent of the container time base. */
+  readonly decodedSampleCount?: number;
   readonly size: number;
   readonly isKeyframe: boolean;
   readonly sampleDescriptionIndex: number; // 1-based index into track codecDescriptions

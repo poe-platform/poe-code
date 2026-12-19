@@ -112,6 +112,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("ImageWidth", String(width), "JPEG", part.start); add("ImageHeight", String(height), "JPEG", part.start);
       add("EncodingProcess", String(part.marker - 0xc0), "JPEG", part.start, { printValue: encodingProcess });
       add("BitsPerSample", String(part.payload[0]), "JPEG", part.start);
+      add("ColorComponents", String(part.payload[5]), "JPEG", part.start);
       if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
     }
     if (part.marker === 254) {

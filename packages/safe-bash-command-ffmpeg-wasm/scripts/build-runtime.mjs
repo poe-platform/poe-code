@@ -82,6 +82,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Keep at least one unsharp slice when a frame is smaller than the luma kernel overlap.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./unsharp-small-frames.patch', import.meta.url))]);
+// Collapse WAV track aliases before FFmpeg's multikey metadata conversion.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./wav-track.patch', import.meta.url))]);
 const link = ['--pre-js', join(packageRoot, 'scripts/thread-bootstrap.js'), '--js-library', join(packageRoot, 'scripts/thread-cpu.js'),
   '-O2', '-pthread', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=web,worker,node', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1',
   '-sPROXY_TO_PTHREAD=1', '-sPTHREAD_POOL_SIZE=8', '-sPTHREAD_POOL_SIZE_STRICT=2', '-sALLOW_MEMORY_GROWTH=1',

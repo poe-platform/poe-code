@@ -1,0 +1,12 @@
+--- a/libavformat/riffdec.c
++++ b/libavformat/riffdec.c
+@@ -295,6 +295,9 @@
+             return AVERROR(ENOMEM);
+         }
+ 
++        /* WAV track aliases share one entry, in INFO input order. */
++        if (chunk_code == MKTAG('I', 'P', 'R', 'T') && !strcmp(s->iformat->name, "wav"))
++            chunk_code = MKTAG('I', 'T', 'R', 'K');
+         AV_WL32(key, chunk_code);
+         // Work around VC++ 2015 Update 1 code-gen bug:
+         // https://connect.microsoft.com/VisualStudio/feedback/details/2291638

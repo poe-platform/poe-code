@@ -1,0 +1,30 @@
+--- a/libavformat/oggparsevorbis.c
++++ b/libavformat/oggparsevorbis.c
+@@ -191,3 +191,26 @@
+ 
+-    ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);
++    /* FLAC aliases replace earlier original-name groups, as before multikey metadata. */
++    if (!strcmp(as->iformat->name, "flac")) {
++        const AVDictionaryEntry *tag = NULL;
++        AVDictionary *converted = NULL;
++        while ((tag = av_dict_iterate(*m, tag))) {
++            const AVMetadataConv *conv;
++            const char *key = tag->key;
++            for (conv = ff_vorbiscomment_metadata_conv; conv->native; conv++) {
++                if (!av_strcasecmp(key, conv->native)) {
++                    key = conv->generic;
++                    break;
++                }
++            }
++            ret = av_dict_set(&converted, key, tag->value, 0);
++            if (ret < 0) {
++                av_dict_free(&converted);
++                return ret;
++            }
++        }
++        av_dict_free(m);
++        *m = converted;
++    } else {
++        ff_metadata_conv(m, NULL, ff_vorbiscomment_metadata_conv);
++    }
+ 

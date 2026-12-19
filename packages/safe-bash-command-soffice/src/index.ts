@@ -1737,7 +1737,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; index += length;
       }
       byteOffsets[text.length] = byte;
-      const bidi = docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont);
+      // Page fields are resolved while painting each page; shaping their placeholder freezes it.
+      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
       if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {

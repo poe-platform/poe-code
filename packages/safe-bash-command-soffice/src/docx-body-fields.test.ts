@@ -10,7 +10,7 @@ const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r
 const field = (complex: boolean) => complex
   ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PA</w:instrText></w:r><w:r><w:instrText>GE \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("99") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   : '<w:fldSimple w:instr=" PAGE ">' + run("99") + '</w:fldSimple>';
-const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="3600"/></w:sectPr></w:body></w:document>`)});
+const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="4000"/></w:sectPr></w:body></w:document>`)});
 async function convert(input: Uint8Array, mode: "command" | "sync") {
   const fs = createMemoryFuseFileSystem(), files = new Map([["/doc.docx", input]]);
   await writeFuseFile(fs, "/doc.docx", input);
@@ -30,11 +30,11 @@ for (const mode of ["command", "sync"] as const) {
   it(`preserves other fields and literal digits while evaluating an uncached PAGE (${mode})`, async () => {
     const pdf = await convert(document('<w:p><w:fldSimple w:instr="DATE"><w:r><w:rPr><w:b/></w:rPr><w:t>99</w:t></w:r></w:fldSimple>' + run(" page ") + '<w:fldSimple w:instr="PAGE"/>' + run(" tail 99") + '</w:p>'), mode);
     assert.equal(pdf.getPage(0).extractText().trim(), "99 page 1 tail 99");
-    assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs[0]!.fontName, "Helvetica-Bold");
+    assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs[0]!.fontName, "Carlito-Bold");
   });
   for (const complex of [false, true]) {
     it(`honors section page-number starts in body fields (${mode}, ${complex})`, async () => {
-      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="w"><w:body><w:p>' + run("Body page: ") + field(complex) + '</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Body page: ") + field(complex) + '</w:p><w:sectPr><w:pgNumType w:start="99"/></w:sectPr></w:body></w:document>')});
+      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>' + run("Body page: ") + field(complex) + '</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Body page: ") + field(complex) + '</w:p><w:sectPr><w:pgNumType w:start="99"/></w:sectPr></w:body></w:document>')});
       const pdf = await convert(input, mode);
       assert.equal(pdf.pageCount, 2);
       assert.equal(pdf.getPage(0).extractText().trim(), "Body page: 99");

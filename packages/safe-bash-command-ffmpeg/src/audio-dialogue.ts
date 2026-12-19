@@ -11,7 +11,7 @@ export async function enhanceDialogue(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number,
   original: number, enhance: number, voice: number,
   budget: MediaBudgetTracker, signal?: AbortSignal,
-  commands: readonly { sample: number; expression: string }[] = [],
+  commands: readonly { sample: number; action: string; expression: string }[] = [],
   double = false
 ): Promise<{ channels: (Float32Array | Float64Array)[]; frameSize: number }> {
   if (channels.length !== 2) throw new Error("dialoguenhance: stereo input required");
@@ -48,7 +48,8 @@ export async function enhanceDialogue(
       const command = commands[nextCommand++]!;
       try {
         const value = parseFilterExpression(command.expression, "dialoguenhance", {});
-        if (Number.isFinite(value) && value >= 0 && value <= 1) original = round(value);
+        if (command.action === "original" && Number.isFinite(value) && value >= 0 && value <= 1) original = round(value);
+        if (command.action === "enhance" && Number.isFinite(value) && value >= 0 && value <= 3) enhance = round(value);
       } catch { /* Native asendcmd continues after a rejected command. */ }
     }
     const count = Math.min(hop, length - start);

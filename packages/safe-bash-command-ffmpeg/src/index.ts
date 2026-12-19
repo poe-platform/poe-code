@@ -15775,7 +15775,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             || target === "asoftclip" || target?.startsWith("asoftclip@")
                             || ["level_out", "diff"].includes(action!) && (target === "apsyclip" || target?.startsWith("apsyclip@"))
                             || ["unity", "silence", "curve", "c", "nb_samples", "ns", "duration", "d", "type", "t", "start_sample", "ss", "start_time", "st", "enable"].includes(action!) && (target === "afade" || target?.startsWith("afade@"))
-                            || action === "original" && (target === "dialoguenhance" || target?.startsWith("dialoguenhance@"));
+                            || ["original", "enhance"].includes(action!) && (target === "dialoguenhance" || target?.startsWith("dialoguenhance@"));
                           if (!Number.isFinite(time) || time < 0 || words.length !== 3 || !target || !expression) {
                             throw new Error("asendcmd: expected TIME [enter] TARGET COMMAND ARG");
                           }

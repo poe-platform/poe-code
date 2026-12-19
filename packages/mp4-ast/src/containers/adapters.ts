@@ -150,7 +150,8 @@ export function isY4mSignature(bytes: Uint8Array): boolean {
   return decodeUtf8(bytes.subarray(0, 10)) === "YUV4MPEG2 ";
 }
 
-export function parseY4m(bytes: Uint8Array): MediaDocument {
+export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocument {
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   if (!isY4mSignature(bytes)) {
     throw new Error("Invalid YUV4MPEG2 stream: missing 'YUV4MPEG2 ' magic");
   }
@@ -259,6 +260,7 @@ export function parseY4m(bytes: Uint8Array): MediaDocument {
     }
     cursor = fEnd + 1;
     if (cursor + frameByteSize > bytes.byteLength) break;
+    budget.checkSamples(samples.length + 1);
 
     const yPlane = bytes.subarray(cursor, cursor + ySize);
     const uPlane = bytes.subarray(cursor + ySize, cursor + ySize + uvSize);
@@ -410,14 +412,14 @@ export function y4mAst(): MediaAstPlugin {
       if (filename && filename.toLowerCase().endsWith(".y4m")) return isY4mSignature(bytes);
       return false;
     },
-    parse(bytes) {
-      return parseY4m(bytes);
+    parse(bytes, options) {
+      return parseY4m(bytes, options);
     },
     serialize(doc) {
       return serializeY4m(doc);
     },
     probe(bytes, options) {
-      const doc = parseY4m(bytes);
+      const doc = parseY4m(bytes, options);
       const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.y4m", {
         ...options,
         formatName: "yuv4mpegpipe",

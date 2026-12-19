@@ -5730,11 +5730,11 @@ export class Runtime {
     const raw = stateMonitor(state)?.raw ?? state;
     const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
     const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression)
-      || checkedCwd && (command.kind === "subshell" || command.kind === "simple" && this.isLiteralPathIndependentBuiltin(command, state)))
+      || checkedCwd && (command.kind === "function" || command.kind === "subshell" || command.kind === "simple" && this.isLiteralPathIndependentBuiltin(command, state)))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state);
-    // Arithmetic expansion resolves cwd when it needs a path. Literal builtins
-    // keep the initial pin; commands that can observe or rename cwd refresh it.
+    // Arithmetic expansion resolves cwd when it needs a path. Function registration
+    // and literal builtins keep the initial pin; commands that can observe or rename cwd refresh it.
     if (!checkedCwd && !deferredCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;

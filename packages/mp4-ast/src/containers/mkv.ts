@@ -1,3 +1,5 @@
+import { readImageMetadata } from "@poe-code/image-ast/portable";
+import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { encodeWavpackTrack } from "../wavpack-encoder.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { encodeG726 } from "./au-g726.js";
@@ -266,7 +268,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           }
           break;
 
-        case 0x465c: // FileData: attachments are extradata, never playable samples.
+        case 0x465c: // FileData: retain attachment bytes without copying.
           if (attachment) {
             attachment.size = payload.byteLength;
             attachment.data = payload;
@@ -1469,29 +1471,38 @@ export function probeMkv(
       ...(tag ? { tags: { ...stream.tags, stereo_mode: tag } } : {}),
       ...(sideData.length ? { side_data_list: sideData } : {})
     };
-  }), ...doc.attachments.map((attachment, index) => ({
-    index: probe.streams.length + index,
-    codec_type: "attachment" as const,
-    ...ATTACHMENT_CODECS.find(([mime]) => attachment.tags.mimetype?.startsWith(mime))?.[1],
-    codec_tag_string: "[0][0][0][0]",
-    codec_tag: "0x0000",
-    r_frame_rate: "0/0",
-    avg_frame_rate: "0/0",
-    time_base: "1/90000",
-    start_pts: 0,
-    start_time: "0.000000",
-    duration_ts: Math.round(doc.durationSeconds * 90000),
-    duration: doc.durationSeconds.toFixed(6),
-    extradata_size: attachment.size,
-    codecData: attachment.data,
-    disposition: Object.fromEntries([
-      "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
-      "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic",
-      "timed_thumbnails", "non_diegetic", "captions", "descriptions", "metadata",
-      "dependent", "still_image", "multilayer"
-    ].map(name => [name, 0])),
-    tags: attachment.tags
-  }))];
+  }), ...doc.attachments.map((attachment, index) => {
+    const picture = attachment.tags.mimetype === "image/png" ? readImageMetadata(attachment.data) : undefined;
+    return {
+      index: probe.streams.length + index,
+      codec_type: picture ? "video" as const : "attachment" as const,
+      ...(picture ? {
+        codec_name: "png",
+        codec_long_name: "PNG (Portable Network Graphics) image",
+        width: picture.width,
+        height: picture.height,
+        pix_fmt: probePictureFormat(picture)
+      } : {}),
+      ...ATTACHMENT_CODECS.find(([mime]) => attachment.tags.mimetype?.startsWith(mime))?.[1],
+      codec_tag_string: "[0][0][0][0]",
+      codec_tag: "0x0000",
+      r_frame_rate: "0/0",
+      avg_frame_rate: "0/0",
+      time_base: "1/90000",
+      start_pts: 0,
+      start_time: "0.000000",
+      duration_ts: Math.round(doc.durationSeconds * 90000),
+      duration: doc.durationSeconds.toFixed(6),
+      ...(!picture ? { extradata_size: attachment.size, codecData: attachment.data } : {}),
+      disposition: Object.fromEntries([
+        "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
+        "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic",
+        "timed_thumbnails", "non_diegetic", "captions", "descriptions", "metadata",
+        "dependent", "still_image", "multilayer"
+      ].map(name => [name, name === "attached_pic" && picture ? 1 : 0])),
+      tags: attachment.tags
+    };
+  })];
   return { ...probe, streams, format: { ...probe.format, tags: formatTags, nb_streams: streams.length } };
 }
 

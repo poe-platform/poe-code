@@ -13,7 +13,7 @@ import type { ShellValue } from "../../src/contracts/value.js";
 import { Budget, resolveLimits, Runtime } from "../../src/shell/runtime.js";
 import type { State } from "../../src/shell/runtime.js";
 import type { ShellLimits } from "../../src/shell/types.js";
-import { cloudflareWorkerLimits, ShellLimitError } from "../../src/shell/index.js";
+import { boundedShellLimits, ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 
 function ifsFixture(context: TestContext, value: string, limits: ShellLimits = {}, signal?: AbortSignal) {
@@ -188,12 +188,12 @@ test("parser line lookup scans token-heavy input once", () => {
   assert.ok(reads <= source.length, `scanned ${reads} characters for ${source.length} input characters`);
 });
 
-test("Cloudflare Worker limits cap large per-invocation allocations", () => {
-  assert.ok(cloudflareWorkerLimits.maxInputBytes <= 4 * 1024 * 1024);
-  assert.ok(cloudflareWorkerLimits.maxOutputBytes <= 4 * 1024 * 1024);
-  assert.ok(cloudflareWorkerLimits.maxExpansionBytes <= 4 * 1024 * 1024);
-  assert.ok(cloudflareWorkerLimits.pipeHighWaterMark <= 16 * 1024);
-  assert.ok(cloudflareWorkerLimits.maxWallClockMs <= 10_000);
+test("bounded shell limits cap large per-invocation allocations", () => {
+  assert.ok(boundedShellLimits.maxInputBytes <= 4 * 1024 * 1024);
+  assert.ok(boundedShellLimits.maxOutputBytes <= 4 * 1024 * 1024);
+  assert.ok(boundedShellLimits.maxExpansionBytes <= 4 * 1024 * 1024);
+  assert.ok(boundedShellLimits.pipeHighWaterMark <= 16 * 1024);
+  assert.ok(boundedShellLimits.maxWallClockMs <= 10_000);
 });
 
 test("variable appends cannot retain values beyond the expansion byte limit", async () => {

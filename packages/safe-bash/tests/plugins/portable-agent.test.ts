@@ -142,8 +142,8 @@ test("portable registration is atomic and replacement preserves unrelated comman
   assert.throws(() => plugin.setup(host), /already registered: jq/);
   assert.deepEqual(commands.list(), before);
   await plugin.dispose?.();
-  const invalid = agentCommands({ regexExecutor: browser.createBoundedRegexProvider(), structured: { limits: { maxSteps: 0 } } });
-  assert.throws(() => invalid.setup(host), /positive/);
+  const invalid = agentCommands({ regexExecutor: browser.createBoundedRegexProvider(), structured: { limits: { maxInputBytes: 0 } } });
+  assert.throws(() => invalid.setup(host), /Invalid media limit/);
   assert.deepEqual(commands.list(), before);
   await invalid.dispose?.();
   commands.register({ name: "custom", execute: () => ({ exitCode: 23 }) });

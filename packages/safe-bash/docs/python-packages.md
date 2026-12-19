@@ -228,14 +228,6 @@ is not pip's backtracking resolver; compatible pins may be needed. Consumer
 `packages` are requested on every invocation, so a configured requirement can be
 reinstalled after a guest uninstalls it.
 
-## Managed Cloudflare Python
-
-This protocol applies to the explicitly supplied Pyodide worker and JSPI
-executors. Cloudflare-managed Python has its own
-[package deployment flow](https://developers.cloudflare.com/workers/languages/python/packages/).
-A package name or a successful custom-workerd probe does not qualify managed
-Python deployment.
-
 ## Shell installer compatibility
 
 `python -m pip` is a facade over the package environment, not desktop pip.

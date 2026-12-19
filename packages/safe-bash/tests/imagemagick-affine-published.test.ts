@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 test("bundled ImageMagick applies affine settings and preserves output on invalid matrices", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -15,7 +15,7 @@ test("bundled ImageMagick applies affine settings and preserves output on invali
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), expected);
     const invalid = await shell.exec("magick -size 1x1 xc:blue -affine 1,2,2,4,0,0 -transform rgba:/out.rgba");
     assert.equal(invalid.exitCode, 1);
-    assert.ok(invalid.stderr.includes("indeterminate matrix"));
+    assert.ok(invalid.stderr.includes("Indeterminate Matrix"));
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), expected);
   } finally {
     await shell.dispose();

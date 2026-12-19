@@ -177,7 +177,7 @@ test("explicit replacement affects all families once and preserves unrelated com
 
 test("invalid eager family limits install no commands", () => {
   const target = host();
-  assert.throws(() => agentCommands({ structured: { limits: { maxSteps: 0 } } }).setup(target), /positive/u);
+  assert.throws(() => agentCommands({ structured: { limits: { maxInputBytes: 0 } } }).setup(target), /Invalid media limit/u);
   assert.equal(target.commands.list().length, 0);
 });
 
@@ -219,7 +219,7 @@ test("custom fallback applies only without the shell invocation hook", async () 
 
 const limited: readonly [AgentCommandsOptions, string, string, RegExp][] = [
   [{ text: { maxBufferBytes: 1 } }, "sed p", "long\n", /buffer limit/u],
-  [{ structured: { limits: { maxInputBytes: 1 } } }, "jq .", "[1]", /maxInputBytes/u],
+  [{ structured: { limits: { maxInputBytes: 1 } } }, "jq .", "[1]", /Media input limit/u],
   [{ search: { maxLineBytes: 1 } }, "rg x -", "xxxx\n", /limit/u],
   [{ diffPatch: { maxInputBytes: 1 } }, "printf 'ab\\n' > first; printf 'cd\\n' > second; diff first second", "", /limit|maxBytes/u],
   [{ metadata: { limits: { maxOutputBytes: 1 } } }, "mkdir /tmp; mktemp", "", /limit/u],
@@ -349,10 +349,10 @@ test("muscleMemory false preserves explicit opt-out and standard commands", () =
 });
 
 for (const factory of ["pair", "probe"] as const) {
-  test(`configured ${factory} ffprobe retains limits and AST selection in command substitutions`, async t => {
+  test(`configured ${factory} ffprobe retains Wasm limits in command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
-    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/portable.js");
-    for (const options of [{ limits: { maxInputBytes: 10 } }, { limits: { maxOutputBytes: 10 } }, { asts: [] }]) {
+    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
+    for (const options of [{ limits: { maxInputBytes: 10 } }, { limits: { maxOutputBytes: 10 } }]) {
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
       const shell = new Shell({ fs: fs }).use(agentCommands());
@@ -361,19 +361,18 @@ for (const factory of ["pair", "probe"] as const) {
       else shell.use({ name: "configured-probe", setup(host) {
         host.commands.register(createFfprobeCommand(options), { replace: true });
       } });
-      const result = await shell.exec('for i in 1 2; do value=$(ffprobe -show_streams -of json /tone.wav); echo "$?:$value"; done');
-      assert.equal(result.stdout, "1:\n1:\n", JSON.stringify(options));
+      const result = await shell.exec('for i in 1 2; do value=$(ffprobe -show_streams -of json /tone.wav); echo "$?"; done');
+      assert.equal(result.stdout, "1\n1\n", JSON.stringify(options));
       assert.notEqual(result.stderr, "");
     }
   });
 
-  test(`configured ${factory} ffprobe invokes metrics in command substitutions`, async t => {
+  test(`configured ${factory} ffprobe supports repeated command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
-    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/portable.js");
+    const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
-    let calls = 0;
-    const options = { onMetrics: () => { calls++; } };
+    const options = { limits: { memoryBytes: 256 * 1024 * 1024 } };
     const shell = new Shell({ fs: fs }).use(agentCommands());
     t.after(() => shell.dispose());
     if (factory === "pair") shell.use(ffmpegCommands({ ...options, replace: true }));
@@ -383,7 +382,6 @@ for (const factory of ["pair", "probe"] as const) {
     const result = await shell.exec('for i in 1 2; do value=$(ffprobe -show_entries stream=codec_type -of csv=p=0 /tone.wav); echo "$value"; done');
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "audio\naudio\n");
-    assert.equal(calls, 2);
   });
 }
 

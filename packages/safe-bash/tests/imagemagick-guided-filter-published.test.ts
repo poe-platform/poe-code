@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 test("bundled ImageMagick applies self-guided filtering and preserves output on invalid geometry", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -15,7 +15,7 @@ test("bundled ImageMagick applies self-guided filtering and preserves output on 
     assert.equal(result.exitCode, 0, result.stderr);
     const expected = Uint8Array.from([20, 30, 40, 255, 65, 75, 85, 255, 145, 155, 165, 255, 190, 200, 210, 255]);
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), expected);
-    const invalid = await shell.exec("magick /in.png -guided-filter 1x0 -depth 8 rgba:/out.rgba");
+    const invalid = await shell.exec("magick /in.png -guided-filter invalid -depth 8 rgba:/out.rgba");
     assert.notEqual(invalid.exitCode, 0);
     assert.ok(invalid.stderr.includes("guided-filter"));
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), expected);

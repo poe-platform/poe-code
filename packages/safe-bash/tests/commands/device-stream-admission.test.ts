@@ -65,7 +65,7 @@ async function fixture(mode: "disabled" | "absent", readOnly = false, beforeQuer
 
 const readLimit = 1024 * 1024;
 const ordinaryCases = [
-  ["jq", "jq -r -f /filter.jq /input.json", "ok\n", structuredCommands({ replace: true, limits: { maxSourceBytes: readLimit, maxInputBytes: readLimit } })],
+  ["jq", "jq -r -f /filter.jq /input.json", "ok\n", structuredCommands({ replace: true, limits: { maxInputBytes: readLimit } })],
   ["yq", "yq -o json -r .name /input.yaml", "ok\n", undefined],
   ["yq expression file", "yq -o json -r --from-file /filter.jq /input.yaml", "ok\n", undefined],
   ["file", "file -b --mime-type /input.txt", "text/plain\n", fileCommands({ replace: true, limits: { maxSniffBytes: readLimit } })],
@@ -87,7 +87,7 @@ for (const mode of ["disabled", "absent"] as const) {
         assert.ok(state.reads.length > 0);
         for (const read of state.reads) {
           assert.ok(state.queries.includes(read.path), read.path);
-          assert.ok(read.maxBytes <= 65536, read.path);
+          assert.ok(read.maxBytes <= (name === "file" ? 256 * 1024 : 65536), read.path);
         }
       } finally { await state.shell.dispose(); }
     });
@@ -150,7 +150,7 @@ for (const mode of ["disabled", "absent"] as const) {
 test("disabled: native quotas reject oversized inputs and bound file sniffing", async () => {
   const state = await fixture("disabled");
   try {
-    state.shell.use(structuredCommands({ replace: true, limits: { maxSourceBytes: 2 } }))
+    state.shell.use(structuredCommands({ replace: true, limits: { maxInputBytes: 2 } }))
       .use(fileCommands({ replace: true, limits: { maxSniffBytes: 2 } }))
       .use(streamInspectionCommands({ replace: true, limits: { maxInputBytes: 2 } }))
       .use(streamFormatCommands({ replace: true, limits: { maxInputBytes: 2 } }))

@@ -17,13 +17,18 @@ test("published SoX accepts a quoted single-band mcompand and preserves trim", a
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
     const output = await readFuseFile(fs, "/out.wav");
-    assert.deepEqual(decodePcm(output), {
-      sampleRate: 8000, channels: [Float64Array.of(.125, .25, -.125, -.25)]
-    });
-    const rejected = await shell.exec("sox in.wav -b 32 out.wav mcompand '0,0 -60,-60,0,0' 1000 '0,0 -60,-60,0,0'");
-    assert.equal(rejected.exitCode, 1);
-    assert.ok(rejected.stderr.includes("one quoted band"));
-    assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
+    const compressed = decodePcm(output);
+    assert.equal(compressed.sampleRate, 8000);
+    assert.equal(compressed.channels.length, 1);
+    assert.equal(compressed.channels[0]!.length, 4);
+    for (const [index, expected] of [.125, .25, -.125, -.25].entries()) {
+      assert.ok(Math.abs(compressed.channels[0]![index]! - expected) <= 1 / 2 ** 31);
+    }
+    const multiband = await shell.exec("sox in.wav -b 32 out.wav mcompand '0,0 -60,-60,0,0' 1000 '0,0 -60,-60,0,0'");
+    assert.equal(multiband.exitCode, 0, multiband.stderr);
+    const samples = decodePcm(await readFuseFile(fs, "/out.wav")).channels[0]!;
+    assert.equal(samples.length, 4);
+    assert.ok(samples.every(Number.isFinite));
     const control = await shell.exec("sox in.wav -b 32 control.wav trim 0 4s");
     assert.equal(control.exitCode, 0, control.stderr);
     assert.deepEqual(decodePcm(await readFuseFile(fs, "/control.wav")), {

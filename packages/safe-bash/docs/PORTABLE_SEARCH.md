@@ -2,8 +2,7 @@
 
 `@poe-platform/safe-bash` exports `portableSearchCommands`, an explicit
 plugin containing the existing `grep`, `rg`, and `sed` command implementations.
-It supports Workerd through the package's conditional exports. Enable other
-commands and host capabilities explicitly.
+Enable other commands and host capabilities explicitly.
 
 ```ts
 import {
@@ -33,9 +32,8 @@ a provider is explicit: `portableSearchCommands` requires the supplied provider.
 ## Package-owned production profile
 
 `createBoundedRegexProvider(options?: BoundedRegexProviderOptions)` is exported
-from the Node and Workerd entries. It uses the package's cooperative ERE
+from the package entry. It uses the package's cooperative ERE
 interpreter and byte-literal matcher, not native guest `RegExp`, a subprocess, or a Node/browser Worker.
-It can run inside a workerd request context without Node compatibility flags.
 
 Literal modes accept **valid non-NUL UTF-8 patterns and subjects**. Grep regex
 modes accept ASCII patterns and valid non-NUL UTF-8 subjects. Invalid UTF-8 and embedded NUL in a subject or pattern are
@@ -188,11 +186,7 @@ process fallback is installed by this plugin.
 `RegexWorker` endpoint. The interface uses event names but requires no Node
 EventEmitter: a Map of listener Sets suffices. A browser Worker adapter can wrap
 `addEventListener`/`removeEventListener`, unwrap message `event.data`, and map
-termination into an awaited ownership barrier. A workerd host can implement it
-with a genuinely budgeted cooperative interpreter or an explicitly authorized
-independently interruptible execution service. A service adapter must establish
-actual remote retirement; aborting fetch alone does not prove that remote work
-stopped. Browser Worker availability must not be assumed in workerd.
+termination into an awaited ownership barrier.
 
 The provider MUST:
 
@@ -323,41 +317,3 @@ guarantee. Providers still own request admission, reply storage, and retirement.
 This is a deliberately restricted ASCII ERE engine with leftmost-longest
 matching. It is not a complete grep BRE, Unicode rg, or glob adapter. Do not
 advertise those semantics merely because the primitives accept a regex string.
-
-## Production workerd acceptance
-
-Follow `docs/plans/issue-609-production-portable-regex.md` from the repository
-root. Its independent fixture in
-`tests/integration/production-portable-search-workerd/` imports the actual
-package-owned factory from installed browser artifacts. It does not copy the
-provider or replace matching. Run it first against the local candidate, then
-against exact installed registry versions after publication. Require the
-`PRODUCTION_PORTABLE_SEARCH_WORKERD_PASS` marker, all byte/profile/budget and
-cleanup assertions, and a successful workerd exit without Node compatibility
-flags. Retain module-graph and artifact identity evidence for each run.
-
-Also follow `docs/plans/issue-611-utf8-literal-search.md` for the separate
-`tests/integration/utf8-literal-search-workerd/` fixture. Require its
-`UTF8_LITERAL_SEARCH_WORKERD_PASS` marker and native workerd test success against
-the candidate and exact registry versions. This covers UTF-8 byte spans,
-malformed-input admission, command binary policy, budgets, and awaited retirement;
-it does not replace the original ASCII/regex acceptance.
-
-## Provider-seam workerd acceptance
-
-Follow `docs/plans/portable-search-workerd-acceptance.md` from the repository root.
-Build and package normally, install the three resulting safe packages in a
-separate consumer directory, bundle only their public installed imports under
-workerd/worker/browser conditions, inspect the module graph, then execute
-`workerd test` without Node compatibility flags. Require the explicit assertion
-marker, and retain the temporary bundle/config and package identity evidence.
-
-The acceptance adapter in `tests/integration/portable-search-workerd/provider.mjs`
-uses the real public ERE interpreter with pattern/input/work/storage limits and
-awaited cancellation. It is **test-only**, accepts one case-sensitive ASCII
-pattern, supports selection rather than all-match enumeration, and rejects
-unsupported flags/BRE extensions/globs. It proves public provider integration,
-real matching, adversarial work limits, request deadlines, active cancellation,
-dispose barriers, recovery, and command output/step budgets in workerd. It does
-not qualify a full Unicode/glob provider or a deployed Cloudflare service. The
-Node-backed focused tests separately cover the unchanged production matcher.

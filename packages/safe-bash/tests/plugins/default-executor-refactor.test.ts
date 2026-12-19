@@ -164,9 +164,9 @@ test("aggregate replacement, collision and eager limits retain atomic registrati
     assert.throws(() => plugin.setup(host), /already registered: jq/u);
     assert.deepEqual(commands.list(), before);
   } finally { await plugin.dispose?.(); }
-  const invalid = agentCommands({ structured: { limits: { maxSteps: 0 } } });
+  const invalid = agentCommands({ structured: { limits: { maxInputBytes: 0 } } });
   try {
-    assert.throws(() => invalid.setup(host), /positive/u);
+    assert.throws(() => invalid.setup(host), /Invalid media limit/u);
     assert.deepEqual(commands.list(), before);
   } finally { await invalid.dispose?.(); }
   const custom = commands.get("custom");

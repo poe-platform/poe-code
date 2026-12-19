@@ -24,9 +24,10 @@ test("published SoX renders the exact chorus fixture through the shell", async (
     assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
 
     const rejected = await shell.exec("sox in.wav -b 32 out.wav chorus .5 .5 19 0 1 0 -s");
-    assert.equal(rejected.exitCode, 1);
-    assert.ok(rejected.stderr.includes("Invalid chorus"));
-    assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
+    assert.equal(rejected.exitCode, 2);
+    assert.ok(rejected.stderr.includes("delay must be more than 20.0 msec"));
+    await assert.rejects(readFuseFile(fs, "/out.wav"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
     const help = await shell.exec("sox --help");
     assert.equal(help.exitCode, 0, help.stderr);
     assert.ok(help.stdout.includes("chorus"));

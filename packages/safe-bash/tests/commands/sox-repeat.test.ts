@@ -13,10 +13,10 @@ test("published SoX repeats audio through a shell pipeline", async () => {
       sampleRate: 8,
       channels: [Float64Array.of(0.25, 0.5, -0.25, -0.5)]
     }));
-    const result = await shell.exec("sox in.wav - repeat | sox - out.wav reverse");
+    const result = await shell.exec("sox in.wav -t wav - repeat | sox -t wav - out.wav reverse");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "");
+    assert.equal(result.stderr, "sox WARN wav: Length in output .wav header will be wrong since can't seek to fix it\n");
     assert.deepEqual(Array.from(decodePcm(await readFuseFile(fs, "/out.wav")).channels[0]!), [
       -0.5, -0.25, 0.5, 0.25, -0.5, -0.25, 0.5, 0.25
     ]);

@@ -207,23 +207,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-pdftotext": {
-          "version": "0.0.44",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.339",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.339",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "esbuild": "0.28.1",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "portable": true
-        },
         "safe-bash-command-pdftk": {
           "version": "0.0.66",
           "dependencies": {
@@ -491,23 +474,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-jq": {
-          "version": "0.0.40",
-          "dependencies": {
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.48"
-          },
-          "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.48"
-          },
-          "portable": true
-        },
         "safe-bash-command-tree": {
           "version": "0.0.34",
           "dependencies": {
@@ -721,20 +687,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-pdfimages": {
-          "version": "0.0.34",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.326",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.326",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "esbuild": "0.28.1",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "portable": true
-        },
         "safe-bash-command-hostname": {
           "version": "0.0.44",
           "dependencies": {
@@ -825,23 +777,6 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.16"
-          },
-          "portable": true
-        },
-        "safe-bash-command-qpdf": {
-          "version": "0.0.81",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.351",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.351",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "esbuild": "0.28.1",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "portable": true
         },
@@ -1566,30 +1501,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-imagemagick": {
-          "version": "0.0.92",
-          "dependencies": {
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.73",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "bidi-js": "https://registry.npmjs.org/bidi-js/-/bidi-js-1.1.0.tgz",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31",
-            "yaml": "2.9.0"
-          },
-          "devDependencies": {
-            "@cloudflare/workers-types": "4.20260415.1",
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.73",
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.269",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "acorn": "8.17.0",
-            "esbuild": "0.28.1",
-            "miniflare": "4.20260708.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
-          },
-          "portable": true
-        },
         "safe-bash-command-od": {
           "version": "0.0.29",
           "dependencies": {
@@ -1768,23 +1679,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-pdftoppm": {
-          "version": "0.0.64",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.359",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.359",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "esbuild": "0.28.1",
-            "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.19",
-            "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.26",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "portable": true
-        },
         "safe-bash-command-paste": {
           "version": "0.0.29",
           "dependencies": {
@@ -1901,26 +1795,6 @@
             "@types/css-tree": "3.2.0",
             "esbuild": "0.28.1",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
-          },
-          "portable": true
-        },
-        "safe-bash-command-pdfinfo": {
-          "version": "0.0.17",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.329",
-            "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.20",
-            "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.19",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.329",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "esbuild": "0.28.1",
-            "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.17",
-            "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.20",
-            "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.24",
-            "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.19",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "portable": true
         },
@@ -2079,34 +1953,6 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.15"
-          },
-          "portable": true
-        },
-        "safe-bash-command-ffmpeg": {
-          "version": "0.0.56",
-          "dependencies": {
-            "@noble/hashes": "2.4.0",
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.45",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.66",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "devDependencies": {
-            "@noble/hashes": "2.4.0",
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.45",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "esbuild": "0.28.1",
-            "miniflare": "4.20260708.1",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.66",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-            "sharp": "0.34.5"
           },
           "portable": true
         },
@@ -2740,34 +2586,6 @@
           },
           "portable": true
         },
-        "safe-bash-command-pdfunite": {
-          "version": "0.0.35",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.344",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.344",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
-          },
-          "portable": true
-        },
-        "safe-bash-command-pdfseparate": {
-          "version": "0.0.30",
-          "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.348",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
-          },
-          "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.348",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31"
-          },
-          "portable": true
-        },
         "safe-bash-command-qrencode": {
           "version": "0.0.32",
           "dependencies": {
@@ -3049,82 +2867,6 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.42",
             "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz"
-          },
-          "portable": true
-        },
-        "safe-bash-command-ffprobe": {
-          "version": "0.0.67",
-          "dependencies": {
-            "@noble/hashes": "2.4.0",
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.47",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "devDependencies": {
-            "@noble/hashes": "2.4.0",
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.47",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "esbuild": "0.28.1",
-            "miniflare": "4.20260708.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "portable": true
-        },
-        "safe-bash-command-sox": {
-          "version": "0.0.107",
-          "dependencies": {
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.33",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.55"
-          },
-          "devDependencies": {
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
-            "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.33",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.55"
-          },
-          "portable": true
-        },
-        "safe-bash-command-soxi": {
-          "version": "0.0.31",
-          "dependencies": {
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.40",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "devDependencies": {
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
-            "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.40",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "portable": true
-        },
-        "safe-bash-command-audio": {
-          "version": "0.0.23",
-          "dependencies": {
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.21",
-            "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.25",
-            "safe-bash-command-soxi": "npm:@poe-platform/safe-bash-command-soxi@0.0.18",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
-          },
-          "devDependencies": {
-            "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.21",
-            "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.25",
-            "safe-bash-command-soxi": "npm:@poe-platform/safe-bash-command-soxi@0.0.18",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "portable": true
         },
@@ -3534,43 +3276,95 @@
           "portable": true
         },
         "safe-bash-command-ffmpeg-wasm": {
-          "version": "0.0.5",
-          "dependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
-          },
-          "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
-          },
-          "portable": false
-        },
-        "safe-bash-media-wasm": {
           "version": "0.0.6",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
           },
-          "portable": false
+          "portable": true
         },
-        "safe-bash-command-imagemagick-wasm": {
-          "version": "0.0.8",
+        "safe-bash-media-wasm": {
+          "version": "0.0.10",
           "dependencies": {
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
-            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6"
+            "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
           },
-          "portable": false
+          "portable": true
+        },
+        "safe-bash-command-imagemagick-wasm": {
+          "version": "0.0.9",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
+          },
+          "portable": true
+        },
+        "safe-bash-command-jq-wasm": {
+          "version": "0.0.3",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "portable": true
+        },
+        "safe-bash-command-sox-wasm": {
+          "version": "0.0.4",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "portable": true
+        },
+        "safe-bash-command-qpdf-wasm": {
+          "version": "0.0.3",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10"
+          },
+          "portable": true
+        },
+        "safe-bash-command-poppler-wasm": {
+          "version": "0.0.3",
+          "dependencies": {
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.8"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -3590,7 +3384,6 @@
     },
     "bundle": {
       "prebuiltConditions": [
-        "workerd",
         "browser"
       ]
     },
@@ -3623,7 +3416,6 @@
       "tests/integration/overlay-file-commands.test.ts",
       "tests/integration/safe-bash-command-exports.test.ts",
       "scripts/package-safe-bash-consumers.test.ts",
-      "scripts/workerd-safe-bash.test.ts",
       "tests/integration/document-command-defaults.test.ts",
       "tests/integration/ssconvert-clock.test.ts",
       "tests/integration/ssconvert-core-defaults.test.ts",
@@ -3637,59 +3429,48 @@
   "exports": {
     ".": {
       "types": {
-        "workerd": "./dist/core.d.ts",
         "browser": "./dist/core.d.ts",
         "default": "./dist/index.d.ts"
       },
-      "workerd": "./dist/core.browser.js",
       "browser": "./dist/core.browser.js",
       "import": "./dist/index.js"
     },
     "./core": {
       "types": "./dist/core.d.ts",
-      "workerd": "./dist/core.browser.js",
       "browser": "./dist/core.browser.js",
       "import": "./dist/core.js"
     },
     "./search": {
       "types": "./dist/search.d.ts",
-      "workerd": "./dist/search.browser.js",
       "browser": "./dist/search.browser.js",
       "import": "./dist/search.js"
     },
     "./optional-host": {
       "types": "./dist/optional-host.d.ts",
-      "workerd": "./dist/optional-host.browser.js",
       "browser": "./dist/optional-host.browser.js",
       "import": "./dist/optional-host.js"
     },
     "./contracts": {
       "types": {
-        "workerd": "./dist/contracts/index.d.ts",
         "browser": "./dist/contracts/index.d.ts",
         "default": "./dist/contracts/node.d.ts"
       },
-      "workerd": "./dist/contracts/index.js",
       "browser": "./dist/contracts/index.js",
       "import": "./dist/contracts/node.js"
     },
     "./contracts/index": {
       "types": {
-        "workerd": "./dist/contracts/index.d.ts",
         "browser": "./dist/contracts/index.d.ts",
         "default": "./dist/contracts/node.d.ts"
       },
-      "workerd": "./dist/contracts/index.js",
       "browser": "./dist/contracts/index.js",
       "import": "./dist/contracts/node.js"
     },
     "./contracts/path": {
       "types": {
-        "workerd": "./dist/contracts/path.d.ts",
         "browser": "./dist/contracts/path.d.ts",
         "default": "./dist/contracts/node-path.d.ts"
       },
-      "workerd": "./dist/contracts/path.js",
       "browser": "./dist/contracts/path.js",
       "import": "./dist/contracts/node-path.js"
     },
@@ -3699,217 +3480,180 @@
     },
     "./commands/op": {
       "types": "./dist/commands/op/index.d.ts",
-      "workerd": "./dist/commands/op/index.browser.js",
       "browser": "./dist/commands/op/index.browser.js",
       "import": "./dist/commands/op/index.js"
     },
     "./commands/network": {
       "types": {
-        "workerd": "./dist/commands/network/public.d.ts",
         "browser": "./dist/commands/network/public.d.ts",
         "default": "./dist/commands/network/index.d.ts"
       },
-      "workerd": "./dist/commands/network/index.js",
       "browser": "./dist/commands/network/index.js",
       "import": "./dist/commands/network/index.js"
     },
     "./commands/network/node": {
       "types": {
-        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/network/node.d.ts"
       },
-      "workerd": null,
       "browser": null,
       "import": "./dist/commands/network/node.js"
     },
     "./commands/node": {
       "types": {
-        "workerd": "./dist/commands/node/browser.d.ts",
         "browser": "./dist/commands/node/browser.d.ts",
         "default": "./dist/commands/node/index.d.ts"
       },
-      "workerd": "./dist/commands/node/index.browser.js",
       "browser": "./dist/commands/node/index.browser.js",
       "import": "./dist/commands/node/index.js"
     },
     "./commands/chmod": {
       "types": "./dist/commands/chmod/index.d.ts",
-      "workerd": "./dist/commands/chmod/index.browser.js",
       "browser": "./dist/commands/chmod/index.browser.js",
       "import": "./dist/commands/chmod/index.js"
     },
     "./commands/stat": {
       "types": "./dist/commands/stat/index.d.ts",
-      "workerd": "./dist/commands/stat/index.browser.js",
       "browser": "./dist/commands/stat/index.browser.js",
       "import": "./dist/commands/stat/index.js"
     },
     "./commands/mktemp": {
       "types": "./dist/commands/mktemp/index.d.ts",
-      "workerd": "./dist/commands/mktemp/index.browser.js",
       "browser": "./dist/commands/mktemp/index.browser.js",
       "import": "./dist/commands/mktemp/index.js"
     },
     "./commands/metadata": {
       "types": "./dist/commands/metadata/index.d.ts",
-      "workerd": "./dist/commands/metadata/index.browser.js",
       "browser": "./dist/commands/metadata/index.browser.js",
       "import": "./dist/commands/metadata/index.js"
     },
     "./commands/archive": {
       "types": "./dist/commands/archive/index.d.ts",
-      "workerd": "./dist/commands/archive/index.browser.js",
       "browser": "./dist/commands/archive/index.browser.js",
       "import": "./dist/commands/archive/index.js"
     },
     "./commands/table-text": {
       "types": "./dist/commands/table-text/index.d.ts",
-      "workerd": "./dist/commands/table-text/index.browser.js",
       "browser": "./dist/commands/table-text/index.browser.js",
       "import": "./dist/commands/table-text/index.js"
     },
     "./commands/stream-inspection": {
       "types": "./dist/commands/stream-inspection/index.d.ts",
-      "workerd": "./dist/commands/stream-inspection/index.browser.js",
       "browser": "./dist/commands/stream-inspection/index.browser.js",
       "import": "./dist/commands/stream-inspection/index.js"
     },
     "./commands/stream-format": {
       "types": "./dist/commands/stream-format/index.d.ts",
-      "workerd": "./dist/commands/stream-format/index.browser.js",
       "browser": "./dist/commands/stream-format/index.browser.js",
       "import": "./dist/commands/stream-format/index.js"
     },
     "./commands/split": {
       "types": "./dist/commands/split/index.d.ts",
-      "workerd": "./dist/commands/split/index.browser.js",
       "browser": "./dist/commands/split/index.browser.js",
       "import": "./dist/commands/split/index.js"
     },
     "./commands/csplit": {
       "types": "./dist/commands/csplit/index.d.ts",
-      "workerd": "./dist/commands/csplit/index.browser.js",
       "browser": "./dist/commands/csplit/index.browser.js",
       "import": "./dist/commands/csplit/index.js"
     },
     "./commands/pr": {
       "types": "./dist/commands/pr/index.d.ts",
-      "workerd": "./dist/commands/pr/index.browser.js",
       "browser": "./dist/commands/pr/index.browser.js",
       "import": "./dist/commands/pr/index.js"
     },
     "./commands/tsort": {
       "types": "./dist/commands/tsort/index.d.ts",
-      "workerd": "./dist/commands/tsort/index.browser.js",
       "browser": "./dist/commands/tsort/index.browser.js",
       "import": "./dist/commands/tsort/index.js"
     },
     "./commands/factor": {
       "types": "./dist/commands/factor/index.d.ts",
-      "workerd": "./dist/commands/factor/index.browser.js",
       "browser": "./dist/commands/factor/index.browser.js",
       "import": "./dist/commands/factor/index.js"
     },
     "./commands/getopt": {
       "types": "./dist/commands/getopt/index.d.ts",
-      "workerd": "./dist/commands/getopt/index.browser.js",
       "browser": "./dist/commands/getopt/index.browser.js",
       "import": "./dist/commands/getopt/index.js"
     },
     "./commands/hexdump": {
       "types": "./dist/commands/hexdump/index.d.ts",
-      "workerd": "./dist/commands/hexdump/index.browser.js",
       "browser": "./dist/commands/hexdump/index.browser.js",
       "import": "./dist/commands/hexdump/index.js"
     },
     "./commands/iconv": {
       "types": "./dist/commands/iconv/index.d.ts",
-      "workerd": "./dist/commands/iconv/index.browser.js",
       "browser": "./dist/commands/iconv/index.browser.js",
       "import": "./dist/commands/iconv/index.js"
     },
     "./commands/time-env": {
       "types": "./dist/commands/time-env/index.d.ts",
-      "workerd": "./dist/commands/time-env/index.browser.js",
       "browser": "./dist/commands/time-env/index.browser.js",
       "import": "./dist/commands/time-env/index.js"
     },
     "./commands/tree": {
       "types": "./dist/commands/tree/index.d.ts",
-      "workerd": "./dist/commands/tree/index.browser.js",
       "browser": "./dist/commands/tree/index.browser.js",
       "import": "./dist/commands/tree/index.js"
     },
     "./commands/file": {
       "types": "./dist/commands/file/index.d.ts",
-      "workerd": "./dist/commands/file/index.browser.js",
       "browser": "./dist/commands/file/index.browser.js",
       "import": "./dist/commands/file/index.js"
     },
     "./commands/grep-aliases": {
       "types": "./dist/commands/grep-aliases/index.d.ts",
-      "workerd": "./dist/commands/grep-aliases/index.browser.js",
       "browser": "./dist/commands/grep-aliases/index.browser.js",
       "import": "./dist/commands/grep-aliases/index.js"
     },
     "./commands/column": {
       "types": "./dist/commands/column/index.d.ts",
-      "workerd": "./dist/commands/column/index.browser.js",
       "browser": "./dist/commands/column/index.browser.js",
       "import": "./dist/commands/column/index.js"
     },
     "./commands/html-to-markdown": {
       "types": "./dist/commands/html-to-markdown/index.d.ts",
-      "workerd": "./dist/commands/html-to-markdown/index.browser.js",
       "browser": "./dist/commands/html-to-markdown/index.browser.js",
       "import": "./dist/commands/html-to-markdown/index.js"
     },
     "./commands/du": {
       "types": "./dist/commands/du/index.d.ts",
-      "workerd": "./dist/commands/du/index.browser.js",
       "browser": "./dist/commands/du/index.browser.js",
       "import": "./dist/commands/du/index.js"
     },
     "./commands/expr": {
       "types": "./dist/commands/expr/index.d.ts",
-      "workerd": "./dist/commands/expr/index.browser.js",
       "browser": "./dist/commands/expr/index.browser.js",
       "import": "./dist/commands/expr/index.js"
     },
     "./commands/timeout": {
       "types": "./dist/commands/timeout/index.d.ts",
-      "workerd": "./dist/commands/timeout/index.js",
       "browser": "./dist/commands/timeout/index.js",
       "import": "./dist/commands/timeout/index.js"
     },
     "./commands/apply-patch": {
       "types": "./dist/commands/apply-patch/index.d.ts",
-      "workerd": "./dist/commands/apply-patch/index.browser.js",
       "browser": "./dist/commands/apply-patch/index.browser.js",
       "import": "./dist/commands/apply-patch/index.js"
     },
     "./commands/which": {
       "types": "./dist/commands/which/index.d.ts",
-      "workerd": "./dist/commands/which/index.js",
       "browser": "./dist/commands/which/index.js",
       "import": "./dist/commands/which/index.js"
     },
     "./commands/xml": {
       "types": "./dist/commands/xml/index.d.ts",
-      "workerd": "./dist/commands/xml/index.browser.js",
       "browser": "./dist/commands/xml/index.browser.js",
       "import": "./dist/commands/xml/index.js"
     },
     "./commands/xmllint": {
       "types": "./dist/commands/xml/index.d.ts",
-      "workerd": "./dist/commands/xml/index.browser.js",
       "browser": "./dist/commands/xml/index.browser.js",
       "import": "./dist/commands/xml/index.js"
     },
     "./commands/yq": {
       "types": "./dist/commands/yq/index.d.ts",
-      "workerd": "./dist/commands/yq/index.js",
       "browser": "./dist/commands/yq/index.js",
       "import": "./dist/commands/yq/index.js"
     },
@@ -3939,103 +3683,85 @@
     },
     "./node": {
       "types": {
-        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/node.d.ts"
       },
-      "workerd": null,
       "browser": null,
       "import": "./dist/node.js"
     },
     "./commands/node/host": {
       "types": {
-        "workerd": "./dist/node-unavailable.d.ts",
         "worker": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/node/worker-provider.d.ts"
       },
-      "workerd": null,
       "worker": null,
       "browser": null,
       "import": "./dist/commands/node/worker-provider.js"
     },
     "./commands/llm": {
       "types": "./dist/commands/llm/index.d.ts",
-      "workerd": "./dist/commands/llm/index.browser.js",
       "browser": "./dist/commands/llm/index.browser.js",
       "import": "./dist/commands/llm/index.js"
     },
     "./commands/llm/collections": {
       "types": "./dist/commands/llm/collections.d.ts",
-      "workerd": "./dist/commands/llm/collections.browser.js",
       "browser": "./dist/commands/llm/collections.browser.js",
       "import": "./dist/commands/llm/collections.js"
     },
     "./commands/llm/providers": {
       "types": "./dist/commands/llm/providers/index.d.ts",
-      "workerd": "./dist/commands/llm/providers/index.browser.js",
       "browser": "./dist/commands/llm/providers/index.browser.js",
       "import": "./dist/commands/llm/providers/index.js"
     },
     "./commands/line-endings": {
       "types": "./dist/commands/line-endings/index.d.ts",
-      "workerd": "./dist/commands/line-endings/index.browser.js",
       "browser": "./dist/commands/line-endings/index.browser.js",
       "import": "./dist/commands/line-endings/index.js"
     },
     "./commands/docx": {
       "types": "./dist/commands/docx/index.d.ts",
-      "workerd": "./dist/commands/docx/index.browser.js",
       "browser": "./dist/commands/docx/index.browser.js",
       "import": "./dist/commands/docx/index.js"
     },
     "./commands/pptx": {
       "types": "./dist/commands/pptx/index.d.ts",
-      "workerd": "./dist/commands/pptx/index.browser.js",
       "browser": "./dist/commands/pptx/index.browser.js",
       "import": "./dist/commands/pptx/index.js"
     },
     "./commands/python": {
       "types": "./dist/commands/python/index.d.ts",
-      "workerd": "./dist/commands/python/index.browser.js",
       "browser": "./dist/commands/python/index.browser.js",
       "import": "./dist/commands/python/index.js"
     },
     "./commands/python/worker": {
       "types": "./dist/commands/python/worker.d.ts",
-      "workerd": "./dist/commands/python/worker.browser.js",
       "browser": "./dist/commands/python/worker.browser.js",
       "import": "./dist/commands/python/worker.js"
     },
     "./commands/python/node": {
       "types": {
-        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/python/node.d.ts"
       },
-      "workerd": null,
       "browser": null,
       "import": "./dist/commands/python/node.js"
     },
     "./commands/python/docker": {
       "types": {
-        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/python/docker.d.ts"
       },
-      "workerd": null,
       "browser": null,
       "import": "./dist/commands/python/docker.js"
     },
     "./commands/pandoc": {
       "types": "./dist/commands/pandoc/index.d.ts",
-      "workerd": "./dist/commands/pandoc/index.browser.js",
       "browser": "./dist/commands/pandoc/index.browser.js",
       "import": "./dist/commands/pandoc/index.js"
     },
     "./commands/playwright": {
       "types": "./dist/commands/playwright/index.d.ts",
-      "workerd": "./dist/commands/playwright/index.js",
       "browser": "./dist/commands/playwright/index.js",
       "import": "./dist/commands/playwright/index.js"
     },
@@ -4065,7 +3791,6 @@
     },
     "./yq": {
       "types": "./dist/opt-in/entrypoints/yq.d.ts",
-      "workerd": "./dist/yq-browser/index.js",
       "browser": "./dist/yq-browser/index.js",
       "import": "./dist/opt-in/entrypoints/yq.js"
     },
@@ -4079,718 +3804,599 @@
     },
     "./jobs": {
       "types": "./dist/jobs.d.ts",
-      "workerd": "./dist/jobs.browser.js",
       "browser": "./dist/jobs.browser.js",
       "import": "./dist/jobs.js"
     },
     "./mapfile": {
       "types": "./dist/shell/extensions/mapfile/index.d.ts",
-      "workerd": "./dist/shell/extensions/mapfile/index.js",
       "browser": "./dist/shell/extensions/mapfile/index.js",
       "import": "./dist/shell/extensions/mapfile/index.js"
     },
     "./read": {
       "types": "./dist/shell/extensions/read/index.d.ts",
-      "workerd": "./dist/shell/extensions/read/index.js",
       "browser": "./dist/shell/extensions/read/index.js",
       "import": "./dist/shell/extensions/read/index.js"
     },
     "./trap": {
       "types": "./dist/opt-in/entrypoints/trap.d.ts",
-      "workerd": "./dist/trap.browser.js",
       "browser": "./dist/trap.browser.js",
       "import": "./dist/opt-in/entrypoints/trap.js"
     },
     "./playwright": {
       "types": "./dist/commands/playwright/index.d.ts",
-      "workerd": "./dist/commands/playwright/index.js",
       "browser": "./dist/commands/playwright/index.js",
       "import": "./dist/commands/playwright/index.js"
     },
     "./commands/wkhtmltopdf": {
       "types": "./dist/commands/wkhtmltopdf/index.d.ts",
-      "workerd": "./dist/commands/wkhtmltopdf/index.js",
       "browser": "./dist/commands/wkhtmltopdf/index.js",
       "import": "./dist/commands/wkhtmltopdf/index.js"
     },
     "./commands/exiftool": {
       "types": "./dist/commands/exiftool/index.d.ts",
-      "workerd": "./dist/commands/exiftool/index.js",
       "browser": "./dist/commands/exiftool/index.js",
       "import": "./dist/commands/exiftool/index.js"
     },
     "./commands/fmt": {
       "types": "./dist/commands/fmt/index.d.ts",
-      "workerd": "./dist/commands/fmt/index.js",
       "browser": "./dist/commands/fmt/index.js",
       "import": "./dist/commands/fmt/index.js"
     },
     "./commands/csvkit": {
       "types": "./dist/commands/csvkit/index.d.ts",
-      "workerd": "./dist/commands/csvkit/index.browser.js",
       "browser": "./dist/commands/csvkit/index.browser.js",
       "import": "./dist/commands/csvkit/index.js"
     },
     "./commands/ssconvert": {
       "types": "./dist/commands/ssconvert/index.d.ts",
-      "workerd": "./dist/commands/ssconvert/index.browser.js",
       "browser": "./dist/commands/ssconvert/index.browser.js",
       "import": "./dist/commands/ssconvert/index.js"
     },
     "./commands/ssconvert/core": {
       "types": "./dist/commands/ssconvert/core.d.ts",
-      "workerd": "./dist/commands/ssconvert/core.js",
       "browser": "./dist/commands/ssconvert/core.js",
       "import": "./dist/commands/ssconvert/core.js"
     },
     "./commands/ssconvert/commands": {
       "types": "./dist/commands/ssconvert/commands.d.ts",
-      "workerd": "./dist/commands/ssconvert/commands.js",
       "browser": "./dist/commands/ssconvert/commands.js",
       "import": "./dist/commands/ssconvert/commands.js"
     },
     "./commands/ssconvert/formats/xlsx": {
       "types": "./dist/commands/ssconvert/formats/xlsx.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/xlsx.js",
       "browser": "./dist/commands/ssconvert/formats/xlsx.js",
       "import": "./dist/commands/ssconvert/formats/xlsx.js"
     },
     "./commands/ssconvert/formats/csv": {
       "types": "./dist/commands/ssconvert/formats/csv.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/csv.js",
       "browser": "./dist/commands/ssconvert/formats/csv.js",
       "import": "./dist/commands/ssconvert/formats/csv.js"
     },
     "./commands/ssconvert/formats/ods": {
       "types": "./dist/commands/ssconvert/formats/ods.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/ods.js",
       "browser": "./dist/commands/ssconvert/formats/ods.js",
       "import": "./dist/commands/ssconvert/formats/ods.js"
     },
     "./commands/ssconvert/formats/xls": {
       "types": "./dist/commands/ssconvert/formats/xls.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/xls.js",
       "browser": "./dist/commands/ssconvert/formats/xls.js",
       "import": "./dist/commands/ssconvert/formats/xls.js"
     },
     "./commands/ssconvert/formats/spreadsheetml": {
       "types": "./dist/commands/ssconvert/formats/spreadsheetml.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/spreadsheetml.js",
       "browser": "./dist/commands/ssconvert/formats/spreadsheetml.js",
       "import": "./dist/commands/ssconvert/formats/spreadsheetml.js"
     },
     "./commands/ssconvert/formats/html": {
       "types": "./dist/commands/ssconvert/formats/html.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/html.js",
       "browser": "./dist/commands/ssconvert/formats/html.js",
       "import": "./dist/commands/ssconvert/formats/html.js"
     },
     "./commands/ssconvert/formats/dbf": {
       "types": "./dist/commands/ssconvert/formats/dbf.d.ts",
-      "workerd": "./dist/commands/ssconvert/formats/dbf.js",
       "browser": "./dist/commands/ssconvert/formats/dbf.js",
       "import": "./dist/commands/ssconvert/formats/dbf.js"
     },
     "./commands/media": {
       "types": "./dist/commands/media/index.d.ts",
-      "workerd": "./dist/commands/media/index.js",
       "browser": "./dist/commands/media/index.js",
       "node": "./dist/commands/media/index.js",
       "default": "./dist/commands/media/index.js"
     },
     "./commands/media/settings": {
       "types": "./dist/commands/media/settings.d.ts",
-      "workerd": "./dist/commands/media/settings.js",
       "browser": "./dist/commands/media/settings.js",
       "node": "./dist/commands/media/settings.js",
       "default": "./dist/commands/media/settings.js"
     },
     "./execution": {
       "types": "./dist/execution.d.ts",
-      "workerd": "./dist/execution.js",
       "browser": "./dist/execution.js",
       "node": "./dist/execution.node.js",
       "default": "./dist/execution.js"
     },
     "./commands/fold": {
       "types": "./dist/commands/fold/index.d.ts",
-      "workerd": "./dist/commands/fold/index.js",
       "browser": "./dist/commands/fold/index.js",
       "import": "./dist/commands/fold/index.js"
     },
     "./commands/diff3": {
       "types": "./dist/commands/diff3/index.d.ts",
-      "workerd": "./dist/commands/diff3/index.js",
       "browser": "./dist/commands/diff3/index.js",
       "import": "./dist/commands/diff3/index.js"
     },
     "./commands/unrtf": {
       "types": "./dist/commands/unrtf/index.d.ts",
-      "workerd": "./dist/commands/unrtf/index.js",
       "browser": "./dist/commands/unrtf/index.js",
       "import": "./dist/commands/unrtf/index.js"
     },
     "./commands/csvgrep": {
       "types": "./dist/commands/csvgrep/index.d.ts",
-      "workerd": "./dist/commands/csvgrep/index.js",
       "browser": "./dist/commands/csvgrep/index.js",
       "import": "./dist/commands/csvgrep/index.js"
     },
     "./commands/csvcut": {
       "types": "./dist/commands/csvcut/index.d.ts",
-      "workerd": "./dist/commands/csvcut/index.js",
       "browser": "./dist/commands/csvcut/index.js",
       "import": "./dist/commands/csvcut/index.js"
     },
     "./commands/htmlq": {
       "types": "./dist/commands/htmlq/index.d.ts",
-      "workerd": "./dist/commands/htmlq/index.js",
       "browser": "./dist/commands/htmlq/index.js",
       "import": "./dist/commands/htmlq/index.js"
     },
     "./commands/mmdc": {
       "types": "./dist/commands/mmdc/index.d.ts",
-      "workerd": "./dist/commands/mmdc/index.js",
       "browser": "./dist/commands/mmdc/index.js",
       "import": "./dist/commands/mmdc/index.js"
     },
     "./commands/pdfinfo": {
       "types": "./dist/commands/pdfinfo/index.d.ts",
-      "workerd": "./dist/commands/pdfinfo/index.js",
       "browser": "./dist/commands/pdfinfo/index.js",
       "import": "./dist/commands/pdfinfo/index.js"
     },
     "./commands/pdftoppm": {
       "types": "./dist/commands/pdftoppm/index.d.ts",
-      "workerd": "./dist/commands/pdftoppm/index.js",
       "browser": "./dist/commands/pdftoppm/index.js",
       "import": "./dist/commands/pdftoppm/index.js"
     },
     "./commands/pdfimages": {
       "types": "./dist/commands/pdfimages/index.d.ts",
-      "workerd": "./dist/commands/pdfimages/index.js",
       "browser": "./dist/commands/pdfimages/index.js",
       "import": "./dist/commands/pdfimages/index.js"
     },
     "./commands/pdftotext": {
       "types": "./dist/commands/pdftotext/index.d.ts",
-      "workerd": "./dist/commands/pdftotext/index.js",
       "browser": "./dist/commands/pdftotext/index.js",
       "import": "./dist/commands/pdftotext/index.js"
     },
     "./commands/pdftk": {
       "types": "./dist/commands/pdftk/index.d.ts",
-      "workerd": "./dist/commands/pdftk/index.js",
       "browser": "./dist/commands/pdftk/index.js",
       "import": "./dist/commands/pdftk/index.js"
     },
     "./commands/qpdf": {
       "types": "./dist/commands/qpdf/index.d.ts",
-      "workerd": "./dist/commands/qpdf/index.js",
       "browser": "./dist/commands/qpdf/index.js",
       "import": "./dist/commands/qpdf/index.js"
     },
     "./commands/soffice": {
       "types": "./dist/commands/soffice/index.d.ts",
-      "workerd": "./dist/commands/soffice/index.js",
       "browser": "./dist/commands/soffice/index.js",
       "import": "./dist/commands/soffice/index.js"
     },
     "./commands/sips": {
       "types": "./dist/commands/sips/index.d.ts",
-      "workerd": "./dist/commands/sips/index.js",
       "browser": "./dist/commands/sips/index.js",
       "import": "./dist/commands/sips/index.js"
     },
     "./commands/imagemagick": {
       "types": "./dist/commands/imagemagick/index.d.ts",
-      "workerd": "./dist/commands/imagemagick/index.js",
       "browser": "./dist/commands/imagemagick/index.js",
       "import": "./dist/commands/imagemagick/index.js"
     },
     "./commands/bc": {
       "types": "./dist/commands/bc/index.d.ts",
-      "workerd": "./dist/commands/bc/index.browser.js",
       "browser": "./dist/commands/bc/index.browser.js",
       "import": "./dist/commands/bc/index.js"
     },
     "./commands/sponge": {
       "types": "./dist/commands/sponge/index.d.ts",
-      "workerd": "./dist/commands/sponge/index.js",
       "browser": "./dist/commands/sponge/index.js",
       "import": "./dist/commands/sponge/index.js"
     },
     "./commands/fd": {
       "types": "./dist/commands/fd/index.d.ts",
-      "workerd": "./dist/commands/fd/index.js",
       "browser": "./dist/commands/fd/index.js",
       "import": "./dist/commands/fd/index.js"
     },
     "./commands/less": {
       "types": "./dist/commands/less/index.d.ts",
-      "workerd": "./dist/commands/less/index.js",
       "browser": "./dist/commands/less/index.js",
       "import": "./dist/commands/less/index.js"
     },
     "./commands/xxd": {
       "types": "./dist/commands/xxd/index.d.ts",
-      "workerd": "./dist/commands/xxd/index.js",
       "browser": "./dist/commands/xxd/index.js",
       "import": "./dist/commands/xxd/index.js"
     },
     "./commands/od": {
       "types": "./dist/commands/od/index.d.ts",
-      "workerd": "./dist/commands/od/index.js",
       "browser": "./dist/commands/od/index.js",
       "import": "./dist/commands/od/index.js"
     },
     "./commands/ffmpeg": {
       "types": "./dist/commands/ffmpeg/index.d.ts",
-      "workerd": "./dist/commands/ffmpeg/index.js",
       "browser": "./dist/commands/ffmpeg/index.js",
       "import": "./dist/commands/ffmpeg/index.js"
     },
     "./commands/xz": {
       "types": "./dist/commands/xz/index.d.ts",
-      "workerd": "./dist/commands/xz/index.js",
       "browser": "./dist/commands/xz/index.js",
       "import": "./dist/commands/xz/index.js"
     },
     "./worker-entry": {
       "types": "./dist/worker/entry.d.ts",
-      "workerd": null,
       "browser": null,
       "import": "./dist/worker/entry.js"
     },
     "./commands/id": {
       "types": "./dist/commands/id/index.d.ts",
-      "workerd": "./dist/commands/id/index.js",
       "browser": "./dist/commands/id/index.js",
       "import": "./dist/commands/id/index.js"
     },
     "./commands/whoami": {
       "types": "./dist/commands/whoami/index.d.ts",
-      "workerd": "./dist/commands/whoami/index.js",
       "browser": "./dist/commands/whoami/index.js",
       "import": "./dist/commands/whoami/index.js"
     },
     "./commands/uname": {
       "types": "./dist/commands/uname/index.d.ts",
-      "workerd": "./dist/commands/uname/index.js",
       "browser": "./dist/commands/uname/index.js",
       "import": "./dist/commands/uname/index.js"
     },
     "./commands/hostname": {
       "types": "./dist/commands/hostname/index.d.ts",
-      "workerd": "./dist/commands/hostname/index.js",
       "browser": "./dist/commands/hostname/index.js",
       "import": "./dist/commands/hostname/index.js"
     },
     "./commands/nproc": {
       "types": "./dist/commands/nproc/index.d.ts",
-      "workerd": "./dist/commands/nproc/index.js",
       "browser": "./dist/commands/nproc/index.js",
       "import": "./dist/commands/nproc/index.js"
     },
     "./commands/numfmt": {
       "types": "./dist/commands/numfmt/index.d.ts",
-      "workerd": "./dist/commands/numfmt/index.js",
       "browser": "./dist/commands/numfmt/index.js",
       "import": "./dist/commands/numfmt/index.js"
     },
     "./commands/envsubst": {
       "types": "./dist/commands/envsubst/index.d.ts",
-      "workerd": "./dist/commands/envsubst/index.js",
       "browser": "./dist/commands/envsubst/index.js",
       "import": "./dist/commands/envsubst/index.js"
     },
     "./commands/cal": {
       "types": "./dist/commands/cal/index.d.ts",
-      "workerd": "./dist/commands/cal/index.js",
       "browser": "./dist/commands/cal/index.js",
       "import": "./dist/commands/cal/index.js"
     },
     "./commands/pathchk": {
       "types": "./dist/commands/pathchk/index.d.ts",
-      "workerd": "./dist/commands/pathchk/index.js",
       "browser": "./dist/commands/pathchk/index.js",
       "import": "./dist/commands/pathchk/index.js"
     },
     "./commands/getconf": {
       "types": "./dist/commands/getconf/index.d.ts",
-      "workerd": "./dist/commands/getconf/index.js",
       "browser": "./dist/commands/getconf/index.js",
       "import": "./dist/commands/getconf/index.js"
     },
     "./commands/sha512sum": {
       "types": "./dist/commands/sha512sum/index.d.ts",
-      "workerd": "./dist/commands/sha512sum/index.js",
       "browser": "./dist/commands/sha512sum/index.js",
       "import": "./dist/commands/sha512sum/index.js"
     },
     "./commands/bzip2": {
       "types": "./dist/commands/bzip2/index.d.ts",
-      "workerd": "./dist/commands/bzip2/index.js",
       "browser": "./dist/commands/bzip2/index.js",
       "import": "./dist/commands/bzip2/index.js"
     },
     "./commands/locale": {
       "types": "./dist/commands/locale/index.d.ts",
-      "workerd": "./dist/commands/locale/index.js",
       "browser": "./dist/commands/locale/index.js",
       "import": "./dist/commands/locale/index.js"
     },
     "./commands/df": {
       "types": "./dist/commands/df/index.d.ts",
-      "workerd": "./dist/commands/df/index.js",
       "browser": "./dist/commands/df/index.js",
       "import": "./dist/commands/df/index.js"
     },
     "./commands/git": {
       "types": "./dist/commands/git/index.d.ts",
-      "workerd": "./dist/commands/git/index.js",
       "browser": "./dist/commands/git/index.js",
       "import": "./dist/commands/git/index.js"
     },
     "./commands/mdq": {
       "types": "./dist/commands/mdq/index.d.ts",
-      "workerd": "./dist/commands/mdq/index.js",
       "browser": "./dist/commands/mdq/index.js",
       "import": "./dist/commands/mdq/index.js"
     },
     "./commands/openssl": {
       "types": "./dist/commands/openssl/index.d.ts",
-      "workerd": "./dist/commands/openssl/index.js",
       "browser": "./dist/commands/openssl/index.js",
       "import": "./dist/commands/openssl/index.js"
     },
     "./commands/ssh": {
       "types": "./dist/commands/ssh/index.d.ts",
-      "workerd": "./dist/commands/ssh/index.js",
       "browser": "./dist/commands/ssh/index.js",
       "import": "./dist/commands/ssh/index.js"
     },
     "./commands/gpg": {
       "types": "./dist/commands/gpg/index.d.ts",
-      "workerd": "./dist/commands/gpg/index.js",
       "browser": "./dist/commands/gpg/index.js",
       "import": "./dist/commands/gpg/index.js"
     },
     "./commands/gh": {
       "types": "./dist/commands/gh/index.d.ts",
-      "workerd": "./dist/commands/gh/index.js",
       "browser": "./dist/commands/gh/index.js",
       "import": "./dist/commands/gh/index.js"
     },
     "./commands/cmp": {
       "types": "./dist/opt-in/entrypoints/cmp.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/cmp.js",
       "browser": "./dist/opt-in/entrypoints/cmp.js",
       "import": "./dist/opt-in/entrypoints/cmp.js"
     },
     "./commands/install": {
       "types": "./dist/opt-in/entrypoints/install.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/install.js",
       "browser": "./dist/opt-in/entrypoints/install.js",
       "import": "./dist/opt-in/entrypoints/install.js"
     },
     "./commands/truncate": {
       "types": "./dist/opt-in/entrypoints/truncate.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/truncate.js",
       "browser": "./dist/opt-in/entrypoints/truncate.js",
       "import": "./dist/opt-in/entrypoints/truncate.js"
     },
     "./commands/xan": {
       "types": "./dist/commands/xan/index.d.ts",
-      "workerd": "./dist/commands/xan/index.js",
       "browser": "./dist/commands/xan/index.js",
       "import": "./dist/commands/xan/index.js"
     },
     "./commands/nl": {
       "types": "./dist/commands/nl/index.d.ts",
-      "workerd": "./dist/commands/nl/index.js",
       "browser": "./dist/commands/nl/index.js",
       "import": "./dist/commands/nl/index.js"
     },
     "./commands/rev": {
       "types": "./dist/commands/rev/index.d.ts",
-      "workerd": "./dist/commands/rev/index.js",
       "browser": "./dist/commands/rev/index.js",
       "import": "./dist/commands/rev/index.js"
     },
     "./commands/seq": {
       "types": "./dist/commands/seq/index.d.ts",
-      "workerd": "./dist/commands/seq/index.js",
       "browser": "./dist/commands/seq/index.js",
       "import": "./dist/commands/seq/index.js"
     },
     "./commands/unexpand": {
       "types": "./dist/commands/unexpand/index.d.ts",
-      "workerd": "./dist/commands/unexpand/index.js",
       "browser": "./dist/commands/unexpand/index.js",
       "import": "./dist/commands/unexpand/index.js"
     },
     "./commands/expand": {
       "types": "./dist/commands/expand/index.d.ts",
-      "workerd": "./dist/commands/expand/index.js",
       "browser": "./dist/commands/expand/index.js",
       "import": "./dist/commands/expand/index.js"
     },
     "./commands/strings": {
       "types": "./dist/commands/strings/index.d.ts",
-      "workerd": "./dist/commands/strings/index.js",
       "browser": "./dist/commands/strings/index.js",
       "import": "./dist/commands/strings/index.js"
     },
     "./commands/tac": {
       "types": "./dist/commands/tac/index.d.ts",
-      "workerd": "./dist/commands/tac/index.js",
       "browser": "./dist/commands/tac/index.js",
       "import": "./dist/commands/tac/index.js"
     },
     "./commands/comm": {
       "types": "./dist/commands/comm/index.d.ts",
-      "workerd": "./dist/commands/comm/index.js",
       "browser": "./dist/commands/comm/index.js",
       "import": "./dist/commands/comm/index.js"
     },
     "./commands/join": {
       "types": "./dist/commands/join/index.d.ts",
-      "workerd": "./dist/commands/join/index.js",
       "browser": "./dist/commands/join/index.js",
       "import": "./dist/commands/join/index.js"
     },
     "./commands/paste": {
       "types": "./dist/commands/paste/index.d.ts",
-      "workerd": "./dist/commands/paste/index.js",
       "browser": "./dist/commands/paste/index.js",
       "import": "./dist/commands/paste/index.js"
     },
     "./commands/date": {
       "types": "./dist/commands/date/index.d.ts",
-      "workerd": "./dist/commands/date/index.js",
       "browser": "./dist/commands/date/index.js",
       "import": "./dist/commands/date/index.js"
     },
     "./commands/printenv": {
       "types": "./dist/commands/printenv/index.d.ts",
-      "workerd": "./dist/commands/printenv/index.js",
       "browser": "./dist/commands/printenv/index.js",
       "import": "./dist/commands/printenv/index.js"
     },
     "./commands/sleep": {
       "types": "./dist/commands/sleep/index.d.ts",
-      "workerd": "./dist/commands/sleep/index.js",
       "browser": "./dist/commands/sleep/index.js",
       "import": "./dist/commands/sleep/index.js"
     },
     "./commands/touch": {
       "types": "./dist/commands/touch/index.d.ts",
-      "workerd": "./dist/commands/touch/index.js",
       "browser": "./dist/commands/touch/index.js",
       "import": "./dist/commands/touch/index.js"
     },
     "./commands/readlink": {
       "types": "./dist/commands/readlink/index.d.ts",
-      "workerd": "./dist/commands/readlink/index.js",
       "browser": "./dist/commands/readlink/index.js",
       "import": "./dist/commands/readlink/index.js"
     },
     "./commands/realpath": {
       "types": "./dist/commands/realpath/index.d.ts",
-      "workerd": "./dist/commands/realpath/index.js",
       "browser": "./dist/commands/realpath/index.js",
       "import": "./dist/commands/realpath/index.js"
     },
     "./commands/env": {
       "types": "./dist/commands/env/index.d.ts",
-      "workerd": "./dist/commands/env/index.js",
       "browser": "./dist/commands/env/index.js",
       "import": "./dist/commands/env/index.js"
     },
     "./commands/rg": {
       "types": "./dist/commands/rg/index.d.ts",
-      "workerd": "./dist/commands/rg/index.js",
       "browser": "./dist/commands/rg/index.js",
       "import": "./dist/commands/rg/index.js"
     },
     "./commands/egrep": {
       "types": "./dist/commands/egrep/index.d.ts",
-      "workerd": "./dist/commands/egrep/index.js",
       "browser": "./dist/commands/egrep/index.js",
       "import": "./dist/commands/egrep/index.js"
     },
     "./commands/fgrep": {
       "types": "./dist/commands/fgrep/index.d.ts",
-      "workerd": "./dist/commands/fgrep/index.js",
       "browser": "./dist/commands/fgrep/index.js",
       "import": "./dist/commands/fgrep/index.js"
     },
     "./commands/xq": {
       "types": "./dist/commands/xq/index.d.ts",
-      "workerd": "./dist/commands/xq/index.js",
       "browser": "./dist/commands/xq/index.js",
       "import": "./dist/commands/xq/index.js"
     },
     "./commands/grep": {
       "types": "./dist/commands/grep/index.d.ts",
-      "workerd": "./dist/commands/grep/index.js",
       "browser": "./dist/commands/grep/index.js",
       "import": "./dist/commands/grep/index.js"
     },
     "./commands/jq": {
       "types": "./dist/commands/jq/index.d.ts",
-      "workerd": "./dist/commands/jq/index.js",
       "browser": "./dist/commands/jq/index.js",
       "import": "./dist/commands/jq/index.js"
     },
     "./commands/base64": {
       "types": "./dist/commands/base64/index.d.ts",
-      "workerd": "./dist/commands/base64/index.js",
       "browser": "./dist/commands/base64/index.js",
       "import": "./dist/commands/base64/index.js"
     },
     "./commands/base32": {
       "types": "./dist/commands/base32/index.d.ts",
-      "workerd": "./dist/commands/base32/index.js",
       "browser": "./dist/commands/base32/index.js",
       "import": "./dist/commands/base32/index.js"
     },
     "./commands/md5sum": {
       "types": "./dist/commands/md5sum/index.d.ts",
-      "workerd": "./dist/commands/md5sum/index.js",
       "browser": "./dist/commands/md5sum/index.js",
       "import": "./dist/commands/md5sum/index.js"
     },
     "./commands/sha1sum": {
       "types": "./dist/commands/sha1sum/index.d.ts",
-      "workerd": "./dist/commands/sha1sum/index.js",
       "browser": "./dist/commands/sha1sum/index.js",
       "import": "./dist/commands/sha1sum/index.js"
     },
     "./commands/sha256sum": {
       "types": "./dist/commands/sha256sum/index.d.ts",
-      "workerd": "./dist/commands/sha256sum/index.js",
       "browser": "./dist/commands/sha256sum/index.js",
       "import": "./dist/commands/sha256sum/index.js"
     },
     "./commands/dd": {
       "types": "./dist/opt-in/entrypoints/dd.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/dd.js",
       "browser": "./dist/opt-in/entrypoints/dd.js",
       "import": "./dist/opt-in/entrypoints/dd.js"
     },
     "./commands/shuf": {
       "types": "./dist/opt-in/entrypoints/shuf.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/shuf.js",
       "browser": "./dist/opt-in/entrypoints/shuf.js",
       "import": "./dist/opt-in/entrypoints/shuf.js"
     },
     "./commands/yes": {
       "types": "./dist/opt-in/entrypoints/yes.d.ts",
-      "workerd": "./dist/opt-in/entrypoints/yes.js",
       "browser": "./dist/opt-in/entrypoints/yes.js",
       "import": "./dist/opt-in/entrypoints/yes.js"
     },
     "./shell": {
       "types": "./dist/shell-entry.d.ts",
-      "workerd": "./dist/shell-entry.browser.js",
       "browser": "./dist/shell-entry.browser.js",
       "import": "./dist/shell-entry.js"
     },
     "./full": {
       "types": "./dist/core.d.ts",
-      "workerd": "./dist/core.browser.js",
       "browser": "./dist/core.browser.js",
       "import": "./dist/core.js"
     },
     "./registry": {
       "types": "./dist/registry-entry.d.ts",
-      "workerd": "./dist/registry-entry.browser.js",
       "browser": "./dist/registry-entry.browser.js",
       "import": "./dist/registry-entry.js"
     },
     "./commands/dos2unix": {
       "types": "./dist/commands/dos2unix/index.d.ts",
-      "workerd": "./dist/commands/dos2unix/index.js",
       "browser": "./dist/commands/dos2unix/index.js",
       "import": "./dist/commands/dos2unix/index.js"
     },
     "./commands/sed": {
       "types": "./dist/commands/sed/index.d.ts",
-      "workerd": "./dist/commands/sed/index.js",
       "browser": "./dist/commands/sed/index.js",
       "import": "./dist/commands/sed/index.js"
     },
     "./commands/awk": {
       "types": "./dist/commands/awk/index.d.ts",
-      "workerd": "./dist/commands/awk/index.js",
       "browser": "./dist/commands/awk/index.js",
       "import": "./dist/commands/awk/index.js"
     },
     "./commands/diff": {
       "types": "./dist/commands/diff/index.d.ts",
-      "workerd": "./dist/commands/diff/index.js",
       "browser": "./dist/commands/diff/index.js",
       "import": "./dist/commands/diff/index.js"
     },
     "./commands/patch": {
       "types": "./dist/commands/patch/index.d.ts",
-      "workerd": "./dist/commands/patch/index.js",
       "browser": "./dist/commands/patch/index.js",
       "import": "./dist/commands/patch/index.js"
     },
     "./commands/tar": {
       "types": "./dist/commands/tar/index.d.ts",
-      "workerd": "./dist/commands/tar/index.js",
       "browser": "./dist/commands/tar/index.js",
       "import": "./dist/commands/tar/index.js"
     },
     "./commands/zip": {
       "types": "./dist/commands/zip/index.d.ts",
-      "workerd": "./dist/commands/zip/index.js",
       "browser": "./dist/commands/zip/index.js",
       "import": "./dist/commands/zip/index.js"
     },
     "./commands/unzip": {
       "types": "./dist/commands/unzip/index.d.ts",
-      "workerd": "./dist/commands/unzip/index.js",
       "browser": "./dist/commands/unzip/index.js",
       "import": "./dist/commands/unzip/index.js"
     },
     "./commands/find": {
       "types": "./dist/commands/find/index.d.ts",
-      "workerd": "./dist/commands/find/index.js",
       "browser": "./dist/commands/find/index.js",
       "import": "./dist/commands/find/index.js"
     },
     "./commands/curl": {
       "types": "./dist/commands/curl/index.d.ts",
-      "workerd": "./dist/commands/curl/index.js",
       "browser": "./dist/commands/curl/index.js",
       "import": "./dist/commands/curl/index.js"
     },
     "./commands/wget": {
       "types": "./dist/commands/wget/index.d.ts",
-      "workerd": "./dist/commands/wget/index.js",
       "browser": "./dist/commands/wget/index.js",
       "import": "./dist/commands/wget/index.js"
     },
     "./commands/gzip": {
       "types": "./dist/commands/gzip/index.d.ts",
-      "workerd": "./dist/commands/gzip/index.js",
       "browser": "./dist/commands/gzip/index.js",
       "import": "./dist/commands/gzip/index.js"
     },
     "./commands/alias": {
       "types": "./dist/commands/alias/index.d.ts",
-      "workerd": "./dist/commands/alias/index.js",
       "browser": "./dist/commands/alias/index.js",
       "import": "./dist/commands/alias/index.js"
     },
     "./commands/unalias": {
       "types": "./dist/commands/unalias/index.d.ts",
-      "workerd": "./dist/commands/unalias/index.js",
       "browser": "./dist/commands/unalias/index.js",
       "import": "./dist/commands/unalias/index.js"
     },
@@ -4800,175 +4406,146 @@
     },
     "./commands/caller": {
       "types": "./dist/commands/caller/index.d.ts",
-      "workerd": "./dist/commands/caller/index.browser.js",
       "browser": "./dist/commands/caller/index.browser.js",
       "import": "./dist/commands/caller/index.js"
     },
     "./commands/python/executor": {
       "types": "./dist/commands/python/executor.d.ts",
-      "workerd": "./dist/commands/python/executor.browser.js",
       "browser": "./dist/commands/python/executor.browser.js",
       "import": "./dist/commands/python/executor.js"
     },
     "./contracts/node": {
       "types": "./dist/contracts/node.d.ts",
-      "workerd": "./dist/contracts/node.js",
       "browser": "./dist/contracts/node.js",
       "import": "./dist/contracts/node.js"
     },
     "./contracts/node-path": {
       "types": "./dist/contracts/node-path.d.ts",
-      "workerd": "./dist/contracts/node-path.js",
       "browser": "./dist/contracts/node-path.js",
       "import": "./dist/contracts/node-path.js"
     },
     "./commands/pdfunite": {
       "types": "./dist/commands/pdfunite/index.d.ts",
-      "workerd": "./dist/commands/pdfunite/index.js",
       "browser": "./dist/commands/pdfunite/index.js",
       "import": "./dist/commands/pdfunite/index.js"
     },
     "./commands/pdfseparate": {
       "types": "./dist/commands/pdfseparate/index.d.ts",
-      "workerd": "./dist/commands/pdfseparate/index.js",
       "browser": "./dist/commands/pdfseparate/index.js",
       "import": "./dist/commands/pdfseparate/index.js"
     },
     "./commands/qrencode": {
       "types": "./dist/commands/qrencode/index.d.ts",
-      "workerd": "./dist/commands/qrencode/index.js",
       "browser": "./dist/commands/qrencode/index.js",
       "import": "./dist/commands/qrencode/index.js"
     },
     "./commands/more": {
       "types": "./dist/commands/more/index.d.ts",
-      "workerd": "./dist/commands/more/index.js",
       "browser": "./dist/commands/more/index.js",
       "import": "./dist/commands/more/index.js"
     },
     "./commands/unix2dos": {
       "types": "./dist/commands/unix2dos/index.d.ts",
-      "workerd": "./dist/commands/unix2dos/index.js",
       "browser": "./dist/commands/unix2dos/index.js",
       "import": "./dist/commands/unix2dos/index.js"
     },
     "./commands/zstd": {
       "types": "./dist/commands/zstd/index.d.ts",
-      "workerd": "./dist/commands/zstd/index.js",
       "browser": "./dist/commands/zstd/index.js",
       "import": "./dist/commands/zstd/index.js"
     },
     "./commands/cp": {
       "types": "./dist/commands/cp/index.d.ts",
-      "workerd": "./dist/commands/cp/index.js",
       "browser": "./dist/commands/cp/index.js",
       "import": "./dist/commands/cp/index.js"
     },
     "./commands/wdiff": {
       "types": "./dist/commands/wdiff/index.d.ts",
-      "workerd": "./dist/commands/wdiff/index.js",
       "browser": "./dist/commands/wdiff/index.js",
       "import": "./dist/commands/wdiff/index.js"
     },
     "./commands/diffpdf": {
       "types": "./dist/commands/diffpdf/index.d.ts",
-      "workerd": "./dist/commands/diffpdf/index.js",
       "browser": "./dist/commands/diffpdf/index.js",
       "import": "./dist/commands/diffpdf/index.js"
     },
     "./commands/dot": {
       "types": "./dist/commands/dot/index.d.ts",
-      "workerd": "./dist/commands/dot/index.js",
       "browser": "./dist/commands/dot/index.js",
       "import": "./dist/commands/dot/index.js"
     },
     "./commands/rsvg-convert": {
       "types": "./dist/commands/rsvg-convert/index.d.ts",
-      "workerd": "./dist/commands/rsvg-convert/index.js",
       "browser": "./dist/commands/rsvg-convert/index.js",
       "import": "./dist/commands/rsvg-convert/index.js"
     },
     "./commands/neato": {
       "types": "./dist/commands/neato/index.d.ts",
-      "workerd": "./dist/commands/neato/index.js",
       "browser": "./dist/commands/neato/index.js",
       "import": "./dist/commands/neato/index.js"
     },
     "./commands/svgo": {
       "types": "./dist/commands/svgo/index.d.ts",
-      "workerd": "./dist/commands/svgo/index.js",
       "browser": "./dist/commands/svgo/index.js",
       "import": "./dist/commands/svgo/index.js"
     },
     "./commands/graphviz": {
       "types": "./dist/commands/graphviz/index.d.ts",
-      "workerd": "./dist/commands/graphviz/index.js",
       "browser": "./dist/commands/graphviz/index.js",
       "import": "./dist/commands/graphviz/index.js"
     },
     "./graphviz": {
       "types": "./dist/commands/graphviz/index.d.ts",
-      "workerd": "./dist/commands/graphviz/index.js",
       "browser": "./dist/commands/graphviz/index.js",
       "import": "./dist/commands/graphviz/index.js"
     },
     "./commands/ffprobe": {
       "types": "./dist/commands/ffprobe/index.d.ts",
-      "workerd": "./dist/commands/ffprobe/index.js",
       "browser": "./dist/commands/ffprobe/index.js",
       "import": "./dist/commands/ffprobe/index.js"
     },
     "./commands/sox": {
       "types": "./dist/commands/sox/index.d.ts",
-      "workerd": "./dist/commands/sox/index.js",
       "browser": "./dist/commands/sox/index.js",
       "import": "./dist/commands/sox/index.js"
     },
     "./commands/soxi": {
       "types": "./dist/commands/soxi/index.d.ts",
-      "workerd": "./dist/commands/soxi/index.js",
       "browser": "./dist/commands/soxi/index.js",
       "import": "./dist/commands/soxi/index.js"
     },
     "./commands/audio": {
       "types": "./dist/commands/audio/index.d.ts",
-      "workerd": "./dist/commands/audio/index.js",
       "browser": "./dist/commands/audio/index.js",
       "import": "./dist/commands/audio/index.js"
     },
     "./audio-ast": {
       "types": "./dist/audio-ast.d.ts",
-      "workerd": "./dist/audio-ast.js",
       "browser": "./dist/audio-ast.js",
       "import": "./dist/audio-ast.js"
     },
     "./commands/rgrep": {
       "types": "./dist/commands/rgrep/index.d.ts",
-      "workerd": "./dist/commands/rgrep/index.js",
       "browser": "./dist/commands/rgrep/index.js",
       "import": "./dist/commands/rgrep/index.js"
     },
     "./ts-ast": {
       "types": "./dist/ts-ast.d.ts",
-      "workerd": "./dist/ts-ast.js",
       "browser": "./dist/ts-ast.js",
       "import": "./dist/ts-ast.js"
     },
     "./ast-grep": {
       "types": "./dist/ast-grep.d.ts",
-      "workerd": "./dist/ast-grep.js",
       "browser": "./dist/ast-grep.js",
       "import": "./dist/ast-grep.js"
     },
     "./commands/ast-grep": {
       "types": "./dist/commands/ast-grep/index.d.ts",
-      "workerd": "./dist/commands/ast-grep/index.js",
       "browser": "./dist/commands/ast-grep/index.js",
       "import": "./dist/commands/ast-grep/index.js"
     },
     "./commands/sort": {
       "types": "./dist/commands/sort/index.d.ts",
-      "workerd": "./dist/commands/sort/index.js",
       "browser": "./dist/commands/sort/index.js",
       "import": "./dist/commands/sort/index.js"
     },
@@ -4982,91 +4559,76 @@
     },
     "./commands/trash": {
       "types": "./dist/commands/trash/index.d.ts",
-      "workerd": "./dist/commands/trash/index.js",
       "browser": "./dist/commands/trash/index.js",
       "import": "./dist/commands/trash/index.js"
     },
     "./commands/enable": {
       "types": "./dist/commands/enable/index.d.ts",
-      "workerd": "./dist/commands/enable/index.browser.js",
       "browser": "./dist/commands/enable/index.browser.js",
       "import": "./dist/commands/enable/index.js"
     },
     "./commands/basenc": {
       "types": "./dist/commands/basenc/index.d.ts",
-      "workerd": "./dist/commands/basenc/index.js",
       "browser": "./dist/commands/basenc/index.js",
       "import": "./dist/commands/basenc/index.js"
     },
     "./commands/stdbuf": {
       "types": "./dist/commands/stdbuf/index.d.ts",
-      "workerd": "./dist/commands/stdbuf/index.js",
       "browser": "./dist/commands/stdbuf/index.js",
       "import": "./dist/commands/stdbuf/index.js"
     },
     "./commands/col": {
       "types": "./dist/commands/col/index.d.ts",
-      "workerd": "./dist/commands/col/index.js",
       "browser": "./dist/commands/col/index.js",
       "import": "./dist/commands/col/index.js"
     },
     "./commands/colrm": {
       "types": "./dist/commands/colrm/index.d.ts",
-      "workerd": "./dist/commands/colrm/index.js",
       "browser": "./dist/commands/colrm/index.js",
       "import": "./dist/commands/colrm/index.js"
     },
     "./commands/zgrep": {
       "types": "./dist/commands/zgrep/index.d.ts",
-      "workerd": "./dist/commands/zgrep/index.js",
       "browser": "./dist/commands/zgrep/index.js",
       "import": "./dist/commands/zgrep/index.js"
     },
     "./commands/zegrep": {
       "types": "./dist/commands/zegrep/index.d.ts",
-      "workerd": "./dist/commands/zegrep/index.js",
       "browser": "./dist/commands/zegrep/index.js",
       "import": "./dist/commands/zegrep/index.js"
     },
     "./commands/zfgrep": {
       "types": "./dist/commands/zfgrep/index.d.ts",
-      "workerd": "./dist/commands/zfgrep/index.js",
       "browser": "./dist/commands/zfgrep/index.js",
       "import": "./dist/commands/zfgrep/index.js"
     },
     "./commands/zdiff": {
       "types": "./dist/commands/zdiff/index.d.ts",
-      "workerd": "./dist/commands/zdiff/index.js",
       "browser": "./dist/commands/zdiff/index.js",
       "import": "./dist/commands/zdiff/index.js"
     },
     "./commands/zcmp": {
       "types": "./dist/commands/zcmp/index.d.ts",
-      "workerd": "./dist/commands/zcmp/index.js",
       "browser": "./dist/commands/zcmp/index.js",
       "import": "./dist/commands/zcmp/index.js"
     },
     "./commands/zless": {
       "types": "./dist/commands/zless/index.d.ts",
-      "workerd": "./dist/commands/zless/index.js",
       "browser": "./dist/commands/zless/index.js",
       "import": "./dist/commands/zless/index.js"
     },
     "./commands/zmore": {
       "types": "./dist/commands/zmore/index.d.ts",
-      "workerd": "./dist/commands/zmore/index.js",
       "browser": "./dist/commands/zmore/index.js",
       "import": "./dist/commands/zmore/index.js"
     },
     "./commands/ls": {
       "types": "./dist/commands/ls/index.d.ts",
-      "workerd": "./dist/commands/ls/index.js",
       "browser": "./dist/commands/ls/index.js",
       "import": "./dist/commands/ls/index.js"
     },
     "./commands/printf": {
       "types": "./dist/commands/printf/index.d.ts",
-      "workerd": "./dist/commands/printf/index.js",
       "browser": "./dist/commands/printf/index.js",
       "import": "./dist/commands/printf/index.js"
     },
@@ -5077,19 +4639,16 @@
     },
     "./mcpfs": {
       "types": "./dist/commands/mcpfs/index.d.ts",
-      "workerd": "./dist/commands/mcpfs/index.browser.js",
       "browser": "./dist/commands/mcpfs/index.browser.js",
       "import": "./dist/commands/mcpfs/index.js"
     },
     "./commands/tesseract": {
       "types": "./dist/commands/tesseract/index.d.ts",
-      "workerd": null,
       "browser": null,
       "import": "./dist/commands/tesseract/index.js"
     },
     "./commands/ocrmypdf": {
       "types": "./dist/commands/ocrmypdf/index.d.ts",
-      "workerd": null,
       "browser": null,
       "import": "./dist/commands/ocrmypdf/index.js"
     },
@@ -5107,14 +4666,12 @@
     },
     "./commands/ruby": {
       "types": "./dist/commands/ruby/index.d.ts",
-      "workerd": null,
       "worker": null,
       "browser": null,
       "import": "./dist/commands/ruby/index.js"
     },
     "./commands/versions": {
       "types": "./dist/commands/versions/index.d.ts",
-      "workerd": "./dist/commands/versions/index.js",
       "browser": "./dist/commands/versions/index.js",
       "import": "./dist/commands/versions/index.js"
     }
@@ -5181,12 +4738,10 @@
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.39",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.29",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.35",
-    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.92",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.27",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.36",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.41",
-    "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.40",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.66",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.375",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.44",
@@ -5207,7 +4762,6 @@
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.20",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.17",
     "safe-bash-command-htmlq": "npm:@poe-platform/safe-bash-command-htmlq@0.0.36",
-    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.34",
     "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.32",
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.19",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.31",
@@ -5230,8 +4784,6 @@
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.35",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.58",
     "memfs": "4.56.10",
-    "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.56",
-    "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.81",
     "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.52",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.17",
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.39",
@@ -5245,11 +4797,9 @@
     "safe-bash-command-df": "npm:@poe-platform/safe-bash-command-df@0.0.43",
     "safe-bash-command-od": "npm:@poe-platform/safe-bash-command-od@0.0.29",
     "safe-bash-command-tsort": "npm:@poe-platform/safe-bash-command-tsort@0.0.27",
-    "safe-bash-command-pdfinfo": "npm:@poe-platform/safe-bash-command-pdfinfo@0.0.17",
     "safe-bash-command-readlink": "npm:@poe-platform/safe-bash-command-readlink@0.0.20",
     "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.28",
     "safe-bash-command-cal": "npm:@poe-platform/safe-bash-command-cal@0.0.47",
-    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.64",
     "safe-bash-command-id": "npm:@poe-platform/safe-bash-command-id@0.0.45",
     "safe-bash-command-whoami": "npm:@poe-platform/safe-bash-command-whoami@0.0.29",
     "@noble/hashes": "2.4.0",
@@ -5290,7 +4840,6 @@
     "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.46",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.42",
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.17",
-    "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.44",
     "safe-bash-command-du": "npm:@poe-platform/safe-bash-command-du@0.0.49",
     "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.77",
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.38",
@@ -5356,8 +4905,6 @@
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.47",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.51",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.18",
-    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.35",
-    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.30",
     "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.32",
     "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.47",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.19",
@@ -5376,10 +4923,6 @@
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.68",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.31",
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.18",
-    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.67",
-    "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.107",
-    "safe-bash-command-soxi": "npm:@poe-platform/safe-bash-command-soxi@0.0.31",
-    "safe-bash-command-audio": "npm:@poe-platform/safe-bash-command-audio@0.0.23",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.17",
     "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.53",
@@ -5408,63 +4951,55 @@
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.38",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
-    "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.17",
     "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.30",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.27",
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.1",
-    "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.5",
-    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.6",
-    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.8"
+    "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.6",
+    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.10",
+    "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.9",
+    "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.3",
+    "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.4",
+    "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.3",
+    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.3"
   },
   "main": "./dist/index.js",
   "imports": {
     "#safe-bash-network-platform": {
       "types": "./src/commands/network/platform.ts",
-      "workerd": "./dist/commands/network/platform-portable.js",
       "browser": "./dist/commands/network/platform-portable.js",
       "default": "./dist/commands/network/platform.js"
     },
     "#document-converter-wasm": {
-      "workerd": "./dist/document-converter/module.workerd.js",
       "bun": "./dist/document-converter/module.bun.js",
       "default": "./dist/document-converter/module.js"
     },
     "#checksum-wasm": {
-      "workerd": "./dist/checksum/module.workerd.js",
       "default": "./dist/checksum/module.js"
     },
     "#ffmpeg-morphology-wasm": {
-      "workerd": "./dist/ffmpeg-morphology/module.workerd.js",
       "default": "./dist/ffmpeg-morphology/module.js"
     },
     "#byte-codec-wasm": {
-      "workerd": "./dist/byte-codec/module.workerd.js",
       "default": "./dist/byte-codec/module.js"
     },
     "#openssl-wasm": {
-      "workerd": "./dist/openssl/module.workerd.js",
       "default": "./dist/openssl/module.js"
     },
     "#gpg-wasm": {
-      "workerd": "./dist/gpg/module.workerd.js",
       "default": "./dist/gpg/module.js"
     },
     "#awk-wasm": {
-      "workerd": "./dist/awk/module.workerd.js",
       "default": "./dist/awk/module.js"
     },
     "#numfmt-wasm": {
-      "workerd": "./dist/numfmt/module.workerd.js",
       "default": "./dist/numfmt/module.js"
     },
     "#printf-wasm": {
-      "workerd": "./dist/printf/module.workerd.js",
       "default": "./dist/printf/module.js"
     },
     "#truncate-wasm": {
-      "workerd": "./dist/truncate/module.workerd.js",
       "default": "./dist/truncate/module.js"
     },
     "#safe-bash-extra-agent-commands": {
@@ -5475,46 +5010,6 @@
       },
       "bun": "./dist/plugins/extra-agent-commands.bun.js",
       "default": "./dist/plugins/extra-agent-commands.js"
-    },
-    "#safe-bash-ffmpeg": {
-      "types": {
-        "workerd": "./dist/commands/ffmpeg/portable.d.ts",
-        "browser": "./dist/commands/ffmpeg/portable.d.ts",
-        "default": "./dist/commands/ffmpeg/native.d.ts"
-      },
-      "workerd": "./dist/commands/ffmpeg/portable.js",
-      "browser": "./dist/commands/ffmpeg/portable.js",
-      "default": "./dist/commands/ffmpeg/native.js"
-    },
-    "#safe-bash-imagemagick": {
-      "types": {
-        "workerd": "./dist/commands/imagemagick/portable.d.ts",
-        "browser": "./dist/commands/imagemagick/portable.d.ts",
-        "default": "./dist/commands/imagemagick/native.d.ts"
-      },
-      "workerd": "./dist/commands/imagemagick/portable.js",
-      "browser": "./dist/commands/imagemagick/portable.js",
-      "default": "./dist/commands/imagemagick/native.js"
-    },
-    "#safe-bash-ffprobe": {
-      "types": {
-        "workerd": "./dist/commands/ffprobe/portable.d.ts",
-        "browser": "./dist/commands/ffprobe/portable.d.ts",
-        "default": "./dist/commands/ffprobe/native.d.ts"
-      },
-      "workerd": "./dist/commands/ffprobe/portable.js",
-      "browser": "./dist/commands/ffprobe/portable.js",
-      "default": "./dist/commands/ffprobe/native.js"
-    },
-    "#safe-bash-ffprobe-options": {
-      "types": {
-        "workerd": "safe-bash-command-ffprobe/options",
-        "browser": "safe-bash-command-ffprobe/options",
-        "default": "./dist/commands/ffprobe/native-options.d.ts"
-      },
-      "workerd": "safe-bash-command-ffprobe/options",
-      "browser": "safe-bash-command-ffprobe/options",
-      "default": "./dist/commands/ffprobe/native-options.js"
     }
   },
   "name": "@poe-platform/safe-bash",
@@ -5535,7 +5030,6 @@
     "provision:python:integration": "npm --prefix tests/integration/pyodide-runtime ci && npm --prefix tests/integration/pyodide-runtime run provision:public",
     "test:python:integration": "npm --prefix tests/integration/pyodide-runtime run test:public",
     "test:csvpy-runtime": "node --import tsx --conditions=poe-code-source --test tests/integration/csvpy-runtime/*.test.mjs",
-    "test:workerd": "node --test scripts/workerd.test.mjs",
     "lint": "node ../../scripts/lint-eslint.mjs packages/safe-bash/src packages/safe-bash/scripts",
     "test:commands": "vitest run --config vitest.commands.config.ts",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
@@ -5569,10 +5063,6 @@
       "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
       "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz",
       "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
-    },
-    "@poe-code/safe-playwright-cloudflare": {
-      "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.176.tgz",
-      "@poe-platform/safe-fs@1.0.176": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.176.tgz"
     },
     "auth-store": {
       "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"

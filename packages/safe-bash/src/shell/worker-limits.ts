@@ -1,6 +1,6 @@
 import type { ShellLimits } from "./types.js";
 
-export const cloudflareWorkerLimits: Readonly<Required<ShellLimits>> = Object.freeze({
+export const boundedShellLimits: Readonly<Required<ShellLimits>> = Object.freeze({
   maxMemoryBytes: Infinity,
   maxEnvSplitBytes: 131072, maxEnvSplitArguments: 10000, maxEnvSplitExpansions: 32, maxEnvSplitWork: 1048576,
   maxDirectoryStackBytes: 4194304, maxDirectoryDiagnosticBytes: 65792,

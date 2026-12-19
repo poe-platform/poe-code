@@ -91,9 +91,17 @@ for (const mode of ["overlay", "underlay"]) {
       const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
       assert.partialDeepStrictEqual(dictGet(output.getPage(0).dict, "UserUnit"), { kind: "number", value: 3 });
       // Recorded native placement: physical stamp size is one third of target units.
-      const target = `q\n${targetContent}\nQ\n`;
-      const placed = `q\n0.333333 0 0 0.333333 133.333333 86.666667 cm\n0 0 100 80 re W n\n${stampContent}\nQ\n`;
+      const target = "q\n0.33333 0 0 0.33333 0 0 cm\n/Fx0 Do\nQ\n";
+      const placed = "q\n0.33333 0 0 0.33333 133.33333 86.66667 cm\n/Fx1 Do\nQ\n";
       assert.equal(Buffer.from(output.getPage(0).getRawContentStream()).toString(), mode === "overlay" ? target + placed : placed + target);
+      const forms = output.cos.resolveDict(dictGet(output.getPage(0).getResourcesDict(), "XObject"))!;
+      for (const [name, content] of [["Fx0", targetContent], ["Fx1", stampContent]]) {
+        const form = output.cos.resolve(dictGet(forms, name!));
+        assert.equal(form?.kind, "stream");
+        if (form?.kind !== "stream") throw new Error("Missing page form");
+        assert.equal(new TextDecoder().decode(decodeStreamObject(form)), content);
+        if (name === "Fx0") assert.deepEqual(output.cos.resolveArray(dictGet(form.dict, "Matrix"))!.items.map(item => item.kind === "number" && item.value), [3, 0, 0, 3, 0, 0]);
+      }
     } finally {
       await shell.dispose();
       await fs.destroy();

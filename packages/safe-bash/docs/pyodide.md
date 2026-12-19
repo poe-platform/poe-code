@@ -8,14 +8,6 @@ below are historical; current callers register the plugin on `Shell` with a
 native FUSE filesystem. Historical limits and package restrictions do not
 override the current reference.
 
-Standalone publication status, September 17, 2026: `@poe-platform/safe-bash`
-exports the Python plugin, worker runner and Node endpoint. Version `0.1.653`
-publishes the standalone runner fix (#745), quota descriptors (#748) and typed
-host diagnostics (#752). The [delivery record](../../../docs/plans/python-standalone-runtime-issues.md)
-records successful scoped publication and npm verification. These are
-trusted-Node runtime passes, not Cloudflare execution or untrusted-code
-qualification; the separate CLI release remains independently tracked.
-
 The #748 implementation adds guarded retained descriptors to the canonical quota
 wrapper. Fresh Node checks cover bounded reads/writes, ENOSPC recovery and document
 creation/reopening through quota and delayed-quota views. `NamedTemporaryFile`
@@ -311,27 +303,14 @@ created plugins/processes sharing one persistent store require a single writer.
 
 ## Runtime deployment and resource lifecycle
 
-The interpreter runs on a dedicated worker event loop. Its synchronous
-filesystem/stdio calls block on shared-memory request/reply while the host loop
-awaits the canonical Promise-based backend and shell sinks. Never run both sides
-on one event loop: that would prevent progress. Only the interpreter worker may
-block in `Atomics.wait`. Node needs no HTTP isolation headers. A browser host
-needs a secure, cross-origin-isolated page/worker with `SharedArrayBuffer`,
-normally COOP `same-origin` and COEP `require-corp`, plus compatible CSP,
-CORS/COEP and worker/runtime assets. Historical browser fixtures qualify their
-specific setup; they are not a ready-made public browser adapter. Browser main
-threads and workerd are not qualified deployments for this shared-memory route.
-The September 17 #746 workerd probe reports available SAB/Atomics/JSPI primitives,
-but unavailable `node:worker_threads` and rejected `Atomics.wait`. Passing a small
-JSPI Wasm probe does not qualify Pyodide's native I/O/import/C-extension boundaries.
-A same-isolate JSPI executor remains unimplemented; a separate Cloudflare service
-is not the same thing as a dedicated interpreter thread. See the
-[current Cloudflare boundary](../../../docs/integrations/cloudflare-safe-bash-python.md).
-For an injected host, implement the `PythonWorkerEndpoint` message/error/
-termination protocol and call `runPythonWorker` with the supplied startup
-configuration on the worker side; the [worker protocol](../src/contracts/python.md)
-contains the public imports and loader contract. Do not silently reuse one
-interpreter for multiple endpoints.
+The shared-memory interpreter runs on a dedicated worker event loop. Synchronous
+filesystem and stdio calls block there while the host loop awaits the Promise-based
+backend and shell sinks. Running both sides on one event loop prevents progress.
+Only the interpreter worker may block in `Atomics.wait`. Browser hosts need a secure,
+cross-origin-isolated page with `SharedArrayBuffer`, compatible CSP, and accessible
+runtime assets; Node requires no HTTP isolation headers. An injected host implements
+`PythonWorkerEndpoint` and calls `runPythonWorker` with its startup configuration.
+The [worker protocol](../src/contracts/python.md) describes the loader contract.
 
 Every accepted command owns a fresh interpreter and terminates it after success,
 exception or cancellation. Module globals, Python cwd and module modifications
@@ -757,38 +736,12 @@ npx --yes --package=node@24.21.0 node --experimental-wasm-stack-switching packag
 npx --yes --package=node@24.21.0 node --experimental-wasm-stack-switching packages/safe-bash/tests/integration/pyodide-runtime/promise-callback.mjs --suspension
 ```
 
-The suspension probe reports a passing control before the callback blocker.
-Native Python releases the GIL during file I/O; calling a Python PyProxy from
-that Emscripten callback is invalid even when `can_run_sync()` is true. An errno
-recovery attempt also produced fatal Wasm memory access failure; restoring FS
-callbacks does not establish interpreter recovery. This adaptation is not a
-deployment design. Direct suspension of Wasm syscall imports or a custom runtime
-build remains unqualified; this result does not prove every suspension design
-impossible. Cloudflare/workerd remains unsupported by the Node bridge.
-
-Document package workflows, general no-follow acquisition, retained directories,
-all-provider metadata fidelity, hard resource limits and guest confinement were
-not freshly qualified by this scoped run. Browser deployment still requires the
-isolation/asset policies below; no fresh browser or Cloudflare execution was
-performed. Full contract/deployment acceptance stays open in the plan.
-
 Emscripten's filesystem callbacks are synchronous. A Promise returned from
 `lookup`, `getattr`, `read`, or `write` is not an awaited filesystem operation.
 The same applies to Pyodide's byte-oriented standard-stream callbacks.
 [Emscripten filesystem API](https://emscripten.org/docs/api_reference/Filesystem-API.html)
 and [Pyodide streams](https://pyodide.org/en/stable/usage/streams.html) document
 these interfaces.
-
-| Deployment | Assessment |
-| --- | --- |
-| Pyodide worker, custom Emscripten mount, shared-memory request/reply | Implemented and runtime-tested in the optional Node adapter. Only the interpreter worker blocks in `Atomics.wait`; the async filesystem and shell pipe service runs on another event loop. This does not qualify every backend or browser deployment. |
-| Pyodide and Promise backend on one thread, ordinary callbacks | Invalid: blocking prevents backend promises from progressing; returning a Promise supplies the wrong return value. |
-| JSPI stack suspension | `run_sync` works in a promising Python entry on the pinned runtime/Node 24 control. Calling that Python API from a native Emscripten read callback fails with `NoGilError`; see the fresh qualification below. Direct suspension of Wasm syscall imports or another build remains unqualified. |
-| Asyncify/custom Pyodide build | Requires a separately built and qualified runtime and suspension coverage of the relevant imports; this is not a capability implied by stock Pyodide. |
-| Pinned runtime with syscall/path adaptation | Can potentially preserve raw path operands before Emscripten traversal and replace metadata ABI conversion. This requires qualification of every affected syscall, retained descriptor, import and extension-library route; a Python-only `open` patch is insufficient for C library filesystem calls. No such build or complete interception is yet qualified. |
-| NODEFS/NATIVEFS/IDBFS/WORKERFS | These select different storage or synchronization interfaces; none forwards arbitrary canonical Promise-based safe-fs wrappers and retained descriptors. They cannot replace the caller's filesystem. |
-| MEMFS copy-in/copy-out | Rejected: hides intermediate writes, breaks retained identity, quotas, mounts, concurrent visibility and incremental files. |
-| Cloudflare workerd | The shared-memory worker bridge is unavailable: the platform does not support Wasm threads. A separately verified suspension-based integration would be needed. This is a context restriction, not evidence that all deployments are impossible. |
 
 The upstream [JSPI explanation](https://blog.pyodide.org/posts/jspi/) explicitly
 distinguishes synchronous Python entry points from promising ones. Feature
@@ -943,13 +896,6 @@ registered `python` or `python3` command yet. The task remains open: these
 experiments establish transport feasibility, not a completed feature or proof
 that full preservation is impossible.
 
-Optional descriptor refusal alone is not a blocker to contract preservation:
-the user permits truthful unsupported optional guarantees. It is a restriction
-on the available Python operation for that backend. An implementation must report
-that restriction instead of claiming every canonical filesystem can run every
-Python file operation. Platform thread constraints are documented by
-[Cloudflare's Wasm runtime](https://developers.cloudflare.com/workers/runtime-apis/webassembly/).
-
 ## Pinned runtime observations
 
 The isolated integration dependency pins **Pyodide 314.0.6**. The metadata/path
@@ -1076,7 +1022,6 @@ RPC/stat mapping collapses these scopes and Python `os.path.samefile` incorrectl
 returns true. This is a demonstrated contract violation requiring stable scoped
 identity translation; JSON cannot preserve an object/symbol identity by itself,
 and missing identity must not be replaced with a fabricated shared zero identity.
-
 
 ### Filesystem bridge and stack-suspension verification
 
@@ -1639,16 +1584,6 @@ was inspected. ReportLab evaluation is unnecessary because the required PDF
 generation features pass. Formulas are stored or explicitly cached, never
 recalculated by these tests.
 
-Source bindings: `documents.py` SHA-256
-`7b100a2b9a16cd475478e0184fab1f79d93475cf9c004fa0190f5a9565f87b22`;
-served browser bundle
-`11e3758750d94029b303d13a1e31d68b52c64b1a1d669835cd29ec16d28ebc20`;
-served worker
-`b53297d10fa9fd2338527b38949b26ff905c5dc9d0cda55c887d05f06984b0dc`.
-No script, artifact collection or report collection errors occurred. These
-bindings qualify the experimental browser fixture, not a public browser command
-adapter, restrictive CSP, Cloudflare deployment or complete guest confinement.
-
 ### Public ordinary-script acceptance and reproduced gap
 
 Separately provisioned the optional Node profile, then ran the maintained
@@ -1689,13 +1624,6 @@ test passes **1/1**; public/browser JavaScript syntax and diff whitespace checks
 pass. `npm run lint:eslint` completes with **0 errors and 2 warnings** in
 unrelated existing tests. The TODOs are required
 failures, not successful workflows.
-
-Runtime setup and browser capture remain explicit integration operations,
-outside fast unit discovery. Temporary captures used checkout-local `out`
-because this host's `/out` is read-only; they are purged after recording these
-results. No README or production implementation changes, commit, push or release
-are part of this qualification. Required quota workflows, retained-directory
-support, broader canonical fidelity and Cloudflare acceptance remain open.
 
 ### Independent user rerun — 2026-09-16
 
@@ -1749,9 +1677,3 @@ retained byte writes, respectively. Path-based cleanup or bypassing quota does
 not qualify either requirement. Offline misses, corrupt wheels/cache integrity
 diagnostics, setup/install cancellation, output exhaustion, invocation isolation
 and subsequent reuse pass without additional production changes.
-
-Scratch screenshots, reports and provisioned cache are purged after inspection;
-owned Chrome/server processes are stopped. No unit test downloads runtimes or
-writes host fixtures. This is scoped QA, not all-edge-case certification, full
-backend/deployment fidelity, Cloudflare support, formula recalculation or office
-conversion. Required gates remain open; no commit, push or release is performed.

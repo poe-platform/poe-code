@@ -21,13 +21,15 @@ test("published SoX preserves the zero-gain loudness fixture", async () => {
     assert.deepEqual(decodePcm(output), pcm);
     assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
 
-    const rejected = await shell.exec("sox in.wav -b 32 out.wav loudness 1");
-    assert.equal(rejected.exitCode, 1);
-    assert.match(rejected.stderr, /loudness supports only gain 0/);
-    assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
+    const boosted = await shell.exec("sox in.wav -b 32 out.wav loudness 1");
+    assert.equal(boosted.exitCode, 0, boosted.stderr);
+    const transformed = decodePcm(await readFuseFile(fs, "/out.wav"));
+    assert.equal(transformed.channels[0]!.length, 4);
+    assert.ok(transformed.channels[0]!.every(Number.isFinite));
+    assert.notDeepEqual(transformed, pcm);
     const help = await shell.exec("sox --help");
     assert.equal(help.exitCode, 0, help.stderr);
-    assert.ok(help.stdout.includes("loudness (gain 0 only)"));
+    assert.ok(help.stdout.includes(" loudness "));
   } finally {
     await shell.dispose();
     await fs.destroy();

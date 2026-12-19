@@ -4,11 +4,11 @@ import { build } from "esbuild";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+
 import ts from "typescript";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
-import { readRegistry, runCommand, verifyCloudflareArtifacts, verifyPublication } from "./workflows/verify-safe-publication.mjs";
+import { readRegistry, runCommand, verifyPublication } from "./workflows/verify-safe-publication.mjs";
 
 vi.mock("node:child_process", async importOriginal => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -34,67 +34,11 @@ const terminalPilotNames = ["terminal-pilot", "terminal-pilot-mcp"];
 const rootVersion = "20.0.3";
 const rootSource = "ad97b69d4d9da521d51aa5a34bef61b6beb67590";
 
-  async function artifacts(files = createFsFromVolume(new Volume()).promises, root = "/consumer/node_modules/@poe-platform/safe-bash") {
-    const adapter = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
-    const manifest = {
-      exports: { "./playwright/cloudflare": { import: "./dist/public/playwright/cloudflare.js", types: "./dist/public/playwright/cloudflare.d.ts" } },
-      peerDependencies: { "@cloudflare/playwright": "1.3.6" },
-      peerDependenciesMeta: { "@cloudflare/playwright": { optional: true } },
-    };
-    const contents = {
-      "package.json": JSON.stringify(manifest),
-      "dist/public/playwright/cloudflare.js": 'export * from "@poe-code/safe-playwright-cloudflare";',
-      "dist/public/playwright/cloudflare.d.ts": 'export * from "@poe-code/safe-playwright-cloudflare";',
-      [`${adapter}/package.json`]: JSON.stringify({ exports: { ".": { import: "./dist/index.js", types: "./dist/index.d.ts" } } }),
-      [`${adapter}/dist/index.js`]: "export const createCloudflarePlaywrightAdapter = () => {};",
-      [`${adapter}/dist/index.d.ts`]: "export declare function createCloudflarePlaywrightAdapter(): unknown;",
-      [`${adapter}/dist/browser-run-code-guest.generated.js`]: "cloudflare:workers browser-user-code.js",
-      [`${adapter}/dist/browser-codegen.generated.js`]: "@cloudflare/playwright@1.3.6",
-      [`${adapter}/third-party/playwright/LICENSE`]: "Apache License",
-      [`${adapter}/third-party/playwright/NOTICE`]: "Microsoft Corporation",
-    };
-    for (const [filename, content] of Object.entries(contents)) {
-      await files.mkdir(join(root, filename, ".."), { recursive: true });
-      await files.writeFile(join(root, filename), content);
-    }
-    return { files: files as unknown as typeof import("node:fs/promises"), root, manifest, adapter };
-  }
 
-describe("published Cloudflare artifacts", () => {
-  it("accepts a compressed generated guest without searching its encoded bytes as source", async () => {
-    const { files, root, adapter } = await artifacts();
-    const guest = 'import { WorkerEntrypoint } from "cloudflare:workers"; const filename = "browser-user-code.js";';
-    await files.writeFile(join(root, adapter, "dist/browser-run-code-guest.generated.js"),
-      `import { createCompressedGuestSource } from "./browser-guest-source.js";\nexport const loadBrowserRunCodeGuestSource = createCompressedGuestSource(${JSON.stringify(gzipSync(guest).toString("base64"))}, ${Buffer.byteLength(guest)});`);
-    await verifyCloudflareArtifacts(files, root);
-  });
 
-  it("verifies the optional adapter, generated assets and provider notices", async () => {
-    const { files, root, adapter } = await artifacts();
-    expect(await verifyCloudflareArtifacts(files, root)).toBe(join(root, adapter, "dist/browser-run-code-guest.generated.js"));
-  });
 
-  it.each(["package.json", "dist/index.js", "dist/index.d.ts", "dist/browser-run-code-guest.generated.js", "dist/browser-codegen.generated.js", "third-party/playwright/LICENSE", "third-party/playwright/NOTICE"])("rejects a missing bundled adapter asset %s", async filename => {
-    const { files, root, adapter } = await artifacts();
-    await files.unlink(join(root, adapter, filename));
-    await expect(verifyCloudflareArtifacts(files, root)).rejects.toThrow();
-  });
 
-  it.each(["dist/public/playwright/cloudflare.js", "dist/public/playwright/cloudflare.d.ts"])("rejects a missing public wrapper %s", async filename => {
-    const { files, root } = await artifacts();
-    await files.unlink(join(root, filename));
-    await expect(verifyCloudflareArtifacts(files, root)).rejects.toThrow();
-  });
-
-  it("rejects a provider peer that would be installed by the portable core", async () => {
-    const { files, root, manifest } = await artifacts();
-    manifest.peerDependenciesMeta["@cloudflare/playwright"].optional = false;
-    await files.writeFile(join(root, "package.json"), JSON.stringify(manifest));
-    await expect(verifyCloudflareArtifacts(files, root)).rejects.toThrow("optional");
-  });
-});
-
-function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false, withPoeCode = false) {
+function fixture(selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false, withPoeCode = false) {
   const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js", "@poe-platform/safe-fs"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   if (withSafeJs) names.push("@poe-platform/safe-js");
   if (withToolcraft) names.push(...toolcraftNames);
@@ -167,10 +111,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
       const directory = join(options.cwd, "node_modules", item.name);
       await files.mkdir(directory, { recursive: true });
       await files.writeFile(join(directory, "package.json"), JSON.stringify({ name: item.name, version: item.version }));
-      if (cloudflare && item.name === "@poe-platform/safe-bash") {
-        const { manifest } = await artifacts(files, directory);
-        await files.writeFile(join(directory, "package.json"), JSON.stringify({ ...manifest, name: item.name, version: item.version }));
-      }
+
     }
   });
   const sleep = vi.fn(async () => {});
@@ -288,7 +229,7 @@ describe("public safe-package verification", () => {
 
   it.each(["file:target/poe-code.tgz", "^20.0.3", "latest"])(
     "rejects consumer root SDK selection %s instead of qualifying a substitute", async specifier => {
-      const context = fixture(false, "safe-bash", false, false, false, true);
+      const context = fixture("safe-bash", false, false, false, true);
       await context.files.writeFile("/consumer.json", JSON.stringify({ dependencies: { "poe-code": specifier } }));
       await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
         .rejects.toThrow(`Consumer poe-code: ${specifier} does not match`);
@@ -308,7 +249,7 @@ describe("public safe-package verification", () => {
 
   it.each([...names, "@poe-platform/safe-js", ...toolcraftNames, ...terminalPilotNames, "poe-code"])(
     "rejects a consumer patch to %s instead of qualifying the unmodified archive", async name => {
-      const context = fixture(false, "safe-bash", true, true, true, true);
+      const context = fixture("safe-bash", true, true, true, true);
       const selected = context.metadata.find(item => item.name === name)!;
       await context.files.writeFile("/consumer.json", JSON.stringify({
         dependencies: { "@poe-platform/safe-bash": version },
@@ -338,7 +279,7 @@ describe("public safe-package verification", () => {
     { "@poe-platform/safe-fs@^1": "1.0.29" },
     { "@poe-platform/safe-fs": { ".": "1.0.29" } }
   ])("rejects a conflicting nested or qualified consumer override %j", async overrides => {
-    const context = fixture(false, "safe-bash", false, true);
+    const context = fixture("safe-bash", false, true);
     await context.files.writeFile("/consumer.json", JSON.stringify({
       dependencies: { "@poe-platform/safe-bash": version }, overrides
     }));
@@ -457,7 +398,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["version", "tarball", "alias"])("binds canonical consumer %s pins without injecting SafeFS", async pin => {
-    const context = fixture(false, "safe-bash", true, true, true, true);
+    const context = fixture("safe-bash", true, true, true, true);
     await context.files.writeFile("/consumer.json", JSON.stringify({
       dependencies: Object.fromEntries(context.metadata.map(item => [item.name,
         pin === "tarball" ? item.dist.tarball : pin === "alias" ? `npm:${item.name}@${item.version}` : item.version
@@ -474,7 +415,7 @@ describe("public safe-package verification", () => {
 
   it.each([...names, "@poe-platform/safe-js", ...toolcraftNames, ...terminalPilotNames, "poe-code"])(
     "rejects %s registry metadata naming a different source than the requested release", async name => {
-      const context = fixture(false, "safe-bash", true, true, true, true);
+      const context = fixture("safe-bash", true, true, true, true);
       context.metadata.find(item => item.name === name)!.gitHead = "c".repeat(40);
       await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("registry source does not match");
       expect(context.run).not.toHaveBeenCalled();
@@ -483,7 +424,7 @@ describe("public safe-package verification", () => {
   );
 
   it("verifies the exact SafeFS archive required by standalone SafeJS without injecting it", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     await context.verify({ maxAttempts: 1 });
     const dependency = context.metadata[1];
     expect(context.fetch).toHaveBeenCalledWith(dependency.dist.tarball, expect.anything());
@@ -496,7 +437,7 @@ describe("public safe-package verification", () => {
 
   it.each(["dependencies", "optionalDependencies", "peerDependencies"])(
     "rejects incompatible release %s before downloading archives", async field => {
-      const context = fixture(false, "safe-bash", true);
+      const context = fixture("safe-bash", true);
       Object.assign(context.metadata[2], { [field]: { "@poe-platform/safe-fs": "1.0.115" } });
       const fetch = context.fetch.getMockImplementation()!;
       context.fetch.mockImplementation(async (url, options) => context.metadata.some(item => item.dist.tarball === url)
@@ -513,7 +454,7 @@ describe("public safe-package verification", () => {
 
   it.each([version, "^0.1.600", `npm:@poe-platform/safe-fs@${version}`, `${registry}/@poe-platform/safe-fs/-/safe-fs-${version}.tgz`])(
     "verifies compatible release dependency %s without injecting SafeFS", async pin => {
-      const context = fixture(false, "safe-bash", true);
+      const context = fixture("safe-bash", true);
       context.metadata[2].dependencies["@poe-platform/safe-fs"] = pin;
       await context.verify({ maxAttempts: 1 });
       for (const [command, args] of context.run.mock.calls) {
@@ -523,7 +464,7 @@ describe("public safe-package verification", () => {
   );
 
   it("rejects root SDK requirements incompatible with the selected shell", async () => {
-    const context = fixture(false, "safe-bash", false, false, false, true);
+    const context = fixture("safe-bash", false, false, false, true);
     Object.assign(context.metadata[2].dependencies, { "@poe-platform/safe-bash": "1.0.115" });
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(
       `poe-code@${rootVersion}: dependencies.@poe-platform/safe-bash requires 1.0.115, selected ${version}`
@@ -532,14 +473,14 @@ describe("public safe-package verification", () => {
   });
 
   it("uses an optional dependency in place of the same ordinary dependency", async () => {
-    const context = fixture(false, "safe-bash", true);
+    const context = fixture("safe-bash", true);
     context.metadata[2].dependencies["@poe-platform/safe-fs"] = "1.0.115";
     Object.assign(context.metadata[2], { optionalDependencies: { "@poe-platform/safe-fs": version } });
     await context.verify({ maxAttempts: 1 });
   });
 
   it.each(["archive", "source", "workflow", "pin"])("rejects standalone SafeJS with an invalid SafeFS %s", async defect => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     const request = context.fetch.getMockImplementation()!;
     if (defect === "archive") context.fetch.mockImplementation(async (url, options) =>
       url === context.metadata[1].dist.tarball ? new Response("corrupt dependency") : request(url, options));
@@ -551,7 +492,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["npm", "bun"])("rejects standalone SafeJS resolving the wrong SafeFS with %s", async installer => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -652,7 +593,7 @@ describe("public safe-package verification", () => {
       .map(defect => ({ selectedPackage, defect }))))(
     "type-checks installed declaration safety: $selectedPackage $defect", async ({ selectedPackage, defect }) => {
       const cohort = selectedPackage === "cohort";
-      const context = fixture(false, cohort ? "safe-bash" : selectedPackage, false, cohort, cohort, cohort);
+      const context = fixture(cohort ? "safe-bash" : selectedPackage, false, cohort, cohort, cohort);
       const install = context.run.getMockImplementation()!;
       let checked = 0;
       context.run.mockImplementation(async (command, args, options) => {
@@ -768,7 +709,7 @@ describe("public safe-package verification", () => {
   });
 
   it("verifies the root SDK alongside all published cohorts", async () => {
-    const context = fixture(false, "safe-bash", true, true, true, true);
+    const context = fixture("safe-bash", true, true, true, true);
     const execute = context.run.getMockImplementation()!;
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -801,7 +742,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["workflow", "source", "directory"])("rejects root SDK metadata with the wrong %s", async field => {
-    const context = fixture(false, "safe-bash", false, false, false, true);
+    const context = fixture("safe-bash", false, false, false, true);
     const index = context.metadata.findIndex(item => item.name === "poe-code");
     if (field === "directory") context.metadata[index].repository.directory = "packages/poe-code";
     else if (field === "workflow") context.statements[index].predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
@@ -812,7 +753,7 @@ describe("public safe-package verification", () => {
 
   it.each(["npm", "bun"].flatMap(installer => ["runtime", "producer.mts", "consumer.mts"].map(stage => ({ installer, stage }))))(
     "rejects root SDK $stage failures in the $installer installation and cleans up", async ({ installer, stage }) => {
-      const context = fixture(false, "safe-bash", false, false, false, true);
+      const context = fixture("safe-bash", false, false, false, true);
       const execute = context.run.getMockImplementation()!;
       let currentInstaller = "npm";
       context.run.mockImplementation(async (command, args, options) => {
@@ -837,13 +778,13 @@ describe("public safe-package verification", () => {
   );
 
   it("requires the SafeFS/Bash pair for the root SDK consumer", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     await expect(context.verify({ withPoeCode: `${rootVersion}@${rootSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
   it.each(["npm", "bun"])("builds TerminalPilot native dependencies during the fresh %s install", async installer => {
-    const context = fixture(false, "safe-bash", false, false, true);
+    const context = fixture("safe-bash", false, false, true);
     await context.verify({ maxAttempts: 1 });
     const calls = context.run.mock.calls.filter(([command, args]) => command === installer && args[0] === "install");
     expect(calls).toHaveLength(1);
@@ -853,7 +794,7 @@ describe("public safe-package verification", () => {
   });
 
   it("verifies TerminalPilot and MCP with the safe trio and Toolcraft in both installed layouts", async () => {
-    const context = fixture(false, "safe-bash", true, true, true);
+    const context = fixture("safe-bash", true, true, true);
     const execute = context.run.getMockImplementation()!;
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -893,7 +834,7 @@ describe("public safe-package verification", () => {
 
   it.each(terminalPilotNames.flatMap(name => ["workflow", "source"].map(field => ({ name, field }))))(
     "rejects $name provenance with the wrong $field", async ({ name, field }) => {
-      const context = fixture(false, "safe-bash", false, false, true);
+      const context = fixture("safe-bash", false, false, true);
       const statement = context.statements[context.metadata.findIndex(item => item.name === name)];
       if (field === "workflow") statement.predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
       else statement.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
@@ -904,7 +845,7 @@ describe("public safe-package verification", () => {
 
   it.each(["npm", "bun"].flatMap(installer => ["runtime", "producer.mts", "consumer.mts"].map(stage => ({ installer, stage }))))(
     "rejects TerminalPilot $stage failures in the $installer installation and cleans up", async ({ installer, stage }) => {
-      const context = fixture(false, "safe-bash", false, false, true);
+      const context = fixture("safe-bash", false, false, true);
       const execute = context.run.getMockImplementation()!;
       let currentInstaller = "npm";
       context.run.mockImplementation(async (command, args, options) => {
@@ -921,7 +862,7 @@ describe("public safe-package verification", () => {
   );
 
   it.each(["npm", "bun"])("rejects a SafeFS core bundled inside TerminalPilot in the %s installation", async installer => {
-    const context = fixture(false, "safe-bash", false, false, true);
+    const context = fixture("safe-bash", false, false, true);
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
@@ -946,13 +887,13 @@ describe("public safe-package verification", () => {
   );
 
   it("requires the SafeFS/Bash pair for the TerminalPilot consumer", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     await expect(context.verify({ withTerminalPilot: `${terminalPilotVersion}@${terminalPilotSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
   it("verifies the published Toolcraft cohort with the shared SafeFS runtime and types", async () => {
-    const context = fixture(false, "safe-bash", true, true);
+    const context = fixture("safe-bash", true, true);
     const execute = context.run.getMockImplementation()!;
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -988,7 +929,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(toolcraftNames)("rejects %s provenance from the wrong publishing workflow", async name => {
-    const context = fixture(false, "safe-bash", false, true);
+    const context = fixture("safe-bash", false, true);
     const index = context.metadata.findIndex(item => item.name === name);
     context.statements[index].predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release-safe.yml";
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
@@ -996,7 +937,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(toolcraftNames)("rejects %s provenance from the wrong source", async name => {
-    const context = fixture(false, "safe-bash", false, true);
+    const context = fixture("safe-bash", false, true);
     const index = context.metadata.findIndex(item => item.name === name);
     context.statements[index].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
@@ -1004,7 +945,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["npm", "bun"])("rejects duplicate SafeFS bundled by Toolcraft in the %s installation", async installer => {
-    const context = fixture(false, "safe-bash", false, true);
+    const context = fixture("safe-bash", false, true);
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
@@ -1020,7 +961,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["runtime", "producer.mts", "consumer.mts"])("rejects Toolcraft %s failures and cleans the consumer", async stage => {
-    const context = fixture(false, "safe-bash", false, true);
+    const context = fixture("safe-bash", false, true);
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
@@ -1044,13 +985,13 @@ describe("public safe-package verification", () => {
   );
 
   it("requires the SafeFS/Bash pair for the Toolcraft shell consumer", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     await expect(context.verify({ withToolcraft: `${toolcraftVersion}@${toolcraftSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
   it("verifies independently versioned SafeJS alongside the matching SafeFS/Bash pair", async () => {
-    const context = fixture(false, "safe-bash", true);
+    const context = fixture("safe-bash", true);
     const execute = context.run.getMockImplementation()!;
     const checked: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -1083,14 +1024,14 @@ describe("public safe-package verification", () => {
   });
 
   it("rejects a combined SafeJS release whose provenance matches only the Bash source", async () => {
-    const context = fixture(false, "safe-bash", true);
+    const context = fixture("safe-bash", true);
     context.statements[2].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     expect(context.run).not.toHaveBeenCalled();
   });
 
   it.each(["runtime", "producer.mts", "consumer.mts"])("rejects combined %s failures and cleans the installed consumer", async stage => {
-    const context = fixture(false, "safe-bash", true);
+    const context = fixture("safe-bash", true);
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
@@ -1115,13 +1056,13 @@ describe("public safe-package verification", () => {
   });
 
   it("does not combine SafeJS with another SafeJS release", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     await expect(context.verify({ withSafeJs: `${safeJsVersion}@${safeJsSource}` })).rejects.toThrow("requires the SafeFS/Safe Bash release");
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
   it.each(["npm", "bun"])("rejects duplicate SafeFS brought by SafeJS into the combined %s install", async installer => {
-    const context = fixture(false, "safe-bash", true);
+    const context = fixture("safe-bash", true);
     const execute = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await execute(command, args, options);
@@ -1150,7 +1091,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("checks strict %s types using only each installed compiler and emitted declarations", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     const compilations: string[] = [];
     context.run.mockImplementation(async (command, args, options) => {
@@ -1206,7 +1147,7 @@ describe("public safe-package verification", () => {
     ["safe-js", "npm", "producer"], ["safe-js", "npm", "consumer"],
     ["safe-js", "bun", "producer"], ["safe-js", "bun", "consumer"]
   ])("rejects %s when the %s installed %s declarations fail", async (selectedPackage, installer, stage) => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     let installed = "npm";
     context.run.mockImplementation(async (command, args, options) => {
@@ -1257,7 +1198,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("rejects %s when Bun installation fails", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       if (command === "bun" && args[0] === "install") throw new Error("Bun installation failed");
@@ -1370,7 +1311,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("rejects %s when Bun cannot execute the installed consumer", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -1383,7 +1324,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("executes the same installed %s imports and FUSE fixture in Node and Bun", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -1405,7 +1346,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("rejects %s when installed FUSE behavior fails", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -1460,7 +1401,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("verifies the independent %s release without requiring other releases", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     await context.verify({ maxAttempts: 1 });
     const requested = context.fetch.mock.calls.map(([url]) => url);
     const args = context.run.mock.calls[0][1];
@@ -1480,7 +1421,7 @@ describe("public safe-package verification", () => {
   });
 
   it("rejects a SafeJS release from another source commit", async () => {
-    const context = fixture(false, "safe-js");
+    const context = fixture("safe-js");
     context.statements[0].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "a".repeat(40);
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     expect(context.run).not.toHaveBeenCalled();
@@ -1520,32 +1461,10 @@ describe("public safe-package verification", () => {
     expect(context.fetch).not.toHaveBeenCalled();
   });
 
-  it("runs portable profile imports after verifying published adapter assets", async () => {
-    const context = fixture(true);
-    await context.verify({ cloudflare: true });
-    expect(context.run).toHaveBeenCalledTimes(16);
-    expect(context.run.mock.calls[2][1]).toEqual(expect.arrayContaining([
-      "--permission", "--allow-fs-read=" + context.run.mock.calls[2][2].cwd
-    ]));
-    expect(context.run.mock.calls[2][1].join(" ")).toContain("parseBrowserProfile(encodeBrowserProfile");
-    expect(await context.files.readdir("/out")).toEqual([]);
-  });
 
-  it("fails publication verification if portable profile imports fail", async () => {
-    const context = fixture(true);
-    const run = context.run.getMockImplementation()!;
-    context.run.mockImplementation(async (command, args, options) => {
-      if (args.join(" ").includes("encodeBrowserProfile")) throw new Error("profile import failed");
-      return await run(command, args, options);
-    });
-    await expect(context.verify({ cloudflare: true, maxAttempts: 1 })).rejects.toThrow("profile import failed");
-    expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
-  });
-  it("requires adapter artifacts when verifying a Cloudflare release", async () => {
-    const context = fixture();
-    await expect(context.verify({ cloudflare: true, maxAttempts: 1 })).rejects.toThrow("optional Cloudflare");
-    expect(context.run).toHaveBeenCalledTimes(1);
-  });
+
+
+
   it("downloads every exact archive, binds provenance, then installs exact registry specs and imports", async () => {
     const context = fixture();
     await context.verify();
@@ -1838,7 +1757,7 @@ describe("public safe-package verification", () => {
     ["safe-js", "@poe-platform/safe-fs"],
     ["safe-js", "@poe-code/safe-fs"]
   ])("rejects a bundled %s filesystem copy identified as %s even when imports succeed", async (selectedPackage, name) => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -1855,7 +1774,7 @@ describe("public safe-package verification", () => {
   });
 
   it.each(["safe-bash", "safe-js"])("accepts %s links to the canonical filesystem", async selectedPackage => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -1940,7 +1859,7 @@ describe("public safe-package verification", () => {
     ["safe-js", "dependencies", "."],
     ["safe-bash", "dependencies", ".."]
   ])("rejects published %s %s requiring checkout path %s even when imports succeed", async (selectedPackage, field, specifier) => {
-    const context = fixture(false, selectedPackage);
+    const context = fixture(selectedPackage);
     const install = context.run.getMockImplementation()!;
     context.run.mockImplementation(async (command, args, options) => {
       const output = await install(command, args, options);
@@ -2151,7 +2070,7 @@ describe("public safe-package verification", () => {
     expect(context.run).toHaveBeenCalledTimes(14);
   });
 
-  it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {
+  it.each([{ package: "safe-fs" }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {
     const context = fixture();
     await expect(context.verify(overrides)).rejects.toThrow();
     expect(context.fetch).not.toHaveBeenCalled();

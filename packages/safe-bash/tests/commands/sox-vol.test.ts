@@ -26,7 +26,7 @@ test("published SoX scales and inverts amplitude with vol", async () => {
     assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
     const help = await shell.exec("sox --help");
     assert.equal(help.exitCode, 0, help.stderr);
-    assert.ok(help.stdout.split(" ").includes("vol"));
+    assert.ok(help.stdout.includes(" vad vol\n"));
   } finally {
     await shell.dispose();
     await fs.destroy();

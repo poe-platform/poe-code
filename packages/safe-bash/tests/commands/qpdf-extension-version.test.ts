@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell, createMemoryFuseFileSystem, qpdfCommands } from "../../src/index.js";
 
 for (const option of ["--min-version", "--force-version"]) test(`published qpdf ${option} supports PDF 1.7 extension encryption through Shell`, async () => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs }).use(qpdfCommands());
   try {
-    const result = await shell.exec(`qpdf --empty ${option}=1.7.8 --encrypt reader owner 256 -- /output.pdf`);
+    const input = PdfDocument.create(); input.addPage();
+    await writeFuseFile(fs, "/input.pdf", input.save());
+    const result = await shell.exec(`qpdf /input.pdf ${option}=1.7.8 --encrypt reader owner 256 -- /output.pdf`);
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
     const bytes = await readFuseFile(fs, "/output.pdf");
     assert.equal(Buffer.from(bytes.subarray(0, 9)).toString(), "%PDF-1.7\n");

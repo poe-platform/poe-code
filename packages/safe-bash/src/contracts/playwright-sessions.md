@@ -18,7 +18,7 @@ General help and `playwright-cli show --help`, including JSON output, also
 report whether the host supplies a dashboard `show` ability. Without it, the
 Playwright dashboard and interactive local browser login are unavailable;
 agents must use only an authentication flow explicitly provided by the host
-application. The Cloudflare adapter does not supply a dashboard. An attachment
+application. An attachment
 broker or named-session attachment alone does not enable `show`. The standard
 command vocabulary remains available in help, and capability discovery does
 not acquire a browser or invoke a host ability.

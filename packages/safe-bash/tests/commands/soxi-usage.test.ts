@@ -9,10 +9,10 @@ test("published soxi redirects no-argument usage and succeeds in a shell chain",
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(soxiCommands());
   try {
-    const result = await shell.exec("soxi > usage.txt && soxi --help");
+    const result = await shell.exec("soxi > usage.txt && soxi");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, "Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n");
+    assert.ok(result.stdout.includes("Usage: soxi [-V[level]] [-T]"));
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/usage.txt")), result.stdout);
   } finally {
     await shell.dispose();

@@ -24,7 +24,7 @@ test("published SoX effects run through the shell and preserve files on rejectio
     const rejected = await shell.exec("sox in.wav out.wav tempo 0");
     assert.equal(rejected.exitCode, 1);
     assert.equal(rejected.stdout, "");
-    assert.match(rejected.stderr, /Tempo factor/);
+    assert.ok(rejected.stderr.includes("must be between 0.1 and 100"));
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
     assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
   } finally {

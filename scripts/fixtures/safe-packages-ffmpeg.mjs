@@ -2,14 +2,14 @@ import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, standardCommands, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { ffprobeCommands } from "@poe-platform/safe-bash/commands/ffprobe";
 import { commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts";
-import { createFfmpegCommands, ffmpegCommands, cloudflareWorkerLimits } from "@poe-platform/safe-bash/commands/ffmpeg";
+import { createFfmpegCommands, ffmpegCommands } from "@poe-platform/safe-bash/commands/ffmpeg";
 
 export async function verifyFfmpeg() {
   for (const command of createFfmpegCommands()) {
     if (command.runtimeIdentity !== commandRuntimeIdentity) throw new Error("Media command contract identity diverged");
   }
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs: fs }).use(standardCommands()).use(ffmpegCommands({ limits: cloudflareWorkerLimits() }));
+  const shell = new Shell({ fs }).use(standardCommands()).use(ffmpegCommands());
   try {
     const generated = await shell.exec("ffmpeg -f lavfi -i color=c=red:s=16x16:r=2:d=1 -an /clip.mp4");
     if (generated.exitCode !== 0) throw new Error(generated.stderr);
@@ -33,5 +33,5 @@ export async function verifyFfmpeg() {
     if (!collision) throw new Error("Duplicate media registration was accepted");
     shell.use(ffmpegCommands({ replace: true, limits: { maxInputBytes: 1 } }));
     if ((await shell.exec("ffprobe /clip.mp4")).exitCode === 0) throw new Error("Media input budget was not enforced");
-  } finally { await shell.dispose(); }
+  } finally { await shell.dispose(); await fs.destroy(); }
 }

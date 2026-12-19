@@ -18,11 +18,11 @@ test("published pdftohtml rejects fractional pages without replacing output", as
     const invalid = await shell.exec("pdftohtml -noframes -i -f 1.5 /in.pdf /out.html");
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stdout, "");
-    assert.equal(invalid.stderr, "Command Line Error: Invalid -f page number\n");
+    assert.ok(invalid.stderr.includes("Usage: pdftohtml"), invalid.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.html"), previous);
     const valid = await shell.exec("pdftohtml -noframes -i -f 1 -l 1 /in.pdf /out.html");
     assert.equal(valid.exitCode, 0, valid.stderr);
-    assert.equal(valid.stdout, "");
+    assert.equal(valid.stdout, "Page-1\n");
     assert.equal(valid.stderr, "");
     assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/out.html")).includes("Selected page"));
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);

@@ -352,7 +352,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
         for (const [route, target] of routes) {
           assert.ok(route === "." || route.startsWith("./"), "private export route must be relative");
           if (route !== ".") assertLiteralInputPath(route.slice(2));
-          const environments = [new Set(["node", "import", "default"]), new Set(["workerd", "worker", "browser", "import", "default"])];
+          const environments = [new Set(["node", "import", "default"]), new Set([ "worker", "browser", "import", "default"])];
           for (const conditions of environments) {
             const runtime = selectConditionalTarget(target, conditions);
             if (runtime === null) continue;
@@ -365,48 +365,6 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           }
         }
         toolRoots.push(join(implementationRoot, "dist"));
-      }
-      if (manifest.devDependencies?.["safe-bash-media-engine"] !== undefined) {
-        const packages = {
-          "safe-bash-media-engine": { version: "0.0.2", dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@" + manifest.poeCode.integration.privateWorkspaces["safe-bash-checksum-engine"].version, miniflare: "4.20260708.1" }, routes: { ".": "index" } },
-          "@poe-code/remote-execution": { version: "0.0.2", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
-        };
-        peerPaths ??= {};
-        for (const [name, profile] of Object.entries(packages)) {
-          const directory = name.split("/").at(-1);
-          assert.equal(manifest.devDependencies[name], "*", "media declarations require explicit local build dependencies");
-          const implementationRoot = resolve(root, "../" + directory);
-          const metadata = join(implementationRoot, "package.json");
-          peerMetadata.add(metadata);
-          const implementation = JSON.parse(read(metadata, 65536));
-          assert.equal(implementation.name, name, "media declaration workspace identity");
-          assert.equal(implementation.private, true, "media implementation must remain private");
-          assert.equal(implementation.version, profile.version, "media declaration workspace version");
-          assert.equal(implementation.type, "module", "media declaration workspace uses ESM");
-          assert.deepEqual(implementation.dependencies, profile.dependencies, "media declaration runtime closure");
-          assert.deepEqual(implementation.devDependencies ?? {}, profile.devDependencies ?? {}, "media declaration build closure");
-          assert.ok(!Object.keys(implementation.peerDependencies ?? {}).length && !Object.keys(implementation.optionalDependencies ?? {}).length, "media declarations have no implicit dependency closure");
-          for (const [route, file] of Object.entries(profile.routes)) {
-            assert.deepEqual(implementation.exports?.[route], {
-              types: "./dist/" + file + ".d.ts", workerd: "./dist/" + file + ".js",
-              browser: "./dist/" + file + ".js", node: "./dist/" + file + ".js", default: "./dist/" + file + ".js",
-            }, "media portable declaration/runtime condition routes");
-            peerPaths[name + (route === "." ? "" : route.slice(1))] = [join(implementationRoot, "dist/" + file + ".d.ts")];
-          }
-          toolRoots.push(join(implementationRoot, "dist"));
-        }
-        const filesystemRoot = resolve(root, "../safe-fs");
-        const filesystemMetadata = join(filesystemRoot, "package.json");
-        peerMetadata.add(filesystemMetadata);
-        const filesystem = JSON.parse(read(filesystemMetadata, 65536));
-        assert.equal(filesystem.name, "@poe-code/safe-fs", "canonical media filesystem declaration identity");
-        assert.equal(filesystem.exports?.["./contracts"]?.types, "./dist/contracts/index.d.ts", "canonical media filesystem contracts entry");
-        toolRoots.push(join(filesystemRoot, "dist"));
-        peerPaths["@poe-code/safe-fs/contracts"] = [join(filesystemRoot, "dist/contracts/index.d.ts")];
-        for (const file of ["object", "errors"]) {
-          assert.equal(filesystem.exports?.["./contracts/" + file]?.types, "./dist/contracts/" + file + ".d.ts", "canonical media filesystem contract subpath");
-          peerPaths["@poe-code/safe-fs/contracts/" + file] = [join(filesystemRoot, "dist/contracts/" + file + ".d.ts")];
-        }
       }
       if (manifest.devDependencies?.["@poe-code/safe-fs"] !== undefined) {
         assert.equal(manifest.devDependencies["@poe-code/safe-fs"], "*", "SafeFS build dependency must be the local workspace");

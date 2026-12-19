@@ -11,8 +11,7 @@ Check the installed package version before using newly added options or entries.
 Source implementation and packed-consumer validation alone do not establish a
 published release of a change.
 
-The complete preset targets workerd with `nodejs_compat` and equivalent compatible
-runtimes. Compression, archives, checksums and timers use supported pure Node
+Compression, archives, checksums and timers use supported pure Node
 builtins. It does not promise a zero-Node-builtins browser runtime. The separate
 `/browser` entry retains its original lightweight, polyfill-free builtin contract.
 
@@ -123,9 +122,8 @@ definitions-only portable factory with an invisible disposal obligation.
 Use a fresh native memory filesystem and Shell for each row, with
 `portableAgentCommands({ provider: createBoundedRegexProvider() })`. Each row is
 `[family, source, expectedStdout]`; expect exit code 0 and empty stderr. Always
-await shell disposal. These exact 33 rows pass in the local preset tests; root
-executes them separately against the actual packed standalone entry in workerd
-with `nodejs_compat`. Local results are not a workerd acceptance claim.
+await shell disposal. Run these rows against the installed package in each
+supported runtime.
 
 ```json
 [

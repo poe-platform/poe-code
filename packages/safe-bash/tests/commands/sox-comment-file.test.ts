@@ -23,7 +23,7 @@ test("bundled SoX reads virtual comment files for WAV output", async () => {
     assert.equal(parseAudio(output).tags.comment, undefined);
     const missing = await shell.exec("sox in.wav --comment-file missing.txt absent.wav");
     assert.equal(missing.exitCode, 1);
-    assert.ok(missing.stderr.includes("ENOENT"));
+    assert.ok(missing.stderr.includes("Cannot open comment file"));
     await assert.rejects(readFuseFile(fs, "/absent.wav"), { code: "ENOENT" });
   } finally {
     await shell.dispose();

@@ -4,7 +4,7 @@ import { PdfDocument, cosDict, cosName, dictGet, dictSet } from "@poe-code/pdf-a
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell, createMemoryFuseFileSystem, qpdfCommands } from "../../src/index.js";
 
-test("qpdf shell selection prunes unused shared resources by default", async () => {
+test("qpdf shell selection obeys explicit unused-resource policy", async () => {
   const input = PdfDocument.create();
   const font = input.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Courier") }));
   const resources = input.cos.allocateObject(cosDict({ Font: cosDict({ Unused: font }) }));
@@ -17,13 +17,14 @@ test("qpdf shell selection prunes unused shared resources by default", async () 
   try {
     await writeFuseFile(fs, "/in.pdf", bytes);
     for (const preserve of [false, true]) {
-      const result = await shell.exec(`qpdf /in.pdf --pages . 1 -- ${preserve ? "--preserve-unreferenced-resources " : ""}/out.pdf`);
+      const result = await shell.exec(`qpdf /in.pdf --pages . 1 -- --remove-unreferenced-resources=${preserve ? "no" : "yes"} /out.pdf`);
       assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
       const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
       assert.equal(output.getPageCount(), 1);
-      assert.equal(Boolean(dictGet(output.getPage(0).getResourcesDict(), "Font")), preserve);
+      const fonts = output.cos.resolveDict(dictGet(output.getPage(0).getResourcesDict(), "Font"));
+      assert.equal(Boolean(fonts && dictGet(fonts, "Unused")), preserve);
     }
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), bytes);
-    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+    await assert.rejects(readFuseDirectory(fs, "/tmp"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

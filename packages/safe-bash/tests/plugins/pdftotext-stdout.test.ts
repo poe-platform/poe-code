@@ -22,6 +22,6 @@ test("published pdftotext preserves stdout chunks retained by an SDK sink", asyn
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(chunks.map(bytes => new TextDecoder().decode(bytes)), ["first line\n", "second line\f"]);
+    assert.equal(Buffer.concat(chunks).toString(), "first line\nsecond line\f");
   } finally { await fs.destroy(); }
 });

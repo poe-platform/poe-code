@@ -98,44 +98,7 @@ async function readInstalledJson(files, filename) {
   return JSON.parse(await files.readFile(filename, "utf8"));
 }
 
-export async function verifyCloudflareArtifacts(files, root) {
-  const manifest = await readInstalledJson(files, path.join(root, "package.json"));
-  const entry = manifest.exports?.["./playwright/cloudflare"];
-  const provider = "@cloudflare/playwright";
-  const providerVersion = manifest.peerDependencies?.[provider];
-  if (!entry?.import || !entry?.types || !providerVersion ||
-      manifest.peerDependenciesMeta?.[provider]?.optional !== true || manifest.dependencies?.[provider]) {
-    throw new Error("Missing optional Cloudflare adapter export or provider contract");
-  }
-  async function text(relative) {
-    if (typeof relative !== "string") throw new Error("Invalid Cloudflare asset path");
-    const filename = path.resolve(root, relative);
-    if (!filename.startsWith(`${root}${path.sep}`)) throw new Error("Cloudflare asset escapes installed package");
-    const stat = await files.lstat(filename);
-    if (!stat.isFile() || stat.size > 8_388_608) throw new Error(`${filename}: invalid Cloudflare asset`);
-    return files.readFile(filename, "utf8");
-  }
-  const adapterRoot = "dist/node_modules/@poe-code/safe-playwright-cloudflare";
-  const adapter = JSON.parse(await text(path.join(adapterRoot, "package.json"))).exports?.["."];
-  if (!adapter?.import || !adapter?.types) throw new Error("Missing bundled Cloudflare adapter exports");
-  const directory = path.join(adapterRoot, path.dirname(adapter.import));
-  const guest = path.join(directory, "browser-run-code-guest.generated.js");
-  // The generated module contains compressed bytes; its loader is exercised below.
-  await text(guest);
-  const assets = [
-    [entry.import, "@poe-code/safe-playwright-cloudflare"],
-    [entry.types, "@poe-code/safe-playwright-cloudflare"],
-    [path.join(adapterRoot, adapter.import), "createCloudflarePlaywrightAdapter"],
-    [path.join(adapterRoot, adapter.types), "createCloudflarePlaywrightAdapter"],
-    [path.join(directory, "browser-codegen.generated.js"), `${provider}@${providerVersion}`],
-    [path.join(adapterRoot, "third-party/playwright/LICENSE"), "Apache License"],
-    [path.join(adapterRoot, "third-party/playwright/NOTICE"), "Microsoft Corporation"],
-  ];
-  for (const [filename, marker] of assets) {
-    if (!(await text(filename)).includes(marker)) throw new Error(`${filename}: missing Cloudflare asset contract ${marker}`);
-  }
-  return path.resolve(root, guest);
-}
+
 
 function isPrivateSafeBashPackage(name) {
   const version = name.indexOf("@", 1);
@@ -344,7 +307,7 @@ try {
     assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trashed-file")), "restore me");
     const listed = await removalShell.exec("trash-list");
     assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.equal(listed.stdout, "trashed-file\\t2026-12-01\\t/trash-file\\n");
+    assert.equal(listed.stdout, "2026-12-01 /trash-file\\n");
     const restored = await removalShell.exec("trash-restore trashed-file");
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);
@@ -429,11 +392,11 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, withPoeCode, consumerManifest, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, withPoeCode, consumerManifest, workDir, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
-  if (cloudflare && selectedPackage !== "safe-bash") throw new Error("Cloudflare verification requires the SafeFS/Safe Bash release");
+
   const releases = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"])
     .map(name => ({ name: `@poe-platform/${name}`, version, source, workflow: ".github/workflows/release-safe.yml" }));
   const cohorts = [
@@ -625,24 +588,12 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
           });
         }
         await verifyInstalled(files, consumer, identities.values(), installer);
-        const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
+
         await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("../fixtures/safe-fuse-consumer.mjs", import.meta.url)));
         const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) +
           (withToolcraft ? toolcraftSmoke : "") + '\nawait import("./fuse-consumer.mjs");';
         await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
-        if (cloudflare) await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", `
-import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
-import { encodeBrowserProfile, parseBrowserProfile, restoreBrowserProfile, checkpointBrowserProfile } from "@poe-platform/safe-bash/playwright";
-const { loadBrowserRunCodeGuestSource } = await import(pathToFileURL(${JSON.stringify(cloudflareGuest)}).href);
-const guest = await loadBrowserRunCodeGuestSource(AbortSignal.timeout(30_000));
-assert.ok(guest.includes("cloudflare:workers") && guest.includes("browser-user-code.js"), "Decompressed Cloudflare guest is missing source contracts");
-const profile = { state: { cookies: [], origins: [] }, tabs: ["about:blank"], selected: 0 };
-const limits = { maxBytes: 4096, maxTabs: 2 };
-assert.deepEqual(parseBrowserProfile(encodeBrowserProfile(profile, limits), limits), profile);
-assert.equal(typeof restoreBrowserProfile, "function");
-assert.equal(typeof checkpointBrowserProfile, "function");
-`], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
         const nativeFixture = path.join(consumer, "native-fuse-consumer.mjs");
         await files.writeFile(nativeFixture, await files.readFile(new URL("../fixtures/native-fuse-consumer.mjs", import.meta.url)));
@@ -788,7 +739,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const { values } = parseArgs({ options: {
       package: { type: "string", default: "safe-bash" },
       version: { type: "string" }, source: { type: "string" }, "source-ref": { type: "string", default: "refs/heads/main" }, "work-dir": { type: "string" },
-      cloudflare: { type: "boolean", default: false },
       "with-safe-js": { type: "string" },
       "with-toolcraft": { type: "string" },
       "with-terminal-pilot": { type: "string" },
@@ -796,7 +746,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       "consumer-manifest": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], withPoeCode: values["with-poe-code"], consumerManifest: values["consumer-manifest"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], withPoeCode: values["with-poe-code"], consumerManifest: values["consumer-manifest"], workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

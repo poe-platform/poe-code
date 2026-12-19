@@ -3,7 +3,7 @@ import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFi
 
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { cloudflareWorkerLimits, ShellLimitError, type ShellLimits } from "../../src/shell/index.js";
+import { boundedShellLimits, ShellLimitError, type ShellLimits } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "@poe-code/safe-fs/core";
@@ -186,8 +186,8 @@ test("exact redirect capacity counts operations even when the descriptor and tar
 });
 
 test("explicit Worker profile admits 64 redirects and rejects 65", async t => {
-  assert.equal(cloudflareWorkerLimits.maxRedirects, 64);
-  const { shell } = fixture(t, cloudflareWorkerLimits);
+  assert.equal(boundedShellLimits.maxRedirects, 64);
+  const { shell } = fixture(t, boundedShellLimits);
   assert.equal((await shell.exec(": " + Array(64).fill("3<&0").join(" "))).exitCode, 0);
   await assert.rejects(shell.exec(": " + Array(65).fill("3<&0").join(" ")), redirectLimit);
 });

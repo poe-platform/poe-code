@@ -10,6 +10,7 @@ import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
 import { rubyCommands } from "@poe-platform/safe-bash/commands/ruby";
 import { tesseractCommands } from "@poe-platform/safe-bash/commands/tesseract";
 import { ocrmypdfCommands } from "@poe-platform/safe-bash/commands/ocrmypdf";
+import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
 
 for (const entry of [defaultEntry, nodeEntry]) {
   for (const name of ["createSqlite3Command", "createSqlite3Commands", "sqlite3Commands"]) {
@@ -34,7 +35,7 @@ assert.deepEqual(nodeEntry.createAgentCommands().map(command => command.name).so
 
 const fs = createMemoryFuseFileSystem();
 const shell = new nodeEntry.Shell({ fs }).use(defaultEntry.agentCommands())
-  .use(pythonCommands()).use(rubyCommands()).use(tesseractCommands()).use(ocrmypdfCommands());
+  .use(pythonCommands()).use(rubyCommands()).use(tesseractCommands()).use(ocrmypdfCommands()).use(soxCommands());
 try {
   const removed = await shell.exec('sqlite3 :memory: "SELECT 1"');
   assert.equal(removed.exitCode, 127);
@@ -48,6 +49,11 @@ try {
     ["ruby -e 'puts 42'", "42\n"],
     ["ffmpeg -v error -f lavfi -i sine=d=0.01:r=8000 -f wav pipe:1 | ffprobe -show_entries stream=codec_name -of csv=p=0 pipe:0", "pcm_s16le\n"],
     ["magick -size 12x8 xc:red /page.pdf; magick -density 144 /page.pdf /page.png; identify -format '%wx%h' /page.png", "24x16"],
+    ["jq -nr '[1,2,3] | add'", "6\n"],
+    ["sox -r 8000 -n /tone.wav synth 0.01 sine 440; soxi -r /tone.wav", "8000\n"],
+    ["qpdf /page.pdf /copy.pdf; qpdf --show-npages /copy.pdf", "1\n"],
+    ["pdfinfo /copy.pdf | awk '/^Pages:/ {print $2}'", "1\n"],
+    ["pdftocairo -png -singlefile -scale-to 32 /copy.pdf /render; identify -format '%wx%h' /render.png", "32x22"],
     ["tesseract /blank.pgm stdout --psm 6", ""],
   ]) {
     const result = await shell.exec(script);

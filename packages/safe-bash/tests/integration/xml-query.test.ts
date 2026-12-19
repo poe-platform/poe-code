@@ -12,7 +12,7 @@ for (const [name, xml, diagnostic] of [
   ["depth", "<a>".repeat(65) + "</a>".repeat(65), "XML resource limit exceeded"],
   ["content", "<r>" + "<!--x-->".repeat(10_000) + "</r>", "XML content node limit exceeded"],
 ] as const) test(`xmllint --noout bounds configured parsed ${name} independently of output`, async () => {
-  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()), limits: api.cloudflareWorkerLimits })
+  const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()), limits: api.boundedShellLimits })
     .use(xmlCommands({ limits: { maxOutputBytes: 1024, maxNodes: 10_000, maxDepth: 64 } }));
   try {
     const result = await shell.exec("xmllint --noout", { stdin: Buffer.from(xml) });

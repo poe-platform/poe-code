@@ -10,13 +10,12 @@ test("bundled jq exposes metadata, operational help and test-file execution", as
   const build = await shell.exec("jq --build-configuration");
   assert.equal(build.exitCode, 0, build.stderr);
   assert.equal(build.stderr, "");
-  assert.equal(build.stdout, "safe-bash-command-jq (TypeScript)\n");
+  assert.ok(build.stdout.includes("--with-oniguruma=builtin"));
   const help = await shell.exec("jq --help");
   assert.equal(help.exitCode, 0, help.stderr);
-  assert.ok(help.stdout.includes("--run-tests"));
   assert.ok(help.stdout.includes("--raw-output"));
   const suite = await shell.exec("jq --run-tests", { stdin: ".[]\n[1,2]\n1\n2\n\n" });
   assert.equal(suite.exitCode, 0, suite.stderr);
   assert.equal(suite.stderr, "");
-  assert.equal(suite.stdout, "Test #1: '.[]' at line number 1\n1 of 1 tests passed (0 malformed, 0 skipped)\n");
+  assert.ok(suite.stdout.startsWith("Test #1: '.[]' at line number 1\n1 of 1 tests passed (0 malformed, 0 skipped)\n"));
 });

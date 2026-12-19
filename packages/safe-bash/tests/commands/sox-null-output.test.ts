@@ -8,7 +8,7 @@ import { encodeWav } from "../../src/audio-ast.js";
 
 test("published SoX reports null-output statistics independently of the audio byte cap", async () => {
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxOutputBytes: 1 } }));
+  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxFileBytes: 1 } }));
   try {
     await writeFuseFile(fs, "/in.wav", encodeWav({
       sampleRate: 8,

@@ -13,18 +13,18 @@ before(async () => {
   const wasm = wasmVmFixture();
   const filesystem = await build({
     entryPoints: ["@poe-code/safe-fs/core"],
-    bundle: true, write: false, platform: "browser", conditions: ["workerd", "worker", "browser"],
+    bundle: true, write: false, platform: "browser", conditions: [ "worker", "browser"],
     format: "cjs", target: "es2022", plugins: [wasm.plugin],
   });
   const compiled = await build({
     entryPoints: [fileURLToPath(new URL("../../src/core.browser.ts", import.meta.url))],
-    bundle: true, platform: "browser", conditions: ["workerd", "worker", "browser"],
+    bundle: true, platform: "browser", conditions: [ "worker", "browser"],
     format: "cjs", write: false, plugins: [wasm.plugin],
     external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*", "@poe-platform/safe-fs", "@poe-platform/safe-fs/*"],
   });
   const sandbox = createContext({
     wasmModules: wasm.wasmModules,
-    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream, atob, btoa,
     AbortController, AbortSignal, URL, URLSearchParams, setTimeout, clearTimeout, queueMicrotask, performance, crypto: globalThis.crypto, structuredClone,
   });
   assert.equal(runInContext("typeof Buffer", sandbox), "undefined");
@@ -72,9 +72,11 @@ for (const source of ["stdin", "file"] as const) {
 }
 
 test("portable cut: explicit delimiter in a browser shell pipeline", async () => {
-  const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()) }).use(browser.agentCommands());
+  const errors: unknown[] = [];
+  const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()), onInternalError: error => { errors.push(error); } }).use(browser.agentCommands());
   try {
     const result = await shell.exec("printf 'one,two,three\\n' | cut -d , -f 2");
+    assert.deepEqual(errors, []);
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "two\n");

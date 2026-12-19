@@ -135,7 +135,6 @@ missing or conflicting factories report `executor-unavailable`. This portable AP
 never imports or selects a host transport. Supplying a factory does not prove
 that a host can actually run it; shared-memory checks for `createWorker` are
 structural only and do not apply to `createExecutor`.
-This is not a Cloudflare Python execution qualification.
 
 `requiredFileSystem` defaults to an empty list. Request `open`, `read`, `write`
 or `directory` only for workflows that need them. Missing `fs.open` does not
@@ -168,8 +167,7 @@ stdin pulls, awaited stdout/stderr writes and asynchronous filesystem requests
 without blocking its event loop. Browser use requires worker support and a
 secure cross-origin-isolated environment permitting `SharedArrayBuffer`, with
 appropriate COOP/COEP, CSP and runtime-asset loading configuration. A browser
-main thread cannot serve as this interpreter worker. Workerd is not a qualified
-shared-memory deployment.
+main thread cannot serve as this interpreter worker.
 
 ## Streaming, cancellation and lifetime
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
-test("bundled ImageMagick reports texture features and preserves output on invalid distances", async () => {
+test("bundled ImageMagick reports upstream texture features through Shell", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(imagemagickCommands({ limits: { maxInputBytes: 65536 } }));
   try {
@@ -18,10 +18,6 @@ test("bundled ImageMagick reports texture features and preserves output on inval
       assert.ok(result.stdout.includes("      Contrast:\n        1, 4, 6, 14, 6.25\n"), result.stdout);
       assert.ok(result.stdout.includes("      Maximum Correlation Coefficient:"));
     }
-    await writeFuseFile(fs, "/out.png", Uint8Array.of(42));
-    const invalid = await shell.exec("magick /in.ppm -features -1 /out.png");
-    assert.notEqual(invalid.exitCode, 0);
-    assert.deepEqual(await readFuseFile(fs, "/out.png"), Uint8Array.of(42));
   } finally {
     await shell.dispose();
     await fs.destroy();

@@ -1,1 +1,1 @@
-export * from "#safe-bash-ffmpeg";
+export * from "safe-bash-command-ffmpeg-wasm";

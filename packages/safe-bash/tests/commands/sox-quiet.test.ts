@@ -19,8 +19,8 @@ test("published SoX copies quietly and still reports missing inputs", async () =
     const output = await readFuseFile(fs, "/out.wav");
     assert.deepEqual(decodePcm(output), pcm);
     const missing = await shell.exec("sox -q missing.wav out.wav");
-    assert.equal(missing.exitCode, 1);
-    assert.ok(missing.stderr.includes("ENOENT"), missing.stderr);
+    assert.equal(missing.exitCode, 2);
+    assert.ok(missing.stderr.includes("No such file or directory"), missing.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
   } finally {
     await shell.dispose();

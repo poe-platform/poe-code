@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 import { sipsCommands } from "../src/commands/sips/index.js";
 
 // Lossless 16 × 12 JP2; the filename must not affect signature detection.
@@ -17,7 +17,7 @@ for (const filename of ["image.jpeg2000", "image.bin"]) {
       for (const command of [`magick ${filename} out.png`, `sips -g pixelWidth ${filename}`]) {
         const result = await shell.exec(command);
         assert.notEqual(result.exitCode, 0);
-        assert.ok(result.stderr.includes("unsupported image format"), result.stderr);
+        assert.ok(result.stderr.includes(command.startsWith("magick") ? "no decode delegate" : "unsupported image format"), result.stderr);
         assert.ok(!result.stderr.includes("WBMP"), result.stderr);
       }
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [filename]);

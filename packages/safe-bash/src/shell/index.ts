@@ -21,4 +21,4 @@ export type {
   ShellSessionState,
   ShellSessionValue,
 } from "./types.js";
-export { cloudflareWorkerLimits } from "./worker-limits.js";
+export { boundedShellLimits } from "./worker-limits.js";

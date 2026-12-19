@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { pdftoppmCommands } from "../../src/commands/pdftoppm/index.js";
 import { pdfimagesCommands } from "../../src/commands/pdfimages/index.js";
@@ -11,7 +10,7 @@ for (const name of ["pdftoppm", "pdftocairo", "pdfimages"]) {
   test(`${name} shares Shell memory admission and cleans up failed readers`, async t => {
     const { shell, fs, commands } = setup({ cwd: "/", env: { TMPDIR: "/scratch" } });
     t.after(async () => { await shell.dispose(); await fs.destroy(); });
-    shell.use(pdftoppmCommands()).use(pdfimagesCommands());
+    shell.use(pdftoppmCommands({ limits: { memoryBytes: 32 * 1024 * 1024 } })).use(pdfimagesCommands({ limits: { memoryBytes: 32 * 1024 * 1024 } }));
     const doc = PdfDocument.create();
     const image = doc.embedRgbImage(2, 2, new Uint8Array(12).fill(80));
     doc.addPage([2, 2]).drawImage(image, { x: 0, y: 0, width: 2, height: 2 });
@@ -20,7 +19,7 @@ for (const name of ["pdftoppm", "pdftocairo", "pdfimages"]) {
     const destination = name === "pdfimages" ? "/out-000.png" : "/out.png";
     await mkdirFusePath(fs, "/scratch");
     await writeFuseFile(fs, "/in.pdf", input);
-    const maximum = 17 * 1024 * 1024 + 123;
+    const maximum = 34 * 1024 * 1024 + 123;
     for (const stdin of [false, true]) {
       const args = [...flags, stdin ? "-" : "/in.pdf", "/out"];
       const script = [name, ...args].join(" ");
@@ -34,7 +33,10 @@ for (const name of ["pdftoppm", "pdftocairo", "pdfimages"]) {
       const result = await shell.exec(script, { ...options, limits: { maxMemoryBytes: maximum } });
       assert.equal(result.exitCode, 0, result.stderr);
       const output = await readFuseFile(fs, destination);
-      assert.equal(createHash("sha256").update(output).digest("hex"), "b09ac8c45bf203ff32dd17a44afd1246f341773dbd067a09b2ee7914265a89b2");
+      const image = decodePng(output);
+      assert.equal(image.width, 2);
+      assert.equal(image.height, 2);
+      assert.deepEqual(image.data, Uint8Array.from({ length: 16 }, (_, index) => index % 4 === 3 ? 255 : 80));
 
       let live = 0, reservations = 0, held = 0, cancel = false;
       let controller = new AbortController();

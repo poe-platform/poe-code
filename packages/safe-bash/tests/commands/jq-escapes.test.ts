@@ -24,7 +24,7 @@ test("jq reports undefined named backreferences", async () => {
   try {
     const result = await shell.exec(String.raw`jq -cn '"aa" | test("\\k<missing>")'`);
     assert.equal(result.stdout, "");
-    assert.match(result.stderr, /Regex failure: pattern references an undefined or open capture group/);
+    assert.ok(result.stderr.includes("Regex failure: undefined name <missing> reference"));
     assert.equal(result.exitCode, 5);
   } finally { await shell.dispose(); }
 });

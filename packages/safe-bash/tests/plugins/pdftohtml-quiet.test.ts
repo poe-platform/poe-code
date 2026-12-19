@@ -12,7 +12,7 @@ test("published pdftohtml quiet mode suppresses errors without changing status",
       const result = await shell.exec(`pdftohtml ${flag} /missing.pdf -`);
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, flag ? "" : "I/O Error: Couldn't open file '/missing.pdf'\n");
+      assert.equal(result.stderr, flag ? "" : "I/O Error: Couldn't open file '/missing.pdf': No such file or directory.\n");
     }
   } finally {
     await shell.dispose();

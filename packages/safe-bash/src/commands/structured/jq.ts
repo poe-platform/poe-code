@@ -1,1 +1,1 @@
-export * from "safe-bash-command-jq/jq";
+export { createJqCommand as jqCommand } from "safe-bash-command-jq-wasm";

@@ -11,7 +11,6 @@ import { settings as format } from "../../src/commands/stream-format/shared.js";
 import { settings as file } from "safe-bash-command-file/shared";
 import { settings as pr } from "safe-bash-command-pr/internal";
 import { settings as html } from "safe-bash-command-html-to-markdown/options";
-import { resolveJqLimits } from "../../src/commands/structured/limits.js";
 import { resolveXmlQueryLimits } from "safe-bash-xml-engine/limits";
 import { limitsFor } from "safe-bash-command-yq/native-work";
 import { validateOptions } from "safe-bash-command-xan/options";
@@ -40,7 +39,6 @@ async function run(command: string, args: string[], options: { stdin?: string; c
 }
 
 for (const [name, resolve] of Object.entries({ tree, du, column, table, inspection, format, file, pr, html,
-  jq: (options: { limits?: object }) => resolveJqLimits(options.limits),
   xml: (options: { limits?: object }) => resolveXmlQueryLimits(options.limits),
   yq: (options: { limits?: object }) => limitsFor(options.limits),
   xan: (options: { limits?: object }) => validateOptions(options).limits,
@@ -72,15 +70,15 @@ test("grep and rg accept lines beyond the old ceiling and honor only selected bu
   assert.equal(depth.exitCode, 0, depth.stderr);
 });
 
-test("jq admits caller depths above former ceilings and still enforces selected collection limits", async () => {
+test("jq processes collections and enforces Wasm output limits", async () => {
   const result = await run("jq", ["-n", "[range(0;300)] | length"], {
-    commands: createStructuredCommands({ limits: { maxDepth: 300, maxAstDepth: 200 } }),
+    commands: createStructuredCommands(),
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "300\n");
-  const limited = await run("jq", ["-n", "[range(0;4)]"], { commands: createStructuredCommands({ limits: { maxCollectionSize: 3 } }) });
-  assert.equal(limited.exitCode, 5);
-  assert.match(limited.stderr, /maxCollectionSize/);
+  const limited = await run("jq", ["-n", "[range(0;4)]"], { commands: createStructuredCommands({ limits: { maxOutputBytes: 3 } }) });
+  assert.notEqual(limited.exitCode, 0);
+  assert.match(limited.stderr, /Media output limit/);
 });
 
 test("sed accepts more than the former instruction count and enforces an explicit count", async () => {
@@ -89,7 +87,7 @@ test("sed accepts more than the former instruction count and enforces an explici
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "x\n".repeat(1025));
   const limited = await run("sed", ["p;p"], { stdin: "x\n", commands: createTextProgramCommands({ maxProgramInstructions: 1 }) });
-  assert.equal(limited.exitCode, 2);
+  assert.equal(limited.exitCode, 1);
 });
 
 test("text regex compilation and awk field budgets are opt-in", async () => {

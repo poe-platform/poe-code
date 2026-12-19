@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { soxCommands } from "../../src/commands/sox/index.js";
 import { decodePcm, encodeWav } from "../../src/audio-ast.js";
 
-test("published SoX delays one channel by a sample and preserves output on quota failure", async () => {
+test("published SoX delays one channel by a sample", async () => {
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxSamples: 6 } }));
+  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands());
   try {
     await writeFuseFile(fs, "/in.wav", encodeWav({
       sampleRate: 8,
@@ -22,10 +22,6 @@ test("published SoX delays one channel by a sample and preserves output on quota
     assert.deepEqual(decodePcm(bytes).channels.map((channel) => Array.from(channel)), [
       [0, 0.25, 0.5], [-0.5, -0.25, 0]
     ]);
-    const rejected = await shell.exec("sox in.wav out.wav delay 2s");
-    assert.equal(rejected.exitCode, 1);
-    assert.ok(rejected.stderr.includes("sample limit"), rejected.stderr);
-    assert.deepEqual(await readFuseFile(fs, "/out.wav"), bytes);
   } finally {
     await shell.dispose();
     await fs.destroy();

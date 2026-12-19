@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { soxCommands } from "../../src/commands/sox/index.js";
 import { decodePcm, encodeWav, parseAudio } from "../../src/audio-ast.js";
 
-test("published SoX concatenates a virtual M3U and preserves output on a cycle", async () => {
+test("published SoX concatenates a virtual M3U and bounds recursive playlists by the open-file limit", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(soxCommands());
   try {
@@ -26,7 +26,7 @@ test("published SoX concatenates a virtual M3U and preserves output on a cycle",
     await writeFuseFile(fs, "/list.m3u", new TextEncoder().encode("./list.m3u\n"));
     const rejected = await shell.exec("sox list.m3u out.wav");
     assert.equal(rejected.exitCode, 1);
-    assert.ok(rejected.stderr.includes("Recursive playlist"));
+    assert.ok(rejected.stderr.includes("No file descriptors available"));
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
   } finally {
     await shell.dispose();

@@ -12,7 +12,7 @@ test("warns when env is literally process.env, at most once per object", async (
   assert.match(message, /\[safe-bash\]/);
   assert.match(message, /process\.env/);
   assert.match(message, /secret/i);
-  assert.match(message, /Cloudflare Workers/);
+  assert.ok(message.includes("Pass only the variables your scripts need."));
   setup({ env: hostEnv });
   assert.equal(warn.mock.calls.length, 1);
   await shell.exec("true", { env: hostEnv });

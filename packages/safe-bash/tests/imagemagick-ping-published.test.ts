@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { encodeImage } from "@poe-code/image-ast/portable";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 test("bundled ImageMagick supports conversion ping and preserves output on rejection", async () => {
     const fs = createMemoryFuseFileSystem();
@@ -23,9 +23,10 @@ test("bundled ImageMagick supports conversion ping and preserves output on rejec
         const oversized = new Uint8Array(65537);
         oversized.set(data);
         await writeFuseFile(fs, "/large.png", oversized);
+        shell.use(imagemagickCommands({ replace: true, limits: { maxInputBytes: 1 } }));
         const rejected = await shell.exec("magick -ping /large.png -format '%w %h' info:/out.txt");
         assert.notEqual(rejected.exitCode, 0);
-        assert.ok(rejected.stderr.includes("input byte limit"), rejected.stderr);
+        assert.ok(rejected.stderr.includes("Media input limit"), rejected.stderr);
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.txt")), "keep");
     } finally {
         await shell.dispose();

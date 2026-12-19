@@ -23,6 +23,6 @@ test("pdftohtml -nomerge reaches the bundled renderer through shell redirection"
     assert.ok(separate.includes("First</p>"));
     assert.ok(separate.includes("Second</p>"));
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    await assert.rejects(readFuseDirectory(fs, "/scratch"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

@@ -4,21 +4,17 @@ import { test } from "node:test";
 import { PdfDocument, decodePdfString, dictGet } from "@poe-code/pdf-ast";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell, createMemoryFuseFileSystem, qpdfCommands } from "../../src/index.js";
-import { runQpdfCli, runQpdfCliSync } from "../../src/commands/qpdf/index.js";
 
 for (const fixture of ["input", "nop", "reversed", "shared"]) {
-  for (const route of ["shell", "async", "sync"]) {
-    test(`qpdf preserves same-page annotation relationships through ${route}: ${fixture}`, async () => {
+    test(`qpdf preserves same-page annotation relationships through the shell: ${fixture}`, async () => {
       const bytes = await readFile(new URL(`../fixtures/annotation-associations/${fixture}.pdf`, import.meta.url));
       const fs = createMemoryFuseFileSystem();
       const shell = new Shell({ fs }).use(qpdfCommands());
-      const files = new Map<string, Uint8Array>([["/input.pdf", bytes]]);
       async function copy(input: string, pages: string, output: string) {
         const args = [input, "--pages", ".", pages, "--", output];
-        const result = route === "shell" ? await shell.exec(`qpdf ${args.join(" ")}`)
-          : route === "async" ? await runQpdfCli(args, files) : runQpdfCliSync(args, files);
+        const result = await shell.exec(`qpdf ${args.join(" ")}`);
         assert.equal(result.exitCode, 0, result.stderr);
-        return route === "shell" ? readFuseFile(fs, output) : files.get(output)!;
+        return readFuseFile(fs, output);
       }
       function verify(output: Uint8Array, count: number) {
         const document = PdfDocument.load(output), identities = new Set<number>();
@@ -68,5 +64,4 @@ for (const fixture of ["input", "nop", "reversed", "shared"]) {
         await fs.destroy();
       }
     });
-  }
 }

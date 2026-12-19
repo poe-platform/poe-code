@@ -16,7 +16,7 @@ it("preserves published pdfseparate diagnostics and successful page extraction t
     const help = await shell.exec("pdfseparate --help 2>/help.txt");
     assert.deepEqual([help.exitCode, help.stdout, help.stderr], [0, "", ""]);
     const text = new TextDecoder().decode(await readFuseFile(fs, "/help.txt"));
-    assert.ok(text.startsWith("pdfseparate version 24.08.0\nCopyright 2005-2024 The Poppler Developers"));
+    assert.ok(text.startsWith("pdfseparate version 26.12.0\nCopyright 2005-2026 The Poppler Developers"));
     assert.ok(text.includes("  -l <int>       : last page to extract\n"));
     const invalid = await shell.exec("pdfseparate -f 20 -l 30 /in.pdf /page-%d.pdf");
     assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [99, "", "Internal Error: Illegal pageNo: 20(3)\n"]);
@@ -27,6 +27,6 @@ it("preserves published pdfseparate diagnostics and successful page extraction t
     assert.equal(output.pageCount, 1);
     assert.equal(output.getPage(0).getSize().width, 103);
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+    await assert.rejects(readFuseDirectory(fs, "/tmp"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

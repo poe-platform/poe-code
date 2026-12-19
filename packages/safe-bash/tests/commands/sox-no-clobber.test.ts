@@ -21,7 +21,7 @@ test("published SoX creates new output and refuses to clobber virtual files", as
     const sentinel = encodeWav({ sampleRate: 8, channels: [Float64Array.of(0.125)] }, { bitsPerSample: 16 });
     await writeFuseFile(fs, "/out.wav", sentinel);
     const refused = await shell.exec("sox --no-clobber in.wav out.wav");
-    assert.equal(refused.exitCode, 1);
+    assert.equal(refused.exitCode, 2);
     assert.equal(refused.stdout, "");
     assert.ok(refused.stderr.includes("already exists"), refused.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), sentinel);

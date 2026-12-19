@@ -1,6 +1,6 @@
 import { createGhCommands, ghMetadata } from "./lazy-gh.js";
 import { validatePandocOptions } from "safe-bash-command-pandoc/options";
-import { resolveFfprobeLimits } from "#safe-bash-ffprobe-options";
+import { mediaWasmLimits } from "safe-bash-media-wasm";
 import { createSoxCommand } from "./commands/sox/index.js";
 import { createSoxiCommand } from "./commands/soxi/index.js";
 import {
@@ -77,7 +77,7 @@ export type { FfmpegCommandPair } from "./commands/ffmpeg/index.js";
 type ffprobeModule = typeof import("./commands/ffprobe/index.js");
 const loadffprobe = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/ffprobe/index.js"));
 export const createFfprobeCommands: ffprobeModule["createFfprobeCommands"] = (options = {}) => {
-  resolveFfprobeLimits(options.limits);
+  mediaWasmLimits(options.limits);
   return createLazyCommands([ffmpegMetadata[1]], async () => {
     const module = await loadffprobe();
     return () => module.createFfprobeCommands(options);
@@ -262,24 +262,24 @@ const loadpdfinfo = /* @__PURE__ */ createLazyCommandLoader(() => import("./comm
 const pdfinfoMetadata = [
   {
     name: "pdfinfo",
-    description: "Extract PDF metadata, page boxes, encryption, and structure via @poe-code/pdf-ast"
+    description: "Extract PDF metadata, page boxes, encryption, and structure with upstream Poppler WebAssembly"
   },
   {
     name: "pdfunite",
-    description: "Merge multiple PDF documents into a single PDF via @poe-code/pdf-ast"
+    description: "Merge multiple PDF documents into a single PDF with upstream Poppler WebAssembly"
   },
   {
     name: "pdfseparate",
-    description: "Split PDF pages into individual PDF files via @poe-code/pdf-ast"
+    description: "Split PDF pages into individual PDF files with upstream Poppler WebAssembly"
   },
   {
     name: "pdffonts",
-    description: "List fonts used in a PDF document via @poe-code/pdf-ast"
+    description: "List fonts used in a PDF document with upstream Poppler WebAssembly"
   },
   {
     name: "pdfdetach",
     description:
-      "List and extract embedded file attachments from PDF documents via @poe-code/pdf-ast"
+      "List and extract embedded file attachments from PDF documents with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdfinfoCommand: pdfinfoModule["createPdfinfoCommand"] = (...args) => {
@@ -307,11 +307,11 @@ const loadpdftotext = /* @__PURE__ */ createLazyCommandLoader(() => import("./co
 const pdftotextMetadata = [
   {
     name: "pdftotext",
-    description: "Extract PDF text, layout, XHTML bounding boxes, and TSV via @poe-code/pdf-ast"
+    description: "Extract PDF text, layout, XHTML bounding boxes, and TSV with upstream Poppler WebAssembly"
   },
   {
     name: "pdftohtml",
-    description: "Convert PDF pages into HTML or XML layout documents via @poe-code/pdf-ast"
+    description: "Convert PDF pages into HTML or XML layout documents with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdftotextCommand: pdftotextModule["createPdftotextCommand"] = (...args) => {
@@ -343,7 +343,7 @@ const loadpdfimages = /* @__PURE__ */ createLazyCommandLoader(() => import("./co
 const pdfimagesMetadata = [
   {
     name: "pdfimages",
-    description: "List and extract embedded images from PDF pages via @poe-code/pdf-ast"
+    description: "List and extract embedded images from PDF pages with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdfimagesCommand: pdfimagesModule["createPdfimagesCommand"] = (...args) => {
@@ -375,11 +375,11 @@ const loadpdftoppm = /* @__PURE__ */ createLazyCommandLoader(() => import("./com
 const pdftoppmMetadata = [
   {
     name: "pdftoppm",
-    description: "Render PDF pages to PNG, PPM, PGM, PBM, or SVG via @poe-code/pdf-ast"
+    description: "Render PDF pages to PNG, JPEG, TIFF, PPM, PGM, or PBM with upstream Poppler WebAssembly"
   },
   {
     name: "pdftocairo",
-    description: "Render PDF pages to PNG, JPEG, TIFF, PDF, PS, EPS, or SVG via @poe-code/pdf-ast"
+    description: "Render PDF pages to PNG, JPEG, TIFF, PDF, PS, EPS, or SVG with upstream Poppler WebAssembly"
   }
 ] as const;
 export const createPdftoppmCommand: pdftoppmModule["createPdftoppmCommand"] = (...args) => {
@@ -437,7 +437,7 @@ const qpdfMetadata = [
   {
     name: "qpdf",
     description:
-      "Structural PDF inspection, encryption, page selection, and transformation via @poe-code/pdf-ast"
+      "Structural PDF inspection, encryption, page selection, and transformation with upstream QPDF WebAssembly"
   }
 ] as const;
 export const createQpdfCommand: qpdfModule["createQpdfCommand"] = (...args) => {

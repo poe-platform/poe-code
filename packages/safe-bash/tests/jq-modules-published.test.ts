@@ -9,7 +9,7 @@ test("bundled jq loads virtual default libraries, JSON imports and metadata", as
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   await mkdirFusePath(fs, "/home/user/.jq/nested/a", { recursive: true });
-  await writeFuseFile(fs, "/home/user/.jq/nested/a/a.jq", new TextEncoder().encode('module {description:"demo"}; import "values" as $d; def value: $d::d[0].answer;'));
+  await writeFuseFile(fs, "/home/user/.jq/nested/a/a.jq", new TextEncoder().encode('module {description:"demo"}; import "values" as $d {search:"./"}; def value: $d::d[0].answer;'));
   await writeFuseFile(fs, "/home/user/.jq/nested/a/values.json", new TextEncoder().encode('{"answer":42}'));
   let stdout = "";
   let stderr = "";

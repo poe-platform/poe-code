@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../../src/shell/index.js";
-import { imagemagickCommands } from "../../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../../src/commands/imagemagick/index.js";
 
 const cases = [
   { depth: 2, hex: "00030002000240000201000000ff00001c00b000", colors: [255,170,0,85,0,255].map(value => [value,value,value]) },

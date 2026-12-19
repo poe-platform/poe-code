@@ -23,10 +23,10 @@ test("published SoX converts long format options and inspects the resulting audi
     assert.equal(total.exitCode, 0, total.stderr);
     assert.equal(total.stdout, "0.000750\n");
     assert.equal(total.stderr, "");
-    const rejected = await shell.exec("sox out.wav --channels=65 out.wav");
-    assert.equal(rejected.exitCode, 1);
-    assert.equal(rejected.stdout, "");
-    assert.match(rejected.stderr, /Channel limit exceeded/);
+    const expanded = await shell.exec("sox out.wav --channels=65 many.wav");
+    assert.equal(expanded.exitCode, 0, expanded.stderr);
+    assert.equal(expanded.stdout, "");
+    assert.equal(decodePcm(await readFuseFile(fs, "/many.wav")).channels.length, 65);
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
   } finally {
     await shell.dispose();

@@ -19,8 +19,8 @@ command subpaths:
 - `@poe-platform/safe-bash/commands/iconv`
 
 They are also re-exported from `poe-code/safe-bash` and
-`@poe-platform/safe-bash`. The export maps include type, Node import, browser,
-and workerd routes; this describes repository wiring, not installed-package
+`@poe-platform/safe-bash`. The export maps include type, Node import,
+and browser routes; this describes repository wiring, not installed-package
 availability or a real-browser qualification.
 
 `createAgentCommands()` includes `iconv` by default, and `agentCommands()`

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 for (const alpha of [false, true]) test(`bundled magick round-trips uncompressed ${alpha ? "RGBA" : "RGB"} DDS`, async () => {
   const fs = createMemoryFuseFileSystem();
@@ -15,7 +15,7 @@ for (const alpha of [false, true]) test(`bundled magick round-trips uncompressed
     await writeFuseFile(fs, "/input.rgba", pixels);
     for (const command of [
       "magick -size 3x2 -depth 8 rgba:/input.rgba PNG32:/input.png",
-      `magick /input.png ${alpha ? "" : "-alpha off "}/output.dds`,
+      `magick /input.png ${alpha ? "" : "-alpha off "}-define dds:compression=none /output.dds`,
       "magick /output.dds /back.png",
       "magick /back.png -depth 8 rgba:/back.rgba"
     ]) {

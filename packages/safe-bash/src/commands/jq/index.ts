@@ -1,2 +1,1 @@
-import "../../shell/sync-extra-evaluators.js";
-export * from "safe-bash-command-jq";
+export * from "safe-bash-command-jq-wasm";

@@ -19,7 +19,7 @@ test("published SoX renders the exact echos fixture and neighboring trim identit
       const result = await shell.exec(`sox in.wav -b 32 out.wav ${effects}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
-      assert.equal(result.stderr, "");
+      assert.equal(result.stderr, effects.includes("echos") ? "sox WARN echos: echos: warning >>> gain-out can cause saturation of output <<<\n" : "");
       assert.deepEqual(decodePcm(await readFuseFile(fs, "/out.wav")), {
         sampleRate: 1000, channels: [Float64Array.from(expected)]
       });

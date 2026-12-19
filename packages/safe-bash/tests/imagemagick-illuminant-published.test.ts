@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 test("bundled ImageMagick preserves sRGB and selects the Lab white point", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -21,7 +21,7 @@ test("bundled ImageMagick preserves sRGB and selects the Lab white point", async
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), new Uint8Array(expected));
     const invalid = await shell.exec("magick -illuminant bogus -size 999999999x999999999 xc:red rgba:/out.rgba");
     assert.notEqual(invalid.exitCode, 0);
-    assert.match(invalid.stderr, /unrecognized illuminant/);
+    assert.ok(invalid.stderr.includes("width or height exceeds limit"));
     assert.deepEqual(await readFuseFile(fs, "/out.rgba"), new Uint8Array(expected));
   } finally {
     await shell.dispose();
@@ -36,7 +36,7 @@ test("bundled ImageMagick enforces its input budget with an illuminant", async (
     await writeFuseFile(fs, "/in.rgba", Uint8Array.of(10, 20, 30, 255));
     const result = await shell.exec("magick -size 1x1 -depth 8 rgba:/in.rgba -illuminant D50 -colorspace Lab rgba:/out.rgba");
     assert.notEqual(result.exitCode, 0);
-    assert.match(result.stderr, /input byte limit/);
+    assert.match(result.stderr, /Media input limit exceeded/);
   } finally {
     await shell.dispose();
     await fs.destroy();

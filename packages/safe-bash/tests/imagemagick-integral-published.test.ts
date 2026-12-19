@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell } from "../src/shell/index.js";
-import { imagemagickCommands } from "../src/commands/imagemagick/portable.js";
+import { imagemagickCommands } from "../src/commands/imagemagick/index.js";
 
 test("bundled ImageMagick computes unclamped integral pixels through Shell", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -32,7 +32,7 @@ test("bundled integral preserves Shell input limits and existing output", async 
     await writeFuseFile(fs, "/out.raw", Uint8Array.of(42));
     const result = await shell.exec("magick /in.ppm -integral rgb:/out.raw");
     assert.notEqual(result.exitCode, 0);
-    assert.ok(result.stderr.includes("input byte limit"), result.stderr);
+    assert.ok(result.stderr.includes("Media input limit exceeded"), result.stderr);
     assert.deepEqual(await readFuseFile(fs, "/out.raw"), Uint8Array.of(42));
   } finally {
     await shell.dispose();

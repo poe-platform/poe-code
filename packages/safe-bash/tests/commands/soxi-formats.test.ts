@@ -20,11 +20,11 @@ test("published soxi inspects compressed WAV and VOC through shell redirection",
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/info.txt")), "IMA ADPCM\nUnsigned Integer PCM\n");
     assert.deepEqual(await readFuseFile(fs, "/a.wav"), wav);
     assert.deepEqual(await readFuseFile(fs, "/a.voc"), voc);
-    await writeFuseFile(fs, "/bad.voc", voc.subarray(0, voc.length - 2));
+    await writeFuseFile(fs, "/bad.voc", voc.subarray(0, 10));
     const invalid = await shell.exec("soxi bad.voc");
-    assert.equal(invalid.exitCode, 1);
+    assert.notEqual(invalid.exitCode, 0);
     assert.equal(invalid.stdout, "");
-    assert.match(invalid.stderr, /Truncated/);
+    assert.ok(invalid.stderr.includes("VOC"), invalid.stderr);
   } finally {
     await shell.dispose();
     await fs.destroy();

@@ -9,7 +9,7 @@ test("mktemp and compression staging browser graphs need no Node crypto", async 
   const result = await build({
     entryPoints: ["metadata/mktemp.ts", "bytes/compression/files.ts"].map(entry => fileURLToPath(new URL(`../../src/commands/${entry}`, import.meta.url))),
     outdir: "out/issue-672-random-graph", bundle: true, write: false, metafile: true,
-    platform: "browser", format: "esm", target: "es2022", conditions: ["workerd", "worker", "browser"],
+    platform: "browser", format: "esm", target: "es2022", conditions: [ "worker", "browser"],
     external: ["@poe-code/safe-fs", ...peers], loader: { ".wasm": "binary" },
     alias: { "node:path": platform, "node:stream/web": platform }, inject: [platform], logLevel: "silent",
   });

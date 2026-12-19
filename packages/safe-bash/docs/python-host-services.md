@@ -53,8 +53,7 @@ CPU-only Python. The bundled `poe_llm` and `poe_shell` libraries also support co
 Their adapter starts bounded host jobs and yields between readiness checks with
 a 1–16 ms backoff; cancelling a guest task aborts its specific host job. It does
 not poll synchronously or reenter a suspended interpreter. Use
-`pyodide.ffi.run_sync(main())` from an ordinary Python file; this suspension
-boundary and exception translation are exercised in real workerd.
+`pyodide.ffi.run_sync(main())` from an ordinary Python file.
 
 `run` supports literal argv or explicit `shell=True` script parsing, input bytes
 or text, cwd, explicit child environments, UTF-8 text output, `check` and a positive
@@ -145,6 +144,3 @@ The asynchronous Node worker protocol is unchanged and does not install these
 capabilities. Use an explicit asynchronous executor supporting `start.host`.
 Static module source ships with the package and uses the authenticated JSPI asset
 recipe; it requires no pip downloads or runtime JS/Wasm compilation.
-
-Qualification of this API in the existing deployed Cloudflare tool Worker and
-hosted CI is still required. A local workerd test does not establish that delivery.

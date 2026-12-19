@@ -17,13 +17,13 @@ test("published PDF commands retain font and Cairo quality controls", async () =
     assert.equal(disabled.stdout, "");
     assert.equal(disabled.stderr, "Syntax Error: Couldn't create a font for 'Helvetica'\n");
     assert.ok(decodePng(await readFuseFile(fs, "/disabled.png")).data.every(value => value === 255));
-    for (const mode of ["gray", "subpixel"]) {
+    for (const mode of ["gray", "none"]) {
       const result = await shell.exec(`pdftocairo -png -r 72 -singlefile -antialias ${mode} /text.pdf /${mode}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
     assert.notDeepEqual(decodePng(await readFuseFile(fs, "/gray.png")).data,
-      decodePng(await readFuseFile(fs, "/subpixel.png")).data);
+      decodePng(await readFuseFile(fs, "/none.png")).data);
   } finally { await shell.dispose(); await fs.destroy(); }
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { hereDocumentWords, parseShell, parseShellInputUnit, parseShellUnit } from "../../src/shell/parser.js";
 import { ParseBudget } from "../../src/shell/parse-budget.js";
 import { ShellLimitError, ShellSyntaxError } from "../../src/shell/types.js";
-import { cloudflareWorkerLimits } from "../../src/shell/worker-limits.js";
+import { boundedShellLimits } from "../../src/shell/worker-limits.js";
 import { shellValueBytes } from "../../src/contracts/value.js";
 
 const parseLimit = (error: unknown): boolean => error instanceof ShellLimitError && error.limit === "maxParseUnits";
@@ -67,7 +67,7 @@ test("legacy parser arguments and syntax diagnostics remain compatible", () => {
   for (const maxParseUnits of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => parseShell(":", 0, { maxParseUnits }), RangeError);
   }
-  assert.equal(cloudflareWorkerLimits.maxParseUnits, 65_536);
+  assert.equal(boundedShellLimits.maxParseUnits, 65_536);
 });
 
 test("input units and incomplete attempts retain their shared charges", () => {

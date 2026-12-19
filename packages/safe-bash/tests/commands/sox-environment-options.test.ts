@@ -15,7 +15,7 @@ test("published SoX honors virtual SOX_OPTS before explicit command arguments", 
     await writeFuseFile(fs, "/in.wav", encodeWav(pcm, { bitsPerSample: 16 }));
     await writeFuseFile(fs, "/out.wav", sentinel);
     const protectedCopy = await shell.exec("SOX_OPTS=--no-clobber sox in.wav out.wav");
-    assert.equal(protectedCopy.exitCode, 1);
+    assert.equal(protectedCopy.exitCode, 2);
     assert.equal(protectedCopy.stdout, "");
     assert.ok(protectedCopy.stderr.includes("already exists"));
     assert.deepEqual(await readFuseFile(fs, "/out.wav"), sentinel);

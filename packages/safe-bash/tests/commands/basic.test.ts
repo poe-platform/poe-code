@@ -6,7 +6,7 @@ import test from "node:test";
 import { escapeBytes } from "../../src/commands/internal.js";
 import { CommandRegistry, createCommandArguments, toByteSource } from "../../src/contracts/index.js";
 import { shellValueFromBytes, type ShellValue } from "../../src/contracts/value.js";
-import { Shell, ShellLimitError, cloudflareWorkerLimits } from "../../src/shell/index.js";
+import { Shell, ShellLimitError, boundedShellLimits } from "../../src/shell/index.js";
 import { formatPrintf, printfCommand } from "../../src/commands/basic.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
@@ -41,7 +41,7 @@ for (const raw of [false, true]) {
 for (const assignment of [false, true]) test(`Worker printf${assignment ? " -v" : ""} yields during malformed formats under a 30 ms CPU limit`, async t => {
   let now = 0, writes = 0;
   t.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: (await fixture()), limits: { ...cloudflareWorkerLimits, maxCpuMs: 30 } });
+  const shell = new Shell({ fs: (await fixture()), limits: { ...boundedShellLimits, maxCpuMs: 30 } });
   shell.register(printfCommand);
   let advance: ReturnType<typeof setImmediate> | undefined;
   shell.use(async (_context, next) => {

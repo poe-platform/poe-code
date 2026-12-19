@@ -37,7 +37,6 @@ on:
       - tests/integration/overlay-file-commands.test.ts
       - tests/integration/safe-bash-command-exports.test.ts
       - scripts/package-safe-bash-consumers.test.ts
-      - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
       - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
       - packages/safe-bash/scripts/typecheck.mjs
@@ -101,7 +100,6 @@ on:
       - tests/integration/overlay-file-commands.test.ts
       - tests/integration/safe-bash-command-exports.test.ts
       - scripts/package-safe-bash-consumers.test.ts
-      - scripts/workerd-safe-bash.test.ts
       - packages/safe-bash/scripts/*.test.mjs
       - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
       - packages/safe-bash/scripts/typecheck.mjs

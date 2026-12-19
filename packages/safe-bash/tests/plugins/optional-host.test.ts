@@ -56,7 +56,6 @@ test("optional host follows the package boundary", async () => {
   const manifest = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as { exports: Record<string, unknown> };
   assert.deepEqual(manifest.exports["./optional-host"], {
     types: "./dist/optional-host.d.ts",
-    workerd: "./dist/optional-host.browser.js",
     browser: "./dist/optional-host.browser.js",
     import: "./dist/optional-host.js",
   });

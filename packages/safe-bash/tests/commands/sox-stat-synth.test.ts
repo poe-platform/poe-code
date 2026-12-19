@@ -33,7 +33,7 @@ test("published SoX synthesizes separate channels and reports their levels", asy
     const rejected = await shell.exec("sox -r 8000 -n tone.wav synth 0.01 sine 0/1000");
     assert.equal(rejected.exitCode, 1);
     assert.equal(rejected.stdout, "");
-    assert.ok(rejected.stderr.includes("positive frequencies"));
+    assert.ok(rejected.stderr.includes("invalid frequency for exponential sweep"));
     assert.deepEqual(await readFuseFile(fs, "/tone.wav"), output);
   } finally {
     await shell.dispose();

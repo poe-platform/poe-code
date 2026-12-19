@@ -12,11 +12,11 @@ test("SoX preserves SIGPIPE and pipeline statuses when downstream closes", async
     await writeFuseFile(fs, "/in.wav", encodeWav({
       sampleRate: 8, channels: [Float64Array.from([0.25, 0.5, -0.25, -0.5])]
     }));
-    const result = await shell.exec("set -o pipefail; sox in.wav - | true");
+    const result = await shell.exec("set -o pipefail; sox in.wav -t wav - | true");
     assert.equal(result.exitCode, 141);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    const status = await shell.exec('sox in.wav - | true; say "${PIPESTATUS[@]}"');
+    const status = await shell.exec('sox in.wav -t wav - | true; say "${PIPESTATUS[@]}"');
     assert.equal(status.stdout, "141 0\n");
     assert.equal(status.stderr, "");
     const next = await shell.exec("sox --i -r in.wav");

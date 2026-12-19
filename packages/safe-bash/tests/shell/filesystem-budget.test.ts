@@ -7,7 +7,7 @@ import { CommandRegistry, type FuseFileSystem, type FuseFileHandle, type ByteSou
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
-import { cloudflareWorkerLimits } from "../../src/shell/worker-limits.js";
+import { boundedShellLimits } from "../../src/shell/worker-limits.js";
 import {scopeFuseFileSystem, readFuseFileStream} from "@poe-code/safe-fs";
 
 const encoder = new TextEncoder();
@@ -77,7 +77,7 @@ function observeAdmissions(context: TestContext) {
 
 test("filesystem operation profiles and nonnegative safe-integer validation", () => {
   assert.equal(Reflect.get(resolveLimits(), "maxFileSystemOperations"), Infinity);
-  assert.equal(Reflect.get(cloudflareWorkerLimits, "maxFileSystemOperations"), 10_000);
+  assert.equal(Reflect.get(boundedShellLimits, "maxFileSystemOperations"), 10_000);
   for (const value of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => resolveLimits({ maxFileSystemOperations: value }), RangeError);
   }
@@ -465,7 +465,7 @@ test("Worker profile bounds guest pathname components before default device file
   const fs = createMemoryFuseFileSystem();
   const lookup = context.mock.method(fs, "lookup");
   const { createStandardCommands } = await import("../../src/commands/index.js");
-  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), limits: cloudflareWorkerLimits });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), limits: boundedShellLimits });
   context.after(() => shell.dispose());
   const result = await shell.exec('x=a/; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do x="$x$x"; done; cat "/$x"');
   assert.equal(result.exitCode, 1);

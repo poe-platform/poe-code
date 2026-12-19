@@ -32,7 +32,7 @@ test("published JPEG commands preserve Poppler's invalid-option policies", async
     assert.equal(valid.stderr, "");
     assert.deepEqual((await readFuseFile(fs, "/out.jpg")).slice(0, 2), Uint8Array.of(255, 216));
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    await assert.rejects(readFuseDirectory(fs, "/scratch"), { code: "ENOENT" });
   } finally {
     await shell.dispose();
     await fs.destroy();

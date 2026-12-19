@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mp4Ast, image2Ast } from "@poe-code/mp4-ast";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { allMediaAsts, ffmpegCommands } from "../src/commands/ffmpeg/portable.js";
+import { ffmpegCommands } from "../src/commands/ffmpeg/index.js";
 
 test("bundled ffmpeg removes and replaces MOV fragmentation flags", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
-  const asts = allMediaAsts();
-  const mp4 = asts.find(ast => ast.id === "mp4")!;
-  const image2 = asts.find(ast => ast.id === "image2")!;
+  const mp4 = mp4Ast();
+  const image2 = image2Ast();
   const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   const input = mp4.serialize(image2.parse(image), { videoCodec: "copy" });
   const packets = mp4.parse(input).tracks[0]!.samples.map(sample => new Uint8Array(sample.data));

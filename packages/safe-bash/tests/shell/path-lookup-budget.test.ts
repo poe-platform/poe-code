@@ -10,7 +10,7 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { resolveLimits } from "../../src/shell/runtime.js";
-import { cloudflareWorkerLimits } from "../../src/shell/worker-limits.js";
+import { boundedShellLimits } from "../../src/shell/worker-limits.js";
 import { PathLookup } from "../../src/shell/path-lookup.js";
 import { InvocationScope } from "../../src/shell/cleanup.js";
 
@@ -97,7 +97,7 @@ test("PATH lookup caches positive metadata but rechecks executable access", asyn
 test("PATH component defaults, overrides and expansion admission stay independent", async context => {
   assert.equal(resolveLimits().maxPathComponents, Infinity);
   assert.equal(resolveLimits({ maxPathComponents: Infinity }).maxPathComponents, Infinity);
-  assert.equal(cloudflareWorkerLimits.maxPathComponents, 64);
+  assert.equal(boundedShellLimits.maxPathComponents, 64);
   assert.equal(resolveLimits().maxFileSystemOperations, Infinity);
   for (const maximum of [-1, 0.5, NaN]) assert.throws(() => resolveLimits({ maxPathComponents: maximum }), RangeError);
   const { fs, shell } = fixture(context, "/first:/second:/third");
@@ -125,7 +125,7 @@ test("PATH cap counts consulted components, not unused trailing directories", as
 test("PATH search and pathname component quotas are independent", async context => {
   assert.equal(resolveLimits().maxPathnameComponents, Infinity);
   assert.equal(resolveLimits({ maxPathnameComponents: Infinity }).maxPathnameComponents, Infinity);
-  assert.equal(cloudflareWorkerLimits.maxPathnameComponents, 64);
+  assert.equal(boundedShellLimits.maxPathnameComponents, 64);
   for (const maximum of [-1, 0.5, NaN]) assert.throws(() => resolveLimits({ maxPathnameComponents: maximum }), RangeError);
   const { fs, shell } = fixture(context, "/nested/bin:/unused");
   await mkdirFusePath(fs, "/nested/bin", { recursive: true });
@@ -179,7 +179,7 @@ test("Worker pathname quota enforces configured boundaries and permits explicit 
   const root = await core.getattr(core.root);
   const stat = context.mock.method(core, "lookup", async () => ({ ino: core.root, attr: root }));
   context.mock.method(core, "forget", async () => {});
-  const shell = new Shell({ fs: fs, deviceView: "provided", limits: cloudflareWorkerLimits });
+  const shell = new Shell({ fs: fs, deviceView: "provided", limits: boundedShellLimits });
   context.after(() => shell.dispose());
   shell.register({ name: "probe", async execute({ fs, args }) { await statFusePath(fs, args[0]!); return { exitCode: 0 }; } });
   const path = (components: number) => `/${Array.from({ length: components }, () => "d").join("/")}`;

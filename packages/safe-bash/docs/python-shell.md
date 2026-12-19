@@ -16,7 +16,7 @@ shell.use(pythonCommands({
 Host capabilities require an asynchronous executor. The shared-memory Worker
 transport is rejected for capability calls; there is no Atomics.wait fallback.
 Both launchers still bundle the modules, and existing Node filesystem execution
-remains available. The qualified suspension boundary is Pyodide/JSPI in workerd.
+remains available. The suspension boundary uses Pyodide/JSPI.
 
 The native capability carries JSON data, never host credentials or service object
 proxies. Its scope ends with the Python invocation. These examples require the

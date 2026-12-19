@@ -46,8 +46,8 @@ for executor termination before retiring the filesystem service; the service
 then releases any remaining handles even when executor termination failed.
 Already-admitted cooperative I/O must settle before its descriptor is released.
 
-This seam does not by itself qualify Cloudflare managed Python or a custom JSPI
-build. Those hosts still need real native-syscall/import/stdio and artifact tests.
+This seam does not by itself qualify a custom JSPI build. Those hosts still need
+real native-syscall/import/stdio and artifact tests.
 JSPI suspension does not preempt CPU-only loops, and a cooperative AbortSignal
 does not establish the untrusted-execution profile tracked separately in issue 750.
 

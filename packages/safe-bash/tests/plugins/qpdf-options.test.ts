@@ -13,7 +13,7 @@ test("bundled qpdf rejects an invalid stream mode without overwriting the destin
     const result = await shell.exec("qpdf --empty --stream-data=invalid /out.pdf");
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "qpdf: invalid stream-data mode invalid\n");
+    assert.ok(result.stderr.includes("qpdf: --stream-data must be given as --stream-data={compress,preserve,uncompress}"));
     assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original);
     const valid = await shell.exec("qpdf --empty --stream-data=preserve /out.pdf");
     assert.equal(valid.exitCode, 0, valid.stderr);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument, cosArray, cosDict, cosName, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -17,7 +17,7 @@ it("keeps Poppler attachment numbers through shell execution and substitution", 
   dictSet(root, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray([cosString("key"), tree!]) }) }));
   dictSet(root, "AF", cosArray([catalog!, tree!]));
   dictSet(page.pageDict, "AF", cosArray([associated!]));
-  dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: annotation! })]));
+  dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), Rect: cosArray([0, 0, 20, 20].map(value => cosNumber(value))), FS: annotation! })]));
   const input = doc.save(), fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(pdfinfoCommands()).use(printfCommands());
   try {
@@ -33,6 +33,6 @@ it("keeps Poppler attachment numbers through shell execution and substitution", 
     assert.deepEqual([ignored.exitCode, ignored.stdout, ignored.stderr], [99, "", "Command Line Error: Invalid file name\n"]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/saved")), "annotation");
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+    await assert.rejects(readFuseDirectory(fs, "/tmp"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

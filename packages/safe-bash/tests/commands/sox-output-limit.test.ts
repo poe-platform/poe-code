@@ -6,10 +6,10 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { soxCommands } from "../../src/commands/sox/index.js";
 import { decodePcm, encodeWav } from "../../src/audio-ast.js";
 
-for (const maxOutputBytes of [51, 52]) {
-  test(`published SoX enforces the exact WAV output cap ${maxOutputBytes}`, async () => {
+for (const maxFileBytes of [1, 512]) {
+  test(`published SoX enforces the virtual file-write budget ${maxFileBytes}`, async () => {
     const fs = createMemoryFuseFileSystem();
-    const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxOutputBytes } }));
+    const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxFileBytes } }));
     const pcm = { sampleRate: 8, channels: [new Float64Array([0.25, 0.5, -0.25, -0.5])] };
     const previous = Uint8Array.of(1, 2, 3);
     try {
@@ -17,10 +17,10 @@ for (const maxOutputBytes of [51, 52]) {
       await writeFuseFile(fs, "/out.wav", previous);
       const result = await shell.exec("sox in.wav out.wav");
       assert.equal(result.stdout, "");
-      if (maxOutputBytes === 51) {
+      if (maxFileBytes === 1) {
         assert.equal(result.exitCode, 1);
-        assert.ok(result.stderr.includes("Output byte limit exceeded"));
-        assert.deepEqual(await readFuseFile(fs, "/out.wav"), previous);
+        assert.ok(result.stderr.includes("file write limit exceeded"), result.stderr);
+        assert.ok((await readFuseFile(fs, "/out.wav")).length <= maxFileBytes);
       } else {
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");
@@ -28,9 +28,17 @@ for (const maxOutputBytes of [51, 52]) {
         assert.equal(bytes.length, 52);
         assert.deepEqual(decodePcm(bytes), pcm);
       }
+      assert.deepEqual(decodePcm(await readFuseFile(fs, "/in.wav")), pcm);
     } finally {
       await shell.dispose();
       await fs.destroy();
     }
   });
 }
+
+test("SoX rejects retired custom DSP sample limits", () => {
+  for (const name of ["maxSamples", "maxWorkSamples"]) {
+    assert.throws(() => Reflect.apply(soxCommands, undefined, [{ limits: { [name]: 1 } }]),
+      error => error instanceof Error && error.message.includes(name));
+  }
+});

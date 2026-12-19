@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const entryPoints = {};
 for (const target of Object.values(manifest.exports)) {
-  const browser = target.browser ?? target.workerd;
+  const browser = target.browser;
   if (typeof browser !== "string" || browser === target.import) continue;
   const output = browser.slice("./dist/".length, -3);
   let source = output + ".ts";
@@ -25,7 +25,7 @@ await build({
   entryPoints,
   outdir: path.join(root, "dist"),
   platform: "browser",
-  conditions: ["workerd", "browser"],
+  conditions: ["browser"],
   format: "esm",
   target: "es2023",
   sourcemap: true

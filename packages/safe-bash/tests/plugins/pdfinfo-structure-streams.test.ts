@@ -9,14 +9,27 @@ import { pdfinfoCommands } from "../../src/commands/pdfinfo/index.js";
 
 it("selects tagged Form text through shell execution and substitution", async () => {
   const doc = PdfDocument.create(), page = doc.addPage();
-  page.setRawContentStream("/P << /MCID 0 >> BDC BT (page) Tj ET EMC");
-  const form = doc.cos.allocateObject(cosStream(new TextEncoder().encode("/P << /MCID 0 >> BDC BT (form) Tj ET EMC"), { dict: cosDict({
+  const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica") }));
+  const resources = cosDict({ Font: cosDict({ F1: font }) });
+  page.setRawContentStream("/Fm Do /P << /MCID 0 >> BDC BT /F1 12 Tf 72 700 Td (page) Tj ET EMC");
+  const form = doc.cos.allocateObject(cosStream(new TextEncoder().encode("/P << /MCID 0 >> BDC BT /F1 12 Tf 10 50 Td (form) Tj ET EMC"), { dict: cosDict({
     Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))),
+    Resources: resources, StructParents: cosNumber(1),
   }) }));
-  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "StructTreeRoot", cosDict({ K: cosDict({
-    S: cosName("P"), Pg: page.ref,
+  dictSet(page.getResourcesDict(), "Font", cosDict({ F1: font }));
+  dictSet(page.getResourcesDict(), "XObject", cosDict({ Fm: form }));
+  dictSet(page.dict, "StructParents", cosNumber(0));
+  const root = cosDict({ Type: cosName("StructTreeRoot") });
+  const rootRef = doc.cos.allocateObject(root);
+  const paragraph = doc.cos.allocateObject(cosDict({
+    Type: cosName("StructElem"), S: cosName("P"), P: rootRef, Pg: page.ref,
     K: cosArray([cosDict({ Type: cosName("MCR"), MCID: cosNumber(0), Stm: form }), cosNumber(0)]),
-  }) }));
+  }));
+  dictSet(root, "K", paragraph);
+  dictSet(root, "ParentTree", cosDict({ Nums: cosArray([
+    cosNumber(0), cosArray([paragraph]), cosNumber(1), cosArray([paragraph]),
+  ]) }));
+  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "StructTreeRoot", rootRef);
   const input = doc.save(), fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(pdfinfoCommands()).use(printfCommands());
   try {
@@ -26,6 +39,6 @@ it("selects tagged Form text through shell execution and substitution", async ()
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, 'P (block)\n  "form"\n  "page"\n', ""]);
     }
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+    await assert.rejects(readFuseDirectory(fs, "/tmp"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

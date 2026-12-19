@@ -18,7 +18,6 @@ test("published SoX VAD drops the exact silent fixture and preserves its trim co
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
     const bytes = await readFuseFile(fs, "/out.wav");
-    assert.equal(bytes.length, 44);
     assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint16(34, true), 32);
     assert.deepEqual(decodePcm(bytes), { sampleRate: 16000, channels: [new Float64Array(0)] });
     const control = await shell.exec("sox in.wav -b 32 control.wav trim 0 8s");

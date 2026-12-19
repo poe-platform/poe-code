@@ -1,1 +1,1 @@
-export * from "safe-bash-command-sox";
+export * from "safe-bash-command-sox-wasm";

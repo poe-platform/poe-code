@@ -2,7 +2,7 @@
 
 Network commands remain explicit opt-in. `NetworkCommandsOptions.limits` accepts
 `maxTotalTimeMs`, a positive safe integer in milliseconds. Its default is
-120,000; `cloudflareWorkerNetworkLimits` sets it to 10,000. Invalid values are
+120,000. Invalid values are
 rejected by the same host-limit validation as the other positive network limits.
 The host owns this policy; no guest flag increases or resets it.
 

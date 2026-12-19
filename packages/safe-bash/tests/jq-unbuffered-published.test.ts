@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createJqCommand } from "../src/commands/jq/index.js";
 
-test("bundled jq awaits each unbuffered raw field result", async () => {
+test("bundled jq awaits each output write before advancing unbuffered results", async () => {
   const fs = createMemoryFuseFileSystem();
   const writes: string[] = [];
   let release!: () => void;
@@ -25,9 +25,10 @@ test("bundled jq awaits each unbuffered raw field result", async () => {
   try {
     try {
       await started;
-      assert.deepEqual(writes, ["a\n"]);
+      assert.equal(writes.length, 1);
+      assert.ok(writes[0]!.length > 0 && "a\n".startsWith(writes[0]!));
     } finally { release(); }
     assert.equal((await execution).exitCode, 0);
-    assert.deepEqual(writes, ["a\n", "b\n"]);
+    assert.equal(writes.join(""), "a\nb\n");
   } finally { await fs.destroy(); }
 });

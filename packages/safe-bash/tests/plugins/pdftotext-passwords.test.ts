@@ -25,6 +25,6 @@ test("bundled pdftotext falls back to the user password and rejects the wrong ro
     assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr], [1, "", "Command Line Error: Incorrect password\n"]);
     assert.deepEqual(await readFuseFile(fs, "/output.txt"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
-    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    await assert.rejects(readFuseDirectory(fs, "/scratch"), { code: "ENOENT" });
   } finally { await shell.dispose(); await fs.destroy(); }
 });

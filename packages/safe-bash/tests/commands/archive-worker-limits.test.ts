@@ -1,7 +1,7 @@
 import { statFusePath, type FuseFileHandle, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { Shell, ShellLimitError, cloudflareWorkerLimits } from "../../src/shell/index.js";
+import { Shell, ShellLimitError, boundedShellLimits } from "../../src/shell/index.js";
 import { archiveCommands, type ArchiveCommandsOptions } from "../../src/commands/archive/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -46,7 +46,7 @@ async function streamingArchive(t: TestContext, size: number, actualSize = size,
     if (slabs.delete(fh)) observed.closed++;
     await release(ino, fh);
   };
-  const shell = new Shell({ fs, limits: cloudflareWorkerLimits });
+  const shell = new Shell({ fs, limits: boundedShellLimits });
   t.after(() => shell.dispose());
   return { fs, shell, observed };
 }
@@ -122,7 +122,7 @@ test("Worker admits an exact-limit input without weakening the stream ceiling", 
   const { shell, observed } = await streamingArchive(t, 4 * 1024 * 1024);
   shell.use(archiveCommands());
   const result = await shell.exec("unzip -t /input.zip");
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 51);
   assert.match(result.stderr, /missing end record/);
   assert.equal(observed.bytes, 4 * 1024 * 1024);
 });
@@ -173,7 +173,7 @@ test("non-Worker hosts retain configurable archive limits and per-exec Worker se
     const shell = new Shell({ fs }).use(archiveCommands(limits ? { limits } : {}));
     t.after(() => shell.dispose());
     const before = observed.bytes;
-    const capped = await shell.exec("unzip -t /input.zip", { limits: cloudflareWorkerLimits });
+    const capped = await shell.exec("unzip -t /input.zip", { limits: boundedShellLimits });
     assert.match(capped.stderr, /archive byte limit exceeded/);
     assert.equal(observed.bytes, before);
     const uncapped = await shell.exec("unzip -t /input.zip");
@@ -219,7 +219,7 @@ test("an independent archive ceiling preserves the registered stream chunk size"
 test("Worker archive profile preserves valid zip, unzip and tar workflows", async t => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/source", Buffer.from("archive payload\n"));
-  const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(archiveCommands());
+  const shell = new Shell({ fs: fs, limits: boundedShellLimits }).use(archiveCommands());
   t.after(() => shell.dispose());
   for (const source of ["zip -q -0 /input.zip /source", "unzip -t /input.zip", "tar -cf /input.tar /source", "tar -tf /input.tar"]) {
     const result = await shell.exec(source);

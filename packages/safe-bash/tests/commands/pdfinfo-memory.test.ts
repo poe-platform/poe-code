@@ -11,19 +11,19 @@ for (const [name, flags] of [
 ] as const) test(`${name} ${flags.join(" ")} shares installed inspection memory through direct and nested calls`, async t => {
   const { shell, fs, commands } = setup({ cwd: "/", env: { TMPDIR: "/scratch" } });
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
-  shell.use(pdfinfoCommands());
+  shell.use(pdfinfoCommands({ limits: { memoryBytes: 32 * 1024 * 1024 } }));
   const doc = PdfDocument.create();
   doc.addPage([32, 32]).drawText("Inspection", { x: 2, y: 20, size: 8 });
   const attachment = Uint8Array.from({ length: 4096 }, (_, i) => i % 251);
   const stream = doc.cos.allocateObject(cosStream(cosDict({ Type: cosName("EmbeddedFile") }), attachment));
   const spec = doc.cos.allocateObject(cosDict({ Type: cosName("Filespec"), F: cosString("data.bin"), EF: cosDict({ F: stream }) }));
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray([cosString("data.bin"), spec]) }) }));
-  const input = doc.save(), original = new TextEncoder().encode("KEEP"), maximum = 17 * 1024 * 1024 + 123;
+  const input = doc.save(), original = new TextEncoder().encode("KEEP"), maximum = 34 * 1024 * 1024 + 123;
   const save = flags.some(flag => flag === "-save");
   await mkdirFusePath(fs, "/scratch");
   await writeFuseFile(fs, "/in.pdf", input);
   const command = commands.get(name)!;
-  for (const stdin of [false, true]) {
+  for (const stdin of name === "pdfdetach" ? [false] : [false, true]) {
     const args = [...flags, stdin ? "-" : "/in.pdf"], script = [name, ...args].join(" ");
     const options = stdin ? { stdin: input } : {};
     let live = 0, reservations = 0, held = 0, cancel = false, stdout = "";

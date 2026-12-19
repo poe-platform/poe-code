@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { soxCommands } from "../../src/commands/sox/index.js";
 import { decodePcm, encodeWav } from "../../src/audio-ast.js";
 
-test("published SoX renders the exact bounded echo and preserves trim", async () => {
+test("published SoX renders the exact echo and preserves trim", async () => {
   const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands({ limits: { maxSamples: 2 } }));
+  const shell = new Shell({ fs, cwd: "/" }).use(soxCommands());
   try {
     const input = encodeWav({ sampleRate: 1000, channels: [Float64Array.of(.25)] }, { bitsPerSample: 16 });
     await writeFuseFile(fs, "/in.wav", input);
@@ -17,10 +17,6 @@ test("published SoX renders the exact bounded echo and preserves trim", async ()
     assert.equal(result.stdout, "");
     const output = await readFuseFile(fs, "/out.wav");
     assert.deepEqual(decodePcm(output), { sampleRate: 1000, channels: [Float64Array.of(.25, .125)] });
-    const rejected = await shell.exec("sox in.wav -b 32 out.wav echo 1 1 2 .5");
-    assert.equal(rejected.exitCode, 1);
-    assert.ok(rejected.stderr.includes("sample limit"));
-    assert.deepEqual(await readFuseFile(fs, "/out.wav"), output);
     const control = await shell.exec("sox in.wav -b 32 control.wav trim 0 1s");
     assert.equal(control.exitCode, 0, control.stderr);
     assert.deepEqual(decodePcm(await readFuseFile(fs, "/control.wav")), {

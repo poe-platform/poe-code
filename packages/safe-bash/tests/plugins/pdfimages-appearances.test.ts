@@ -19,6 +19,7 @@ test("pdfimages lists and extracts only the selected, placed appearance through 
     Font: cosDict({ F: cosDict({ Subtype: cosName("Type3"), CharProcs: cosDict({ A: appearance }) }) }),
   }));
   dictSet(page.pageDict, "Annots", cosArray([cosDict({
+    Type: cosName("Annot"), Subtype: cosName("Stamp"),
     Rect: numbers([20, 30, 40, 60]), AS: cosName("On"),
     AP: cosDict({ N: cosDict({ On: appearance, Off: appearance }) }),
   })]));

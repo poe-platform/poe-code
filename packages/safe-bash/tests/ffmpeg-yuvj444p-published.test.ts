@@ -24,3 +24,20 @@ test("bundled FFmpeg writes full-range planar rawvideo from RGB and JPEG", async
     await fs.destroy();
   }
 });
+
+test("bundled FFmpeg reads full-range YUVJ444P rawvideo and exports RGB24", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
+  try {
+    const input = Buffer.from("000f101180eaf0fffff0ea8011100f00101180eaf0ff000f", "hex");
+    await writeFuseFile(fs, "/in", input);
+    const result = await shell.exec("ffmpeg -v error -y -f rawvideo -pixel_format yuvj444p -video_size 4x2 -framerate 1 -i /in -vf null -frames:v 1 -pix_fmt rgb24 -f rawvideo /out");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString("hex"),
+      "0024e10038d51000cca60011ff5600ffb6243dff2861ff1c");
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

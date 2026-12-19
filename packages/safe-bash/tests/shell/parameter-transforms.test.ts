@@ -497,11 +497,71 @@ test("case conversion admits UTF-8 growth before allocating its output", async (
 for (const operator of ["Q", "E", "U", "u", "L"] as const) for (const reason of [false, { cancelled: operator }]) test(`${operator} cooperates with live ${typeof reason} cancellation`, async () => {
   const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
   const controller = new AbortController();
-  const pending = transformParameter("x".repeat(100_000), operator, {
+  const pending = transformParameter("A".repeat(100_000), operator, {
     maximumBytes: 1_000_000, byteLocale: false, allocation,
     work: { remaining: 10_000_000, signal: controller.signal, exhausted() { assert.fail("unexpected limit"); } },
   });
   const timer = setTimeout(() => controller.abort(reason), 0);
   try { await assert.rejects(pending, error => error === reason); }
   finally { clearTimeout(timer); }
+});
+
+for (const operator of ["E", "u"] as const) test(`${operator} reuses unchanged scalars without full-value allocations`, async () => {
+  const input = "Abc ".repeat(16_384);
+  const allocation: ValueAllocation = {
+    assertOpen() {},
+    reserve() { assert.fail("unchanged scalar must not allocate a byte buffer"); },
+  };
+  const value = await transformParameter(input, operator, {
+    maximumBytes: input.length, byteLocale: false, allocation,
+    work: { remaining: input.length, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
+  });
+  assert.equal(value, input);
+});
+
+for (const [operator, input, expected, byteLocale] of [
+  ["E", "É😀", "É😀", false],
+  ["E", "É😀", "É😀", true],
+  ["u", "Éabc", "Éabc", false],
+  ["u", "ßabc", "ßabc", false],
+  ["u", "éabc", "éabc", true],
+  ["E", "", "", false],
+  ["u", "", "", false],
+  ["E", "A\\n", "A\n", false],
+  ["E", "A\0tail", "A", false],
+  ["E", "A\ud800", "A�", false],
+  ["u", "aBC", "ABC", false],
+  ["u", "éabc", "Éabc", false],
+  ["u", "ȿabc", "Ȿabc", false],
+  ["u", "A\ud800", "A�", false],
+] as const) test(`${operator} preserves scalar bytes for ${JSON.stringify(input)} in ${byteLocale ? "C" : "UTF-8"}`, async () => {
+  const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
+  const value = await transformParameter(input, operator, {
+    maximumBytes: 100, byteLocale, allocation,
+    work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
+  });
+  assert.deepEqual(shellValueBytes(value), new TextEncoder().encode(expected));
+});
+
+for (const operator of ["E", "u"] as const) for (const [input, maximumBytes, remaining] of [
+  ["Abc", 2, 100], ["Éabc", 4, 100], ["Abc", 3, 0],
+] as const) test(`${operator} checks unchanged scalar limits: ${JSON.stringify([input, maximumBytes, remaining])}`, async () => {
+  const reason = new Error("transform limit");
+  const allocation: ValueAllocation = { assertOpen() {}, reserve() { assert.fail("limit must precede allocation"); } };
+  await assert.rejects(transformParameter(input, operator, {
+    maximumBytes, byteLocale: false, allocation,
+    work: { remaining, signal: new AbortController().signal, exhausted() { throw reason; } },
+  }), error => error === reason);
+});
+
+for (const [operator, input, expected] of [
+  ["E", "Abc ".repeat(1024), "Abc ".repeat(1024)],
+  ["u", "Abc ".repeat(1024), "Abc ".repeat(1024)],
+  ["E", "Abc ".repeat(1024) + "\\nend", "Abc ".repeat(1024) + "\nend"],
+  ["u", "abc ".repeat(1024), "Abc " + "abc ".repeat(1023)],
+] as const) test(`${operator} preserves complete repeated scalar assignments (${input.length} characters)`, async context => {
+  const { shell } = setup({ env: { value: input } });
+  context.after(() => shell.dispose());
+  const result = await shell.exec('for i in {1..3}; do result="${value@' + operator + '}"; done; say "$result"');
+  assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected + "\n"]);
 });

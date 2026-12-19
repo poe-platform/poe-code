@@ -2,7 +2,8 @@ import { shellValueByteLength, shellValueBytes, shellValueFromBytes, type ShellV
 import { scanString, stringCheckpoint, type StringWork } from "./string-operations.js";
 import { decodeEscapeChunk } from "safe-bash-byte-codec-engine/escapes";
 import { RustQuoter } from "safe-bash-command-printf/printf-quote";
-import { convertCaseChunk } from "safe-bash-byte-codec-engine/case";
+import { convertCaseCharacter, convertCaseChunk } from "safe-bash-byte-codec-engine/case";
+import { isWellFormedString } from "./parameter-trim.js";
 
 interface TransformOptions {
   readonly quoteStyle?: "single" | "double" | "key";
@@ -19,6 +20,15 @@ export async function transformParameter(value: ShellValue, operator: "Q" | "E" 
   if (typeof value === "string") {
     if (value.length > maximumBytes) work.exhausted();
     if ((await scanString(value, work)).bytes > maximumBytes) work.exhausted();
+    // Keep unchanged scalars in their original representation, after admission.
+    if ((operator === "E" || operator === "u") && isWellFormedString(value, false)) {
+      const first = value.length ? String.fromCodePoint(value.codePointAt(0)!) : "";
+      if (operator === "E" ? !value.includes("\\") && !value.includes("\0")
+        : !first || convertCaseCharacter(first, true, !options.byteLocale) === first) {
+        allocation.assertOpen();
+        return value;
+      }
+    }
   } else if (shellValueByteLength(value) > maximumBytes) work.exhausted();
   const input = shellValueBytes(value, allocation);
   const quoter = operator === "Q" ? new RustQuoter(!options.byteLocale, options.quoteStyle ?? "single") : undefined;

@@ -168,7 +168,13 @@ async function executeAwkSlow(
       if (!/^[A-Za-z_][A-Za-z0-9_]*=/u.test(value)) throw new ProgramError("-v requires a NAME=value assignment");
       assignments.push(byteString(value));
     }
-    if (flag === "f" || flag === "E" || flag === "i") append(await load(value));
+    if (flag === "f" || flag === "E" || flag === "i") {
+      try { append(await load(value)); }
+      catch (error) {
+        if ((error as { code?: string }).code !== "ENOENT") throw error;
+        throw new ProgramError("fatal: cannot open source file `" + value + "' for reading: No such file or directory");
+      }
+    }
     if (flag === "f" || flag === "E") hasProgramFile = true;
     if (flag === "e") append(byteString(value));
     if (flag === "f" || flag === "e" || flag === "E") hasMain = true;

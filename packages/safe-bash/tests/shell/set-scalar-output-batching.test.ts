@@ -14,7 +14,7 @@ for (const size of [100, 1000, 3000]) {
     assert.equal(expected.exitCode, 0, expected.stderr);
     const rows = expected.stdout.split("\n").filter(row => row.startsWith("x"));
     assert.deepEqual(rows, Array.from({ length: size }, (_, i) => `x${i}`).sort().map(name => `${name}=abc`));
-    const writes = t.mock.method(fs, "write");
+    const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write");
     const result = await shell.exec(`{ ${source}; } >out`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");

@@ -17,7 +17,7 @@ test("xtrace quotes a long argument without materializing its characters", async
     return every.apply(this, args);
   } });
   try {
-    const result = await shell.exec('exec 2>/trace; set -x; : "$value"', { state: { variables: { value } } });
+    const result = await shell.exec('exec 2>/trace; set -x; : "$value"', { state: { cwd: "/", variables: { value } } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(await readFuseFile(fs, "/trace"), new TextEncoder().encode(`+ : '${value}'\n`));
@@ -39,8 +39,8 @@ test("xtrace preserves argument quoting bytes", async t => {
     ["word ", "'word '"],
     ["a\tb\nc", "'a\tb\nc'"],
     ['a"b$c\\d', '\'a"b$c\\d\''],
-  ]) {
-    const result = await shell.exec('set -x; : "$value"', { state: { variables: { value } } });
+  ] as const) {
+    const result = await shell.exec('set -x; : "$value"', { state: { cwd: "/", variables: { value } } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `+ : ${quoted}\n`);

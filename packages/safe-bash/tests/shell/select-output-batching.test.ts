@@ -10,7 +10,7 @@ for (const count of [100, 1000, 3000]) test(`select batches ${count} choices int
   const words = Array.from({ length: count }, (_, index) => `x${index}`).join(" ");
   const source = `select v in ${words}; do say "$v"; break; done`;
   const expected = await shell.exec(source, { stdin: "1\n" });
-  const writes = t.mock.method(fs, "write");
+  const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write");
   const result = await shell.exec(`${source} 2>/log`, { stdin: "1\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "x0\n");
@@ -39,7 +39,7 @@ for (const redirect of ["2>/log", "3>/log 2>&3", "2<>/log"]) test(`select flushe
   const menu = "1) a\n2) b\n";
   const write = fs.write!;
   let prompts = 0;
-  t.mock.method(fs, "write", async (...args: Parameters<typeof write>) => {
+  t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write", async (...args: Parameters<typeof write>) => {
     if (new TextDecoder().decode(args[3]) === "P>") {
       prompts++;
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), (menu + "P>").repeat(prompts - 1) + menu);
@@ -73,7 +73,7 @@ test("select drains short file writes", async t => {
   const { shell, fs } = setup();
   t.after(() => shell.dispose());
   const write = fs.write!;
-  t.mock.method(fs, "write", (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 2), options));
+  t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write", (...[ino, fh, offset, bytes, options]: Parameters<typeof write>) => write(ino, fh, offset, bytes.subarray(0, 2), options));
   const result = await shell.exec("select x in a b; do break; done 2>/log", { stdin: "1\n", limits: { maxOutputBytes: 13 } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "1) a\n2) b\n#? ");
@@ -84,7 +84,7 @@ test("select stops on a partial menu write failure before prompting or reading i
   t.after(() => shell.dispose());
   const write = fs.write!;
   let calls = 0;
-  t.mock.method(fs, "write", (ino, fh, offset, bytes, options) => {
+  t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write", (...[ino, fh, offset, bytes, options]: Parameters<typeof write>) => {
     if (++calls > 1) throw false;
     return write(ino, fh, offset, bytes.subarray(0, 2), options);
   });
@@ -102,7 +102,7 @@ test("select splits a multibyte label across bounded writes without changing byt
   const { shell, fs } = setup();
   t.after(() => shell.dispose());
   const label = "é".repeat(8192);
-  const writes = t.mock.method(fs, "write");
+  const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write");
   const result = await shell.exec(`select x in '${label}'; do break; done 2>/log`, { stdin: "1\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(await readFuseFile(fs, "/log"), new TextEncoder().encode(`1) ${label}\n#? `));
@@ -115,7 +115,7 @@ test("select preserves cancellation during a menu flush without reading input", 
   const controller = new AbortController();
   const reason = { cancelled: "select menu" };
   const write = fs.write!;
-  const writes = t.mock.method(fs, "write", async (...args: Parameters<typeof write>) => {
+  const writes = t.mock.method(fs as Required<Pick<typeof fs, "write">>, "write", async (...args: Parameters<typeof write>) => {
     const count = await write(...args);
     controller.abort(reason);
     return count;

@@ -12,10 +12,10 @@ for (const [debug, tracing] of [[false, false], [true, false], [false, true], [t
       const words = Array.from({ length: count }, (_, index) => index + 1).join(" ");
       const map = Array.prototype.map;
       let visits = 0;
-      Array.prototype.map = function (this: { plain?: string }[], ...args: Parameters<typeof map>) {
-        if (this.length === count && this[0]?.plain === "1") visits += this.length;
-        return Reflect.apply(map, this, args);
-      };
+      Array.prototype.map = new Proxy(map, { apply(target, receiver, args) {
+        if (receiver.length === count && receiver[0]?.plain === "1") visits += receiver.length;
+        return Reflect.apply(target, receiver, args);
+      } });
       let result;
       try {
         result = await shell.exec(`${debug ? "trap ':' DEBUG; " : ""}${tracing ? "set -x; " : ""}for i in ${words}; do :; done; set +x; echo "$i"`);

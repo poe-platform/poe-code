@@ -33,3 +33,9 @@ test("bundled WPG filename, explicit coder and buffered stdin match the independ
     assert.equal(createHash("sha256").update(Buffer.concat(stdout)).digest("hex"), reference.sha256);
   } finally { await shell.dispose(); await fs.destroy(); }
 });
+
+test("bundled Image AST dependency decodes WPG pixels", () => {
+  const image = decodeImage(input);
+  assert.equal(image.format, "wpg");
+  assert.equal(createHash("sha256").update(image.data).digest("hex"), reference.sha256);
+});

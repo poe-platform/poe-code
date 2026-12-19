@@ -10,7 +10,7 @@ import { Resources } from "./resources.js";
 import { fixture } from "../tests/fixtures.js";
 
 const signal = new AbortController().signal;
-async function invoke(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: readonly string[], input = fixture("old"), options?: ExiftoolCommandOptions) {
+async function invoke(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: readonly string[], input = fixture("old"), options?: ExiftoolCommandOptions, signal = new AbortController().signal) {
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createExiftoolCommand(options).execute({ command: "exiftool", args, fs, cwd: "/", env: {}, signal,
@@ -96,6 +96,46 @@ test("copy numbering admits the larger width before padding", () => {
   }
 });
 
+for (const separator of [":", "."]) test(`copy numbering with ${separator} includes zero and skips existing destinations`, async t => {
+  for (const count of [0, 1, 2, 9, 25, 26, 27]) {
+    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+    const original = fixture("original"), prior = fixture("prior");
+    await writeFuseFile(fs, "/Rose.PNG", original);
+    await mkdirFusePath(fs, "/out");
+    const occupied = Array.from({ length: count }, (_, index) => "R" + String(index).padStart(3, "0") + ".png");
+    for (const name of occupied) await writeFuseFile(fs, "/out/" + name, prior);
+    const result = await invoke(fs, ["-o", "out/R%" + separator + "3c.png", "Rose.PNG"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const destination = "R" + String(count).padStart(3, "0") + ".png";
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), [...occupied, destination].sort());
+    assert.deepEqual(await readFuseFile(fs, "/out/" + destination), original);
+    assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
+    for (const name of occupied) assert.deepEqual(await readFuseFile(fs, "/out/" + name), prior);
+  }
+});
+
+test("colon copy numbering preserves cancellation after a destination collision", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const original = fixture("original"), prior = fixture("prior");
+  await writeFuseFile(fs, "/Rose.PNG", original);
+  await mkdirFusePath(fs, "/out");
+  await writeFuseFile(fs, "/out/R000.png", prior);
+  const controller = new AbortController(), reason = new Error("cancel copy collision");
+  const publish = fs.publish!.bind(fs);
+  let attempts = 0;
+  fs.publish = async (...args) => {
+    attempts++;
+    try { return await publish(...args); }
+    catch (error) { controller.abort(reason); throw error; }
+  };
+  await assert.rejects(invoke(fs, ["-o", "out/R%:3c.png", "Rose.PNG"], original, undefined, controller.signal), error => error === reason);
+  assert.equal(attempts, 1);
+  assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
+  assert.deepEqual(await readFuseFile(fs, "/out/R000.png"), prior);
+  assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)), ["R000.png"]);
+});
+
 test("existing directories work without trailing slash, and copying needs no assignments", async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   await mkdirFusePath(fs, "/copies");
@@ -145,7 +185,10 @@ test("stdin writes and filename expansion retain input, output and scratch limit
     await assert.rejects(invoke(fs, ["-Title=new", "-"], input, { limits }), /budget/);
   }
   await writeFuseFile(fs, "/one.png", input);
-  await assert.rejects(invoke(fs, ["-Title=new", "-o", "%.1000000c", "one.png"], input, { limits: { maxRetainedBytes: 100000 } }), /budget/);
+  for (const separator of [".", ":"]) for (const limits of [{ maxRetainedBytes: 100000 }, { maxWork: 100000 }]) {
+    await assert.rejects(invoke(fs, ["-Title=new", "-o", "%" + separator + "1000000c", "one.png"], input, { limits }), /budget/);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/one.png"), input);
   assert.equal((await readFuseDirectory(fs, "/")).length, 1);
 });
 

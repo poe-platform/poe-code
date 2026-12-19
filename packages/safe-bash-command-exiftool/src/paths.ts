@@ -41,7 +41,6 @@ export function outputPath(format: string, file: string, copy: number, resources
     let value: string;
     if (code === "c") {
       numbered = true;
-      if (separator === ":") throw new Error("Unsupported ExifTool copy format");
       const number = copy + (modifier === "n" ? 1 : 0);
       const padding = Math.max(width ?? 0, offset);
       resources.admit("retained", padding * 4 + 64);

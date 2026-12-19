@@ -2403,6 +2403,10 @@ export function image2Ast(): MediaAstPlugin {
     detect(bytes, filename) {
       if (apngAst().detect(bytes)) return false;
       if (bytes.byteLength >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
+      if (bytes.byteLength >= 4 && (
+        (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+        (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+      )) return true;
       if (isExrBytes(bytes) || isPngSignature(bytes) || isJpegSignature(bytes) || isWebpSignature(bytes) || isPpmSignature(bytes) || isPbmSignature(bytes) || isPamSignature(bytes) || isQoiSignature(bytes)) {
         return true;
       }

@@ -135,7 +135,7 @@ export async function tmix(
       continue;
     }
     const native = frame.native;
-    const useNative = native && [0, 4, 5, 8, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(native.format) && history.every(previous =>
+    const useNative = native && [0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 34, 35, 45, 49, 62, 68, 79, 104, 105].includes(native.format) && history.every(previous =>
       previous.native?.rgba === previous.data && previous.native.width === previous.width &&
       previous.native.height === previous.height && previous.native.format === native.format &&
       previous.native.colorspace === native.colorspace && previous.native.fullRange === native.fullRange &&
@@ -143,22 +143,24 @@ export async function tmix(
     const sources = history.map(previous => useNative ? previous.native!.pixels : previous.data);
     budget.allocateMemory(useNative ? native.pixels.length + frame.data.length : frame.data.length);
     const data = new Uint8Array(sources[0]!.length);
-    const wide = useNative && native.format >= 29;
+    const wide = useNative && [29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(native.format);
     const littleEndian = useNative && ![29, 34, 104].includes(native.format);
     const sampleBytes = wide ? 2 : 1;
     const sampleCount = data.length / sampleBytes;
     const sourceViews = wide ? sources.map(source => new DataView(source.buffer, source.byteOffset, source.byteLength)) : [];
     const targetView = new DataView(data.buffer);
     const maximum = wide ? ([62, 68].includes(native.format) ? 1023 : 65535) : 255;
-    const planar = useNative && [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(native.format);
+    const planar = useNative && [0, 4, 5, 12, 13, 14, 33, 45, 49, 62, 68, 79].includes(native.format);
     const lumaSize = frame.width * frame.height;
-    const chromaSize = planar ? (sampleCount - lumaSize) / 2 : 0;
+    const alphaSize = useNative && [33, 79].includes(native.format) ? lumaSize : 0;
+    const chromaSize = planar ? (sampleCount - lumaSize - alphaSize) / 2 : 0;
     if (average && !runningSum) {
       budget.allocateMemory(sampleCount * (wide ? 4 : 2));
       runningSum = wide ? new Uint32Array(sampleCount) : new Uint16Array(sampleCount);
     }
     for (let offset = 0; offset < sampleCount; offset++) {
-      const plane = planar && offset >= lumaSize ? (offset < lumaSize + chromaSize ? 1 : 2) : 0;
+      const plane = !planar || offset < lumaSize ? 0
+        : offset < lumaSize + chromaSize ? 1 : offset < lumaSize + 2 * chromaSize ? 2 : 3;
       let value = 0;
       if ((planes & (1 << plane)) === 0) {
         // Native tmix copies unselected planes from the oldest history frame.

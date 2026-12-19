@@ -1,3 +1,4 @@
+import { h264UnregisteredSei } from '../h264-sei.js';
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { encodeWavpackTrack } from "../wavpack-encoder.js";
@@ -494,6 +495,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
               let blockPay = cPay;
               let blockOffset = cPos;
               let blockDuration = 0;
+              let hasReferenceBlock = false;
               let discardPaddingNs: number | undefined;
               let blockAdditions: Uint8Array | undefined;
               if (cid.value === 0xa0) {
@@ -508,6 +510,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
                   if (bid.value === 0xa1) {
                     blockOffset = bgPos;
                     blockPay = bytes.subarray(bgPos, Math.min(cEnd, bgPos + bsz.value));
+                  } else if (bid.value === 0xfb) {
+                    hasReferenceBlock = true;
                   } else if (bid.value === 0x75a1) {
                     blockAdditions = bytes.subarray(bgPos, Math.min(cEnd, bgPos + bsz.value));
                   } else if (bid.value === 0x75a2) {
@@ -531,7 +535,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
                   2
                 ).getInt16(0, false);
                 const flags = blockPay[trkVint.length + 2]!;
-                const isKeyframe = cid.value === 0xa3 ? (flags & 0x80) !== 0 : true;
+                const isKeyframe = cid.value === 0xa3 ? (flags & 0x80) !== 0 : !hasReferenceBlock;
                 const frameData = blockPay.subarray(trkVint.length + 3);
                 const ptsMs = clusterTimecode + relTimecode;
 
@@ -1486,6 +1490,9 @@ export function probeMkv(
     const state = frameTracks![frame.stream_index]!;
     const sample = state.samples.next().value;
     if (frame.media_type !== "video") return frame;
+    const sideData = sample && state.avcC
+      ? h264UnregisteredSei(sample.data, state.avcC.lengthSizeMinusOne + 1, budget) : undefined;
+    if (sideData?.length) frame = { ...frame, side_data_list: [...frame.side_data_list ?? [], ...sideData] };
     let order: MediaCodecDescription["fieldOrder"] = state.codec === "vp8" ? "progressive" : state.sps?.fieldOrder;
     if (sample && state.avcC && state.sps?.pictureTiming && order !== "progressive") {
       const steps = h264FieldOrderSteps({ payloadOffset: 0, payloadSize: sample.data.length }, {

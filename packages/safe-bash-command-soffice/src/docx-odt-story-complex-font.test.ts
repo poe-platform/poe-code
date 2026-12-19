@@ -4,6 +4,7 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {escapeHtmlText} from "./html.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -44,10 +45,11 @@ function inspect(output: Uint8Array) {
 }
 
 // The recorded LibreOffice WASM 2.7.2 controls keep Arial for Latin text and
-// independently select these four complex-script families in headers and footers.
-for (const family of ["Arial", "Times New Roman", "Courier New", "DejaVu Sans", ""])
+// independently select the four supported complex-script families below.
+// Custom names must also survive editable conversion without an installed font.
+for (const family of ["Arial", "Times New Roman", "Courier New", "DejaVu Sans", "", "Custom Font", 'A&B "Complex"'])
 for (const value of ["ABC 123.", "ABC אבג 123."]) it(`preserves independent story complex font ${family || "(absent)"} in ${value}`, async () => {
-  const input = document(run(value, family)), original = input.slice(), files = new Map([["/source.docx", input]]);
+  const input = document(run(value, escapeHtmlText(family))), original = input.slice(), files = new Map([["/source.docx", input], ["/source.odt", encode("previous ODT")]]);
   const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   for (const story of inspect(files.get("/source.odt")!)) assert.deepEqual(story, [{text: value, complex: family || undefined}]);
@@ -60,21 +62,31 @@ it("keeps inherited, overridden and absent complex fonts separate in adjacent st
     run("Override אבג ", "Courier New", '<w:rStyle w:val="Child"/>') +
     run("Escaped אבג ", "A&amp;B &quot;Complex&quot;") +
     run("Absent אבג", ""),
-    '<w:style w:type="character" w:styleId="Base"><w:rPr><w:rFonts w:cs="Times New Roman"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'
+    '<w:style w:type="character" w:styleId="Base"><w:rPr><w:rFonts w:cs="Custom Font"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'
   );
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   for (const story of inspect(files.get("/source.odt")!)) assert.deepEqual(story, [
-    {text: "Inherited אבג ", complex: "Times New Roman"},
+    {text: "Inherited אבג ", complex: "Custom Font"},
     {text: "Override אבג ", complex: "Courier New"},
     {text: "Escaped אבג ", complex: 'A&B "Complex"'},
     {text: "Absent אבג", complex: undefined}
   ]);
 });
 
+it("still rejects unavailable complex fonts when rendering PDF", async () => {
+  const input = document(run("ABC אבג 123.", "Custom Font")), saved = encode("previous PDF");
+  const files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Unsupported DOCX run font family"), result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  assert.deepEqual(files.get("/source.pdf"), saved);
+});
+
 for (const route of ["file", "command"] as const) it(`preserves story complex fonts through the ${route} route`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = document(run("ABC אבג 123.", "Times New Roman"));
+  const fs = createMemoryFuseFileSystem(), input = document(run("ABC אבג 123.", "Custom Font"));
   try {
     await writeFuseFile(fs, "/source.docx", input);
     await writeFuseFile(fs, "/source.odt", encode("previous ODT"));
@@ -84,7 +96,7 @@ for (const route of ["file", "command"] as const) it(`preserves story complex fo
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
     });
     assert.equal(result.exitCode, 0);
-    for (const story of inspect(await readFuseFile(fs, "/source.odt"))) assert.deepEqual(story, [{text: "ABC אבג 123.", complex: "Times New Roman"}]);
+    for (const story of inspect(await readFuseFile(fs, "/source.odt"))) assert.deepEqual(story, [{text: "ABC אבג 123.", complex: "Custom Font"}]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}
@@ -92,7 +104,7 @@ for (const route of ["file", "command"] as const) it(`preserves story complex fo
 
 for (const mode of ["input limit", "output limit", "cancel"] as const) it(`keeps complex-font story source and output sentinel on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(run("ABC אבג 123.", "Times New Roman")), saved = encode("previous");
+  const input = document(run("ABC אבג 123.", "Custom Font")), saved = encode("previous");
   try {
     await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
     const filesystem = new Proxy(fs, {get(target, key) {

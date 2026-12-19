@@ -40,7 +40,7 @@ import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnoteParagraph, footnoteHeight, validateNoteComplexProperty, validateNoteElement, validateNoteSetting } from "./docx-footnotes.js";
-import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
+import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, retainedStoryWidth, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import {docxImageEffects} from "./docx-image-effects.js";
@@ -1468,7 +1468,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.finish(); selected[kind] = lines.parts;
             selected[`${kind}Present`] = true;
           }
-          for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
+          // Editable output retains authored font names without PDF glyph shaping.
+          for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page, 1, page, undefined, page, "decimal", signal, pdf ? undefined : retainedStoryWidth);
           await documentBlocks.setSectionStories(storyIndex++, stories);
         }
         documentBlocks.stories = await documentBlocks.sectionStories(0) ?? stories;
@@ -1787,7 +1788,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await noteBookmarks.set(key, await noteMarks.finish());
           }
         } finally { await noteXml.xml.close(); }
-        const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins);
+        const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth);
         resolveNotes.set(`${kind}Reference`, async (reference, customMark) => {
           const id = await value(xml, reference, "id"), key = await literal(id ?? ""), note = await notes.get(key);
           if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
@@ -2165,7 +2166,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
-            const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth;
+            const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
             const alternative = new RetainedSpans(storage, signal);
             let title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
@@ -2579,7 +2580,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks) {
           columnWidths = geometry?.finish(tableColumns,
-            docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth);
+            docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth).contentWidth);
           const pointer = await tableProperties?.indents.get(BigInt(block.first));
           const bytes = pointer === undefined ? undefined : await storage.read(Number(pointer), 8);
           const indent = bytes ? new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) : 0;

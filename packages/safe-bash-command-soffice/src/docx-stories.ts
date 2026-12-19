@@ -100,7 +100,7 @@ export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Imag
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
 // fonts cannot render. Charge one em per unsupported character; rendering still
 // uses docxRunWidth and reports its font/shaping error.
-const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic, family, autoKerning) => {
+export const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic, family, autoKerning) => {
   let width = 0, previous = "";
   for (const char of text) {
     try { width += docxRunWidth(char, size, bold, italic, family); }
@@ -804,7 +804,7 @@ export class DocxStoryLines<Image = never> {
   }
 }
 
-export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal) {
+export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal, measure = stories?.bodyFontMetrics ? docxFitWidth : docxRunWidth) {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const sideGutter = stories.gutterAtTop ? 0 : stories.gutter ?? 0;
@@ -824,7 +824,6 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     : stories.columnGap === undefined ? undefined : docxAutomaticColumnFrames(stories.columnCount ?? 2, stories.columnGap, storyWidth);
   if (columns?.some(column => !Number.isFinite(column.left) || !Number.isFinite(column.width) || column.width <= 0))
     throw new Error("Invalid DOCX columns: no usable column width");
-  const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined

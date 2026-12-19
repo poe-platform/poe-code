@@ -1430,6 +1430,14 @@ function probeMkvProjection(bytes: Uint8Array, width: number, height: number): R
   return mapping;
 }
 
+// FFmpeg's Matroska attachment table uses case-sensitive MIME prefixes.
+const ATTACHMENT_CODECS = [
+  ["application/x-truetype-font", { codec_name: "ttf", codec_long_name: "TrueType font" }],
+  ["application/x-font", { codec_name: "ttf", codec_long_name: "TrueType font" }],
+  ["application/vnd.ms-opentype", { codec_name: "otf", codec_long_name: "OpenType font" }],
+  ["binary", { codec_name: "bin_data", codec_long_name: "binary data" }]
+] as const;
+
 export function probeMkv(
   bytes: Uint8Array,
   options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean } = {}
@@ -1464,6 +1472,7 @@ export function probeMkv(
   }), ...doc.attachments.map((attachment, index) => ({
     index: probe.streams.length + index,
     codec_type: "attachment" as const,
+    ...ATTACHMENT_CODECS.find(([mime]) => attachment.tags.mimetype?.startsWith(mime))?.[1],
     codec_tag_string: "[0][0][0][0]",
     codec_tag: "0x0000",
     r_frame_rate: "0/0",

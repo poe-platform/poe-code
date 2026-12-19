@@ -41,3 +41,31 @@ test('SoX encodes FLAC and decodes it back to PCM', async () => {
     assert.equal(decoded.exitCode, 0, decoded.stderr);
   } finally { await fs.destroy(); }
 });
+
+test('SoX writes a PNG spectrogram through the virtual filesystem', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const generated = await run(createSoxCommand(), ['-r', '8000', '-n', '/tone.wav', 'synth', '0.1', 'sine', '440'], fs);
+    assert.equal(generated.exitCode, 0, generated.stderr);
+    const result = await run(createSoxCommand(), ['/tone.wav', '-n',
+      'spectrogram', '-x', '100', '-y', '64', '-r', '-o', '/spectrum.png'], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const png = Buffer.from(await readFuseFile(fs, '/spectrum.png'));
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(png.readUInt32BE(16), 100);
+    assert.equal(png.readUInt32BE(20), 64);
+    assert.equal((await run(createSoxiCommand(), ['-s', '/tone.wav'], fs)).stdout.trim(), '800');
+  } finally { await fs.destroy(); }
+});
+
+test('SoX reverse uses temporary storage in the supplied virtual filesystem', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const samples = Uint8Array.of(1, 2, 3, 4);
+    await writeFuseFile(fs, '/input.raw', samples);
+    const result = await run(createSoxCommand(), ['-r', '8000', '-c', '1', '-t', 'u8', '/input.raw',
+      '-t', 'u8', '/output.raw', 'reverse'], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await readFuseFile(fs, '/output.raw'), Uint8Array.of(4, 3, 2, 1));
+  } finally { await fs.destroy(); }
+});

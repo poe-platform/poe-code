@@ -22,11 +22,11 @@ matching names; omit it when those names are not registered. Individual
 `create<Name>Command` factories and `createSoxCommands` are also exported.
 
 The runtime is built from the official SoX 14.4.2 source release with pinned
-checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+checksums. It runs on Node.js, Bun, browsers and Web Workers through the Safe Bash Wasm worker runtime.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
-Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0. Audio devices, dynamically loaded plugins, MP3, and Ogg/Vorbis are not included. This build has no host audio access. Specify piped input formats explicitly, for example `sox -t wav - output.flac`; automatic format detection applies to seekable files.
+Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0 and PNG spectrograms. Audio devices, dynamically loaded plugins, MP3, and Ogg/Vorbis are not included. This build has no host audio access. Specify piped input formats explicitly, for example `sox -t wav - output.flac`; automatic format detection applies to seekable files. Effects such as `reverse` use virtual temporary files in `TMPDIR` (the working directory by default); `--temp` overrides this location.
 
 Each invocation uses a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`

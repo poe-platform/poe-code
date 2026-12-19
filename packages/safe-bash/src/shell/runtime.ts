@@ -8052,7 +8052,8 @@ export class Runtime {
           if (state.functionDepth >= this.budget.limits.maxFunctionDepth) this.budget.fail("maxFunctionDepth");
           const positionalSetVersion = state.positionalSetVersion ?? 0;
           const frameOwner = guestArrays(state)?.owner;
-          frameOwner?.reserve({ metadata: 256 + context.args.length * 32, allocatedSlots: context.args.length + 1, work: context.args.length + 16 });
+          const frameMetadata = frameOwner?.reserve({ metadata: 256 + context.args.length * 32, allocatedSlots: context.args.length + 1, work: context.args.length + 16 });
+          try {
           const getoptsEntry = cloneGetoptsBinding(state);
           const functionRestoration = stateMonitor(state)?.restoration(true);
           let getoptsRestoration: Restoration | undefined;
@@ -8254,6 +8255,7 @@ export class Runtime {
           if (outcome.kind === "throw") throw outcome.reason;
           state.lastArgument = context.args.at(-1) ?? context.command;
           return outcome.value;
+          } finally { frameMetadata?.release(); }
         }
         if (selectedKind === "builtin" && (forceBuiltin || !this.hasBuiltinOverride(context.command))) {
           ensureRuntimeContext();

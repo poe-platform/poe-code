@@ -622,7 +622,20 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   if (parsed.archive === "-" && parsed.test && !parsed.quiet) await budget.output("\tzip warning: can't use -T on stdout, -T ignored\n");
   if (existing && !await safeZipFile(scope, input!, existing, allowHardlinkedUpdate)) fail("updating archive requires a regular, single-link file with known backing identity; archive aliases are unsupported");
   const scratchParent = temporary?.parent ?? publication?.parent ?? context.cwd;
-  const streamingStdout = parsed.archive === "-" && !context.stdoutFile?.seekable;
+  const stdoutFile = context.stdoutFile;
+  let streamingStdout = parsed.archive === "-" && !stdoutFile?.seekable;
+  if (streamingStdout && stdoutFile && stdoutFile.seekable === undefined && context.admittedHandles) {
+    try {
+      streamingStdout = !await scope.operation(async () => {
+        const lease = await context.admittedHandles!.acquire(1, ["stat"], context.signal);
+        try { return (await lease.fileInfo?.(context.signal))?.seekable; }
+        finally { await lease.close(); }
+      });
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (!isFsError(error) || error.code !== "ESPIPE" && error.code !== "ENOTSUP") throw error;
+    }
+  }
   const directStdin = streamingStdout && parsed.operands.length === 1 && parsed.operands[0] === "-" && !parsed.archiveComment && !parsed.entryComments;
   const scratch = !directStdin && context.fs.createAnonymous && context.fs.write
     && (await scope.operation(() => statFusePath(context.fs, scratchParent, { signal: context.signal }))).anonymousFiles === true
@@ -1362,7 +1375,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     for await (const entry of entries) buffered.push(entry);
     return { entries: buffered, comment, onEntry };
   };
-  if (!publication) return { kind: "stream" as const, archive: await outputArchive(), scratch, progress, finishProgress, flushProgress, moveBacking, moves: moves.values() };
+  if (!publication) return { kind: "stream" as const, archive: await outputArchive(), streamingStdout, scratch, progress, finishProgress, flushProgress, moveBacking, moves: moves.values() };
   let latestWarning: string | undefined;
   if (parsed.latestTime) {
     const mtimeMs = await zipLatestTime(entries, context.signal);
@@ -1485,7 +1498,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
       } else {
         const output = createOutputOperation(context, context.stdout);
         try {
-          const source = streamZipArchive(prepared.archive, limits, output.signal, !context.stdoutFile?.seekable || parsed.descriptors, parsed.zip64 === true, parsed.zip64 !== false, prepared.scratch);
+          const source = streamZipArchive(prepared.archive, limits, output.signal, prepared.streamingStdout || parsed.descriptors, parsed.zip64 === true, parsed.zip64 !== false, prepared.scratch);
           for await (const chunk of source) {
             try { await writeBytes(output.output, chunk, output.signal); }
             catch (error) { void scope.closeInputs().catch(() => {}); throw error; }

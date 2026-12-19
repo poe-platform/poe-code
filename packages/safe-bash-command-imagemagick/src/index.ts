@@ -8991,6 +8991,12 @@ function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFor
   return { format: fallback, path: spec, singleImage: singleImageOutputFormats.has(fallback) };
 }
 
+const unavailableInputFormats = new Set(["cal", "cals", "jp2", "j2k", "j2c", "jpc", "jpm", "jxl", "jng"]);
+
+function isInputCoder(coder: string): boolean {
+    return unavailableInputFormats.has(coder.toLowerCase()) || extToImageFormat(coder) !== undefined;
+}
+
 function extToImageFormat(ext: string): ImageFormat | undefined {
   const rawCoder = ext.toLowerCase();
   if (isRawCoder(rawCoder)) return rawCoder;
@@ -9598,7 +9604,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     const rgb = lower.startsWith("rgb:") || (!lower.includes(":") && lower.endsWith(".rgb")), ftxt = lower.startsWith("ftxt:");
     let cleanToken = ftxt ? baseToken.slice(5) : lower.startsWith("rgb:") ? baseToken.slice(4) : baseToken;
     const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(cleanToken);
-    if (prefixMatch && extToImageFormat(prefixMatch[1]!)) {
+    if (prefixMatch && isInputCoder(prefixMatch[1]!)) {
         cleanToken = prefixMatch[2]!;
     }
     const partitions = rgb && state.rawInterlace === "partition" && cleanToken !== "-" ? rawPartitionPaths(cleanToken).map(path => files.get(path)) : undefined;
@@ -9607,6 +9613,8 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     if (!rawBytes && cleanToken.startsWith("./")) rawBytes = files.get(cleanToken.slice(2));
     if (!rawBytes)
         return undefined;
+    if (prefixMatch && unavailableInputFormats.has(prefixMatch[1]!.toLowerCase()))
+        throw new Error(`no decode delegate for this image format '${prefixMatch[1]!.toUpperCase()}'`);
     if (ftxt) {
         if (!state.hasSize) throw new Error("must specify image size for FTXT input");
         const steps = ftxtInput(state.sizeWidth, state.sizeHeight, rawBytes.length, state.ftxtFormat, state.ftxtHasAlpha, state.ftxtChannelSeparator);
@@ -10108,11 +10116,22 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const inlineGeom = target.inlineGeom ?? parsed.inlineGeom;
         const applyInlineGeometry = !(target.ping ?? (customFormat === undefined));
         const colon = baseInPath.indexOf(":");
+        const prefix = colon > 0 ? baseInPath.slice(0, colon).toLowerCase() : "";
+        if (unavailableInputFormats.has(prefix)) {
+            const path = baseInPath.slice(colon + 1);
+            let exists = path === "-" ? stdinBytes !== undefined : files.has(path);
+            if (load) yield { async run() { exists = await load(path, async () => true) ?? false; } };
+            errParts.push(exists
+                ? `identify: no decode delegate for this image format '${prefix.toUpperCase()}'\n`
+                : `identify: unable to open image '${inPath}': No such file or directory\n`);
+            analysis.readError = true;
+            exitCode = 1;
+            yield* flush();
+            continue;
+        }
         const requestedCoder = colon > 0 ? extToImageFormat(baseInPath.slice(0, colon)) : undefined;
-        const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra", "rgb565", "yuv", "uyvy", "pal", "mono", "map", "r", "g", "b", "a", "o", "c", "m", "y", "k"] as const)
-            .find(coder => baseInPath.toLowerCase().startsWith(`${coder}:`) || (coder.length > 1 && colon < 0 && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const validateCoder = (metadata: ImageMetadata) => {
-            if (!requestedCoder || rawCoder && readState.hasSize) return;
+            if (!requestedCoder || isRawCoder(requestedCoder) && readState.hasSize) return;
             if (isRawCoder(requestedCoder) || requestedCoder === "mono" || requestedCoder === "map") {
                 if (metadata.format === "raw") return;
                 throw new Error("must specify image size");
@@ -10126,6 +10145,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
         };
         if (requestedCoder) baseInPath = baseInPath.slice(colon + 1);
+        const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
+            .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
         const format = (["mat", "mtv", "aai", "avs", "hrz"] as const).find(coder => requestedCoder === coder || (!requestedCoder && baseInPath.toLowerCase().endsWith(`.${coder}`)));
         const coderOptions = format ? { format } : {};
@@ -10207,12 +10228,6 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         }
         const rawInput = rawCoder ? (size: number) => {
             if (!readState.hasSize) throw new Error(`must specify image size for ${rawCoder.toUpperCase()} input`);
-            readState.resources.check([{ width: readState.sizeWidth, height: readState.sizeHeight }], !!reader);
-            if (rawCoder === "rgb565") return rgb565RasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset, readState.inputEndian);
-            if (rawCoder === "yuv") return yuvRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, size, readState.samplingFactor, readState.inputOffset, readState.rawInterlace);
-            if (rawCoder === "uyvy" || rawCoder === "pal") return uyvyRasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset);
-            if (rawCoder === "mono") return monoRasterInput(readState.sizeWidth, readState.sizeHeight, size, readState.inputOffset, readState.inputEndian);
-            if (rawCoder === "map") return mapRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, size, readState.inputOffset);
             return rawRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, readState.inputEndian ?? "lsb", size,
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
@@ -22842,7 +22857,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
             const directory = outDir, format = outFormatExt;
             const { baseToken } = parseInputToken(t);
             const colon = baseToken.indexOf(":");
-            const prefix = colon > 0 && extToImageFormat(baseToken.slice(0, colon)) ? baseToken.slice(0, colon + 1) : "";
+            const prefix = colon > 0 && isInputCoder(baseToken.slice(0, colon)) ? baseToken.slice(0, colon + 1) : "";
             const suffix = t.slice(baseToken.length);
             plans.push({ target: baseToken.slice(prefix.length), identify, verbose, regardWarnings, args(target) {
                 const baseName = target.slice(target.lastIndexOf("/") + 1);
@@ -23187,7 +23202,7 @@ async function probeImageArguments(argv: readonly string[], files: ConvertFileIn
             if (token === "-" || token.endsWith(":-")) { if (index < argv.length - 1) await read("-", inspect); continue; }
             if (!escaped && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
             let path = parseInputToken(token.toLowerCase().startsWith("tile:") ? token.slice(5) : token).baseToken;
-            const colon = path.indexOf(":"); if (colon > 0 && extToImageFormat(path.slice(0, colon))) path = path.slice(colon + 1);
+            const colon = path.indexOf(":"); if (colon > 0 && isInputCoder(path.slice(0, colon))) path = path.slice(colon + 1);
             await read(path, inspect);
         }
     });
@@ -23520,7 +23535,14 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     return image;
    }
    const format = (["mat", "mtv", "aai", "avs", "hrz"] as const).find(coder => lower.startsWith(`${coder}:`) || (!lower.includes(":") && lower.endsWith(`.${coder}`)));
-   let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
+   let path=baseToken;const colon=path.indexOf(":");
+   const prefix = colon > 0 ? path.slice(0, colon).toLowerCase() : "";
+   if (isInputCoder(prefix)) path = path.slice(colon + 1);
+   if (unavailableInputFormats.has(prefix)) {
+    const exists = readOptions.source !== undefined ? readOptions.source !== null : await backend.read(path, async () => true);
+    if (exists) throw new Error(`no decode delegate for this image format '${prefix.toUpperCase()}'`);
+    return undefined;
+   }
    if(readOptions.visit){
     await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping,format);
     return image;
@@ -26312,7 +26334,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
             await yieldTurn(signal);
             const token = paths[index]!;
             let path = parseInputToken(token.toLowerCase().startsWith("tile:") ? token.slice(5) : token).baseToken;
-            const colon = path.indexOf(":"); if (colon > 0 && extToImageFormat(path.slice(0, colon))) path = path.slice(colon + 1);
+            const colon = path.indexOf(":"); if (colon > 0 && isInputCoder(path.slice(0, colon))) path = path.slice(colon + 1);
             const snapshot = await snapshotInput(path);
             if (snapshot) {
                 await sources.set(BigInt(index * 5), BigInt(snapshot.position));
@@ -26353,7 +26375,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     return true;
                 }
                 let path = parseInputToken(input.path.toLowerCase().startsWith("tile:") ? input.path.slice(5) : input.path).baseToken;
-                const colon = path.indexOf(":"); if (colon > 0 && extToImageFormat(path.slice(0, colon))) path = path.slice(colon + 1);
+                const colon = path.indexOf(":"); if (colon > 0 && isInputCoder(path.slice(0, colon))) path = path.slice(colon + 1);
                 const loaded = await parseStoredCompareInput(input.path, { ...state, ...input.size }, backend, signal, { analysis, source: snapshots.get(path) ?? null, onInvalidIndex: invalidIndex => {
                     inputErrors += `montage: invalid image index ${invalidIndex} '${parseInputToken(input.path).baseToken}'\n`;
                 }, visit: async frame => {
@@ -26874,7 +26896,7 @@ async function runBufferedImageFiles(argv: readonly string[], input: ConvertFile
       if (!escaped && !(hasOutputOperand && index === argv.length - 1) && (token.startsWith("-") || token.startsWith("+") || token === "(" || token === ")")) continue;
       let candidate = token.toLowerCase().startsWith("tile:") ? token.slice(5) : token;
       const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(candidate);
-      if (prefixMatch && extToImageFormat(prefixMatch[1]!)) {
+      if (prefixMatch && isInputCoder(prefixMatch[1]!)) {
         candidate = prefixMatch[2]!;
       }
       candidate = parseInputToken(candidate).baseToken;

@@ -1,5 +1,5 @@
 import {EntropyHistogram} from "./resize-crop.js";
-import {fmaDouble,buildVipsReduceTable,VIPS_BICUBIC_TABLE,nearestCoordinates,resizeScale,type ResizeSpec} from "./resize-math.js";
+import {fmaDouble,buildVipsReduceTable,VIPS_BICUBIC_TABLE,VIPS_BICUBIC_TABLE16,normalizeResizeWeights,nearestCoordinates,resizeScale,type ResizeSpec} from "./resize-math.js";
 import type {
   GravityPosition,
   ResizeFit,
@@ -247,14 +247,15 @@ function *computeVipsNearestIndices2DSteps(srcW:number,srcH:number,dstW:number,d
 }
 
 function *shrinkVBoxSteps(
-  src: Uint8Array,
+  src: Uint8Array | Uint16Array,
   w: number,
   h: number,
   vshrink: number
-): Generator<void, { readonly data: Uint8Array; readonly h: number }, void> {
+): Generator<void, { readonly data: Uint8Array | Uint16Array; readonly h: number }, void> {
   let work = 0;
+  const Samples = src instanceof Uint16Array ? Uint16Array : Uint8Array;
   const outH = Math.ceil(h / vshrink);
-  const out = new Uint8Array(new ArrayBuffer(w * outH * 4 + outH), 0, w * outH * 4);
+  const out = new Samples(new ArrayBuffer((w * outH * 4 + outH) * Samples.BYTES_PER_ELEMENT), 0, w * outH * 4);
   const roundAdd = vshrink >> 1;
   for (let y = 0; y < outH; y++) {
     for (let x = 0; x < w; x++) {
@@ -279,14 +280,15 @@ function *shrinkVBoxSteps(
 }
 
 function *shrinkHBoxSteps(
-  src: Uint8Array,
+  src: Uint8Array | Uint16Array,
   w: number,
   h: number,
   hshrink: number
-): Generator<void, { readonly data: Uint8Array; readonly w: number }, void> {
+): Generator<void, { readonly data: Uint8Array | Uint16Array; readonly w: number }, void> {
   let work = 0;
+  const Samples = src instanceof Uint16Array ? Uint16Array : Uint8Array;
   const outW = Math.ceil(w / hshrink);
-  const out = new Uint8Array(new ArrayBuffer(outW * h * 4 + h), 0, outW * h * 4);
+  const out = new Samples(new ArrayBuffer((outW * h * 4 + h) * Samples.BYTES_PER_ELEMENT), 0, outW * h * 4);
   const roundAdd = hshrink >> 1;
   for (let y = 0; y < h; y++) {
     const rowOff = y * w * 4;
@@ -312,8 +314,10 @@ function *shrinkHBoxSteps(
   return { data: out, w: outW };
 }
 
+export function resampleRawBitmapSteps(src: Uint8Array, srcW: number, srcH: number, dstW: number, dstH: number, kernel?: ResizeKernel, explicitHscale?: number, explicitVscale?: number, alreadyPremultiplied?: boolean): Generator<void, Uint8Array, void>;
+export function resampleRawBitmapSteps(src: Uint16Array, srcW: number, srcH: number, dstW: number, dstH: number, kernel?: ResizeKernel, explicitHscale?: number, explicitVscale?: number, alreadyPremultiplied?: boolean): Generator<void, Uint16Array, void>;
 export function *resampleRawBitmapSteps(
-  src: Uint8Array,
+  src: Uint8Array | Uint16Array,
   srcW: number,
   srcH: number,
   dstW: number,
@@ -322,17 +326,20 @@ export function *resampleRawBitmapSteps(
   explicitHscale?: number,
   explicitVscale?: number,
   alreadyPremultiplied = false
-): Generator<void, Uint8Array, void> {
+): Generator<void, Uint8Array | Uint16Array, void> {
   let work = 0;
+  const Samples = src instanceof Uint16Array ? Uint16Array : Uint8Array;
+  const maximum = src instanceof Uint16Array ? 65535 : 255;
+  const bicubic = maximum === 65535 ? VIPS_BICUBIC_TABLE16 : VIPS_BICUBIC_TABLE;
   if (srcW === dstW && srcH === dstH && (explicitHscale === undefined || explicitHscale === 1.0) && (explicitVscale === undefined || explicitVscale === 1.0)) {
-    return new Uint8Array(src);
+    return new Samples(src);
   }
 
   let hasSemiTransparentAlpha = false;
   if (!alreadyPremultiplied) {
     for (let i = 3; i < src.length; i += 4) {
     if (++work % 16384 === 0) yield;
-      if (src[i]! < 255) {
+      if (src[i]! < maximum) {
         hasSemiTransparentAlpha = true;
         break;
       }
@@ -341,21 +348,21 @@ export function *resampleRawBitmapSteps(
 
   let cur = src;
   if (hasSemiTransparentAlpha) {
-    const pre = new Uint8Array(src.length);
+    const pre = new Samples(src.length);
     for (let i = 0; i < src.length; i += 4) {
     if (++work % 16384 === 0) yield;
       const a = src[i + 3]!;
-      const af = Math.fround(a / 255.0);
-      pre[i] = Math.max(0, Math.min(255, Math.trunc(Math.fround(src[i]! * af))));
-      pre[i + 1] = Math.max(0, Math.min(255, Math.trunc(Math.fround(src[i + 1]! * af))));
-      pre[i + 2] = Math.max(0, Math.min(255, Math.trunc(Math.fround(src[i + 2]! * af))));
+      const af = Math.fround(a / maximum);
+      pre[i] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(src[i]! * af))));
+      pre[i + 1] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(src[i + 1]! * af))));
+      pre[i + 2] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(src[i + 2]! * af))));
       pre[i + 3] = a;
     }
     cur = pre;
   }
 
   if (kernel === "nearest") {
-    const out = new Uint8Array(new ArrayBuffer(dstW * dstH * 4 + dstH), 0, dstW * dstH * 4);
+    const out = new Samples(new ArrayBuffer((dstW * dstH * 4 + dstH) * Samples.BYTES_PER_ELEMENT), 0, dstW * dstH * 4);
     const { xs, ys } = (yield* computeVipsNearestIndices2DSteps(srcW, srcH, dstW, dstH, explicitHscale, explicitVscale));
     for (let y = 0; y < dstH; y++) {
     if (++work % 16384 === 0) yield;
@@ -394,9 +401,10 @@ export function *resampleRawBitmapSteps(
       }
       if (vshrink > 1.0) {
         const { nPoint, table } = buildVipsReduceTable(vshrink, kernel);
+        if (maximum === 65535) normalizeResizeWeights(table, nPoint);
         const topPad = Math.ceil(nPoint * 0.5) - 1;
         const voffset = (extraPixels + 1.0) * 0.5 - 1.0;
-        const out = new Uint8Array(new ArrayBuffer(w * targetH * 4 + targetH), 0, w * targetH * 4);
+        const out = new Samples(new ArrayBuffer((w * targetH * 4 + targetH) * Samples.BYTES_PER_ELEMENT), 0, w * targetH * 4);
         let Y = fmaDouble(0.5, vshrink, -0.5) - voffset;
         const rowOffsets = new Int32Array(nPoint);
         for (let y = 0; y < targetH; y++) {
@@ -420,10 +428,10 @@ export function *resampleRawBitmapSteps(
               sum3 += cur[sIdx + 3]! * wt;
             }
             const dIdx = dstRowOff + xOff;
-            out[dIdx] = Math.max(0, Math.min(255, (sum0 + 2048) >> 12));
-            out[dIdx + 1] = Math.max(0, Math.min(255, (sum1 + 2048) >> 12));
-            out[dIdx + 2] = Math.max(0, Math.min(255, (sum2 + 2048) >> 12));
-            out[dIdx + 3] = Math.max(0, Math.min(255, (sum3 + 2048) >> 12));
+            out[dIdx] = Math.max(0, Math.min(maximum, (sum0 + 2048) >> 12));
+            out[dIdx + 1] = Math.max(0, Math.min(maximum, (sum1 + 2048) >> 12));
+            out[dIdx + 2] = Math.max(0, Math.min(maximum, (sum2 + 2048) >> 12));
+            out[dIdx + 3] = Math.max(0, Math.min(maximum, (sum3 + 2048) >> 12));
           }
           Y += vshrink;
         }
@@ -447,9 +455,10 @@ export function *resampleRawBitmapSteps(
       }
       if (hshrink > 1.0) {
         const { nPoint, table } = buildVipsReduceTable(hshrink, kernel);
+        if (maximum === 65535) normalizeResizeWeights(table, nPoint);
         const leftPad = Math.ceil(nPoint * 0.5) - 1;
         const hoffset = (extraPixels + 1.0) * 0.5 - 1.0;
-        const out = new Uint8Array(new ArrayBuffer(targetW * h * 4 + h), 0, targetW * h * 4);
+        const out = new Samples(new ArrayBuffer((targetW * h * 4 + h) * Samples.BYTES_PER_ELEMENT), 0, targetW * h * 4);
         const colOffsets = new Int32Array(nPoint);
         let X = fmaDouble(0.5, hshrink, -0.5) - hoffset;
         for (let x = 0; x < targetW; x++) {
@@ -473,10 +482,10 @@ export function *resampleRawBitmapSteps(
               sum3 += cur[sIdx + 3]! * wt;
             }
             const dIdx = y * targetW * 4 + dstColOff;
-            out[dIdx] = Math.max(0, Math.min(255, (sum0 + 2048) >> 12));
-            out[dIdx + 1] = Math.max(0, Math.min(255, (sum1 + 2048) >> 12));
-            out[dIdx + 2] = Math.max(0, Math.min(255, (sum2 + 2048) >> 12));
-            out[dIdx + 3] = Math.max(0, Math.min(255, (sum3 + 2048) >> 12));
+            out[dIdx] = Math.max(0, Math.min(maximum, (sum0 + 2048) >> 12));
+            out[dIdx + 1] = Math.max(0, Math.min(maximum, (sum1 + 2048) >> 12));
+            out[dIdx + 2] = Math.max(0, Math.min(maximum, (sum2 + 2048) >> 12));
+            out[dIdx + 3] = Math.max(0, Math.min(maximum, (sum3 + 2048) >> 12));
           }
           X += hshrink;
         }
@@ -487,7 +496,7 @@ export function *resampleRawBitmapSteps(
     }
 
     if (remHscale > 1.0 || remVscale > 1.0) {
-      const out = new Uint8Array(new ArrayBuffer(dstW * dstH * 4 + dstH), 0, dstW * dstH * 4);
+      const out = new Samples(new ArrayBuffer((dstW * dstH * 4 + dstH) * Samples.BYTES_PER_ELEMENT), 0, dstW * dstH * 4);
       const invDet = 1.0 / (remHscale * remVscale);
       const ia = remVscale * invDet;
       const id = remHscale * invDet;
@@ -517,7 +526,7 @@ export function *resampleRawBitmapSteps(
               const p01 = cur[(y1 * w + x0) * 4 + c]!;
               const p11 = cur[(y1 * w + x1) * 4 + c]!;
               const val = (c0 * p00 + c1 * p10 + c2 * p01 + c3 * p11 + 2048) >> 12;
-              out[(y * dstW + x) * 4 + c] = Math.max(0, Math.min(255, val));
+              out[(y * dstW + x) * 4 + c] = Math.max(0, Math.min(maximum, val));
             }
             d9 += ia;
           }
@@ -528,10 +537,10 @@ export function *resampleRawBitmapSteps(
           const d8 = y * id + 1.5;
           const iy = Math.trunc(d8);
           const ty = ((Math.trunc(d8 * 128.0) & 127) + 1) >> 1;
-          const wy0 = VIPS_BICUBIC_TABLE[ty * 4]!;
-          const wy1 = VIPS_BICUBIC_TABLE[ty * 4 + 1]!;
-          const wy2 = VIPS_BICUBIC_TABLE[ty * 4 + 2]!;
-          const wy3 = VIPS_BICUBIC_TABLE[ty * 4 + 3]!;
+          const wy0 = bicubic[ty * 4]!;
+          const wy1 = bicubic[ty * 4 + 1]!;
+          const wy2 = bicubic[ty * 4 + 2]!;
+          const wy3 = bicubic[ty * 4 + 3]!;
           const y0 = Math.max(0, Math.min(h - 1, iy - 3));
           const y1 = Math.max(0, Math.min(h - 1, iy - 2));
           const y2 = Math.max(0, Math.min(h - 1, iy - 1));
@@ -541,10 +550,10 @@ export function *resampleRawBitmapSteps(
     if (++work % 16384 === 0) yield;
             const ix = Math.trunc(d9);
             const tx = ((Math.trunc(d9 * 128.0) & 127) + 1) >> 1;
-            const wx0 = VIPS_BICUBIC_TABLE[tx * 4]!;
-            const wx1 = VIPS_BICUBIC_TABLE[tx * 4 + 1]!;
-            const wx2 = VIPS_BICUBIC_TABLE[tx * 4 + 2]!;
-            const wx3 = VIPS_BICUBIC_TABLE[tx * 4 + 3]!;
+            const wx0 = bicubic[tx * 4]!;
+            const wx1 = bicubic[tx * 4 + 1]!;
+            const wx2 = bicubic[tx * 4 + 2]!;
+            const wx3 = bicubic[tx * 4 + 3]!;
             const x0 = Math.max(0, Math.min(w - 1, ix - 3));
             const x1 = Math.max(0, Math.min(w - 1, ix - 2));
             const x2 = Math.max(0, Math.min(w - 1, ix - 1));
@@ -580,7 +589,7 @@ export function *resampleRawBitmapSteps(
                   2048) >>
                 12;
               const val = (wy0 * r0 + wy1 * r1 + wy2 * r2 + wy3 * r3 + 2048) >> 12;
-              out[(y * dstW + x) * 4 + c] = Math.max(0, Math.min(255, val));
+              out[(y * dstW + x) * 4 + c] = Math.max(0, Math.min(maximum, val));
             }
             d9 += ia;
           }
@@ -591,7 +600,7 @@ export function *resampleRawBitmapSteps(
   }
 
   if (hasSemiTransparentAlpha) {
-    const unpre = new Uint8Array(cur.length);
+    const unpre = new Samples(cur.length);
     for (let i = 0; i < cur.length; i += 4) {
     if (++work % 16384 === 0) yield;
       const a = cur[i + 3]!;
@@ -601,10 +610,10 @@ export function *resampleRawBitmapSteps(
         unpre[i + 2] = 0;
         unpre[i + 3] = 0;
       } else {
-        const factor = Math.fround(255.0 / a);
-        unpre[i] = Math.max(0, Math.min(255, Math.trunc(Math.fround(factor * cur[i]!))));
-        unpre[i + 1] = Math.max(0, Math.min(255, Math.trunc(Math.fround(factor * cur[i + 1]!))));
-        unpre[i + 2] = Math.max(0, Math.min(255, Math.trunc(Math.fround(factor * cur[i + 2]!))));
+        const factor = Math.fround(maximum / a);
+        unpre[i] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(factor * cur[i]!))));
+        unpre[i + 1] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(factor * cur[i + 1]!))));
+        unpre[i + 2] = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(factor * cur[i + 2]!))));
         unpre[i + 3] = a;
       }
     }
@@ -632,7 +641,8 @@ export function *resizeImageSteps(
         height: pageH,
         pages: 1,
         pageHeight: pageH,
-        data: img.data.subarray(p * pageBytes, (p + 1) * pageBytes)
+        data: img.data.subarray(p * pageBytes, (p + 1) * pageBytes),
+        ...(img.data16 ? { data16: img.data16.subarray(p * pageBytes, (p + 1) * pageBytes) } : {})
       };
       resizedPages.push((yield* resizeImageSteps(singlePage, spec, postScaleTransform)));
     }
@@ -640,6 +650,7 @@ export function *resizeImageSteps(
     const outW = first.width;
     const outPageH = first.height;
     const outData = new Uint8Array(outW * outPageH * pages * 4);
+    const outData16 = first.data16 ? new Uint16Array(outData.length) : undefined;
     for (let p = 0; p < pages; p++) {
     if (++work % 16384 === 0) yield;
       {
@@ -648,6 +659,7 @@ export function *resizeImageSteps(
  for (let copyOffset = 0; copyOffset < copySource.length; copyOffset += 65536) {
   const copyEnd = Math.min(copySource.length, copyOffset + 65536);
   outData.set(copySource.subarray(copyOffset, copyEnd), copyTargetOffset + copyOffset);
+  if (outData16) outData16.set(resizedPages[p]!.data16!.subarray(copyOffset, copyEnd), copyTargetOffset + copyOffset);
   work += (copyEnd - copyOffset) / 4;
   if (work >= 16384) { work %= 16384; yield; }
  }
@@ -659,7 +671,8 @@ export function *resizeImageSteps(
       height: outPageH * pages,
       pages,
       pageHeight: outPageH,
-      data: outData
+      data: outData,
+      ...(outData16 ? { data16: outData16 } : {})
     };
   }
   const srcW = img.width;
@@ -670,22 +683,18 @@ export function *resizeImageSteps(
 
   const {reqW,reqH,hscale,vscale,width,height}=resizeScale(srcW,srcH,spec);
   let scaledW=width,scaledH=height;
-  let scaledData = (yield* resampleRawBitmapSteps(
-    img.data,
-    srcW,
-    srcH,
-    scaledW,
-    scaledH,
-    spec.kernel,
-    hscale,
-    vscale,
-    Boolean(img.isPremultiplied)
-  ));
+  let scaledData16 = img.data16 ? yield* resampleRawBitmapSteps(img.data16, srcW, srcH, scaledW, scaledH, spec.kernel, hscale, vscale, Boolean(img.isPremultiplied)) : undefined;
+  let scaledData = scaledData16 ? new Uint8Array(scaledData16.length) : yield* resampleRawBitmapSteps(img.data, srcW, srcH, scaledW, scaledH, spec.kernel, hscale, vscale, Boolean(img.isPremultiplied));
+  if (scaledData16) for (let i = 0; i < scaledData.length; i++) {
+    if (++work % 16384 === 0) yield;
+    scaledData[i] = Math.round(scaledData16[i]! / 257);
+  }
   if (postScaleTransform) {
-    const transformed = postScaleTransform({ ...img, width: scaledW, height: scaledH, data: scaledData });
+    const transformed = postScaleTransform({ ...img, width: scaledW, height: scaledH, data: scaledData, ...(scaledData16 ? { data16: scaledData16 } : {}) });
     scaledW = transformed.width;
     scaledH = transformed.height;
     scaledData = transformed.data;
+    scaledData16 = transformed.data16;
   }
 
   if (reqW > 0 && reqH > 0 && spec.fit === "cover") {
@@ -709,6 +718,7 @@ export function *resizeImageSteps(
           : pos === "attention" || pos === 17
             ? (yield* smartcropAttentionSteps(scaledData, scaledW, scaledH, cropW, cropH, img.hasAlpha))
             : resolveGravityOffset(scaledW, scaledH, cropW, cropH, spec.position, true);
+      const cropped16 = scaledData16 ? new Uint16Array(cropW * cropH * 4) : undefined;
       const cropped = new Uint8Array(new ArrayBuffer(cropW * cropH * 4 + cropH), 0, cropW * cropH * 4);
       for (let y = 0; y < cropH; y++) {
     if (++work % 16384 === 0) yield;
@@ -719,14 +729,15 @@ export function *resizeImageSteps(
  for (let copyOffset = 0; copyOffset < copySource.length; copyOffset += 65536) {
   const copyEnd = Math.min(copySource.length, copyOffset + 65536);
   cropped.set(copySource.subarray(copyOffset, copyEnd), copyTargetOffset + copyOffset);
+  if (cropped16) cropped16.set(scaledData16!.subarray(srcRow + copyOffset, srcRow + copyEnd), copyTargetOffset + copyOffset);
   work += (copyEnd - copyOffset) / 4;
   if (work >= 16384) { work %= 16384; yield; }
  }
 }
       }
-      return { ...img, width: cropW, height: cropH, data: cropped };
+      return { ...img, width: cropW, height: cropH, data: cropped, ...(cropped16 ? { data16: cropped16 } : {}) };
     }
-    return { ...img, width: scaledW, height: scaledH, data: scaledData };
+    return { ...img, width: scaledW, height: scaledH, data: scaledData, ...(scaledData16 ? { data16: scaledData16 } : {}) };
   }
 
   if (reqW > 0 && reqH > 0 && spec.fit === "contain") {
@@ -735,6 +746,7 @@ export function *resizeImageSteps(
     const bg = spec.background;
     const nextHasAlpha = img.hasAlpha || bg.a < 255;
     if (embedW > scaledW || embedH > scaledH) {
+      const canvas16 = scaledData16 ? new Uint16Array(embedW * embedH * 4) : undefined;
       const canvas = new Uint8Array(new ArrayBuffer(embedW * embedH * 4 + embedH), 0, embedW * embedH * 4);
       const bgR = img.isPremultiplied ? Math.trunc(Math.fround(bg.r * Math.fround(bg.a / 255.0))) : bg.r;
       const bgG = img.isPremultiplied ? Math.trunc(Math.fround(bg.g * Math.fround(bg.a / 255.0))) : bg.g;
@@ -745,6 +757,7 @@ export function *resizeImageSteps(
         canvas[i * 4 + 1] = bgG;
         canvas[i * 4 + 2] = bgB;
         canvas[i * 4 + 3] = bg.a;
+        if (canvas16) { canvas16[i * 4] = bgR * 257; canvas16[i * 4 + 1] = bgG * 257; canvas16[i * 4 + 2] = bgB * 257; canvas16[i * 4 + 3] = bg.a * 257; }
       }
       const offset = resolveGravityOffset(embedW, embedH, scaledW, scaledH, spec.position, false);
       for (let y = 0; y < scaledH; y++) {
@@ -757,6 +770,7 @@ export function *resizeImageSteps(
  for (let copyOffset = 0; copyOffset < copySource.length; copyOffset += 65536) {
   const copyEnd = Math.min(copySource.length, copyOffset + 65536);
   canvas.set(copySource.subarray(copyOffset, copyEnd), copyTargetOffset + copyOffset);
+  if (canvas16) canvas16.set(scaledData16!.subarray(srcRow + copyOffset, srcRow + copyEnd), copyTargetOffset + copyOffset);
   work += (copyEnd - copyOffset) / 4;
   if (work >= 16384) { work %= 16384; yield; }
  }
@@ -767,6 +781,7 @@ export function *resizeImageSteps(
         width: embedW,
         height: embedH,
         data: canvas,
+        ...(canvas16 ? { data16: canvas16 } : {}),
         hasAlpha: nextHasAlpha,
         channels: nextHasAlpha ? (img.channels < 3 ? 2 : 4) : img.channels
       };
@@ -776,12 +791,13 @@ export function *resizeImageSteps(
       width: scaledW,
       height: scaledH,
       data: scaledData,
+      ...(scaledData16 ? { data16: scaledData16 } : {}),
       hasAlpha: nextHasAlpha,
       channels: nextHasAlpha ? (img.channels < 3 ? 2 : 4) : img.channels
     };
   }
 
-  return { ...img, width: scaledW, height: scaledH, data: scaledData };
+  return { ...img, width: scaledW, height: scaledH, data: scaledData, ...(scaledData16 ? { data16: scaledData16 } : {}) };
 }
 
 export function resampleRawBitmap(

@@ -118,6 +118,18 @@ export const VIPS_BICUBIC_TABLE = (() => {
   return t;
 })();
 
+/** Keep constant high-depth samples exact despite integer coefficient truncation. */
+export function normalizeResizeWeights(table:Int32Array,points:number):Int32Array {
+  for(let row=0;row<table.length;row+=points) {
+    let sum=0,strongest=row;
+    for(let i=row;i<row+points;i++) {sum+=table[i]!;if(table[i]!>table[strongest]!) strongest=i;}
+    table[strongest]!+=4096-sum;
+  }
+  return table;
+}
+
+export const VIPS_BICUBIC_TABLE16=normalizeResizeWeights(new Int32Array(VIPS_BICUBIC_TABLE),4);
+
 /** Lazy coordinates retain the original accumulation and mixed-axis zoom rules. */
 export function nearestCoordinates(srcW:number,srcH:number,dstW:number,dstH:number,explicitHscale?:number,explicitVscale?:number):{x:()=>Generator<number>;y:()=>Generator<number>} {
   let hscale=explicitHscale??1/(srcW/dstW),vscale=explicitVscale??1/(srcH/dstH);

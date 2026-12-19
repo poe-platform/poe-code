@@ -31,10 +31,11 @@ export async function resizeStoredImage(image:StoredRgbaImage,storage:ImageByteS
   if(image.pages && image.pages>1 && image.pageHeight && image.height===image.pages*image.pageHeight) {
     let result:StoredRgbaImage|undefined;
     for(let page=0;page<image.pages;page++) {
-      const single=await resizeStoredImage({...image,position:image.position+page*image.width*image.pageHeight*4,height:image.pageHeight,pages:1},storage,spec,signal,postScale);
+      const single=await resizeStoredImage({...image,position:image.position+page*image.width*image.pageHeight*4,height:image.pageHeight,pages:1,...(image.storedData16?{storedData16:{position:image.storedData16.position+page*image.width*image.pageHeight*8,length:image.width*image.pageHeight*4}}:{})},storage,spec,signal,postScale);
       const length=single.width*single.height*4;
-      result??={...single,position:allocate(length*image.pages),height:single.height*image.pages,pages:image.pages,pageHeight:single.height};
-      for(let offset=0;offset<length;offset+=4096) await write(result.position+page*length+offset,await read(single.position+offset,Math.min(4096,length-offset)));
+      result??={...single,position:allocate(length*image.pages),height:single.height*image.pages,pages:image.pages,pageHeight:single.height,...(single.storedData16?{storedData16:{position:allocate(length*image.pages*2),length:length*image.pages}}:{})};
+      for(const plane of [{source:single.position,target:result.position,length},...(single.storedData16?[{source:single.storedData16.position,target:result.storedData16!.position,length:length*2}]:[])])
+        for(let offset=0;offset<plane.length;offset+=4096) await write(plane.target+page*plane.length+offset,await read(plane.source+offset,Math.min(4096,plane.length-offset)));
     }
     return result!;
   }
@@ -84,21 +85,26 @@ export async function resizeStoredImage(image:StoredRgbaImage,storage:ImageByteS
   const contain=reqW>0 && reqH>0 && spec.fit==="contain";
   const hasAlpha=image.hasAlpha || contain && spec.background.a<255;
   const channels=contain && hasAlpha?(image.channels<3?2:4):image.channels;
-  if(width===scaled.width && height===scaled.height) return {...image,position:scaled.position,width,height,hasAlpha,channels};
+  if(width===scaled.width && height===scaled.height) return {...scaled,width,height,hasAlpha,channels};
   const position=allocate(width*height*4),bg=spec.background;
+  const storedData16=scaled.storedData16?{position:allocate(width*height*8),length:width*height*4}:undefined;
   const factor=Math.fround(bg.a/255),color=[bg.r,bg.g,bg.b].map(value=>image.isPremultiplied?Math.trunc(Math.fround(value*factor)):value);color.push(bg.a);
-  for(let y=0;y<height;y++) for(let x=0;x<width;x+=1024) {
-    const count=Math.min(1024,width-x);
-    if(!embed) await write(position+(y*width+x)*4,await read(scaled.position+((y+top)*scaled.width+x+left)*4,count*4));
-    else {
-      const bytes=new Uint8Array(count*4);
-      for(let i=0;i<count;i++) bytes.set(color,i*4);
-      if(y>=top && y<top+scaled.height) {
-        const start=Math.max(x,left),end=Math.min(x+count,left+scaled.width);
-        if(start<end) bytes.set(await read(scaled.position+((y-top)*scaled.width+start-left)*4,(end-start)*4),(start-x)*4);
+  for(const plane of [{source:scaled.position,target:position,stride:4},...(storedData16?[{source:scaled.storedData16!.position,target:storedData16.position,stride:8}]:[])]) {
+    const block=4096/plane.stride;
+    for(let y=0;y<height;y++) for(let x=0;x<width;x+=block) {
+      const count=Math.min(block,width-x);
+      if(!embed) await write(plane.target+(y*width+x)*plane.stride,await read(plane.source+((y+top)*scaled.width+x+left)*plane.stride,count*plane.stride));
+      else {
+        const samples=plane.stride===8?new Uint16Array(count*4):new Uint8Array(count*4);
+        for(let i=0;i<count*4;i++) samples[i]=color[i%4]!*(plane.stride===8?257:1);
+        const bytes=new Uint8Array(samples.buffer);
+        if(y>=top && y<top+scaled.height) {
+          const start=Math.max(x,left),end=Math.min(x+count,left+scaled.width);
+          if(start<end) bytes.set(await read(plane.source+((y-top)*scaled.width+start-left)*plane.stride,(end-start)*plane.stride),(start-x)*plane.stride);
+        }
+        await write(plane.target+(y*width+x)*plane.stride,bytes);
       }
-      await write(position+(y*width+x)*4,bytes);
     }
   }
-  return {...image,position,width,height,hasAlpha,channels};
+  return {...scaled,position,width,height,hasAlpha,channels,...(storedData16?{storedData16}:{})};
 }

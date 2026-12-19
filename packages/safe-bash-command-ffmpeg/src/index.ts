@@ -5339,17 +5339,27 @@ async function applyVideoFilterChain(
       }
       const intensities = values.slice(1, 4).map(balance => Math.fround(values[0]! * balance));
       const signs = intensities.map(value => (values[7] ? 1 : -1) * (value > 0 ? 1 : -1));
-      const scale = Math.fround(1 / 255);
       current = await mapWork(current, async frame => {
-        budget.allocateMemory(frame.data.byteLength);
-        const data = frame.data.slice();
-        for (let offset = 0; offset < data.length; offset += 4) {
-          if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const r = Math.fround(data[offset]! * scale);
-          const g = Math.fround(data[offset + 1]! * scale);
-          const b = Math.fround(data[offset + 2]! * scale);
+        const retained = frame.native;
+        const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height &&
+          [34, 35, 104, 105].includes(retained.format) ? retained : undefined;
+        const stride = native ? (native.format === 34 || native.format === 35 ? 6 : 8) : 4;
+        const maximum = native ? 65535 : 255;
+        const scale = Math.fround(1 / maximum);
+        const source = native?.pixels ?? frame.data;
+        const samples = native ? new DataView(source.buffer, source.byteOffset, source.byteLength) : undefined;
+        const littleEndian = native?.format === 35 || native?.format === 105;
+        budget.allocateMemory(source.byteLength + (native ? frame.data.byteLength : 0));
+        // Copy alpha unchanged, including the low bits of retained 16-bit samples.
+        const pixels = new Uint8Array(source);
+        const destination = native ? new DataView(pixels.buffer) : undefined;
+        for (let offset = 0; offset < pixels.length; offset += stride) {
+          if (offset / stride % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          const r = Math.fround((samples ? samples.getUint16(offset, littleEndian) : source[offset]!) * scale);
+          const g = Math.fround((samples ? samples.getUint16(offset + 2, littleEndian) : source[offset + 1]!) * scale);
+          const b = Math.fround((samples ? samples.getUint16(offset + 4, littleEndian) : source[offset + 2]!) * scale);
           const saturation = Math.fround(Math.max(r, g, b) - Math.min(r, g, b));
-          // Match native single-precision operations and truncation to bytes.
+          // Match native single-precision operations and truncation to samples.
           const luma = Math.fround(Math.fround(Math.fround(g * values[5]!) +
             Math.fround(r * values[4]!)) + Math.fround(b * values[6]!));
           for (let channel = 0; channel < 3; channel++) {
@@ -5357,10 +5367,25 @@ async function applyVideoFilterChain(
             const factor = Math.fround(1 + Math.fround(intensities[channel]! *
               Math.fround(1 - signs[channel]! * saturation)));
             const result = Math.fround(luma + Math.fround(Math.fround(color - luma) * factor));
-            data[offset + channel] = Math.max(0, Math.min(255, Math.trunc(Math.fround(result * 255))));
+            const output = Math.max(0, Math.min(maximum, Math.trunc(Math.fround(result * maximum))));
+            if (destination) destination.setUint16(offset + channel * 2, output, littleEndian);
+            else pixels[offset + channel] = output;
           }
         }
-        return { ...frame, data };
+        if (native) {
+          const filtered = { ...native, pixels };
+          const scratch = pixels.byteLength + frame.data.byteLength + 128;
+          budget.allocateMemory(scratch);
+          try {
+            const data = scaleVideoPicture({ ...frame, native: filtered }, frame.width, frame.height)!;
+            return { ...frame, data, native: { ...filtered, rgba: data } };
+          } finally {
+            budget.releaseMemory(scratch);
+          }
+        }
+        const filtered = { ...frame, data: pixels };
+        delete filtered.native;
+        return filtered;
       }, signal);
     } else if (name === "colorlevels") {
       current = await colorlevels(current, argStr, pixelFormat, budget, signal);

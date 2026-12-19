@@ -22,10 +22,18 @@ for (const [filter, expected] of [
   ["vibrance=rlum=-1", null],
   ["vibrance=unknown=1", null]
 ] as const) {
-  for (const format of ["rgb24", "rgba"]) {
+  for (const format of ["rgb24", "rgba", "gbrp", "gbrap"]) {
     it(`renders ${filter} with native ${format} bytes`, async () => {
-      const pack = (hex: string) => Buffer.from(Array.from(Buffer.from(hex, "hex")).flatMap((value, index) =>
-        format === "rgba" && index % 3 === 2 ? [value, Math.floor(index / 3) * 31] : [value]));
+      const pack = (hex: string) => {
+        const rgb = Array.from(Buffer.from(hex, "hex"));
+        if (format === "gbrp" || format === "gbrap") {
+          const planes = [1, 2, 0].flatMap(channel => rgb.filter((_, index) => index % 3 === channel));
+          if (format === "gbrap") planes.push(...Array.from({ length: rgb.length / 3 }, (_, pixel) => pixel * 31));
+          return Buffer.from(planes);
+        }
+        return Buffer.from(rgb.flatMap((value, index) =>
+          format === "rgba" && index % 3 === 2 ? [value, Math.floor(index / 3) * 31] : [value]));
+      };
       const volume = Volume.fromJSON({ "/in.raw": pack(input) });
       const stdout: Buffer[] = [];
       let stderr = "";

@@ -1,0 +1,261 @@
+{
+  "inputs": [
+    "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAP//JS///0pR//9vc///lJX//7m3//8=",
+    "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJS///0pRAABvc///lJUAALm3//8=",
+    "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJS9VQEpRqmJvc///lJUAALm3Vcg="
+  ],
+  "cases": [
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "c0804080c0804080c0804080c0804080c0804080c0804080000000ff252525ff4a4a4affc0804080c08040806f6f6fff949494ffb9b9b9ffc0804080c0804080c0804080c0804080c0804080c0804080"
+    },
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "000000ff252525ff"
+    },
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "000000ff252525ff4a4a4aff6f6f6fff949494ffb9b9b9ff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff000000ff252525ff4a4a4affff0000ffff0000ff6f6f6fff949494ffb9b9b9ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "000000ff252525ff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "000000ff252525ff4a4a4aff6f6f6fff949494ffb9b9b9ff"
+    },
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080000000000000ffff252f252f252fffff4a514a514a51ffffc0c0808040408080c0c08080404080806f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffffc0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080"
+    },
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "000000000000ffff252f252f252fffff"
+    },
+    {
+      "input": 0,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "000000000000ffff252f252f252fffff4a514a514a51ffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "ffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffff000000000000ffff252f252f252fffff4a514a514a51ffffffff00000000ffffffff00000000ffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "000000000000ffff252f252f252fffff"
+    },
+    {
+      "input": 0,
+      "background": "red",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "000000000000ffff252f252f252fffff4a514a514a51ffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffff"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "c0804080c0804080c0804080c0804080c0804080c0804080c0804080252525ffc0804080c0804080c08040806f6f6fffc0804080b9b9b9ffc0804080c0804080c0804080c0804080c0804080c0804080"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "c0804080252525ff"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "c0804080252525ffc08040806f6f6fffc0804080b9b9b9ff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff252525ffff0000ffff0000ffff0000ff6f6f6fffff0000ffb9b9b9ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "ff0000ff252525ff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "ff0000ff252525ffff0000ff6f6f6fffff0000ffb9b9b9ff"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080252f252f252fffffc0c0808040408080c0c0808040408080c0c08080404080806f736f736f73ffffc0c0808040408080b9b7b9b7b9b7ffffc0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "c0c0808040408080252f252f252fffff"
+    },
+    {
+      "input": 1,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "c0c0808040408080252f252f252fffffc0c08080404080806f736f736f73ffffc0c0808040408080b9b7b9b7b9b7ffff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "ffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffff252f252f252fffffffff00000000ffffffff00000000ffffffff00000000ffff6f736f736f73ffffffff00000000ffffb9b7b9b7b9b7ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "ffff00000000ffff252f252f252fffff"
+    },
+    {
+      "input": 1,
+      "background": "red",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "ffff00000000ffff252f252f252fffffffff00000000ffff6f736f736f73ffffffff00000000ffffb9b7b9b7b9b7ffff"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "c0804080c0804080c0804080c0804080c0804080c0804080c0804080735333aa625548d5c0804080c08040806f6f6fffc0804080bc9d7dabc0804080c0804080c0804080c0804080c0804080c0804080"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "c0804080735333aa"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "c0804080735333aa625548d56f6f6fffc0804080bc9d7dab"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "8",
+      "geometry": "5x4",
+      "pixels": "ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffb60c0cff873131ffff0000ffff0000ff6f6f6fffff0000ffe83e3effff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "8",
+      "geometry": "2x1",
+      "pixels": "ff0000ffb60c0cff"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "8",
+      "geometry": "3x2",
+      "pixels": "ff0000ffb60c0cff873131ff6f6f6fffff0000ffe83e3eff"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080732d52f732c1aaf5622c553b484ad55bc0c0808040408080c0c08080404080806f736f736f73ffffc0c0808040408080bd3a9d2a7d1aab39c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080c0c0808040408080"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "c0c0808040408080732d52f732c1aaf5"
+    },
+    {
+      "input": 2,
+      "background": "#c0804080",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "c0c0808040408080732d52f732c1aaf5622c553b484ad55b6f736f736f73ffffc0c0808040408080bd3a9d2a7d1aab39"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "16",
+      "geometry": "5x4",
+      "pixels": "ffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffb7210c620c62ffff871331763176ffffffff00000000ffffffff00000000ffff6f736f736f73ffffffff00000000ffffe8723e3b3e3bffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffff"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "16",
+      "geometry": "2x1",
+      "pixels": "ffff00000000ffffb7210c620c62ffff"
+    },
+    {
+      "input": 2,
+      "background": "red",
+      "depth": "16",
+      "geometry": "3x2",
+      "pixels": "ffff00000000ffffb7210c620c62ffff871331763176ffff6f736f736f73ffffffff00000000ffffe8723e3b3e3bffff"
+    }
+  ]
+}

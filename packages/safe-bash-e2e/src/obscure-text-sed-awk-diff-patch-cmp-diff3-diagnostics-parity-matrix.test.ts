@@ -323,8 +323,12 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
 
   it("11 diff -N / -P top-level missing file comparison and both-missing files diagnostic", async () => {
     const h = await SafeBashE2EHarness.create({
+      env: { TZ: "UTC" },
       files: {
-        "/workspace/present.txt": "one\ntwo\n",
+        "/workspace/present.txt": {
+          content: "one\ntwo\n",
+          mtime: new Date("2023-11-14T22:13:20.123Z"),
+        },
       },
     });
     const res = await h.exec(`
@@ -341,14 +345,14 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
       res.stdout,
       [
         "RC1=2",
-        "--- /dev/null",
-        "+++ /workspace/present.txt",
+        "--- /workspace/missing1.txt\t1970-01-01 00:00:00.000000000 +0000",
+        "+++ /workspace/present.txt\t2023-11-14 22:13:20.123000000 +0000",
         "@@ -0,0 +1,2 @@",
         "+one",
         "+two",
         "RC2=1",
-        "--- /dev/null",
-        "+++ /workspace/present.txt",
+        "--- /workspace/missing1.txt\t1970-01-01 00:00:00.000000000 +0000",
+        "+++ /workspace/present.txt\t2023-11-14 22:13:20.123000000 +0000",
         "@@ -0,0 +1,2 @@",
         "+one",
         "+two",

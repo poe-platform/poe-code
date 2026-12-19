@@ -98,6 +98,7 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!options.exclude?.has("soft")) {
     if (matches(bytes, [0x44, 0x44, 0x53, 0x20, 124, 0, 0, 0])) yield result("Microsoft DirectDraw Surface (DDS)", "application/octet-stream");
+    if (matches(bytes, [0x59, 0xa6, 0x6a, 0x95])) yield result("Sun raster image data", "application/octet-stream");
     if (matches(bytes, [0x01, 0xda])) yield result("SGI image data", "application/octet-stream");
     if (ascii(bytes, 0, 8) === "farbfeld") {
       let description = "farbfeld image data,";

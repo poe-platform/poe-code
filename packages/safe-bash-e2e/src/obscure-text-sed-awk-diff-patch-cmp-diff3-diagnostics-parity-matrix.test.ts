@@ -314,7 +314,7 @@ describe("obscure text commands (sed, awk, diff, patch, cmp, diff3) diagnostics 
         "RC4=2",
         "diff: cannot compare stdin with a directory",
         "diff: -D option not supported with directories",
-        "diff: diff input requires identity-checked retained reads",
+        "diff: /workspace/no_such_exclude: No such file or directory",
         "diff: empty names or control characters in filenames/labels are unsupported",
         "",
       ].join("\n"),

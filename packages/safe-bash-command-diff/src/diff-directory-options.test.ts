@@ -2,6 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { run } from "./helpers.test-support.js";
 
+// Recorded GNU diffutils diagnostics; all inputs stay in the memory filesystem.
+for (const path of ["/missing.ex", "missing.ex"]) {
+  test(`-X reports the missing exclusion file ${path}`, async () => {
+    const actual = await run("diff", ["-X", path, "a", "a"], {
+      files: { a: "one\ntwo\n" }, env: { LC_ALL: "C", TZ: "UTC" },
+    });
+    assert.equal(actual.exitCode, 2);
+    assert.equal(actual.stdout, "");
+    assert.equal(actual.stderr, `diff: ${path}: No such file or directory\n`);
+  });
+}
+
+test("-X accepts an empty exclusion file", async () => {
+  const actual = await run("diff", ["-X", "empty.ex", "a", "a"], {
+    files: { a: "one\ntwo\n", "empty.ex": "" }, env: { LC_ALL: "C", TZ: "UTC" },
+  });
+  assert.equal(actual.exitCode, 0);
+  assert.equal(actual.stdout, "");
+  assert.equal(actual.stderr, "");
+});
+
 for (const [pattern, excluded, retained] of [
   ["[[:alpha:]]*.txt", "a.txt", "1.txt"],
   ["[]a]*", "]file", "bfile"],

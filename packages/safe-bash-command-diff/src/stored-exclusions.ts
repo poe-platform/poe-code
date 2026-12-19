@@ -53,7 +53,9 @@ export class StoredExclusions {
     for (const { path, ignoreCase } of options.excludeFiles) {
       // Each source is fully staged and closed before admitting the next one.
       await this.budget.clearInspected();
-      if (path !== "-") await inspect(this.budget, path, "follow");
+      if (path !== "-" && !await inspect(this.budget, path, "follow")) {
+        throw new ToolError(`${path}: No such file or directory`);
+      }
       const document = this.document();
       try {
         await document.load(path === "-" ? this.budget.stdinSource() : this.budget.diffSource(pathOf(this.budget.context, path)));

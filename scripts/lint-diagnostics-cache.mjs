@@ -8,6 +8,7 @@ export function createLintDiagnosticsCache({ root, store, salt, batchMode = fals
   const indexKey = createHash("sha256").update("lint-diagnostics-index-v1\0" + salt).digest("hex");
   const indexRecord = batchMode ? store.read(indexKey) : null;
   const cleanKeys = new Set(Array.isArray(indexRecord?.keys) ? indexRecord.keys : []);
+  const warningKeys = new Set(Array.isArray(indexRecord?.warningKeys) ? indexRecord.warningKeys : []);
   let dirty = false;
   const subjectKeys = new WeakMap();
   const keyFor = (subject) => {
@@ -26,8 +27,7 @@ export function createLintDiagnosticsCache({ root, store, salt, batchMode = fals
     read(subject) {
       const key = keyFor(subject);
       if (!key) return null;
-      if (batchMode) {
-        if (!cleanKeys.has(key)) return null;
+      if (batchMode && cleanKeys.has(key)) {
         return {
           filePath: subject.filename,
           messages: [],
@@ -40,28 +40,35 @@ export function createLintDiagnosticsCache({ root, store, salt, batchMode = fals
           usedDeprecatedRules: []
         };
       }
+      if (batchMode && !warningKeys.has(key)) return null;
       const record = store.read(key);
       const result = record?.result;
-      if (record?.success !== true || !Array.isArray(result?.messages) || result.messages.length
-        || result.errorCount !== 0 || result.warningCount !== 0 || result.fatalErrorCount !== 0) return null;
+      if (record?.success !== true || !Array.isArray(result?.messages)
+        || result.errorCount !== 0 || result.warningCount !== result.messages.length || result.fatalErrorCount !== 0
+        || result.messages.some(message => message.severity !== 1)) return null;
       return { ...result, filePath: subject.filename };
     },
     save(subject, result) {
       const key = keyFor(subject);
-      if (key && result.errorCount === 0 && result.warningCount === 0 && result.fatalErrorCount === 0 && result.messages.length === 0) {
+      if (key && result.errorCount === 0 && result.fatalErrorCount === 0
+        && result.warningCount === result.messages.length && result.messages.every(message => message.severity === 1)) {
         if (batchMode) {
-          if (!cleanKeys.has(key)) {
-            cleanKeys.add(key);
-            dirty = true;
+          if (result.warningCount === 0) {
+            if (!cleanKeys.has(key)) {
+              cleanKeys.add(key);
+              dirty = true;
+            }
+            return;
           }
-          return;
+          warningKeys.add(key);
+          dirty = true;
         }
         store.write(key, { success: true, result: { ...result, filePath: path.relative(root, result.filePath) } });
       }
     },
     flush() {
       if (batchMode && dirty) {
-        store.write(indexKey, { success: true, keys: [...cleanKeys] });
+        store.write(indexKey, { success: true, keys: [...cleanKeys], warningKeys: [...warningKeys] });
         dirty = false;
       }
     }

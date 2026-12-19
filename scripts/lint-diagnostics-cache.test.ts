@@ -57,7 +57,38 @@ describe("lint diagnostic caching", () => {
     expect(createLintDiagnosticsCache({ root: "/repo", store, salt: "new-tools" }).read(subject)).toBeNull();
   });
 
-  it("runs processors and type-aware rules fresh and never caches errors or warnings", () => {
+  it.each([false, true])("replays warning diagnostics and current warning limits without parsing again (batch: %s)", async (batchMode) => {
+    const fileSystem = createFsFromVolume(new Volume());
+    const store = createCheckCache({ directory: "/cache", fileSystem });
+    const diagnosticsCache = createLintDiagnosticsCache({ root, salt: "tools", store, batchMode });
+    const state = model({ "src/unit.js": "const unused = 1;" });
+    const cold = await lintRoot({ ...state, diagnosticsCache });
+    expect(cold).toMatchObject({ complete: true, exitCode: 0, warningCount: 1, cacheHits: 0 });
+    const warm = await lintRoot({ ...state, maxWarnings: 0,
+      diagnosticsCache: createLintDiagnosticsCache({ root, salt: "tools", store, batchMode }),
+      nativeBackend: { admit() { throw new Error("Cached warnings must skip parsing"); } }
+    });
+    expect(warm).toMatchObject({ complete: true, exitCode: 1, warningCount: 1, tooManyWarnings: true, cacheHits: 1 });
+    expect(warm.results).toEqual(cold.results);
+    state.memory.writeFileSync(root + "/src/unit.js", "export const unused = 1;");
+    expect(await lintRoot({ ...state, diagnosticsCache, maxWarnings: 0 }))
+      .toMatchObject({ complete: true, exitCode: 0, warningCount: 0, cacheHits: 0 });
+  });
+
+  it.each([false, true])("invalidates cached warnings when rules or tools change and rebases checkout paths (batch: %s)", (batchMode) => {
+    const { store, subject, result } = fixture();
+    const warning = { ...result, messages: [{ ruleId: "no-debugger", severity: 1, message: "Unexpected debugger statement.", line: 1, column: 1 }], warningCount: 1 };
+    const cache = createLintDiagnosticsCache({ root: "/repo", store, salt: "tools", batchMode });
+    cache.save(subject, warning);
+    cache.flush();
+    const other = createLintDiagnosticsCache({ root: "/other", store, salt: "tools", batchMode });
+    expect(other.read({ ...subject, filename: "/other/src/unit.ts" }))
+      .toEqual({ ...warning, filePath: "/other/src/unit.ts" });
+    expect(cache.read({ ...subject, configuration: { rules: { "no-debugger": [0] } } })).toBeNull();
+    expect(createLintDiagnosticsCache({ root: "/repo", store, salt: "new-tools", batchMode }).read(subject)).toBeNull();
+  });
+
+  it("runs processors and type-aware rules fresh and never caches errors or inconsistent warnings", () => {
     const { subject, result, cache } = fixture();
     for (const configuration of [{ ...subject.configuration, processor: {} }, { languageOptions: { parserOptions: { projectService: true } } }]) {
       const special = { ...subject, configuration };

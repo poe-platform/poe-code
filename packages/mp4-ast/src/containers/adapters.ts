@@ -1434,7 +1434,7 @@ function wavRecords(header: WavHeader, options: MediaSourceProbeOptions): MediaP
         pts: s.pts, pts_time: s.time, pkt_dts: s.pts, pkt_dts_time: s.time,
         best_effort_timestamp: s.pts, best_effort_timestamp_time: s.time,
         duration: s.count, duration_time: s.duration, pkt_size: s.size, pkt_pos: String(s.pos), width: undefined, height: undefined,
-        pix_fmt: undefined, pict_type: undefined, sample_fmt: stream.sample_fmt, nb_samples: s.count, channels: header.channels };
+        pix_fmt: undefined, pict_type: undefined, sample_fmt: stream.sample_fmt, nb_samples: s.count, channels: header.channels, channel_layout: stream.channel_layout };
     } } : undefined
   };
 }

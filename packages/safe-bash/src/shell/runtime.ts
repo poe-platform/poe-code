@@ -13521,7 +13521,7 @@ export class Runtime {
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     const scratch = this.budget.values.scope();
     work.allocation = scratch;
-    type Candidate = { path: string; bytes: number; descend: boolean; depth: number; parent?: Candidate; name?: string };
+    type Candidate = { path: string; bytes: number; descend: boolean; depth: number; parent?: Candidate; name?: string; missingLiteral?: boolean };
     const directories = new Map<Candidate, { entry: ResolvedFusePath; reusable: boolean }>();
     let failed = true;
     try {
@@ -13629,6 +13629,7 @@ export class Runtime {
           };
         }
         if (segment === "**") {
+          const literal = !matchDirectory && match !== undefined ? match.replace(/\\(.)/gu, "$1") : undefined;
           const visited = new Set<string>();
           for (const root of candidates) {
             this.signal.throwIfAborted();
@@ -13651,9 +13652,13 @@ export class Runtime {
               // Symlink candidates may match one level but never recurse.
               if (matchDirectory) await matchDirectory(directory, listing);
               if (!directory.descend) continue;
+              // Only a complete listing can rule out the following literal.
+              // Dot components and unlisted symlinks retain normal resolution.
+              directory.missingLiteral = literal !== undefined && literal !== "." && literal !== "..";
               for (const entry of listing) {
                 const pending = stringCheckpoint(work);
                 if (pending) await pending;
+                if (entry.name === literal) directory.missingLiteral = false;
                 if (entry.name === "." || entry.name === ".." || !state.dotglob && entry.name.startsWith(".")) continue;
                 if (!terminal && entry.type !== "directory" && !(entry.type === "symlink" && root.path !== "")) continue;
                 const bytes = (await scanString(entry.name, work)).bytes;
@@ -13668,7 +13673,7 @@ export class Runtime {
         } else if (!matchDirectory) {
           const literal = segment.replace(/\\(.)/gu, "$1");
           const bytes = (await scanString(literal, work)).bytes;
-          for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
+          for (const candidate of candidates) if (!candidate.missingLiteral) add(make(candidate, literal, bytes, true, candidate.depth));
         } else {
           for (const candidate of candidates) {
             let entries;

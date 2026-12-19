@@ -8,6 +8,8 @@ export class FlacTags {
   private readonly storage: PagedStorage;
   private readonly keys: IntegerTable;
   private readonly numeric: IntegerTable;
+  // Only known conversion targets need collision tracking; values remain paged.
+  private readonly aliases = new Map<string, { first: number; position: number; block: number; key: string }>();
   private head = 0;
   private tail = 0;
   private work = 0;
@@ -92,6 +94,9 @@ export class FlacTags {
     for await (const part of this.decoded(span.offset, split, false)) await appendKey(this.options.raw || this.options.flac ? part : part.toUpperCase());
     if (!units) return;
     if (this.options.raw && short === "__proto__" && units === 9) return;
+    const converted = this.options.raw && units <= 10 && ["discnumber", "disc"].includes(short.toLowerCase())
+      ? flacFormatTagName(short) : undefined;
+    const alias = converted?.toLowerCase();
     if (!this.options.raw && units <= 12) {
       const normalized = this.options.flac ? flacFormatTagName(short) : normalizeVorbisCommentKey(short);
       if (normalized !== short) { keyPosition = this.storage.allocate(0); units = 0; hash = 2166136261; short = ""; await appendKey(normalized); }
@@ -110,6 +115,12 @@ export class FlacTags {
     if (this.options.raw && !existing && units <= 20 && Object.hasOwn(Object.prototype, short)) {
       const literal = new TextEncoder().encode(String(Reflect.get(Object.prototype, short))), offset = await this.storage.append(literal), value = this.storage.allocate(32);
       await this.write(value, [0, offset, literal.length, 2]); row[5] = value; row[6] = value; row[7] = literal.length ? 1 : 0;
+    }
+    if (alias) {
+      const previous = this.aliases.get(alias);
+      if (!previous || previous.block !== span.block || !existing || row[4] !== span.block || previous.position === position) {
+        this.aliases.set(alias, { first: previous?.first ?? position, position, block: span.block, key: converted! });
+      }
     }
     const append = row[4] === span.block && !!row[7], value = this.storage.allocate(32), offset = span.offset + split + 1, length = span.length - split - 1;
     await this.write(value, [0, offset, length, append ? 1 : 0]);
@@ -140,6 +151,26 @@ export class FlacTags {
   }
   async *entries() {
     for await (const [, position] of this.numeric.entries()) yield await this.entry(Number(position));
-    for (let position = this.head; position;) { const entry = await this.entry(position); position = entry.next; yield entry; }
+    for (let position = this.head; position;) {
+      const entry = await this.entry(position);
+      if (this.aliases.size) {
+        let key = "";
+        // Alias keys fit in one short chunk; never materialize arbitrary comment keys.
+        const row = await this.record(position);
+        if (row[3]! <= 12) for await (const part of entry.key()) key += part;
+        const converted = key.toLowerCase() === "discnumber" ? "disc" : key;
+        const alias = this.aliases.get(converted.toLowerCase());
+        if (alias) {
+          if (alias.first === position) {
+            const winner = await this.entry(alias.position);
+            yield { ...winner, key: async function* () { yield alias.key; } };
+          }
+          position = entry.next;
+          continue;
+        }
+      }
+      position = entry.next;
+      yield entry;
+    }
   }
 }

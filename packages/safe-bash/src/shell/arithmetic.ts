@@ -355,7 +355,11 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
   if (cursor < tokenLen) error("Unexpected arithmetic token");
   return tree;
   } finally {
-    if (useShared) sharedTokensBusy = false;
+    if (useShared) {
+      // Token slices can retain whole sources after their trees are discarded.
+      sharedTokenValues.fill("", 0, tokenLen);
+      sharedTokensBusy = false;
+    }
   }
 }
 

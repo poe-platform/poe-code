@@ -55,8 +55,10 @@ export async function writeProbeOutput(context: CommandContext, parts: Iterable<
       output = await openFileOutput(context, resolvePath(context.cwd, outputTarget), { flag: "w" });
     const sink = output?.sink ?? context.stdout;
     if (size === 0) await writeBytes(sink, new Uint8Array(0), context.signal);
-    for (let offset = 0; offset < size; offset += 16384)
+    for (let offset = 0; offset < size; offset += 16384) {
+      check(size);
       await writeBytes(sink, await storage.read(start + offset, Math.min(16384, size - offset)), context.signal);
+    }
     await output?.finish();
     failed = false;
   } catch (error) {

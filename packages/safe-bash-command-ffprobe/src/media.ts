@@ -1367,7 +1367,16 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
     description: "Multimedia stream analyzer powered by pluggable ASTs",
     async execute(context: CommandContext) {
       { const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
-      const budget = new MediaBudgetTracker(limits);
+      let parentFailed = false, parentFailure: unknown;
+      const budget = new class extends MediaBudgetTracker {
+        override checkCpu(): void {
+          if (parentFailed) throw parentFailure;
+          try { context.checkBudget?.(); }
+          catch (reason) { parentFailed = true; parentFailure = reason; throw reason; }
+          super.checkCpu();
+        }
+      }(limits);
+      budget.checkCpu();
       const checkOutput = (total: number) => { budget.checkCpu(); budget.checkOutputBytes(total); };
       const readInput = createInputReader(context, budget);
       const argsObj = getCommandArguments(context);
@@ -1606,6 +1615,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         return { exitCode: validation.failed ? 1 : 0 };
       } catch (err) {
         try { await closeInputs(); } catch { /* Preserve the primary failure. */ }
+        if (parentFailed) throw parentFailure;
         rethrowRuntimeError(context, err);
         let failure = err;
         if (parsed?.showError && !publishing) {
@@ -1618,6 +1628,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
               showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
             checkOutput, undefined, parsed.outputTarget, budget);
           } catch (outputError) {
+            if (parentFailed) throw parentFailure;
             rethrowRuntimeError(context, outputError);
             failure = outputError;
           }

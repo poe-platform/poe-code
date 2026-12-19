@@ -416,3 +416,118 @@ test("encoding failures retain upstream diagnostics and leave no output files", 
     await assert.rejects(readFuseFile(result.fs, "/qr-01.svg"), { code: "ENOENT" });
   }
 });
+
+test("owner memory refusal preserves existing PNG output and its reason", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("HELLO"));
+  await writeFuseFile(fs, "/out", new TextEncoder().encode("original"));
+  const reason = new Error("owner refused QR storage");
+  const requests: number[] = [];
+  await assert.rejects(run(
+    ["-t", "PNG", "-s", "4", "-l", "L", "-v", "0", "-o", "out", "-r", "input"],
+    "", { fs, memoryBudget: { reserve(bytes: number) {
+      requests.push(bytes);
+      if (bytes > 0) throw reason;
+      return () => {};
+    } } }
+  ), error => error === reason);
+  assert.ok(requests.some(bytes => bytes > 0));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "original");
+});
+
+for (const type of ["PNG", "PNG32", "SVG", "EPS", "XPM", "ASCII"]) {
+  test(`${type} retains owner reservations through output and releases every admission`, async () => {
+    let live = 0, calls = 0;
+    const memoryBudget = { reserve(bytes: number) {
+      assert.ok(bytes > 0);
+      live += bytes;
+      calls++;
+      let released = false;
+      return () => {
+        assert.equal(released, false);
+        released = true;
+        live -= bytes;
+      };
+    } };
+    const args = ["-t", type, "-o", "-", "-i", "hello"];
+    const success = await run(args, "", { memoryBudget, stdout: { async write(bytes) {
+      assert.ok(live >= bytes.byteLength, "output stays admitted during publication");
+    } } });
+    assert.equal(success.exitCode, 0, success.stderr);
+    assert.ok(calls >= 2, "encoding and rendering each need admission");
+    assert.equal(live, 0);
+    const admissions = calls;
+    for (let refuse = 1; refuse <= admissions; refuse++) {
+      calls = 0;
+      const reason = new Error(`refused admission ${refuse}`);
+      await assert.rejects(run(args, "", {
+        memoryBudget: { reserve(bytes: number) {
+          if (calls + 1 === refuse) throw reason;
+          return memoryBudget.reserve(bytes);
+        } },
+        stdout: { async write() { assert.fail("refused storage must not be published"); } }
+      }), error => error === reason);
+      assert.equal(live, 0);
+    }
+    for (let cancel = 1; cancel <= admissions; cancel++) {
+      calls = 0;
+      const controller = new AbortController();
+      const reason = new Error(`cancelled admission ${cancel}`);
+      await assert.rejects(run(args, "", {
+        signal: controller.signal,
+        memoryBudget: { reserve(bytes: number) {
+          const release = memoryBudget.reserve(bytes);
+          if (calls === cancel) controller.abort(reason);
+          return release;
+        } },
+        stdout: { async write() { assert.fail("cancelled output must not be published"); } }
+      }), error => error === reason);
+      assert.equal(live, 0);
+    }
+  });
+}
+
+test("structured symbols release each render reservation before admitting the next", async () => {
+  let live = 0, peak = 0, released = 0;
+  const result = await run(["-S", "-v", "1", "-8", "-o", "/qr.png"], "x".repeat(40), {
+    memoryBudget: { reserve(bytes: number) {
+      live += bytes;
+      peak = Math.max(peak, live);
+      assert.ok(live <= 4 * 1024 * 1024, "render storage must not accumulate across symbols");
+      return () => { live -= bytes; released++; };
+    } }
+  }, { maxMemoryBytes: 2359296 });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok((await readFuseFile(result.fs, "/qr-03.png")).length);
+  assert.ok(peak > 0);
+  assert.equal(released, 4);
+  assert.equal(live, 0);
+});
+
+test("encoding, output-limit and sink failures release owner storage", async () => {
+  for (const failure of ["encoding", "output-limit", "sink", "cancel-encoding", "cancel-output"]) {
+    let live = 0, peak = 0;
+    const controller = new AbortController(), reason = new Error(failure);
+    const execution = run(
+      ["-t", "ASCII", "-v", "1", ...(failure === "encoding" ? ["--strict-version"] : [])],
+      "x".repeat(40), {
+        signal: controller.signal,
+        memoryBudget: { reserve(bytes: number) {
+          live += bytes;
+          peak = Math.max(peak, live);
+          return () => { live -= bytes; };
+        } },
+        stdout: { async write() {
+          assert.ok(live > 0);
+          if (failure === "cancel-output") controller.abort(reason);
+          if (failure === "sink" || failure === "cancel-output") throw reason;
+        } }
+      }, failure === "output-limit" ? { maxOutputBytes: 1 } : {}
+    );
+    if (failure === "cancel-encoding") setImmediate(() => controller.abort(reason));
+    if (failure.startsWith("cancel")) await assert.rejects(execution, error => error === reason);
+    else assert.equal((await execution).exitCode, 1);
+    assert.ok(peak > 0);
+    assert.equal(live, 0, failure);
+  }
+});

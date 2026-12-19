@@ -285,6 +285,16 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         await writeBytes(context.stderr, new TextEncoder().encode(message + "\n"), context.signal);
         return { exitCode: 1 };
       };
+      let releaseEncoding: (() => void) | undefined;
+      let admissionFailed = false;
+      const reserve = (bytes: number) => {
+        try {
+          return context.memoryBudget?.reserve(bytes);
+        } catch (error) {
+          admissionFailed = true;
+          throw error;
+        }
+      };
       try {
         const carrier = getCommandArguments(context),
           parsed = parse(carrier.args);
@@ -321,6 +331,10 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           Math.floor((limits.maxMemoryBytes - 2 * 1024 * 1024) / 64),
           parsed.structured ? 113424 : 7089
         );
+        // Covers collected input, case folding, segment search, and QR matrices.
+        // Structured append reuses this workspace for each symbol.
+        releaseEncoding = reserve(2 * 1024 * 1024 + inputLimit * 64);
+        context.signal.throwIfAborted();
         let data: Uint8Array;
         if (parsed.operand !== undefined) {
           if (carrier.args[parsed.operand]!.length > inputLimit)
@@ -388,25 +402,35 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           if (parsed.verbose)
             await writeBytes(context.stderr, new TextEncoder().encode(`File: ${name ?? "(stdout)"}, Version: ${code.version}\n`), context.signal);
           await yieldTurn(context.signal);
-          const output = await renderQr(
-            code,
-            parsed.render,
-            limits.maxMemoryBytes - data.length * 64 - code.modules.length ** 2 * 16
-          );
-          outputBytes += output.length;
-          if (outputBytes > limits.maxOutputBytes) throw new Error("QR output exceeds byte limit");
-          if (name !== undefined && (parsed.structured || name !== "-")) {
-            if (!name) return fail("Failed to create file: \nNo such file or directory");
-            await writeFileOutput(context, output, (bytes) =>
-              writeFuseFile(context.fs, resolvePath(context.cwd, name), bytes, {
-                signal: context.signal
-              })
+          let releaseOutput: (() => void) | undefined;
+          try {
+            const output = await renderQr(
+              code,
+              parsed.render,
+              limits.maxMemoryBytes - data.length * 64 - code.modules.length ** 2 * 16,
+              bytes => {
+                releaseOutput = reserve(bytes);
+                context.signal.throwIfAborted();
+              }
             );
-          } else await writeBytes(context.stdout, output, context.signal);
+            outputBytes += output.length;
+            if (outputBytes > limits.maxOutputBytes) throw new Error("QR output exceeds byte limit");
+            if (name !== undefined && (parsed.structured || name !== "-")) {
+              if (!name) return fail("Failed to create file: \nNo such file or directory");
+              await writeFileOutput(context, output, (bytes) =>
+                writeFuseFile(context.fs, resolvePath(context.cwd, name), bytes, {
+                  signal: context.signal
+                })
+              );
+            } else await writeBytes(context.stdout, output, context.signal);
+          } finally {
+            releaseOutput?.();
+          }
           i++;
         }
         return { exitCode: 0 };
       } catch (error) {
+        if (admissionFailed) throw error;
         context.signal.throwIfAborted();
         if (
           error instanceof Error &&
@@ -415,6 +439,8 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           throw error;
         if (error instanceof QrEncodingError) return fail("Failed to encode the input data: Input data too large");
         return fail(`qrencode: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        releaseEncoding?.();
       }
     })
   };

@@ -30,7 +30,8 @@ export interface RenderOptions {
 export async function renderQr(
   symbol: QrSymbol,
   options: RenderOptions,
-  maxMemoryBytes: number
+  maxMemoryBytes: number,
+  reserve?: (bytes: number) => void
 ): Promise<Uint8Array> {
   const { type, size, margin, dpi, foreground: fg, background: bg } = options;
   const n = symbol.modules.length,
@@ -51,6 +52,7 @@ export async function renderQr(
     estimate > maxMemoryBytes
   )
     throw new Error("QR output exceeds memory budget");
+  reserve?.(estimate);
   const dark = (x: number, y: number): boolean => symbol.modules[y - margin]?.[x - margin] ?? false;
   if (raster) {
     const { encodeBitmapPng, encodeImage } = await import("@poe-code/image-ast/portable");

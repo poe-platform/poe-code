@@ -927,7 +927,7 @@ class Lexer {
         if (nested.lexer.documents.length) this.error("Here-document requires a newline before closing process substitution");
         this.position = start + nested.current.end;
         if (script.printedNewlines === undefined) this.unprintedWords++;
-        else this.printedNewlineReduction += this.source.slice(start, this.position - 1).split("\n").length - 1 - script.printedNewlines;
+        else this.printedNewlineReduction += this.lineAt(this.position - 1) - this.lineAt(start) - script.printedNewlines;
         this.retainSubstitutionSource(script, this.source.slice(start, this.position - 1), this.lineAt(start) - 1, this.sourceOffset + start);
         parts.push({ kind: "process-substitution", direction, script, line, sourceLine: script.line ?? line, quoted: true });
         continue;
@@ -1353,7 +1353,7 @@ class Lexer {
       if (nested.lexer.documents.length) this.error("Here-document requires a newline before closing command substitution");
       this.position += nested.current.end + 1;
       if (script.printedNewlines === undefined) this.unprintedWords++;
-      else this.printedNewlineReduction += this.source.slice(start, this.position - 1).split("\n").length - 1 - script.printedNewlines;
+      else this.printedNewlineReduction += this.lineAt(this.position - 1) - this.lineAt(start) - script.printedNewlines;
       this.retainSubstitutionSource(script, this.source.slice(start, this.position - 1), this.lineAt(start) - 1, this.sourceOffset + start);
       parts.push({ kind: "substitution", form: "dollar-parenthesis", script, line, sourceLine: script.line ?? line, quoted });
     } else if (this.source[this.position] === "{") {

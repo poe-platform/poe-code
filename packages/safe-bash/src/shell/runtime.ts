@@ -13872,25 +13872,29 @@ export class Runtime {
       wildcardPrefix ||= wildcard;
       separator = "/";
     }
-    const found: string[] = [];
-    for (let ci = 0; ci < candidates.length; ci++) {
-      const candidate = candidates[ci]!;
+    const found = wantDir ? candidates.map(candidate => candidate + "/") : candidates;
+    // Exclude rendered paths before probing literal suffixes or symlink targets.
+    await this.filterGlobIgnore(found, state, work);
+    let writeIdx = 0;
+    for (let ci = 0; ci < found.length; ci++) {
+      const rendered = found[ci]!;
+      const candidate = wantDir ? rendered.slice(0, -1) : rendered;
       this.signal.throwIfAborted();
       if (terminalWildcard && (!wantDir || knownDirectories.has(candidate))) {
-        found.push(candidate + (wantDir ? "/" : ""));
+        found[writeIdx++] = rendered;
         continue;
       }
       try {
         const path = pathOf(state, candidate);
         const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });
         const stat = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
-        if (!wantDir || stat.type === "directory") found.push(candidate + (wantDir ? "/" : ""));
+        if (!wantDir || stat.type === "directory") found[writeIdx++] = rendered;
       } catch (error) {
         this.signal.throwIfAborted();
         if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL", "ELOOP"].includes(errorCode(error) ?? "")) throw error;
       }
     }
-    await this.filterGlobIgnore(found, state, work);
+    found.length = writeIdx;
     const sortingWork: StringWork = {
       remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
     await this.sortGlob(found, state, sortingWork);

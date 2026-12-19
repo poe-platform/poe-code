@@ -6,7 +6,8 @@ import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-s
 
 type Read = { offset: number; length: number };
 type Channel = { id: number; offset: number; length: number };
-type Frame = { width: number; height: number; x: number; y: number; channels: Channel[] };
+type Mask = { width: number; height: number; x: number; y: number; background: number; flags: number };
+type Frame = { width: number; height: number; x: number; y: number; channels: Channel[]; mask?: Mask };
 type PsdIndex = { frame: Frame; depth: number; baseChannels: number; large: boolean; count: number; layerData: number; resolution: ImageMetadata["resolution"]; size: number };
 
 export function isPsdBytes(bytes: Uint8Array): boolean {
@@ -57,34 +58,72 @@ function* psdIndex(size: number): Generator<Read | { frame: Frame; page: number;
     const layerLength = psdLength(view(yield* read(offset, lengthBytes, size)), 0, large), layerEnd = offset + lengthBytes + layerLength;
     if (layerEnd > size) throw new Error("Truncated PSD layers");
     offset += lengthBytes;
-    let count = 0, channelBytes = 0, layerData = 0;
+    let count = 0, channelBytes = 0, layerData = 0, mergedAlpha = channels > baseChannels;
     if (layerLength) {
         const infoLength = psdLength(view(yield* read(offset, lengthBytes, layerEnd)), 0, large), infoEnd = offset + lengthBytes + infoLength;
         if (infoEnd > layerEnd) throw new Error("Truncated PSD layers");
         offset += lengthBytes;
         if (infoLength) {
-            count = Math.abs(view(yield* read(offset, 2, infoEnd)).getInt16(0)); offset += 2;
-            for (let i = 0; i < count; i++) {
+            const signedCount = view(yield* read(offset, 2, infoEnd)).getInt16(0), recordCount = Math.abs(signedCount); offset += 2;
+            mergedAlpha = signedCount < 0;
+            for (let i = 0; i < recordCount; i++) {
                 const record = view(yield* read(offset, 18, infoEnd)); offset += 18;
                 const y = record.getInt32(0), x = record.getInt32(4), layerHeight = record.getInt32(8) - y, layerWidth = record.getInt32(12) - x, channelCount = record.getUint16(16);
-                if (layerWidth <= 0 || layerHeight <= 0 || layerWidth > dimensionLimit || layerHeight > dimensionLimit || channelCount > 56) throw new Error("Unsupported PSD layer dimensions or channels");
+                if (layerWidth < 0 || layerHeight < 0 || layerWidth > dimensionLimit || layerHeight > dimensionLimit || channelCount > 56) throw new Error("Unsupported PSD layer dimensions or channels");
                 const layerChannels: Channel[] = [];
                 for (let channel = 0; channel < channelCount; channel++) {
                     const value = view(yield* read(offset, 2 + lengthBytes, infoEnd)); offset += 2 + lengthBytes;
                     const length = psdLength(value, 2, large);
+                    if (length < 2) throw new Error("Truncated PSD layer channel");
                     layerChannels.push({ id: value.getInt16(0), length, offset: channelBytes });
                     channelBytes += length;
                     if (!Number.isSafeInteger(channelBytes) || channelBytes > infoEnd) throw new Error("Truncated PSD layer channel");
                 }
-                const blend = view(yield* read(offset, 16, infoEnd)); offset += 16 + blend.getUint32(12);
-                if (offset > infoEnd) throw new Error("Truncated PSD layer record");
-                yield { frame: { width: layerWidth, height: layerHeight, x, y, channels: layerChannels }, page: i + 1, count };
+                const blend = view(yield* read(offset, 16, infoEnd)), extraEnd = offset + 16 + blend.getUint32(12); offset += 16;
+                if (extraEnd > infoEnd) throw new Error("Truncated PSD layer record");
+                // Mask data, blending ranges and the padded Pascal name precede tagged data.
+                const maskLength = view(yield* read(offset, 4, extraEnd)).getUint32(0); offset += 4;
+                const maskEnd = offset + maskLength;
+                if (maskEnd > extraEnd) throw new Error("Truncated PSD layer mask");
+                let mask: Mask | undefined;
+                if (maskLength) {
+                    const data = view(yield* read(offset, 18, maskEnd));
+                    const top = data.getInt32(0), left = data.getInt32(4), height = data.getInt32(8) - top, width = data.getInt32(12) - left;
+                    const flags = data.getUint8(17);
+                    if (width < 0 || height < 0 || width > dimensionLimit || height > dimensionLimit) throw new Error("Invalid PSD mask dimensions");
+                    mask = { width, height, x: left + (flags & 1 ? x : 0), y: top + (flags & 1 ? y : 0), background: data.getUint8(16), flags };
+                }
+                offset = maskEnd;
+                const rangesLength = view(yield* read(offset, 4, extraEnd)).getUint32(0); offset += 4 + rangesLength;
+                const nameLength = (yield* read(offset, 1, extraEnd))[0]!;
+                offset += Math.ceil((nameLength + 1) / 4) * 4;
+                if (offset > extraEnd) throw new Error("Truncated PSD layer name");
+                let divider = false;
+                while (offset < extraEnd) {
+                    const tag = yield* read(offset, 8, extraEnd), signature = view(tag).getUint32(0);
+                    const key = String.fromCharCode(...tag.subarray(4)); offset += 8;
+                    if (signature !== 0x3842494d && signature !== 0x38423634) throw new Error("Invalid PSD layer tag signature");
+                    const wide = large && ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"].includes(key);
+                    const length = psdLength(view(yield* read(offset, wide ? 8 : 4, extraEnd)), 0, wide); offset += wide ? 8 : 4;
+                    const tagEnd = offset + length;
+                    if (tagEnd + length % 2 > extraEnd) throw new Error("Truncated PSD layer tag");
+                    if (key === "lsct" || key === "lsdk") {
+                        const type = view(yield* read(offset, 4, tagEnd)).getUint32(0);
+                        if (type > 3) throw new Error("Invalid PSD section divider");
+                        divider = type !== 0;
+                    }
+                    offset = tagEnd + length % 2;
+                }
+                // Structural records still own channel ranges, but never a raster page.
+                if (divider) continue;
+                if (!layerWidth || !layerHeight) throw new Error("Unsupported PSD layer dimensions or channels");
+                yield { frame: { width: layerWidth, height: layerHeight, x, y, channels: layerChannels, ...(mask ? { mask } : {}) }, page: ++count, count: recordCount };
             }
             layerData = offset;
             if (channelBytes > infoEnd - layerData) throw new Error("Truncated PSD layer channel");
         }
     }
-    const frame: Frame = { width, height, x: 0, y: 0, channels: Array.from({ length: channels }, (_, id) => ({ id: id === baseChannels ? -1 : id, offset: layerEnd, length: size - layerEnd })) };
+    const frame: Frame = { width, height, x: 0, y: 0, channels: Array.from({ length: channels }, (_, id) => ({ id: id === baseChannels && mergedAlpha ? -1 : id, offset: layerEnd, length: size - layerEnd })) };
     return { frame, depth, baseChannels, large, count, layerData, resolution, size };
 }
 
@@ -94,7 +133,7 @@ function psdHeader(index: PsdIndex, selected: Frame | undefined, options?: Sharp
     const { depth, baseChannels, large, resolution, size } = index, { width, height } = index.frame;
     const frame = selected ? { ...selected, channels: selected.channels.map(channel => ({ ...channel, offset: channel.offset + index.layerData })) } : index.frame;
     checkLimitInputPixels(frame.width, frame.height, options);
-    const hasAlpha = frame.channels.some(channel => channel.id === -1);
+    const hasAlpha = frame.channels.some(channel => channel.id === -1) || !!(frame.mask && !(frame.mask.flags & 2) && frame.channels.some(channel => channel.id === -2));
     const metadata: ImageMetadata = { format: "psd", width: frame.width, height: frame.height, channels: baseChannels === 1 ? (hasAlpha ? 2 : 1) : (hasAlpha ? 4 : 3), space: baseChannels === 1 ? "b-w" : "srgb", depth: depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, hasAlpha, pages: index.count + 1, size, density: resolution?.x ?? 72, ...(resolution ? { resolution } : {}), virtualCanvas: { width, height, x: frame.x, y: frame.y } };
     return { metadata, frame, depth, baseChannels, composite: page === 0, large };
 }
@@ -133,7 +172,7 @@ function* psdZipRows(channel: Channel, bytesPerRow: number, height: number): Gen
     } finally { decoder.close(); }
 }
 
-function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { work: true } | { row: number; data: Uint8Array; data16?: Uint16Array }, void, Uint8Array> {
+function* psdPlaneRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { work: true } | { row: number; data: Uint8Array; data16?: Uint16Array }, void, Uint8Array> {
     const { frame, depth, baseChannels } = header, bytesPerRow = frame.width * depth / 8;
     const { composite, large } = header, rowLengthBytes = large ? 4 : 2;
     const planes: { channel: Channel; offset: number; lengths?: Uint16Array | Uint32Array; zip?: ReturnType<typeof psdZipRows> }[] = [];
@@ -143,6 +182,7 @@ function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { 
     try {
         for (let index = 0; index < frame.channels.length; index++) {
             const channel = frame.channels[index]!, end = channel.offset + channel.length;
+            if (!composite && channel.id < -1) continue;
             const compression = composite ? compositeCompression : view(yield* read(channel.offset, 2, end)).getUint16(0);
             if (compression !== 0 && compression !== 1 && (compression !== 2 || composite)) throw new Error("Unsupported PSD compression");
             if (compression === 2) {
@@ -220,6 +260,43 @@ function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { 
     } finally { for (const plane of planes) plane.zip?.return(); }
 }
 
+function* psdRows(header: ReturnType<typeof readPsdHeader>): ReturnType<typeof psdPlaneRows> {
+    const { frame } = header, mask = frame.mask, channel = frame.channels.find(channel => channel.id === -2);
+    if (!mask || mask.flags & 2 || !channel) { yield* psdPlaneRows(header); return; }
+    const maskRows = psdPlaneRows({ ...header, baseChannels: 1, composite: false,
+        frame: { ...mask, channels: [{ ...channel, id: 0 }] } });
+    let nextMask = maskRows.next();
+    try {
+        const rows = psdPlaneRows(header);
+        try {
+            let next = rows.next();
+            while (!next.done) {
+                if (!("row" in next.value)) { next = rows.next(yield next.value); continue; }
+                const { row, data, data16 } = next.value, maskY = frame.y + row - mask.y;
+                // Skip leading mask rows using the same bounded decoder, retaining only one row.
+                while (!nextMask.done && (!("row" in nextMask.value) || nextMask.value.row < maskY)) {
+                    nextMask = "row" in nextMask.value ? maskRows.next() : maskRows.next(yield nextMask.value);
+                }
+                const maskRow = !nextMask.done && "row" in nextMask.value && nextMask.value.row === maskY ? nextMask.value : undefined;
+                for (let x = 0; x < frame.width; x++) {
+                    const maskX = frame.x + x - mask.x;
+                    let alpha = maskRow && maskX >= 0 && maskX < mask.width
+                        ? maskRow.data16 ? maskRow.data16[maskX * 4]! : maskRow.data[maskX * 4]! * 257
+                        : mask.background * 257;
+                    if (mask.flags & 4) alpha = 65535 - alpha;
+                    const index = x * 4 + 3;
+                    if (data16) { data16[index] = Math.round(data16[index]! * alpha / 65535); data[index] = Math.round(data16[index]! / 257); }
+                    else data[index] = Math.round(data[index]! * alpha / 65535);
+                }
+                yield next.value;
+                next = rows.next();
+            }
+        } finally { rows.return(); }
+        // Validate the remainder even when the mask extends beyond the layer.
+        while (!nextMask.done) nextMask = "row" in nextMask.value ? maskRows.next() : maskRows.next(yield nextMask.value);
+    } finally { maskRows.return(); }
+}
+
 export function readPsdHeader(bytes: Uint8Array, options?: SharpInputOptions) {
     const steps = psdIndex(bytes.length); let next = steps.next(), selected: Frame | undefined;
     while (!next.done) {
@@ -276,12 +353,17 @@ export async function createPsdReader(source: ImageByteSource, storage: ImageByt
             const { frame, page, count } = next.value;
             if (page === 1) directory = storage.allocate(count * 16);
             // One bounded record (at most 56 channels) lives outside paged storage.
-            const bytes = new Uint8Array(24 + frame.channels.length * 24), record = view(bytes);
+            const bytes = new Uint8Array(48 + frame.channels.length * 24), record = view(bytes);
             record.setUint32(0, frame.width); record.setUint32(4, frame.height);
             record.setInt32(8, frame.x); record.setInt32(12, frame.y);
             record.setUint32(16, frame.channels.length);
+            if (frame.mask) {
+                record.setUint32(20, 1); record.setUint32(24, frame.mask.width); record.setUint32(28, frame.mask.height);
+                record.setInt32(32, frame.mask.x); record.setInt32(36, frame.mask.y);
+                record.setUint32(40, frame.mask.background); record.setUint32(44, frame.mask.flags);
+            }
             for (const [index, channel] of frame.channels.entries()) {
-                const start = 24 + index * 24;
+                const start = 48 + index * 24;
                 record.setInt32(start, channel.id); record.setFloat64(start + 8, channel.offset); record.setFloat64(start + 16, channel.length);
             }
             const position = storage.allocate(bytes.length);
@@ -313,10 +395,11 @@ export async function createPsdReader(source: ImageByteSource, storage: ImageByt
             if (bytes.length !== length) throw new Error("Truncated PSD index storage");
             const record = view(bytes), channels: Channel[] = [];
             for (let i = 0; i < record.getUint32(16); i++) {
-                const start = 24 + i * 24;
+                const start = 48 + i * 24;
                 channels.push({ id: record.getInt32(start), offset: record.getFloat64(start + 8), length: record.getFloat64(start + 16) });
             }
-            frame = { width: record.getUint32(0), height: record.getUint32(4), x: record.getInt32(8), y: record.getInt32(12), channels };
+            frame = { width: record.getUint32(0), height: record.getUint32(4), x: record.getInt32(8), y: record.getInt32(12), channels,
+                ...(record.getUint32(20) ? { mask: { width: record.getUint32(24), height: record.getUint32(28), x: record.getInt32(32), y: record.getInt32(36), background: record.getUint32(40), flags: record.getUint32(44) } } : {}) };
         }
         return psdHeader(index, frame, options);
     };

@@ -1,0 +1,48 @@
+{
+  "psd-flat-control": [
+    {
+      "width": 32,
+      "height": 16,
+      "sha256": "26194d7e6c13ce6ba202592d4a834dc233a21280d127ff9024fa1ff7dbb2bc64"
+    },
+    {
+      "width": 32,
+      "height": 16,
+      "sha256": "26194d7e6c13ce6ba202592d4a834dc233a21280d127ff9024fa1ff7dbb2bc64"
+    }
+  ],
+  "psd-group-control": [
+    {
+      "width": 32,
+      "height": 16,
+      "sha256": "26194d7e6c13ce6ba202592d4a834dc233a21280d127ff9024fa1ff7dbb2bc64"
+    },
+    {
+      "width": 32,
+      "height": 16,
+      "sha256": "26194d7e6c13ce6ba202592d4a834dc233a21280d127ff9024fa1ff7dbb2bc64"
+    }
+  ],
+  "nested-linked-mask": [
+    {
+      "width": 192,
+      "height": 128,
+      "sha256": "1ad96c8c91e29aae9f4a82ac8861f16f765e9270fe8d76f32ed444be4bde579a"
+    },
+    {
+      "width": 192,
+      "height": 128,
+      "sha256": "d562b6dff17b15c76c5f0ad21a65f21250529dd782ee3c20b1495edf6b726098"
+    },
+    {
+      "width": 64,
+      "height": 48,
+      "sha256": "b9e8e8293d9418b20e51932b41706c92c6628aaafebcf7408a77a6a9d6e85520"
+    },
+    {
+      "width": 64,
+      "height": 48,
+      "sha256": "b9e8e8293d9418b20e51932b41706c92c6628aaafebcf7408a77a6a9d6e85520"
+    }
+  ]
+}

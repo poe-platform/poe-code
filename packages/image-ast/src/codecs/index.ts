@@ -218,7 +218,7 @@ export function readImageMetadata(
   if (!bytes || bytes.length === 0) {
     throw new Error(!bytes ? "Input file is missing:" : "Input buffer contains unsupported image format");
   }
-  const fmt = detectImageFormat(bytes);
+  const fmt = options?.format ?? detectImageFormat(bytes);
   let meta: ImageMetadata;
   switch (fmt) {
     case "sgi": meta = readSgiHeader(bytes).metadata; break;

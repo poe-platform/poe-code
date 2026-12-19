@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirFusePath, renameFusePath, rmdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
-import { Shell, createMemoryFuseFileSystem } from "../../src/core.js";
+import { Shell } from "../../src/shell/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const depth of [1, 16]) test(`physical pwd reuses the refreshed cwd at depth ${depth}`, async context => {
   const fs = createMemoryFuseFileSystem();

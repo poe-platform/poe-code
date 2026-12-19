@@ -10,6 +10,8 @@ for (const [name, source, maximum] of [
   ["cancelled pipeline stages", "enable | read x", 3],
   ["lastpipe", "shopt -s lastpipe; for i in {1..32}; do say hi | read x; done", 3],
   ["nested functions", "g(){ say hi; return 7; }; f(){ g; }; for i in {1..32}; do f; done; :", 3],
+  ["interpreter launches", "for i in {1..32}; do bash -c :; done", 1],
+  ["interpreter directory changes", "for i in {1..32}; do bash -c 'cd child; exit 7'; done; :", 3],
   ["subshell directory changes", "for i in {1..32}; do ( cd child; : ); done", 4],
 ] as const) test(`completed ${name} retire their cwd lookups`, async () => {
   const { fs, shell } = setup({ cwd: "/work" });
@@ -44,6 +46,7 @@ for (const [name, source, maximum] of [
 });
 
 for (const [source, output] of [
+  ["bash -c 'cd child; relocate; pwd -P; exit 7'; sh -c 'pwd -P'; pwd -P", "/moved/child\n/moved\n/moved\n"],
   ["f(){ relocate; pwd -P; return 7; }; f; pwd -P", "/moved\n/moved\n"],
   [":; relocate | pass; pwd -P", "/moved\n"],
   ["( cd child; relocate; pwd -P ); pwd -P", "/moved/child\n/moved\n"],

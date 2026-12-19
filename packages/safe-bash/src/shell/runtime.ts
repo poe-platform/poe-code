@@ -8211,6 +8211,9 @@ export class Runtime {
     }
     this.replacePositionals(child, getCommandArguments(context).values.slice(context.args.length - args.length), undefined, arg0);
     publishVariable(child, "BASH_ARGV0", arg0);
+    const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+    if (directory?.path === child.cwd) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, release: directory.lifetime.acquire() });
+    io[invocationScope].register(() => this.releaseCwd(child));
     return child;
   }
   async interpreter(context: CommandContext, state: State, io: IO, loadedSource?: { path: string; source: string }): Promise<number> {

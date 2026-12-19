@@ -5244,7 +5244,7 @@ async function applyVideoFilterChain(
         throw new Error("extractplanes: select a single plane (y, u, v, r, g, b, or a)");
       }
       const channel = ["r", "g", "b", "a"].indexOf(plane);
-      if (channel >= 0 && !(plane === "a" ? ["rgba", "bgra", "gbrap", "ya8", "yuva420p"] :
+      if (channel >= 0 && !(plane === "a" ? ["rgba", "bgra", "gbrap", "ya8", "yuva420p", "yuva444p"] :
         ["rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap"]).includes(pixelFormat ?? "rgba")) {
         throw new Error(`${name}: requested RGB/alpha plane is unavailable in this pixel format`);
       }
@@ -5253,12 +5253,12 @@ async function applyVideoFilterChain(
         let pixels = frame.data;
         let offset = channel;
         let stride = 4;
-        if (channel < 0 || plane === "a" && pixelFormat === "yuva420p") {
+        if (channel < 0 || plane === "a" && (pixelFormat === "yuva420p" || pixelFormat === "yuva444p")) {
           if (!native || native.rgba !== frame.data || native.width !== frame.width || native.height !== frame.height ||
-              ![0, 4, 5, 12, 13, 14, 33].includes(native.format)) {
+              ![0, 4, 5, 12, 13, 14, 33, 79].includes(native.format)) {
             throw new Error("extractplanes: requires retained 8-bit planar YUV input");
           }
-          const chromaWidth = Math.ceil(frame.width / ([5, 14].includes(native.format) ? 1 : 2));
+          const chromaWidth = Math.ceil(frame.width / ([5, 14, 79].includes(native.format) ? 1 : 2));
           const chromaHeight = Math.ceil(frame.height / ([0, 12, 33].includes(native.format) ? 2 : 1));
           width = plane === "y" || plane === "a" ? frame.width : chromaWidth;
           height = plane === "y" || plane === "a" ? frame.height : chromaHeight;

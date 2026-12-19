@@ -71,6 +71,40 @@ it("checks YUVA420 extraction output limits before replacing the destination", a
   assert.equal(result.output.toString(), "keep");
 });
 
+// Compact planar input: extraction returns the original samples, including alpha endpoints.
+const yuva444 = "00101f4080c0ebff00ff01807ffe20c0ff008001fe7fc02000ff01fe7f8020c0";
+for (const [filter, expected] of [
+  ["extractplanes=y", "00101f4080c0ebff"],
+  ["extractplanes=u", "00ff01807ffe20c0"],
+  ["extractplanes=v", "ff008001fe7fc020"],
+  ["extractplanes=a", "00ff01fe7f8020c0"],
+  ["alphaextract", "00ff01fe7f8020c0"]
+]) {
+  it(`extracts YUVA444 source bytes with ${filter} and infers grayscale output`, async () => {
+    const result = await run(filter!, yuva444, "yuva444p", "4x2", []);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.output.toString("hex"), expected);
+  });
+}
+
+it("preserves YUVA444 alpha per frame through downstream grayscale filtering", async () => {
+  const second = yuva444.slice(0, -16) + "ff00fe01807fc020";
+  const result = await run("alphaextract,hflip", yuva444 + second, "yuva444p", "4x2", []);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.output.toString("hex"), "fe01ff00c020807f01fe00ff20c07f80");
+});
+
+for (const filter of ["alphaextract", "extractplanes=a"]) {
+  it(`checks YUVA444 ${filter} output limits before replacing the destination`, async () => {
+    const result = await run(filter, yuva444, "yuva444p", "4x2", [],
+      { limits: { maxOutputBytes: 7 } });
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /maxOutputBytes/);
+    assert.equal(result.output.toString(), "keep");
+  });
+}
+
 const rgba = "4080c0ff4080c0800a141e00ff002040";
 
 // Native FFmpeg 7.0.2-static, including color samples under transparent alpha.

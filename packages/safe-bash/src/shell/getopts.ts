@@ -4,6 +4,7 @@ import { latin1Text } from "../byte-encoding.js";
 
 export interface GetoptsInput {
   readonly args: readonly ShellValue[];
+  readonly offset?: number;
 }
 
 const ownedInputs = new WeakMap<GetoptsInput, {
@@ -41,6 +42,23 @@ export async function createGetoptsInput(args: readonly ShellValue[], allocation
     return input;
   } catch (error) {
     try { reservation?.release(); }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Getopts input allocation and release failed"); }
+    throw error;
+  }
+}
+
+// The shell owns this array and invalidates the input on every positional revision.
+// Only the validation metadata is retained; there is no second argument vector.
+export function borrowGetoptsInput(args: readonly ShellValue[], allocation: ValueAllocation, offset: number): GetoptsInput {
+  const size = getoptsInputAllocationSize(0);
+  const reservation = allocation.reserve(size.bytes, size.slots);
+  try {
+    const input = Object.freeze({ args, offset });
+    reservation.commit(input);
+    ownedInputs.set(input, { allocation });
+    return input;
+  } catch (error) {
+    try { reservation.release(); }
     catch (cleanup) { throw new AggregateError([error, cleanup], "Getopts input allocation and release failed"); }
     throw error;
   }
@@ -237,7 +255,7 @@ export async function scanGetopts(state: GetoptsState, optstring: ShellValue, in
   const owned = ownedInputs.get(input as GetoptsInput);
   const args: readonly ShellValue[] = owned ? (input as GetoptsInput).args : input as readonly ShellValue[];
   if (!Array.isArray(args)) throw new GetoptsError("INVALID_INPUT", "Getopts requires an argument array");
-  const inputOffset = owned ? 0 : options.argumentOffset ?? 0;
+  const inputOffset = owned ? (input as GetoptsInput).offset ?? 0 : options.argumentOffset ?? 0;
   integer(inputOffset, 0, "argument offset");
   if (inputOffset > args.length) throw new GetoptsError("INVALID_INPUT", "Getopts argument offset exceeds input");
   const length = args.length - inputOffset;

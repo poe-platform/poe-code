@@ -23,7 +23,7 @@ test("listf lists admitted extensions without acquiring files or stdin", async (
   assert.equal(result.stderr, "");
   assert.equal(result.stdout.split("\n")[0], "Supported file extensions:");
   assert.deepEqual(result.stdout.slice(result.stdout.indexOf("\n") + 1).trim().split(/\s+/).sort(),
-    ["BMP", "DOCX", "EPUB", "GIF", "JPEG", "JPG", "ODP", "ODS", "ODT", "PCX", "PDF", "PNG", "PPTX", "TIF", "TIFF", "WEBP", "XLSX", "XMP"]);
+    ["BMP", "DOCX", "EPUB", "GIF", "JPEG", "JPG", "ODP", "ODS", "ODT", "PBM", "PCX", "PDF", "PGM", "PNG", "PPM", "PPTX", "TIF", "TIFF", "WEBP", "XLSX", "XMP"]);
   assert.equal(evalSyncExiftool(undefined, ["-listf"], () => assert.fail("Unexpected synchronous read")), result.stdout);
   assert.deepEqual(await invoke(["-listf", "missing.png", "-"]), result);
 });

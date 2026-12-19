@@ -4,6 +4,7 @@ import { formatDate } from "./date-format.js";
 import { listFormats } from "./formats.js";
 import { encodeLatin } from "./latin.js";
 import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
+import { inspectNetpbm } from "./netpbm.js";
 import { inspectGif } from "./gif.js";
 import { inspectPcx } from "./pcx.js";
 import { inspectBmp } from "./bmp.js";
@@ -171,6 +172,7 @@ function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources, 
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources, composite, fast).tags;
   if (fast) throw new Error("Fast extraction is currently supported only for PNG");
+  if (bytes[0] === 80 && (bytes[1] === 52 || bytes[1] === 53 || bytes[1] === 54)) return inspectNetpbm(bytes, resources, composite);
   if (bytes[0] === 66 && bytes[1] === 77) return inspectBmp(bytes, resources, composite);
   if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) return inspectGif(bytes, resources, composite);
   if ((bytes[0] === 10 && bytes[1]! <= 5) || extension === "PCX") return inspectPcx(bytes, resources, composite);
@@ -236,6 +238,7 @@ Examples:
   exiftool -j -- --help
 
 Formats:
+  PBM/PGM/PPM: binary Netpbm header dimensions only; no pixel decoding or writing.
   BMP: Windows V3 header dimensions only; no pixel decoding or writing.
   PNG: dimensions, text metadata and timestamps; admitted tag writes.
   JPEG: dimensions, selected EXIF tags and comments; admitted tag writes.

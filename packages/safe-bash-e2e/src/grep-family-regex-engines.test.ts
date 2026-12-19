@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { withE2EHarness } from "./harness.js";
 
-test("grep BRE (-G) supports escaped groups \\(...\\), intervals \\{m,n\\}, and rejects NP-hard backreferences \\1", async () => {
+test("grep BRE (-G) supports escaped groups \\(...\\), intervals \\{m,n\\}, and numbered backreferences \\1", async () => {
   const input = [
     "abba=abba",
     "abba=cd",
     "xyz=xyz",
+    "abba=xyzz",
     "ab=ab",
     "12345=12345",
     "",
@@ -22,7 +23,9 @@ test("grep BRE (-G) supports escaped groups \\(...\\), intervals \\{m,n\\}, and 
       [
         "abba=abba",
         "xyz=xyz",
-        "backref_rc:2",
+        "abba=xyzz",
+        "abba=abba",
+        "xyz=xyz",
         "",
       ].join("\n"),
     );

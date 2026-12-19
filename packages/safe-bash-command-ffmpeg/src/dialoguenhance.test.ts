@@ -88,7 +88,9 @@ for (const complex of [false, true]) {
   for (const expression of [
     "original=-1", "enhance=4", "voice=1", "voice=NaN", "unknown=1", "1:1:2:3",
     "original=", "enhance=", "voice=", "original=   ", "voice=0b10", "voice=0o10",
-    "original=1/", "original=1/0", "enhance=8/2", "voice=2/2"
+    "original=1/", "original=1/0", "enhance=8/2", "voice=2/2",
+    "original=min-1", "original=max+1", "enhance=min-1", "enhance=max+1",
+    "voice=min-1", "voice=max+1"
   ]) {
     it(`rejects dialogue option ${expression} without replacing output (${complex ? "graph" : "simple"})`, async () => {
       const volume = Volume.fromJSON({ "/out.wav": "existing" });
@@ -114,7 +116,19 @@ for (const complex of [false, true]) {
     ["original=1/2", "original=0.5"],
     ["enhance=1/2", "enhance=0.5"],
     ["voice=8/2", "voice=4"],
-    ["1/2:1/2:8/2", "0.5:0.5:4"]
+    ["1/2:1/2:8/2", "0.5:0.5:4"],
+    ["original=min", "original=0"],
+    ["original=max", "original=1"],
+    ["original=default", "original=1"],
+    ["enhance=min", "enhance=0"],
+    ["enhance=max", "enhance=3"],
+    ["enhance=default", "enhance=1"],
+    ["voice=min", "voice=2"],
+    ["voice=max", "voice=32"],
+    ["voice=default", "voice=2"],
+    ["min:max:default", "0:3:2"],
+    ["voice=(min+max)/2", "voice=17"],
+    ["original=0:original=default", "original=1"]
   ]) {
     it(`evaluates dialogue option ${expression} like ${decimal} (${complex ? "graph" : "simple"})`, async () => {
       const volume = Volume.fromJSON({});

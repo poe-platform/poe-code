@@ -52,6 +52,7 @@ struct Records<'a> {
     number: usize,
     offset: usize,
     count: usize,
+    binary: bool,
     covered: usize,
     after: usize,
     before: VecDeque<(usize, usize, Vec<u8>)>,
@@ -80,6 +81,7 @@ impl Records<'_> {
         &mut self,
         cfg: &GrepConfig,
         rx: &ZeroRegex,
+        budget: &ExecutionBudget,
         rows: &[Cow<[u8]>],
         end: bool,
         pooled: bool,
@@ -87,33 +89,40 @@ impl Records<'_> {
         selected: &mut bool,
         out: &mut Output,
     ) -> Result<bool, String> {
-        if cfg.ignore_binary
+        if !self.binary
+            && (cfg.ignore_binary
+                || cfg.binary == RgBinary::Binary
+                || matches!(cfg.grep_input, GrepInput::Bounded(_)))
             && rows
                 .iter()
                 .any(|r| r.contains(&0) || std::str::from_utf8(r).is_err())
         {
-            return Ok(false);
-        }
-        if matches!(cfg.grep_input, GrepInput::Bounded(_))
-            && rows
-                .iter()
-                .any(|r| r.contains(&0) || std::str::from_utf8(r).is_err())
-        {
-            return Err(INVALID.into());
+            if cfg.ignore_binary {
+                return Ok(false);
+            }
+            if cfg.binary == RgBinary::Binary {
+                self.binary = true;
+            } else if matches!(cfg.grep_input, GrepInput::Bounded(_)) {
+                return Err(INVALID.into());
+            }
         }
         let limit = cfg.max_count.unwrap_or(usize::MAX);
         let display =
             !(cfg.count_only || cfg.files_without_match || cfg.files_with_matches || cfg.quiet);
         let context = display
+            && !self.binary
             && (cfg.before_ctx != 0 || cfg.after_ctx != 0)
             && !(cfg.invert && cfg.only_matching);
         let mut spans = Vec::new();
         for line in rows {
+            if self.binary {
+                budget.tick_iteration()?;
+            }
             self.number += 1;
             let offset = self.offset;
             self.offset += line.len() + 1;
             spans.clear();
-            let extract = display && cfg.only_matching && !cfg.invert;
+            let extract = display && !self.binary && cfg.only_matching && !cfg.invert;
             let found = self.count < limit
                 && rx.scan(line, false, |a, b, _| {
                     if extract && a < b {
@@ -125,6 +134,17 @@ impl Records<'_> {
                 self.count += 1;
                 *selected = true;
                 if cfg.quiet || cfg.files_with_matches || cfg.files_without_match {
+                    return Ok(false);
+                }
+                if self.binary && display {
+                    out.flush()?;
+                    if !(out.write)(
+                        2,
+                        &format!("zgrep: {}: binary file matches\n", self.label),
+                        &mut out.result,
+                    ) {
+                        return Err(String::new());
+                    }
                     return Ok(false);
                 }
                 if context {
@@ -167,7 +187,7 @@ impl Records<'_> {
                         out.piece(&[self.delimiter])?;
                     }
                 }
-            } else if self.after > 0 {
+            } else if self.after > 0 && !self.binary {
                 if !cfg.only_matching {
                     out.piece(self.prefix(cfg, self.number, offset, '-').as_bytes())?;
                     out.piece(line)?;
@@ -181,7 +201,7 @@ impl Records<'_> {
                 }
                 self.before.push_back((self.number, offset, line.to_vec()));
             }
-            if self.count == limit && self.after == 0 {
+            if self.count == limit && (self.binary || self.after == 0) {
                 return Ok(false);
             }
         }
@@ -267,6 +287,7 @@ pub(super) fn run(
             named,
             delimiter,
             count: 0,
+            binary: false,
             number: 0,
             offset: 0,
             covered: 0,
@@ -306,10 +327,12 @@ pub(super) fn run(
                                 !rx.required_literals.iter().any(|p| subject.contains(p))
                             })
                 });
-            if (skip_complete || presence_literal.is_some())
+            if !records.binary
+                && (skip_complete || presence_literal.is_some())
                 && let Some(end) = chunk.iter().rposition(|&b| b == b'\n')
                 && (presence_literal.is_some_and(str::is_ascii)
                     && !cfg.ignore_binary
+                    && cfg.binary != RgBinary::Binary
                     && matches!(cfg.grep_input, GrepInput::Bytes)
                     || [pending.as_slice(), chunk]
                         .iter()
@@ -358,6 +381,7 @@ pub(super) fn run(
                     match records.batch(
                         cfg,
                         &rx,
+                        budget,
                         &batch,
                         next.is_none(),
                         pooled,
@@ -400,8 +424,9 @@ pub(super) fn run(
                 if path.is_empty() {
                     return Err("ENOENT: no such file or directory ''".into());
                 }
-                let mut next =
-                    super::super::coreutils::open_record_input(&path, "/", fs, budget, false, 65536)?;
+                let mut next = super::super::coreutils::open_record_input(
+                    &path, "/", fs, budget, false, 65536,
+                )?;
                 let mut bytes = Vec::new();
                 loop {
                     next(&mut bytes)?;
@@ -421,6 +446,7 @@ pub(super) fn run(
                 .batch(
                     cfg,
                     &rx,
+                    budget,
                     &[Cow::Owned(pending)],
                     true,
                     false,

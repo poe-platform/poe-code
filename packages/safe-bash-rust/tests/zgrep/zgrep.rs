@@ -207,3 +207,71 @@ fn full_gzip_and_foreign_zstd_decoders_still_validate_the_trailer() {
     assert!(gzip_decompress(&data).unwrap_err().contains("CRC"));
     assert!(zstd_decompress(&data, true).unwrap_err().contains("CRC"));
 }
+
+#[test]
+fn zgrep_reports_binary_regex_matches() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for input in [b"hit\0miss\nhit 2\n".as_slice(), b"hit\xffmiss\nhit 2\n"] {
+        for bytes in [input.to_vec(), gzip_compress(input)] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/binary",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            for (args, code, stdout, stderr) in [
+                (
+                    "hit",
+                    0,
+                    "",
+                    "zgrep: (standard input): binary file matches\n",
+                ),
+                (
+                    "--binary-files=binary hit",
+                    0,
+                    "",
+                    "zgrep: (standard input): binary file matches\n",
+                ),
+                (
+                    "-E 'h.t'",
+                    0,
+                    "",
+                    "zgrep: (standard input): binary file matches\n",
+                ),
+                ("absent", 1, "", ""),
+                ("-I hit", 1, "", ""),
+                ("--binary-files=without-match hit", 1, "", ""),
+                ("-q hit", 0, "", ""),
+                ("-c hit", 0, "2\n", ""),
+                ("-cm1 hit", 0, "1\n", ""),
+                ("-Ic hit", 1, "0\n", ""),
+                ("-l hit", 0, "-\n", ""),
+                ("-L hit", 0, "", ""),
+                ("-L absent", 1, "-\n", ""),
+            ] {
+                let script = format!("zgrep {args} < /binary");
+                let result = shell.exec(&script).unwrap();
+                assert_eq!(
+                    (
+                        result.exit_code,
+                        result.stdout.as_str(),
+                        result.stderr.as_str()
+                    ),
+                    (code, stdout, stderr),
+                    "{script}"
+                );
+                assert!(!result.used_typescript_bridge);
+            }
+            let result = shell.exec("zgrep hit /binary").unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, "", "zgrep: /binary: binary file matches\n")
+            );
+        }
+    }
+}

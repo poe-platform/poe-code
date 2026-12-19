@@ -5809,7 +5809,11 @@ fn cmd_grep(
         max_count,
         before_ctx,
         after_ctx,
-        binary: RgBinary::Auto,
+        binary: if invoked_as == "zgrep" && binary_files == "binary" {
+            RgBinary::Binary
+        } else {
+            RgBinary::Auto
+        },
         byte_offset,
         null_delim,
         null_data,
@@ -5818,7 +5822,7 @@ fn cmd_grep(
         multiline: false,
         show_column: false,
         ignore_binary: binary_files == "without-match"
-            || binary_files == "binary" && !fixed_strings && !literal,
+            || invoked_as != "zgrep" && binary_files == "binary" && !fixed_strings && !literal,
         count_matches: false,
         include_zero: true,
         trim: false,

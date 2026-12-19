@@ -1,0 +1,144 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI; -font /font.ttf -pointsize 12 -background white -fill black /in.ppm -preview TYPE PREVIEW:out.png",
+  "input": "50360a3420330a3235350a0000003c0028780050b400780064283c6450786478b464a000c8503cc87878c8a0b4c8c8",
+  "cases": [
+    {
+      "type": "Gamma",
+      "width": 766,
+      "height": 927,
+      "tiles": [
+        "000000ff000000ff000200ff003e00ff006700ff000000ff000000ff000200ff003e01ff006702ff010000ff010000ff010202ff013e0bff01670fff170002ff170003ff17020fff173e30ff17673bff370005ff370008ff37021dff373e50ff376761ff",
+        "000000ff000000ff003509ff00a01fff00bd25ff040001ff040003ff043513ff04a02fff04bd36ff2d0014ff2d0019ff2d3536ff2da05bff2dbd64ff730036ff73003eff733564ff73a092ff73bd9dff990049ff990051ff99357bff99a0adff99bdb9ff",
+        "000000ff000800ff006423ff00c148ff00d550ff16000aff160812ff166437ff16c15cff16d564ff5a0037ff5a083fff5a6464ff5ac189ff5ad591ff9f0065ff9f086dff9f6492ff9fc1b7ff9fd5bfffbc0078ffbc0880ffbc64a5ffbcc1caffbcd5d2ff",
+        "000000ff001600ff00833eff00d168ff00e070ff2d001aff2d1627ff2d8355ff2dd17bff2de083ff7a0056ff7a165fff7a8383ff7ad1a4ff7ae0abffb60083ffb6168bffb683abffb6d1c9ffb6e0d0ffcd0095ffcd169cffcd83bbffcdd1d8ffcde0deff",
+        "000000ff000800ff006423ff00c148ff00d550ff16000aff160812ff166437ff16c15cff16d564ff5a0037ff5a083fff5a6464ff5ac189ff5ad591ff9f0065ff9f086dff9f6492ff9fc1b7ff9fd5bfffbc0078ffbc0880ffbc64a5ffbcc1caffbcd5d2ff",
+        "000000ff002600ff009855ff00db7fff00e786ff42002bff42263bff42986dff42db91ff42e798ff8f006dff8f2676ff8f9898ff8fdbb5ff8fe7bbffc40098ffc4269fffc498bbffc4dbd4ffc4e7d9ffd700a8ffd726aeffd798c9ffd7dbe0ffd7e7e5ff",
+        "000000ff003600ff00a768ff00e190ff00eb97ff55003bff55364dff55a77fff55e1a1ff55eba7ff9f0080ff9f3688ff9fa7a7ff9fe1c1ff9febc6ffce00a7ffce36adffcea7c6ffcee1dbffceebe0ffde00b5ffde36bbffdea7d2ffdee1e6ffdeebeaff",
+        "000000ff004500ff00b277ff00e59dff00eea4ff65004aff65455dff65b28eff65e5adff65eeb2ffab008effab4596ffabb2b2ffabe5c9ffabeeceffd500b3ffd545b8ffd5b2ceffd5e5e1ffd5eee4ffe300bfffe345c4ffe3b2d8ffe3e5eaffe3eeedff",
+        "000000ff005200ff00bb84ff00e9a8ff00f0aeff720058ff72526aff72bb99ff72e9b6ff72f0bbffb5009affb552a1ffb5bbbbffb5e9d0ffb5f0d4ffda00bbffda52c0ffdabbd4ffdae9e5ffdaf0e8ffe700c7ffe752cbffe7bbddffe7e9ecffe7f0efff"
+      ]
+    },
+    {
+      "type": "Rotate",
+      "width": 766,
+      "height": 927,
+      "tiles": [
+        "fffffffffffffffffffffffffffffffffffffffffefefeff007f31ff1fc363ffffffffffffffffff0d0006ff2b0e22ff5a6565ff8bbca8ffa9d0c4ffffffffffffffffff960566ffb84f9affffffffffffffffffffffffffffffffffffffffffffffffff",
+        "dfdfdfffdfdfdfffdfdfdfffdfdfdfffdfdfdfff06c854ff23c868ff5ac88cff93c8b2ffb0c8c5ff06642cff236440ff5a6464ff93648affb0649dff060004ff230017ff5a003cff930062ffb00075ffdfdfdfffdfdfdfffdfdfdfffdfdfdfffdfdfdfff",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff96c3b2ffb879abffffffffff0dcf5bff2bba67ff5a6264ff8b0c62ffa9006dfffefffeff00491bff1f0416ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "bbd4d2ffbbc0caffbb64a5ffbb0780ffbb0078ff9dd4beff9dc0b6ff9d6491ff9d076cff9d0064ff59d491ff59c088ff596464ff59073eff590036ff15d463ff15c05bff156436ff150711ff150009ff00d450ff00c047ff006423ff000700ff000000ff",
+        "000000ff000800ff006423ff00c148ff00d550ff16000aff160812ff166437ff16c15cff16d564ff5a0037ff5a083fff5a6464ff5ac189ff5ad591ff9f0065ff9f086dff9f6492ff9fc1b7ff9fd5bfffbc0078ffbc0880ffbc64a5ffbcc1caffbcd5d2ff",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffb74997ff950465ffffffffffffffffffa7cfc2ff89baa5ff596263ff280c20ff0b0004ffffffffffffffffff1dc361ff00792effffffffffffffffffffffffffffffffffffffffffffffffff",
+        "dfdfdfffdfdfdfffdfdfdfffdfdfdfffdfdfdfffae0074ff900060ff59003bff200015ff040003ffae649cff906488ff596464ff20643eff04642bffaec8c4ff90c8b0ff59c88cff20c866ff04c853ffdfdfdfffdfdfdfffdfdfdfffdfdfdfffdfdfdfff",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff1d0516ff004f1dffffffffffa7006dff890e61ff596564ff28bc66ff0bd05afffffeffffb77fadff95c3b2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "000000ff000800ff006423ff00c148ff00d550ff16000aff160812ff166437ff16c15cff16d564ff5a0037ff5a083fff5a6464ff5ac189ff5ad591ff9f0065ff9f086dff9f6492ff9fc1b7ff9fd5bfffbc0078ffbc0880ffbc64a5ffbcc1caffbcd5d2ff"
+      ]
+    }
+  ],
+  "points": [
+    [
+      34,
+      60
+    ],
+    [
+      34,
+      85
+    ],
+    [
+      34,
+      127
+    ],
+    [
+      34,
+      170
+    ],
+    [
+      34,
+      195
+    ],
+    [
+      76,
+      60
+    ],
+    [
+      76,
+      85
+    ],
+    [
+      76,
+      127
+    ],
+    [
+      76,
+      170
+    ],
+    [
+      76,
+      195
+    ],
+    [
+      127,
+      60
+    ],
+    [
+      127,
+      85
+    ],
+    [
+      127,
+      127
+    ],
+    [
+      127,
+      170
+    ],
+    [
+      127,
+      195
+    ],
+    [
+      178,
+      60
+    ],
+    [
+      178,
+      85
+    ],
+    [
+      178,
+      127
+    ],
+    [
+      178,
+      170
+    ],
+    [
+      178,
+      195
+    ],
+    [
+      220,
+      60
+    ],
+    [
+      220,
+      85
+    ],
+    [
+      220,
+      127
+    ],
+    [
+      220,
+      170
+    ],
+    [
+      220,
+      195
+    ]
+  ],
+  "tileStride": [
+    254,
+    309
+  ]
+}

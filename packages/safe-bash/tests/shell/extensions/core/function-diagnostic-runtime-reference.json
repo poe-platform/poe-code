@@ -102,7 +102,7 @@
     },
     {
       "name": "script-file child retains target origin",
-      "source": "bash /dev/fd/3",
+      "source": "bash /dev/fd/3 3<<'ORIGIN_FILE'\n:\norigin_fn() {\n:\norigin_missing;\n}\n:\neval origin_fn\nORIGIN_FILE",
       "nativeSource": "\"$BASH\" /dev/fd/3 3<<'ORIGIN_FILE'\n:\norigin_fn() {\n:\norigin_missing;\n}\n:\neval origin_fn\nORIGIN_FILE",
       "file": ":\norigin_fn() {\n:\norigin_missing;\n}\n:\neval origin_fn",
       "status": 127,

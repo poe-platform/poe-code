@@ -6776,7 +6776,7 @@ async function applyVideoFilterChain(
           continue;
         }
         const native = frame.native;
-        const useNative = native && [0, 4, 5, 12, 13, 14, 49, 68].includes(native.format) && [frame, previous].every(input =>
+        const useNative = native && [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(native.format) && [frame, previous].every(input =>
           input.native?.rgba === input.data && input.native.width === input.width && input.native.height === input.height &&
           input.native.format === native.format && input.native.colorspace === native.colorspace &&
           input.native.fullRange === native.fullRange && input.native.pixels.length === native.pixels.length);
@@ -6784,10 +6784,10 @@ async function applyVideoFilterChain(
         const b = useNative ? previous.native!.pixels : previous.data;
         budget.allocateMemory(a.length + (useNative ? frame.data.length : 0));
         const data = new Uint8Array(a.length);
-        const sampleBytes = useNative && [49, 68].includes(native.format) ? 2 : 1;
+        const sampleBytes = useNative && [45, 49, 62, 68].includes(native.format) ? 2 : 1;
         const lumaSize = frame.width * frame.height * sampleBytes;
-        const chromaWidth = useNative ? Math.ceil(frame.width / ([0, 4, 12, 13].includes(native.format) ? 2 : 1)) : frame.width;
-        const chromaHeight = useNative ? Math.ceil(frame.height / ([0, 12].includes(native.format) ? 2 : 1)) : frame.height;
+        const chromaWidth = useNative ? Math.ceil(frame.width / ([0, 4, 12, 13, 45, 62].includes(native.format) ? 2 : 1)) : frame.width;
+        const chromaHeight = useNative ? Math.ceil(frame.height / ([0, 12, 45, 62].includes(native.format) ? 2 : 1)) : frame.height;
         const chromaSize = chromaWidth * chromaHeight * sampleBytes;
         variables.N = index;
         variables.T = frame.ptsSeconds;
@@ -6805,7 +6805,7 @@ async function applyVideoFilterChain(
             first = Math.min(255, Math.round(first * 257 / 256));
             second = Math.min(255, Math.round(second * 257 / 256));
           }
-          const maximum = sampleBytes === 1 ? 255 : native!.format === 68 ? 1023 : 65535;
+          const maximum = sampleBytes === 1 ? 255 : [62, 68].includes(native!.format) ? 1023 : 65535;
           const calculated = mode === 13 ? Math.floor(first * second / maximum) : mode === 0 ? first : mode === 1 ? Math.min(maximum, first + second) : mode === 3 ? Math.floor((first + second) / 2) :
             !useNative && offset % 4 === 3 && !hasAlpha ? 255 : Math.abs(first - second);
           // Native blend kernels round each opacity operation to float before integer conversion.

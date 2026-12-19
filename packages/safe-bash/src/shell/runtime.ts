@@ -9015,7 +9015,12 @@ export class Runtime {
         else if (flag === "o" && position === option.length - 1) {
           const name = args[index + 1];
           if (name === undefined) {
-            for (const [name, option] of shellOptions(state, true)) await writeText(stdout, enabled ? `${name}\t${option.enabled ? "on" : "off"}\n` : `set ${option.enabled ? "-" : "+"}o ${name}\n`);
+            const output = this.bufferedFileOutput(context);
+            try {
+              for (const [name, option] of shellOptions(state, true)) await writeText(output ?? stdout, enabled ? `${name}\t${option.enabled ? "on" : "off"}\n` : `set ${option.enabled ? "-" : "+"}o ${name}\n`);
+            } finally {
+              if (!this.signal.aborted) await output?.flush();
+            }
           } else {
             const named = shellOptions(state, true).get(name);
             if (named) named.enabled = enabled;
@@ -9665,12 +9670,16 @@ export class Runtime {
       return 1;
     }
     const options = shellOptions(state, setNamespace);
-
+    const output = index === context.args.length && !quiet ? this.bufferedFileOutput(context) : undefined;
     const emit = async (name: string, enabled: boolean): Promise<void> => {
-      if (!quiet) await writeText(context.stdout, print ? setNamespace ? `set ${enabled ? "-" : "+"}o ${name}\n` : `shopt -${enabled ? "s" : "u"} ${name}\n` : `${name.padEnd(20)}\t${enabled ? "on" : "off"}\n`);};
+      if (!quiet) await writeText(output ?? context.stdout, print ? setNamespace ? `set ${enabled ? "-" : "+"}o ${name}\n` : `shopt -${enabled ? "s" : "u"} ${name}\n` : `${name.padEnd(20)}\t${enabled ? "on" : "off"}\n`);};
     if (index === context.args.length) {
-      for (const [name, option] of options) if ((!set || option.enabled) && (!unset || !option.enabled)) await emit(name, option.enabled);
-      return 0;
+      try {
+        for (const [name, option] of options) if ((!set || option.enabled) && (!unset || !option.enabled)) await emit(name, option.enabled);
+        return 0;
+      } finally {
+        if (!this.signal.aborted) await output?.flush();
+      }
     }
     let status = 0;
     for (; index < context.args.length; index++) {

@@ -34,6 +34,11 @@ async function fixture(metadata: Partial<FuseStat> = { ...characterMetadata, rde
       const attr = await target.getattr(...args);
       return devices.has(args[0]) ? { ...attr, ...metadata } : attr;
     };
+    if (key === "readdir") return async (...args: Parameters<typeof core.readdir>) => {
+      const page = await target.readdir(...args);
+      return { ...page, entries: page.entries.map(entry => new TextDecoder().decode(entry.name) === "character"
+        ? { ...entry, type: "character" } : entry) };
+    };
     const value = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });

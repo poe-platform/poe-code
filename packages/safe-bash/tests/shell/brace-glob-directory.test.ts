@@ -96,9 +96,9 @@ test("brace glob listing retention is bounded across directories", async context
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), ["a", "b"].flatMap(directory => ["f0", "f1"].flatMap(prefix => names.filter(name => name.startsWith(prefix)).sort().map(name => `${directory}/${name}`))));
-  // Each listing fits individually; retaining both would exceed the 64 KiB cap.
-  assert.equal(opens.mock.callCount(), 3);
-  assert.equal(closes.mock.callCount(), 3);
+  // The second listing stays live for its alternatives without entering the full cache.
+  assert.equal(opens.mock.callCount(), 2);
+  assert.equal(closes.mock.callCount(), 2);
 });
 
 test("brace glob cancellation preserves its reason and closes directory handles", async context => {
@@ -134,3 +134,84 @@ for (const option of ["nullglob", "failglob"]) {
     assert.equal(later.stdout, '["f0","f1"]');
   });
 }
+
+for (const count of [798, 799]) {
+  test(`brace glob scans once at ${count} entries around the listing cache limit`, async context => {
+    const { fs, shell } = setup();
+    context.after(() => shell.dispose());
+    await mkdirFusePath(fs, "/d");
+    for (let index = 1; index <= count; index++) {
+      await writeFuseFile(fs, `/d/file${String(index).padStart(5, "0")}`, new Uint8Array());
+    }
+    const opens = context.mock.method(fs, "opendir");
+    const reads = context.mock.method(fs, "readdir");
+    const closes = context.mock.method(fs, "releasedir");
+    const suffixes = Array.from({ length: 32 }, (_, index) => `ext${index}`).join(",");
+    const result = await shell.exec(`shopt -s nullglob; args /d/*.{${suffixes}}`);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, "[]");
+    assert.equal(opens.mock.callCount(), 1);
+    assert.equal(reads.mock.callCount(), 3);
+    assert.equal(closes.mock.callCount(), 1);
+  });
+}
+
+for (const option of ["", "nullglob", "failglob"]) {
+  test(`oversized brace listings preserve sorting, duplicates and unmatched ${option || "literals"}`, async context => {
+    const { fs, shell } = setup({ env: { LC_ALL: "C" } });
+    context.after(() => shell.dispose());
+    await mkdirFusePath(fs, "/d");
+    for (let index = 0; index < 799; index++) {
+      await writeFuseFile(fs, `/d/file${String(index).padStart(5, "0")}`, new Uint8Array());
+    }
+    for (const name of ["z.b", "b.a", "a.a", ".hidden.a"]) {
+      await writeFuseFile(fs, `/d/${name}`, new Uint8Array());
+    }
+    const opens = context.mock.method(fs, "opendir");
+    const closes = context.mock.method(fs, "releasedir");
+    const result = await shell.exec(`${option ? `shopt -s ${option}; ` : ""}args /d/*.{b,a,a,missing}`);
+    assert.equal(result.exitCode, option === "failglob" ? 1 : 0);
+    if (option === "failglob") {
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes("no match: /d/*.missing"), result.stderr);
+    } else {
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(result.stdout), ["/d/z.b", "/d/a.a", "/d/b.a", "/d/a.a", "/d/b.a", ...(option ? [] : ["/d/*.missing"])]);
+    }
+    assert.equal(opens.mock.callCount(), 1);
+    assert.equal(closes.mock.callCount(), 1);
+  });
+}
+
+test("oversized brace listings retire before directory changes, substitutions and command invocation", async context => {
+  const { fs, shell, commands } = setup();
+  context.after(() => shell.dispose());
+  for (const directory of ["a", "b"]) {
+    await mkdirFusePath(fs, `/${directory}`);
+    for (let index = 0; index < 799; index++) {
+      await writeFuseFile(fs, `/${directory}/file${String(index).padStart(5, "0")}`, new Uint8Array());
+    }
+  }
+  let calls = 0;
+  commands.register({ name: "available", execute(command) {
+    const release = command.memoryBudget!.reserve(128 * 1024);
+    release();
+    calls++;
+    return { exitCode: 0 };
+  } });
+  const opens = context.mock.method(fs, "opendir");
+  // Only one oversized listing may remain live, including when returning to a directory.
+  const source = "shopt -s nullglob; available /{a,b,a}/*.{x,y}";
+  await assert.rejects(shell.exec(source, { limits: { maxMemoryBytes: 0 } }), { limit: "maxMemoryBytes" });
+  opens.mock.resetCalls();
+  const result = await shell.exec(source, { limits: { maxMemoryBytes: 128 * 1024 } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(calls, 1);
+  assert.equal(opens.mock.callCount(), 3);
+  const mutation = await shell.exec("args /a/*.{x,$(>/a/new.y; say y)}");
+  assert.equal(mutation.exitCode, 0, mutation.stderr);
+  assert.equal(mutation.stderr, "");
+  assert.equal(mutation.stdout, '["/a/*.x","/a/new.y"]');
+});

@@ -2746,6 +2746,10 @@ export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBud
   evalSingleUnitCacheBytes += key.length * 2;
   return entry;
 }
+interface GlobDirectoryListing {
+  path: string;
+  entries?: Awaited<ReturnType<typeof readDirectory>>;
+}
 interface GlobDirectoryCache {
   entries: Map<string, Awaited<ReturnType<typeof readDirectory>> | null>;
   remainingBytes: number;
@@ -12848,7 +12852,7 @@ export class Runtime {
   }
   fastValueWord(_word: Word, _state: State, _io: IO, _split: boolean, _pattern: boolean, _hereDocument: boolean, _braces: boolean, _assignmentStart?: number, _overrideDiagnosticLine?: number): ShellValue | undefined { return undefined; }
   isPureArgWord(_word: Word, _rawState: State): boolean { return false; }
-  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache): Promise<ShellValue[]> {
+  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing): Promise<ShellValue[]> {
     if (!conditionalPattern && !regexAppend && !skipFast && io.nameExpansionContext !== "case") {
       const fast = this.fastValueWord(word, state, io, split, pattern, hereDocument, braces, assignmentStart);
       if (fast !== undefined) return [fast];
@@ -12870,9 +12874,11 @@ export class Runtime {
       // Only literal alternatives can share listings: substitutions may mutate the filesystem.
       const ownDirectories: GlobDirectoryCache | undefined = !directories && split && word.parts.every(part => part.kind === "text")
         ? { entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope() } : undefined;
+      const listing: GlobDirectoryListing | undefined = split && !state.noglob && word.parts.every(part => part.kind === "text")
+        ? { path: "" } : undefined;
       try {
       for await (const expanded of expandBraces(word, this.budget, this.signal)) {
-        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories ?? ownDirectories);
+        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories ?? ownDirectories, listing);
         if (values.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
         for (const value of values) {
           const size = shellValueByteLength(value);
@@ -12884,6 +12890,7 @@ export class Runtime {
       }
       return fields;
       } finally {
+        listing?.entries?.[Symbol.dispose]();
         if (ownDirectories) {
           for (const entries of ownDirectories.entries.values()) entries?.[Symbol.dispose]();
           ownDirectories.scope.close();
@@ -13187,7 +13194,22 @@ export class Runtime {
       }
       if (scratch && field.patterns && field.patterns.length > 1) scratch.reserve(field.patterns.reduce((bytes, text) => bytes + text.length * 2, 0), 0);
       const fieldPattern = field.patterns ? field.patterns.join("") : projection;
-      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories) : [pattern ? fieldPattern : projection];
+      if (listing) {
+        // Keep one live listing for consecutive terminal globs in a literal
+        // directory; oversized listings never enter the bounded cache.
+        const slash = fieldPattern.lastIndexOf("/");
+        const prefix = fieldPattern.slice(0, slash + 1);
+        const terminal = fieldPattern.slice(slash + 1);
+        const plainDirectory = !["\\", "*", "?", "[", "]", "(", ")"].some(character => prefix.includes(character));
+        const path = plainDirectory && terminal && !(state.globstar && terminal === "**")
+          ? pathOf(state, prefix.slice(0, -1) || (slash === 0 ? "/" : ".")) : "";
+        if (listing.path !== path) {
+          listing.entries?.[Symbol.dispose]();
+          delete listing.entries;
+          listing.path = path;
+        }
+      }
+      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories, listing) : [pattern ? fieldPattern : projection];
       for (const text of expanded) {
         if (result.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
         const value = !pattern && expanded.length === 1 && text === projection ? assembled : text;
@@ -13837,7 +13859,7 @@ export class Runtime {
       } finally { scratch.close(); }
     }
   }
-  async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache): Promise<string[]> {
+  async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing): Promise<string[]> {
     if (state.noglob) return [value];
     if (!(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(pattern) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(pattern))) return [value];
     if (state.globstar) {
@@ -13898,7 +13920,7 @@ export class Runtime {
             try {
               try {
                 this.signal.throwIfAborted();
-                entries = directories?.entries.get(path);
+                entries = listing?.path === path && listing.entries ? listing.entries : directories?.entries.get(path);
                 cached = entries !== undefined;
                 if (entries === null) continue;
                 if (!entries) {
@@ -13965,6 +13987,10 @@ export class Runtime {
                 }
               }
               if (entries === null) continue;
+              if (!cached && listing?.path === path) {
+                listing.entries = entries;
+                cached = true;
+              }
               if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }

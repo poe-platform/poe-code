@@ -5743,8 +5743,8 @@ async function applyVideoFilterChain(
         return {
           ...f,
           data: await renderBitmapTextToRgba(f.data, f.width, f.height, expanded, {
-            xExpr: named.x ?? "4",
-            yExpr: named.y ?? "4",
+            xExpr: named.x ?? "0",
+            yExpr: named.y ?? "0",
             fontSize,
             fontColor,
             drawBox,

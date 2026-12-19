@@ -13753,10 +13753,12 @@ export class Runtime {
         }
       }
       } finally { separatorScope.close(); }};
-    const parts = (hereDocument ? word.parts : expandTildes(word.parts, state, this.budget, assignmentStart)).map((part) => ({ part, splitText: false, io }));
-    for (let index = 0; index < parts.length; index++) {
-      let { part } = parts[index]!;
-      const { splitText, io: partIO } = parts[index]!;
+    // Pop parts in source order; selected operands run before pending siblings.
+    const parts = (hereDocument ? word.parts : expandTildes(word.parts, state, this.budget, assignmentStart)).map((part) => ({ part, splitText: false, io })).reverse();
+    while (parts.length) {
+      const entry = parts.pop()!;
+      let { part } = entry;
+      const { splitText, io: partIO } = entry;
       part = await this.resolveParameter(part, state, partIO);
       quoteGroup = prefixNameQuoteGroups.get(part);
       const quotedPresence = part.quoted && !((arrayOwned || prefixOwned || positionalOwned) && isQuoteMarker(part));
@@ -13795,7 +13797,10 @@ export class Runtime {
           // Array members provide field presence inside the operand's quotes.
           // Keep outer quote markers and explicit empty quotes independent.
           const arrayAlternate = alternate.some(({ part }) => getArraySelector(part) !== undefined);
-          parts.splice(index + 1, 0, ...alternate.filter(({ part }) => !arrayAlternate || !isQuoteMarker(part)));
+          for (let index = alternate.length - 1; index >= 0; index--) {
+            const entry = alternate[index]!;
+            if (!arrayAlternate || !isQuoteMarker(entry.part)) parts.push(entry);
+          }
           continue;
         }
       }

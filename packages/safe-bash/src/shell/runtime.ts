@@ -6765,6 +6765,7 @@ export class Runtime {
     inputs.add(references);
     const temporaryOutputs = new Map<DescriptorLifetime, OutputFinalizer>();
     let redirectsComplete = false;
+    let outputParent: { path: string; entry: ResolvedFusePath; fs: FuseFileSystem; revision: object | undefined } | undefined;
     let variable: string | undefined;
     const replaceDescriptor = async (number: number, next?: Descriptor): Promise<void> => {
       if (!variable && io.savedExecDescriptors && !io.savedExecDescriptors.has(number)) {
@@ -6904,10 +6905,44 @@ export class Runtime {
         const options = { signal: this.commandSignal };
         const append = redirect.operator === ">>" || redirect.operator === "&>>";
         const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
-        const directory = (redirect.operator === "<" || append) && cwd?.path === state.cwd && target !== "" && target !== "." && target !== ".." && !target.includes("/")
+        let directory: { entry: ResolvedFusePath; fs: FuseFileSystem } | undefined = (redirect.operator === "<" || append) && cwd?.path === state.cwd && target !== "" && target !== "." && target !== ".." && !target.includes("/")
           && shellValueByteLength(path) <= (this.sourceFs.pathLimits?.maxPathBytes ?? Infinity)
           && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)
           ? cwd : undefined;
+        let outputPath = directory ? target : path;
+        if (outputParent && outputParent.revision !== this.sourceFs.metadataRevision) {
+          const previous = outputParent;
+          outputParent = undefined;
+          await previous.entry.forget();
+        }
+        // Keep one absolute parent during this list. Every leaf still opens separately;
+        // expansion mutations and noncanonical parents require a fresh namespace walk.
+        if (redirects.length > 1 && (redirect.operator === ">" || redirect.operator === ">|")
+          && !state.noclobber && target.startsWith("/") && !path.endsWith("/")
+          && this.sourceFs.metadataRevision !== undefined
+          && shellValueByteLength(path) <= (this.sourceFs.pathLimits?.maxPathBytes ?? Infinity)
+          && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)) {
+          const separator = path.lastIndexOf("/");
+          const parentPath = path.slice(0, separator) || "/";
+          const name = path.slice(separator + 1);
+          if (name !== "." && name !== "..") {
+            if (outputParent?.path !== parentPath) {
+              const previous = outputParent;
+              outputParent = undefined;
+              await previous?.entry.forget();
+              const revision = this.sourceFs.metadataRevision;
+              const entry = await resolveFusePath(this.fs, parentPath, options);
+              if (entry.attr.type === "directory" && new TextDecoder().decode(entry.canonicalPath.bytes()) === parentPath
+                && revision === this.sourceFs.metadataRevision) {
+                outputParent = { path: parentPath, entry, fs: this.fs, revision };
+              } else await entry.forget();
+            }
+            if (outputParent) {
+              directory = outputParent;
+              outputPath = name;
+            }
+          }
+        }
         if (redirect.operator === "<" || redirect.operator === "<>") {
           let resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
           let resourceFs = resource.fs;
@@ -6996,7 +7031,6 @@ export class Runtime {
           await resolved?.forget();
           } finally { if (!retained) await resource.release(); }
         } else {
-          const outputPath = directory ? target : path;
           const resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
           const resourceFs = resource.fs;
           const resources = [resource];
@@ -7039,6 +7073,10 @@ export class Runtime {
               if (!stat || stat.type === "file" || stat.type === "directory") throw error;
               flag = "w";
               fileOutput = await openFileOutput(context, path, { flag });
+            }
+            if (outputParent && directory === outputParent && context.fs === resourceFs) {
+              // Our leaf creation is the only expected metadata change during this open.
+              outputParent.revision = this.sourceFs.metadataRevision;
             }
             descriptorFileSystems.set(fileOutput.descriptor, directory && context.fs === resourceFs ? directory.fs : context.fs);
           } catch (error) {
@@ -7108,7 +7146,7 @@ export class Runtime {
     } } catch (error) {
       const diagnostic = errorTarget === undefined ? undefined : filesystemDiagnostic(error, errorTarget);
       throw new ExecutionFailure(error, currentIO(), diagnostic);
-    }
+    } finally { await outputParent?.entry.forget(); }
     redirectsComplete = true;
     return currentIO();
   }

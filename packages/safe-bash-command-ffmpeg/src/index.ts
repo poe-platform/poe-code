@@ -5632,7 +5632,6 @@ async function applyVideoFilterChain(
       const endFrame = named.end_frame === undefined ? undefined : Number(named.end_frame);
       const end = Math.max(named.end === undefined ? -Infinity : roundTime(named.end),
         named.end_pts === undefined ? -Infinity : Number(named.end_pts));
-      const duration = named.duration === undefined ? undefined : parseHlsDuration(named.duration);
       const dur = named.duration === undefined ? undefined : roundTime(named.duration);
       for (const [option, raw, value] of [["start", start, st], ["end", named.end, end], ["duration", named.duration, dur]] as const) {
         if (raw !== undefined && !Number.isFinite(value)) {
@@ -5650,7 +5649,7 @@ async function applyVideoFilterChain(
             ? st === Infinity || pts >= st
             : index >= startFrame || pts >= st;
           if (afterStart) firstPts ??= pts;
-          const finalEnd = dur !== undefined && duration !== 0 && firstPts !== undefined ? Math.max(end, firstPts + dur) : end;
+          const finalEnd = dur !== undefined && dur !== 0 && firstPts !== undefined ? Math.max(end, firstPts + dur) : end;
           const beforeEnd = endFrame === undefined
             ? finalEnd === -Infinity || pts < finalEnd
             : index < endFrame || (Number.isFinite(finalEnd) && pts < finalEnd);

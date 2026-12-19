@@ -326,18 +326,19 @@ describe("trim positional validation", () => {
   }
 });
 
-it("trim keeps a positive duration that rounds to zero as an empty interval", async () => {
+it("trim treats a positive duration that rounds to zero as unlimited", async () => {
   const { encodeImage } = await import("@poe-code/image-ast/portable");
   const vfs = createTestVfs();
   vfs.store.set("/in1.png", encodeImage({ width: 1, height: 1,
     data: Uint8Array.from([20, 20, 20, 255]),
     format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false
   }, { format: "png" }).data);
-  await runCmd(createFfmpegCommand(), [
+  const result = await runCmd(createFfmpegCommand(), [
     "-framerate", "4", "-i", "/in%d.png",
     "-vf", "fps=4,trim=duration=0.01", "/out%d.png"
   ], vfs);
-  assert.equal([...vfs.store.keys()].some(path => path.startsWith("/out")), false);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(vfs.store.has("/out1.png"));
 });
 
 describe("trim preserves timestamps", () => {

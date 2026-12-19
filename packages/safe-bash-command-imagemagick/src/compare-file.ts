@@ -77,6 +77,8 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 encoding = { ...encoding, outputFilename: path };
                 if (["heic", "heif", "avif"].includes(encoding.format))
                     encoding = { ...encoding, chromaSubsampling: heifChromaSubsampling(encoding.rawDefines?.["heic:chroma"]) };
+                if (encoding.format === "heic" || encoding.format === "heif")
+                    encoding = { ...encoding, lossless: (encoding.quality ?? 0) >= 100 };
                 if (encoding.format === "pam") encoding = { ...encoding, netpbmDepth: encoding.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
                 try {
                 if (!session.synchronize && encoding.format !== "cip" && encoding.format !== "mat" && encoding.format !== "rgf" && encoding.format !== "pict" && encoding.format !== "avs" && encoding.format !== "aai" && (path !== "-" || snapshot) && encoding.format !== "pcd" && encoding.format !== "vicar" && encoding.format !== "dpx" && encoding.format !== "dcx" && encoding.format !== "pgx" && encoding.format !== "sgi" && encoding.format !== "svg" && encoding.format !== "map" && encoding.format !== "farbfeld" && encoding.format !== "isobrl" && encoding.format !== "isobrl6" && encoding.format !== "brf" && encoding.format !== "mono" && encoding.format !== "pal" && encoding.format !== "yuv" && encoding.format !== "mpc" && encoding.format !== "h") {

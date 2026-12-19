@@ -125,6 +125,8 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (["heic", "heif", "avif"].includes(options.format))
         options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+    if (options.format === "heic" || options.format === "heif")
+        options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
     if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
     if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
@@ -380,6 +382,8 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
     if (["heic", "heif", "avif"].includes(options.format))
         options = { ...options, chromaSubsampling: heifChromaSubsampling(options.rawDefines?.["heic:chroma"]) };
+    if (options.format === "heic" || options.format === "heif")
+        options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
     if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
     if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };

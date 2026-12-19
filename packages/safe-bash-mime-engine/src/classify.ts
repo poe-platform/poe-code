@@ -206,6 +206,19 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       if (bytes.length >= 20 && view.getUint32(16) > 0) description += ` ${view.getUint32(16)} Hz`;
       yield result(description, encoding ? "audio/basic" : "application/octet-stream");
     }
+    if (ascii(bytes, 0, 4) === "MThd") {
+      let description = "Standard MIDI data";
+      if (bytes.length >= 10) description += ` (format ${view.getUint16(8)})`;
+      if (bytes.length >= 12) {
+        const tracks = view.getUint16(10);
+        description += ` using ${tracks} track${tracks > 1 ? "s" : ""}`;
+      }
+      if (bytes.length >= 14) {
+        const division = view.getUint16(12);
+        description += ` at 1/${division & 0x7fff}${division & 0x8000 ? " SMPTE" : ""}`;
+      }
+      yield result(description, "audio/midi");
+    }
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "AVI " && view.getUint32(4, true) >= 4) yield result("RIFF AVI video", "video/x-msvideo");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "FORM" && view.getUint32(4) >= 4) {

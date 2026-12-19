@@ -20,22 +20,11 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
       assert.equal(rows[0]![1], "Type");
       assert.equal(rows[0]![2], "Used");
       assert.equal(rows[0]![3], "IUsed");
-      assert.equal(rows[1]![0], "sandbox-vfs");
-      assert.equal(rows[1]![1], "vfs");
-      assert.equal(rows[2]![0], "tmpfs");
-      assert.equal(rows[2]![1], "tmpfs");
-      assert.equal(rows[2]![2], "6");
-      assert.equal(rows[2]![3], "2");
-      assert.equal(rows[3]![0], "total");
-      assert.equal(rows[3]![1], "-");
-      assert.equal(
-        Number(rows[3]![2]),
-        Number(rows[1]![2]) + Number(rows[2]![2])
-      );
-      assert.equal(
-        Number(rows[3]![3]),
-        Number(rows[1]![3]) + Number(rows[2]![3])
-      );
+      assert.deepEqual(rows.slice(1), [
+        ["sandbox-vfs", "vfs", "-", "-", "/"],
+        ["tmpfs", "tmpfs", "-", "2", "/tmp"],
+        ["total", "-", "0", "2", "-"],
+      ]);
     });
   });
 

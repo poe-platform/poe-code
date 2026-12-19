@@ -1,0 +1,40 @@
+--- a/fftools/ffprobe.c
++++ b/fftools/ffprobe.c
+@@ -1253,7 +1253,6 @@
+     avtext_print_section_footer(tfc);
+ 
+     av_bprint_finalize(&pbuf, NULL);
+-    fflush(stdout);
+ }
+ 
+ static void show_subtitle(AVTextFormatContext *tfc, AVSubtitle *sub, AVStream *stream,
+@@ -1276,7 +1275,6 @@
+     avtext_print_section_footer(tfc);
+ 
+     av_bprint_finalize(&pbuf, NULL);
+-    fflush(stdout);
+ }
+ 
+ static void print_frame_side_data(AVTextFormatContext *tfc,
+@@ -1425,7 +1423,6 @@
+     avtext_print_section_footer(tfc);
+ 
+     av_bprint_finalize(&pbuf, NULL);
+-    fflush(stdout);
+ }
+ 
+ static av_always_inline int process_frame(AVTextFormatContext *tfc,
+@@ -3066,10 +3063,13 @@
+     char *buf;
+     char *f_name = NULL, *f_args = NULL;
+     int ret, input_ret, i;
++    static char stdout_buffer[65536];
+ 
+     init_dynload();
+ 
+     setvbuf(stderr, NULL, _IONBF, 0); /* win32 runtime needs this */
++    /* Bound report writes without a remote round trip for each field or frame. */
++    setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
+ 
+     av_log_set_flags(AV_LOG_SKIP_REPEATED);
+ 

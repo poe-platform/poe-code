@@ -8118,13 +8118,16 @@ export class Runtime {
     let denied: CommandFailure | undefined;
     let nonExecutable: string | undefined;
     const matches: string[] = [];
+    let scanned = 0;
     for (const target of pathTargets(name, defaultPath ? defaultCommandPath : state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath), this.budget.limits, this.signal, limit => this.budget.fail(limit), batch)) {
+      if (++scanned % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
       const resolved = pathOf(state, target);
       if (this.virtualExecutable(resolved) !== undefined) {
         matches.push(target);
         if (!all) return matches;
         continue;
       }
+      if (this.budget.pathLookup.hasMiss(resolved)) continue;
       let fileExists = false;
       try {
         const options = { signal: this.signal };

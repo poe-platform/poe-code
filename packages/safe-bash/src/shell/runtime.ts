@@ -7827,12 +7827,12 @@ export class Runtime {
           }
           if (context.command.includes("/") || !defaultPath && (state.variables.PATH === "" || state.variables.PATH === undefined && state.pathUnset)) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
           let cached = defaultPath ? undefined : await this.cachedCommandPath(context.command, state);
-          if (cached && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached), state, false, true)).length) {
+          if (cached && !cached.validated && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached.path), state, false, true)).length) {
             writableCommandHash(state).delete(context.command);
             cached = undefined;
           }
           let target: string | undefined;
-          try { target = cached ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0]; }
+          try { target = cached?.path ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0]; }
           catch (error) {
             if (error instanceof CommandLaunchFailure) launchFailures.add(state);
             throw error;
@@ -8033,7 +8033,7 @@ export class Runtime {
         if (all || !matches.length) {
           const cached = !all ? await this.cachedCommandPath(name, state) : undefined;
           if (!cached && args.length > 1) batch ??= new PathLookupBatch(this.budget.pathLookup, this.fs, this.signal);
-          const paths = cached ? [cached] : await this.searchPaths(name, state, all, true, defaultPath, true, batch);
+          const paths = cached ? [cached.path] : await this.searchPaths(name, state, all, true, defaultPath, true, batch);
           matches.push(...paths.map(path => {
             const absolute = command && mode === "describe";
             if ((absolute || state.profile === "sh") && !name.includes("/") && !path.startsWith("/")) {
@@ -8074,7 +8074,7 @@ export class Runtime {
       finally { await batch?.close(); }
     }
   }
-  async cachedCommandPath(name: string, state: State, checkedTargets?: Map<string, number>): Promise<string | undefined> {
+  async cachedCommandPath(name: string, state: State, checkedTargets?: Map<string, number>): Promise<{ path: string; validated: boolean } | undefined> {
     this.signal.throwIfAborted();
     const entry = state.hashall !== false ? state.hashedCommands?.get(name) : undefined;
     if (!entry) return undefined;
@@ -8083,14 +8083,14 @@ export class Runtime {
       const dotted = relative.startsWith("./") ? relative : `./${relative}`;
       const candidate = pathOf(state, dotted);
       const revision = checkedTargets ? this.budget.pathLookup.revision : undefined;
-      if (revision !== undefined && checkedTargets?.get(candidate) === revision) return dotted;
+      if (revision !== undefined && checkedTargets?.get(candidate) === revision) return { path: dotted, validated: true };
       if ((await this.searchPaths(dotted, state, false, true)).length) {
         if (checkedTargets && revision !== undefined && revision === this.budget.pathLookup.revision) {
           // Retain only successful checks while this hash query's filesystem is stable.
           if (checkedTargets.size >= 256) checkedTargets.clear();
           checkedTargets.set(candidate, revision);
         }
-        return dotted;
+        return { path: dotted, validated: true };
       }
       if (entry.path.startsWith(".")) {
         try {
@@ -8104,7 +8104,7 @@ export class Runtime {
         }
       }
     }
-    return entry.path;
+    return { path: entry.path, validated: false };
   }
   pathSearchChecksCwd(name: string, target: string, state: State): boolean {
     for (const candidate of pathTargets(name, state.variables.PATH, this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
@@ -10259,7 +10259,7 @@ export class Runtime {
               await this.diagnostic(context, `hash: ${name}: not found`);
               status = 1;
             } else {
-              await writeText(stdout, hashArgs.length > 1 ? `${name}\t${existing}\n` : `${existing}\n`);
+              await writeText(stdout, hashArgs.length > 1 ? `${name}\t${existing.path}\n` : `${existing.path}\n`);
             }
             continue;
           }

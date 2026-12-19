@@ -1,0 +1,45 @@
+[
+  {
+    "name": "pair",
+    "fields": "speaker -s3 Kay\nroom -i 5\n",
+    "expected": {
+      "speaker": "Kay",
+      "room": "5"
+    }
+  },
+  {
+    "name": "repeat",
+    "fields": "speaker -s3 Kay\nspeaker -s3 Bob\n",
+    "expected": {
+      "speaker": "KayBob"
+    }
+  },
+  {
+    "name": "mixed",
+    "fields": "speaker -s3 Kay\nSPEAKER -s3 Bob\n",
+    "expected": {
+      "SPEAKER": "KayBob"
+    }
+  },
+  {
+    "name": "long31",
+    "fields": "speaker -s31 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "expected": {
+      "speaker": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  },
+  {
+    "name": "key31",
+    "fields": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -s3 Kay\n",
+    "expected": {
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "Kay"
+    }
+  },
+  {
+    "name": "equals",
+    "fields": "note -s3 A=B\n",
+    "expected": {
+      "note": "A=B"
+    }
+  }
+]

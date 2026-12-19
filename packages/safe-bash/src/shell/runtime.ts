@@ -4096,13 +4096,15 @@ export class Runtime {
       }
       const prepared = await store.prepareName(name, operation, this.signal);
       const preserve = assignment.kind === "element" || assignment.append;
-      // Stage only the changed cell when observers leave the binding unshared.
-      // Indexed integer conversion must finish before staging; associative
-      // attributes can still run side-effecting conversion, so keep copying them.
-      const canReviseInPlace = assignment.kind === "element" && current?.references === 1
-        && (current.associative ? !state.variableAttributes?.get(name)
-          : selectedIndex !== undefined && attributedElement !== undefined)
-        && !controlNames.has(name);
+      // Stage only changed cells when observers leave the binding unshared.
+      // Plain indexed suffixes have already expanded against the original array.
+      // Keep copying compound writes with indices or side-effecting attributes.
+      const canReviseInPlace = current?.references === 1 && !controlNames.has(name)
+        && (assignment.kind === "compound"
+          ? assignment.append && !current.associative && !state.variableAttributes?.get(name)
+            && expandedEntries.every(({ entry }) => !entry.index)
+          : current.associative ? !state.variableAttributes?.get(name)
+            : selectedIndex !== undefined && attributedElement !== undefined);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
         identity: string;

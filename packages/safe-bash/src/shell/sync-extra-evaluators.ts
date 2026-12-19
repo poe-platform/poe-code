@@ -257,6 +257,13 @@ let cachedCaptureAsciiLen = 0;
 let cachedCaptureAsciiStr = "";
 const syncPipeStatusCharge = { generation: true, version: true, epoch: true, work: 8 } as const;
 const syncPipeStatusTickets = { generation: 0, version: 0, epoch: 0 };
+// Cached syntax outlives executions; subjects belong to the capture binding.
+const lastEreMatches = new WeakMap<IndexedBinding, {
+  regex: RegExp;
+  subject: string;
+  status: number;
+  version: number;
+}>();
 const defaultValueScopeReserve = ValueScope.prototype.reserve;
 const defaultStringCodePointAt = String.prototype.codePointAt;
 const defaultFloat64Array = globalThis.Float64Array;
@@ -3404,18 +3411,12 @@ const syncExtraRuntimeMethods = {
     if (!cCollation(collation) || !(cCollation(characters) || utf8Locale(characters))) return undefined;
     let fastMatchValues: string[] | null | undefined;
     const fastAnchoredRe: RegExp | undefined = this.getFastAnchoredEreRegex(pattern, state);
-    const patEreCache = pattern as {
-      _lastEreSubj?: string;
-      _lastEreStatus?: number;
-      _lastEreRematchBinding?: IndexedBinding;
-      _lastEreRematchVersion?: number;
-    };
     if (fastAnchoredRe) {
+      const cached = lastEreMatches.get(existingRematch);
       if (
-        patEreCache._lastEreSubj === subject &&
-        patEreCache._lastEreRematchBinding === existingRematch &&
-        patEreCache._lastEreRematchVersion === existingRematch.version &&
-        patEreCache._lastEreStatus !== undefined
+        cached?.regex === fastAnchoredRe &&
+        cached.subject === subject &&
+        cached.version === existingRematch.version
       ) {
         delete state.variables.BASH_REMATCH;
         const tickets = existingStore.owner.charge(syncPipeStatusCharge, syncPipeStatusTickets);
@@ -3423,8 +3424,8 @@ const syncExtraRuntimeMethods = {
         existingRematch.version = tickets.version;
         existingStore.epoch = tickets.epoch;
         monitor.epoch = tickets.epoch;
-        patEreCache._lastEreRematchVersion = tickets.version;
-        return patEreCache._lastEreStatus;
+        cached.version = tickets.version;
+        return cached.status;
       }
       let asciiSubj = true;
       for (let i = 0; i < subject.length; i++) {
@@ -3483,11 +3484,13 @@ const syncExtraRuntimeMethods = {
     const tickets = existingStore.owner.charge({ generation: true, version: true, epoch: true, work: 8 });
     monitor.epoch = tickets.epoch;
     existingStore.changed(tickets, "BASH_REMATCH");
-    if (fastMatchValues !== undefined) {
-      patEreCache._lastEreSubj = subject;
-      patEreCache._lastEreStatus = status;
-      patEreCache._lastEreRematchBinding = existingRematch;
-      patEreCache._lastEreRematchVersion = existingRematch.version;
+    if (fastAnchoredRe && fastMatchValues !== undefined) {
+      lastEreMatches.set(existingRematch, {
+        regex: fastAnchoredRe,
+        subject,
+        status,
+        version: existingRematch.version,
+      });
     }
     return status;
   },

@@ -74,8 +74,14 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
       },
     };
   }
-  mountPythonFileSystem(FS, { request, cwd: start.cwd, runtimeMount: '/.media-runtime',
+  let synchronizedOpen = false;
+  mountPythonFileSystem(FS, { request: (op, ...args) => request(op === 'open' && synchronizedOpen ? 'openSynchronized' : op, ...args), cwd: start.cwd, runtimeMount: '/.media-runtime',
     maxTransferBytes: 65536, errno, synchronizationFlags: 1052672, runtimeModule: runtime });
+  FS.synchronizedOpen = (path: string, flags: number, mode: number) => {
+    synchronizedOpen = true;
+    try { return FS.open(path, flags, mode).fd; }
+    finally { synchronizedOpen = false; }
+  };
   const result = runtime.callMain([...start.args]);
   if (!start.threaded) {
     port.postMessage({ exitCode: result ?? 0 }); port.close();

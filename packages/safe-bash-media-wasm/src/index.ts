@@ -2,7 +2,7 @@
 import { createMediaWorker } from '#platform';
 import { sendReply } from './transport.js';
 export { loadMediaAssets } from '#platform';
-import { PythonFileSystem, PythonStatTranslator, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
+import { PythonFileSystem, PythonStatTranslator, readBytes, FsError, type FuseEntry } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
@@ -72,7 +72,24 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     context.registerCleanup?.(close);
     const module = await runtime.module;
     signal.throwIfAborted();
-    service = new PythonFileSystem(context.fs, { cwd: context.cwd, signal,
+    // The worker waits for each reply, so acquisition admission is scoped to
+    // one open request and never changes ordinary reads or later writes.
+    let synchronizedOpen = false;
+    const filesystem = new Proxy(context.fs, { get(fs, key) {
+      if (key === 'open') return (ino: Parameters<typeof fs.open>[0], options: Parameters<typeof fs.open>[1]) =>
+        fs.open(ino, synchronizedOpen ? { ...options, synchronization: 'all' } : options);
+      if (key === 'create' && fs.create) return (parent: Parameters<NonNullable<typeof fs.create>>[0], name: Uint8Array, options: Parameters<NonNullable<typeof fs.create>>[2]) =>
+        fs.create!(parent, name, synchronizedOpen ? { ...options, synchronization: 'all' } : options);
+      if (key === 'access') return (ino: Parameters<typeof fs.access>[0], mask: number, options: Parameters<typeof fs.access>[2]) =>
+        fs.access(ino, mask, synchronizedOpen ? { ...options, synchronization: 'all' } : options);
+      if (key === 'fsync' && fs.fsync) return async (ino: Parameters<NonNullable<typeof fs.fsync>>[0], fh: Parameters<NonNullable<typeof fs.fsync>>[1], dataOnly: boolean, options: Parameters<NonNullable<typeof fs.fsync>>[3]) => {
+        await fs.flush?.(ino, fh, options);
+        await fs.fsync!(ino, fh, dataOnly, options);
+      };
+      const value = Reflect.get(fs, key, fs);
+      return typeof value === 'function' ? value.bind(fs) : value;
+    } });
+    service = new PythonFileSystem(filesystem, { cwd: context.cwd, signal,
       maxTransferBytes: 65536, maxOpenFiles: limits.maxOpenFiles, maxDirectoryEntries: 10000,
       write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
     const dispatch = async ({ op, args: requestArgs }: { op: string; args: unknown[] }): Promise<unknown> => {
@@ -117,7 +134,14 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
         const position = requestArgs[2];
         if (typeof position === 'number') charge(position + bytes.length, limits.maxFileBytes, 'file');
       }
-      const value = await service!.dispatch({ op, args: requestArgs });
+      if (op === 'openSynchronized') {
+        if (!context.fs.fsync) throw new FsError('ENOTSUP');
+        synchronizedOpen = true;
+        op = 'open';
+      }
+      let value: unknown;
+      try { value = await service!.dispatch({ op, args: requestArgs }); }
+      finally { synchronizedOpen = false; }
       if (op === 'open') {
         const entry = metadata.translate(await service!.dispatch({ op: 'fstat', args: [value] }) as FuseEntry);
         inputHandles.set(value as number, entry.ino);

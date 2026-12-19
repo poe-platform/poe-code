@@ -35,6 +35,7 @@ export const exiftoolRegistry = Object.freeze({
     ODP: Object.freeze({ extensions: Object.freeze(["ODP"]), description: "OpenDocument Presentation", reader: "selected-zip-metadata" }),
     ODS: Object.freeze({ extensions: Object.freeze(["ODS"]), description: "OpenDocument Spreadsheet", reader: "selected-zip-metadata" }),
     ODT: Object.freeze({ extensions: Object.freeze(["ODT"]), description: "OpenDocument Text", reader: "selected-zip-metadata" }),
+    PCX: Object.freeze({ extensions: Object.freeze(["PCX"]), description: "PC Paintbrush image", reader: "header-dimensions" }),
     PDF: Object.freeze({ extensions: Object.freeze(["PDF"]), description: "Portable Document Format", reader: "selected-info-xmp", writer: "selected-info-xmp" }),
     PNG: Object.freeze({ extensions: Object.freeze(["PNG"]), description: "Portable Network Graphics", reader: "header-density-gamma-srgb-text-time-exif-xmp-icc", writer: "selected-text-time" }),
     PPTX: Object.freeze({ extensions: Object.freeze(["PPTX"]), description: "Office Open XML presentation", reader: "selected-zip-metadata" }),

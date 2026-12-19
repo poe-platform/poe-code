@@ -60,4 +60,4 @@ Browser hosts must serve the runtime assets, enable cross-origin isolation
 (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
 and permit `blob:` workers in their content security policy.
 
-JPEG 2000 output (`jp2`, `j2k`, `j2c`, `jpc`, `jpm`) is unavailable. Filename suffixes and explicit format prefixes fail with a missing-encoder diagnostic before changing the destination.
+JPEG 2000 output (`jp2`, `j2k`, `j2c`, `jpc`, `jpm`, `jpt`) is unavailable. Filename suffixes and explicit format prefixes fail with a missing-encoder diagnostic before changing the destination.

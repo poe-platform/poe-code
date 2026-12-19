@@ -1,6 +1,6 @@
 --- a/MagickCore/constitute.c
 +++ b/MagickCore/constitute.c
-@@ -1382,6 +1382,30 @@
+@@ -1382,6 +1382,31 @@
        image_info->filename);
    assert(image->signature == MagickCoreSignature);
    assert(exception != (ExceptionInfo *) NULL);
@@ -18,7 +18,8 @@
 +        (LocaleCompare(magick,"J2K") == 0) ||
 +        (LocaleCompare(magick,"J2C") == 0) ||
 +        (LocaleCompare(magick,"JPC") == 0) ||
-+        (LocaleCompare(magick,"JPM") == 0))
++        (LocaleCompare(magick,"JPM") == 0) ||
++        (LocaleCompare(magick,"JPT") == 0))
 +      {
 +        LocaleUpper(magick);
 +        (void) ThrowMagickException(exception,GetMagickModule(),

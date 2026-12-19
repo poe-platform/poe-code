@@ -101,6 +101,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
     const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
     let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
+    if (image.colorMode) graphicProperties += ` draw:color-mode="${image.colorMode}"`;
     const margins = rotation ? odtPictureMargins(image) : image.margins;
     for (const side of ["left", "top", "right", "bottom"] as const) {
       const margin = margins && (margins[side] ?? 0);

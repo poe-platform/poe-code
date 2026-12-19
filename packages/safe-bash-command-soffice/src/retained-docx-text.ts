@@ -1,3 +1,4 @@
+import type {RetainedImage} from "./retained-blocks.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
@@ -2185,12 +2186,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
+            let colorMode: RetainedImage["colorMode"];
+            for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
+              for await (const ignoredEffect of xml.elements(blip.open + 1, blip.end, ["grayscl"], true)) {
+                colorMode = "greyscale";
+                break;
+              }
             const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;
             if (inline && (margins || pagePosition)) {
-              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
+              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, colorMode, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke, colorMode);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

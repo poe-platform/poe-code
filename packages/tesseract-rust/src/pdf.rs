@@ -84,6 +84,11 @@ pub fn recognize_pdf(
     options: &Options<'_>,
     pdf_options: &PdfOptions,
 ) -> Result<PdfRecognition, String> {
+    let sublanguages = crate::resolved_sublanguages(options)?;
+    let options = &Options {
+        sublanguages: &sublanguages,
+        ..*options
+    };
     validate_options(options)?;
     let started = Instant::now();
     if bytes.len() > options.limits.max_input_bytes {

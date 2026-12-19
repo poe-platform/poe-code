@@ -11,7 +11,7 @@ export interface OcrOptions {
   language?: string;
   /** Bytes for the first requested language. */
   model?: Uint8Array;
-  /** Exactly the referenced secondary models, supplied as bytes; no host file reads. */
+  /** Secondary model bytes; referenced eng/osd default to bundled data. No host file reads. */
   sublanguages?: Readonly<Record<string, Uint8Array>>;
   psm?: number;
   /** Tesseract engine mode, 0–3. Legacy modes require compatible model components. */

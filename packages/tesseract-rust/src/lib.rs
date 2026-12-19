@@ -290,7 +290,40 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
     recognize_images(&[bytes], options)
 }
 
+fn resolved_sublanguages<'a>(options: &Options<'a>) -> Result<Vec<Model<'a>>, String> {
+    let primary = options.model.language.split('+').next().unwrap_or_default();
+    let mut models = options.sublanguages.to_vec();
+    let mut pending: Vec<_> = options.model.language.split('+').skip(1).collect();
+    let mut remaining = options.limits.max_model_bytes;
+    for model in std::iter::once(options.model).chain(models.iter().copied()) {
+        remaining = remaining
+            .checked_sub(model.data.len())
+            .ok_or("OCR model byte limit exceeded")?;
+        pending.extend(model_sublanguages(model.data)?);
+    }
+    for language in pending {
+        if language == primary || models.iter().any(|model| model.language == language) {
+            continue;
+        }
+        let data = match language {
+            "eng" => ENGLISH,
+            "osd" => OSD,
+            _ => continue,
+        };
+        remaining = remaining
+            .checked_sub(data.len())
+            .ok_or("OCR model byte limit exceeded")?;
+        models.push(Model { language, data });
+    }
+    Ok(models)
+}
+
 pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recognition, String> {
+    let sublanguages = resolved_sublanguages(options)?;
+    let options = &Options {
+        sublanguages: &sublanguages,
+        ..*options
+    };
     let mut remaining = options.limits.max_input_bytes;
     for image in images {
         remaining = remaining

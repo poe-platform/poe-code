@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { parseTesseract, recognize } from '../dist/index.js';
+import { parseTesseract, recognize, recognizePdf } from '../dist/index.js';
 
 const image = await readFile(new URL('./fixtures/english.png', import.meta.url));
 const english = await readFile(new URL('../assets/eng.traineddata', import.meta.url));
@@ -28,6 +28,14 @@ test('SDK composes script models and separates layout analysis from OCR', async 
   assert.match(osd.text, /Orientation in degrees: 0\nRotate: 0/);
   assert.equal(osd.artifacts[0].extension, 'osd');
   for (const psm of [-1, 0.5, 14, NaN]) await assert.rejects(recognize(image, { psm }), /psm/);
+});
+
+test('SDK composes an injected primary model with bundled English', async () => {
+  const result = await recognize(image, { language: 'script/Latin+eng', model: english });
+  assert.match(result.text, /HELLO WORLD/);
+  const pdf = await recognizePdf(image, { language: 'script/Latin+eng', model: english, imageDpi: 300, outputType: 'pdf' });
+  assert.match(pdf.text, /HELLO WORLD/);
+  assert.equal(pdf.pages, 1);
 });
 
 test('standalone CLI discovers directory models and supports layout-only stdin', () => {

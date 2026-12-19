@@ -193,6 +193,64 @@ fn model_sublanguages_are_explicit_and_memory_only() {
 }
 
 #[test]
+fn bundled_english_is_available_as_a_secondary_model_and_counts_toward_limits() {
+    let parent = with_model_config(b"tessedit_load_sublangs eng\n");
+    for (language, data) in [
+        ("other+eng", poe_tesseract::ENGLISH),
+        ("other", parent.as_slice()),
+    ] {
+        let mut options = Options {
+            model: Model { language, data },
+            limits: Limits {
+                max_model_bytes: data.len() + poe_tesseract::ENGLISH.len(),
+                ..Limits::default()
+            },
+            ..Options::default()
+        };
+        let result = recognize(include_bytes!("fixtures/english.png"), &options).unwrap();
+        assert!(result.text.contains("HELLO WORLD"), "{}", result.text);
+        options.limits.max_model_bytes -= 1;
+        assert!(
+            recognize(include_bytes!("fixtures/english.png"), &options)
+                .unwrap_err()
+                .contains("model byte")
+        );
+    }
+}
+
+#[test]
+fn bundled_secondary_models_do_not_replace_supplied_bytes_or_load_when_unused() {
+    let mut options = Options {
+        model: Model {
+            language: "other",
+            data: poe_tesseract::ENGLISH,
+        },
+        limits: Limits {
+            max_model_bytes: poe_tesseract::ENGLISH.len(),
+            ..Limits::default()
+        },
+        ..Options::default()
+    };
+    assert!(
+        recognize(include_bytes!("fixtures/english.png"), &options)
+            .unwrap()
+            .text
+            .contains("HELLO WORLD")
+    );
+    let supplied = [Model {
+        language: "eng",
+        data: b"invalid traineddata",
+    }];
+    options.model.language = "other+eng";
+    options.sublanguages = &supplied;
+    options.limits.max_model_bytes = 64 << 20;
+    assert_eq!(
+        recognize(include_bytes!("fixtures/english.png"), &options).unwrap_err(),
+        "Invalid Tesseract model component table"
+    );
+}
+
+#[test]
 fn sublanguages_are_validated_before_native_initialization() {
     let parent = with_model_config(b"tessedit_load_sublangs child\n");
     let unsafe_child = with_model_config(b"debug_file /poe-ocr-nonexistent-parent/log\n");

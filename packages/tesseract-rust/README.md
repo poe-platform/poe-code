@@ -97,7 +97,9 @@ from the OCR image. `--clean-final` also updates the output image;
 
 ## Additional languages
 
-The 4.1 MB `tessdata_fast` English model and the 10 MB orientation model are embedded. Pass a compatible
+The 4.1 MB `tessdata_fast` English model and the 10 MB orientation model are embedded.
+They are also available as secondary `eng`/`osd` models and count toward the aggregate
+model limit. Explicitly supplied model bytes take precedence. Pass a compatible
 LSTM `.traineddata` model per call, for example `chi_sim`, `chi_tra`, or `kor`:
 
 ```js

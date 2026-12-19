@@ -17,7 +17,9 @@ for (const samples of [0, 5]) {
     : { start_time: "0.000000" };
 
   it(`reports AIFF container timing in the SDK with ${samples} samples`, () => {
-    const format = aiffAst().probe(bytes).format!;
+    const probe = aiffAst().probe(bytes);
+    const format = probe.format!;
+    expect(probe.streams[0]).toMatchObject({ duration_ts: samples });
     expect(format).toMatchObject(expected);
     if (!samples) {
       expect(format).not.toHaveProperty("duration");
@@ -27,7 +29,7 @@ for (const samples of [0, 5]) {
 
   for (const route of ["file", "stdin", "explicit", "sync"]) {
     it(`reports AIFF container timing through ${route} with ${samples} samples`, async () => {
-      const args = ["-v", "error", "-show_entries", "format=start_time,duration,bit_rate", "-of", "json",
+      const args = ["-v", "error", "-show_entries", "stream=duration_ts:format=start_time,duration,bit_rate", "-of", "json",
         ...(route === "explicit" ? ["-f", "aiff"] : []), route === "stdin" ? "-" : "/input.aiff"];
       let output = "", diagnostic = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes) ?? "";
@@ -44,7 +46,9 @@ for (const samples of [0, 5]) {
         expect(result.exitCode, diagnostic).toBe(0);
         expect(diagnostic).toBe("");
       }
-      expect(JSON.parse(output).format).toEqual(expected);
+      const probe = JSON.parse(output);
+      expect(probe.format).toEqual(expected);
+      expect(probe.streams).toEqual([{ duration_ts: samples }]);
     });
   }
 }

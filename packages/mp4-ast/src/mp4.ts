@@ -2591,7 +2591,9 @@ export function buildProbeResultFromDoc(
 
   for (let idx = 0; idx < doc.tracks.length; idx++) {
     const track = doc.tracks[idx]!;
-    const materialized = doc.containerFormat === "mp4" || doc.containerFormat === "mov"
+    // Physical sample spans must never be repacked for probing.
+    const materialized = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
+      track.samples.some(sample => sample.offset === undefined)
       ? materializeTrackSamples(track) : track;
     let desc = materialized.codecDescriptions[0];
     const firstSample = materialized.samples[0];
@@ -2666,7 +2668,10 @@ export function buildProbeResultFromDoc(
 
     if (options.showPackets || options.showFrames) {
       let bytePos = 0, firstPacket = true;
+      const subtitleMediaStart = track.type === "subtitle"
+        ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
       for (const rawSample of materialized.samples) {
+        if (subtitleMediaStart !== undefined && rawSample.pts >= subtitleMediaStart + duration) continue;
         const s = timestampOffset ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);
         const dtsTime = (s.dts / Math.max(1, track.timescale)).toFixed(6);
@@ -2824,7 +2829,7 @@ export function probeMp4(
   bytes: Uint8Array,
   options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean } = {}
 ): MediaProbeResult {
-  const doc = parseMp4(bytes, { ...options, decodeAudio: false });
+  const doc = parseMp4(bytes, { ...options, decodeAudio: false, decodeSubtitles: false });
   return buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.mp4", options);
 }
 

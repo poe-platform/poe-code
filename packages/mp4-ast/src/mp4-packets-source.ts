@@ -151,7 +151,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       const row = await read(box, 24); row.skip(4); if (row.readU32BE() !== id) continue;
       defaults = { defaultSampleDescriptionIndex: row.readU32BE() || 1, defaultSampleDuration: row.readU32BE() || 1024, defaultSampleSize: row.readU32BE(), defaultSampleFlags: row.readU32BE() };
     }
-    const syncSamples = await options.syncSamples?.(index), sampleOptions = { ...work, type, ...(syncSamples ? { syncSamples } : {}) };
+    const syncSamples = await options.syncSamples?.(index), sampleOptions = { ...work, ...(syncSamples ? { syncSamples } : {}) };
     async function* samples(): AsyncGenerator<Mp4SampleSpan, void> {
       let state = { dts: 0, sampleCount: 0 };
       for await (const sample of scanMp4SampleTable(source, tables, sampleOptions)) {
@@ -164,7 +164,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
       }
     }
-    let duration = 0, mediaEnd = 0, allPacked = true, count = 0, firstPts = 0;
+    let duration = 0, mediaEnd = 0, count = 0, firstPts = 0;
     let highestPts = -Infinity, reorderSpan = 0;
     let timecode: string | undefined;
     for await (const sample of samples()) {
@@ -179,10 +179,6 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       if (mode === 'frames' && type === 'video') {
         highestPts = Math.max(highestPts, sample.pts);
         reorderSpan = Math.max(reorderSpan, highestPts - sample.pts);
-      }
-      if (type === 'subtitle' && allPacked) {
-        if (sample.size < 2) allPacked = false;
-        else allPacked = new BinaryReader(await readMp4SampleRange(source, sample.offset, 2, work)).readU16BE() === sample.size - 2;
       }
     }
     const elst = await first(await first(trak, 'edts'), 'elst');
@@ -207,7 +203,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     if (!result.done) throw new Error('Unexpected MP4 edit sample');
     const trackDuration = result.value?.duration ?? (duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale));
     maxDuration = Math.max(maxDuration, trackDuration / Math.max(1, timescale)); budget.checkDuration(maxDuration);
-    const startPts = result.value?.start ?? (type === 'subtitle' && count && !allPacked ? 0 : firstPts);
+    const startPts = result.value?.start ?? firstPts;
     const probeDuration = Math.max(0, trackDuration - (result.value?.start ?? 0));
     const start = startPts / Math.max(1, timescale);
     formatStart = Math.min(formatStart, start);
@@ -217,7 +213,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb'].includes(codec?.codecName ?? '')
       ? result.value?.mediaStart : undefined;
     let firstPacket = true;
-    let cursor = 0, previousPts = -Infinity, hiddenFrames = 0;
+    let previousPts = -Infinity, hiddenFrames = 0;
     const stats: ProbeSampleStats = { totalBytes: 0, count: 0, ticks: 0, firstPts: startPts, hasReorderedSamples: false };
     const packet = (sample: ProbeSample['sample']): ProbeSample => {
       if (mode === 'streams') {
@@ -277,32 +273,27 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           hiddenFrames++;
           if (mode === 'frames') continue;
         }
-        if (type !== 'subtitle' || !count || allPacked) {
-          const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, audioMediaStart - rawSample.pts);
-          if (mode === 'frames' && skipTicks) {
-            sample.pts += skipTicks;
-            sample.dts += skipTicks;
-            sample.duration -= skipTicks;
-          }
-          const row = packet(sample);
-          if (mode === 'packets' && audioMediaStart !== undefined) row.discard = rawSample.pts + rawSample.duration <= audioMediaStart;
-          if (mode === 'frames' || mode === 'packets' && firstPacket) {
-            row.skipSamples = Math.round(skipTicks * (codec?.sampleRate ?? timescale) / timescale);
-          }
-          firstPacket = false;
-          if (decodeSamples) {
-            const decoded = await decodeSamples.next();
-            row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset;
-          }
-          // Advance decoder DTS even for preroll; only visible pictures are reported.
-          if (mode === 'frames' && hiddenVideo) continue;
-          if (mode !== 'streams') yield row;
-          continue;
+        // Samples at the edit's end (including the terminal clear cue) are not packets.
+        if (type === 'subtitle' && result.value && sample.pts >= trackDuration) continue;
+        const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, audioMediaStart - rawSample.pts);
+        if (mode === 'frames' && skipTicks) {
+          sample.pts += skipTicks;
+          sample.dts += skipTicks;
+          sample.duration -= skipTicks;
         }
-        const start = Math.max(cursor, Math.round(sample.pts));
-        if (start > cursor) { const row = packet({ offset: -1, pts: cursor, dts: cursor, duration: start - cursor, size: 2, isKeyframe: true }); if (mode !== 'streams') yield row; cursor = start; }
-        const duration = Math.max(1, Math.round(sample.duration));
-        const row = packet({ offset: sample.offset, pts: cursor, dts: cursor, duration, size: sample.size + 2, isKeyframe: true }); if (mode !== 'streams') yield row; cursor += duration;
+        const row = packet(sample);
+        if (mode === 'packets' && audioMediaStart !== undefined) row.discard = rawSample.pts + rawSample.duration <= audioMediaStart;
+        if (mode === 'frames' || mode === 'packets' && firstPacket) {
+          row.skipSamples = Math.round(skipTicks * (codec?.sampleRate ?? timescale) / timescale);
+        }
+        firstPacket = false;
+        if (decodeSamples) {
+          const decoded = await decodeSamples.next();
+          row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset;
+        }
+        // Advance decoder DTS even for preroll; only visible pictures are reported.
+        if (mode === 'frames' && hiddenVideo) continue;
+        if (mode !== 'streams') yield row;
       }
     } finally {
       await decodeSamples?.return();

@@ -23346,14 +23346,18 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   image = Object.assign(image, { ...(pattern ? { bitsPerSample: state.hasSize ? state.inputDepth ?? 16 : pattern.bitsPerSample } : {}), [magickInput]: { filePath: pattern ? spec : first || "white", inputFormat: pattern && !state.hasSize ? pattern.format.toUpperCase() : baseToken.slice(0, baseToken.indexOf(":")).toUpperCase() } });
  }else if(lower.startsWith("text:")){
   const path = baseToken.slice(5);
-  const bytes = await backend.read(path, async source => {
-   if (source.size > 65536) throw new Error("font text exceeds layout limit");
-   return source.read(0, source.size, { signal });
-  });
-  if (!bytes) return;
-  const font = state.font === undefined ? defaultCaptionFont : await readStoredAnnotationFont(state.font, backend, signal);
-  const layout = textPageLayout(bytes, font!, state, signal);
-  state.resources.check(layout.pages.map(() => layout));
+  let bytes: Uint8Array | null | undefined, font: Uint8Array | null | undefined;
+  try {
+   bytes = await backend.read(path, async source => source.size > 65536 ? null : source.read(0, source.size, { signal }));
+   if (bytes === undefined) return;
+   font = state.font === undefined ? defaultCaptionFont : await backend.read(state.font,
+    async source => source.size > 16 * 1024 * 1024 ? null : source.read(0, source.size, { signal }));
+  } catch (error) { throw new CompareInputFailure(error); }
+  if (bytes === null) throw new Error("font text exceeds layout limit");
+  if (font === null) throw new Error("font exceeds memory limit");
+  if (!font) throw new Error(`unable to read font '${state.font}'`);
+  const layout = textPageLayout(bytes, font, state, signal);
+  state.resources.check(layout.pages.map(() => layout), true);
   for (const page of selectedInputPages(pageSpec, layout.pages.length, readOptions.onInvalidIndex)) {
    image = await createStoredCanvas(layout.width, layout.height, state.background, backend, signal, true);
    for (let pass = 0; pass < (page === layout.pages.length - 1 ? 2 : 1); pass++)

@@ -92,6 +92,12 @@ This is bidirectional glyph placement, without complex-script shaping: Arabic
 joining, Indic reordering and combining-mark positioning are not implemented.
 Use a supplied font with the required glyphs; the bundled fallback has limited coverage.
 
+Read plain-text files with `-font /fonts/report.ttf -page 612x792+43+43 text:/report.txt`.
+`TEXT:` paginates explicit lines and clips long lines at the page edge. Page geometry
+sets its canvas (612×792 at 72 DPI by default); `-size` does not resize a text page.
+Text inputs are limited to 64 KiB, 256 pages and 1,048,576 total pixels before allocation.
+The text file and selected font share the cumulative input-byte budget.
+
 For `caption:` inputs, `-word-break Normal` (the default) wraps at spaces and lets
 long words overflow. Use `-word-break BreakWord` before a caption to split long words
 to fit its width; `+word-break` restores Normal for subsequent captions.

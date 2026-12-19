@@ -1,0 +1,7 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI; DejaVu Sans 2.37; -font /font.ttf -pointsize 12 -background white -fill black -size 64x48 -page 64x48+0+0 TEXT:/text.txt -depth 8 rgba:/out.raw; text is AB\\nCD\\n. The single-line and narrow-page cases are projections of these recorded pixels, checked against the TEXT reader layout (no word wrapping).",
+  "width": 64,
+  "height": 48,
+  "grayDeflate": "eJz7/3/IAwHGj0BSmYGBgaOeDO2HGRgLQfr1v7+MZHhCun5HXiMxkH6D//9/MqwmXT9r+GKGy2D9n+OZXpOsfSrDzf9s/hD/MySRbr26KNALnGD7vy9g6iRV+1tGBiYmRoZVYP//FzchVX8O4/GLFy/yG4PC/+NsRpI9IGIMIguYvoP8z2L9l1T9o2CgQQkPA5PorP8+wPhj1TpOsvYYxpgzD4q1/vsIfn8wT5LpKIna3zLGgKi//32EgNRvLh0S9U+FFRlg/f9dOEjUX8nwH1l/EjOd7X/LGAui4P7XJVH//2jGuPMPSsDh/2iRNBPpEVjMzcAkBo1/TVKjbxSMglEwCkYBmQAAD6Jx4A==",
+  "rgbaSha256": "4638c5a64f834b4a61924a2e830d3b84483ca1fdb90937c39ed1feac42d30642"
+}

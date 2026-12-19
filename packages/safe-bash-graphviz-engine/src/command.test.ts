@@ -273,3 +273,11 @@ test("graph-selected neato rejects excess work without replacing output", async 
   expect(await read(result, "a.gv")).toBe(
     "graph { layout=neato; maxiter=1000000000; a -- b }");
 });
+
+test.each(["png", "jpeg", "webp"])("%s reports rounded pixel-budget refusals as usage errors", async format => {
+  const source = 'digraph { size="0.5,0.5!"; dpi=72; a -> b }';
+  expect(await run([`-T${format}`, "-o", "out"], { limits: { maxPixels: 576 } }, source))
+    .toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await run([`-T${format}`, "-o", "out"], { limits: { maxPixels: 575 } }, source))
+    .toMatchObject({ exitCode: 1, stdout: "", stderr: "dot: raster pixel limit exceeded\n" });
+});

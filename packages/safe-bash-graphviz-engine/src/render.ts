@@ -271,15 +271,15 @@ export async function renderGraph(
   }
   if (!["png", "jpg", "jpeg", "webp"].includes(format))
     throw new UsageError(`unknown format: ${format}`);
-  const image = (await import("@poe-code/image-ast")).default(svg, {
+  const image = (await import("@poe-code/image-ast")).default;
+  const inputOptions = {
     // SVG dimensions already include graph dpi; convert points to pixels once.
     density: 96,
     ...(checkBudget ? { checkBudget } : {}),
-    limitInputPixels: limits.maxPixels,
     ...(signal ? { signal } : {})
-  });
-  // Read the converter's rounded dimensions without allocating a raster.
-  const { width, height } = await image.metadata();
+  };
+  // Metadata allocates no raster; apply our limit before entering the decoder.
+  const { width, height } = await image(svg, inputOptions).metadata();
   const pixels = width * height;
   if (!Number.isSafeInteger(pixels) || pixels > limits.maxPixels)
     throw new UsageError("raster pixel limit exceeded");
@@ -287,5 +287,6 @@ export async function renderGraph(
   // before rendering; keep them owned until conversion has settled.
   reserve?.(1048576 + pixels * 64);
   signal?.throwIfAborted();
-  return output(await image.toFormat({ id: format === "jpg" ? "jpeg" : format }).toBuffer());
+  return output(await image(svg, { ...inputOptions, limitInputPixels: limits.maxPixels })
+    .toFormat({ id: format === "jpg" ? "jpeg" : format }).toBuffer());
 }

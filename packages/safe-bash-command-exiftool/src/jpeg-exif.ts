@@ -167,7 +167,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
       let printValue = enums[name]?.[Number(value)];
       if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];
-      if (name === "ExposureTime") {
+      if (name === "ExposureTime" || name === "ShutterSpeedValue") {
         const seconds = Number(value);
         if (seconds > 0 && seconds < 0.25001) printValue = "1/" + Math.round(1 / seconds);
         else {

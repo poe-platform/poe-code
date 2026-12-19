@@ -104,6 +104,10 @@ DPX output (`image.dpx` or `dpx:image`) stores uncompressed RGB/RGBA at 8, 10,
 12, or 16 bits. It defaults to big-endian; `-endian LSB` selects little-endian.
 Unsupported depths fail before replacing an existing file.
 
+RGF output (`image.rgf` or `rgf:image`) writes a monochrome LEGO Mindstorms
+bitmap. Width and height must each be between 1 and 255 pixels; larger images
+are rejected without replacing the destination.
+
 PGX output (`image.pgx` or `pgx:image`) stores unsigned grayscale samples, with
 8-, 16-, or 32-bit storage selected from the requested depth. It defaults to
 big-endian samples; `-endian LSB` writes a matching little-endian header and data.

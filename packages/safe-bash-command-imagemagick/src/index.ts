@@ -8938,7 +8938,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     return undefined;
 }
 
-const singleImageOutputFormats = new Set<ImageFormat>(["pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
+const singleImageOutputFormats = new Set<ImageFormat>(["rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
@@ -9024,6 +9024,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "palm";
     case "sgi":
       return "sgi";
+    case "rgf":
+      return "rgf";
     case "otb":
       return "otb";
     case "wbmp":
@@ -13948,7 +13950,7 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
         }
         if (gray) image = { ...image, space: "b-w", channels: image.hasAlpha ? 2 : 1 };
     }
-    if (format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
+    if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.data16 ? { ...image, data: new Uint8Array(image.data16.buffer, image.data16.byteOffset, image.data16.byteLength) } : image;
     return yield* applyMagickRasterSteps({ ...image, space: "b-w", channels: 1, hasAlpha: false }, bilevelPixelSteps(image.width * image.height, !!image.data16), undefined, { ...image, hasAlpha: false }, [source]);
 }
@@ -14077,7 +14079,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         }
         if (gray) image = { ...image, space: "b-w", channels: image.hasAlpha ? 2 : 1 };
     }
-    if (format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
+    if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.storedData16 ? { ...image, position: image.storedData16.position } : image;
     return transformStoredMagickRaster({ ...image, space: "b-w", channels: 1, hasAlpha: false }, backend, bilevelPixelSteps(image.width * image.height, !!image.storedData16), signal, { ...image, hasAlpha: false }, [source]);
 }

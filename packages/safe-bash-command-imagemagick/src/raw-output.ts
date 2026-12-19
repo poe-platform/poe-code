@@ -1,3 +1,4 @@
+import { encodeRgfImageSteps, encodeRgfFromStorage } from "./rgf-output.js";
 import { encodePictImageSteps, encodePictFromStorage } from "./pict-output.js";
 import { encodeAvsImageSteps, encodeAvsFromStorage } from "./avs-output.js";
 import { encodePcdImageSteps, encodePcdFromStorage } from "./pcd-output.js";
@@ -22,7 +23,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -102,6 +103,7 @@ function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
 }
 
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "rgf") return { data: yield* encodeRgfImageSteps(image), format: "raw", channels: 1 };
     if (options.format === "pict") return { data: yield* encodePictImageSteps(image), format: "raw", channels: 4 };
     if (options.format === "avs") return { data: yield* encodeAvsImageSteps(image), format: "raw", channels: 4 };
     if (options.format === "aai") return { data: yield* encodeAaiImageSteps(image), format: "raw", channels: 4 };
@@ -142,6 +144,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data, format: "raw", channels: 4 };
     }
     const format = options.format;
+    if (format === "rgf") {
+        const steps = encodeRgfImageSteps(image);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: 1 };
+    }
     if (format === "pict") {
         const steps = encodePictImageSteps(image);
         let next = steps.next();
@@ -411,6 +419,11 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
             }
         }
         return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
+    }
+    if (options.format === "rgf") {
+        let size = 0;
+        for await (const chunk of encodeRgfFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
+        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
     }
     if (options.format === "pict") {
         let size = 0;

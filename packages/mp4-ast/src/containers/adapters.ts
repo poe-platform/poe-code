@@ -1598,8 +1598,16 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
   }
   return { ...metadata, streams: [stream], format: { ...metadata.format, start_time: startTime },
     packets: options.showPackets ? { *[Symbol.iterator]() {
-      for (const s of spans()) yield { codec_type: "audio" as const, stream_index: 0, pts: s.pts, pts_time: s.time,
-        dts: s.pts, dts_time: s.time, duration: s.duration, duration_time: s.durationTime, size: String(s.size), pos: String(s.offset), flags: "K__" };
+      // Demuxing reports the entire initial skip on the first packet, even
+      // when decoding distributes it across multiple MPEG-2/2.5 frames.
+      const initialSkip = frames.reduce((sum, frame) => sum + frame.skipSamples, 0);
+      for (const s of spans()) {
+        const skip = s.pts === 0 ? initialSkip : 0;
+        yield { codec_type: "audio" as const, stream_index: 0, pts: s.pts, pts_time: s.time,
+          dts: s.pts, dts_time: s.time, duration: s.duration, duration_time: s.durationTime, size: String(s.size), pos: String(s.offset), flags: "K__",
+          ...(skip || s.discardPadding ? { side_data_list: [{ side_data_type: "Skip Samples",
+            skip_samples: skip, discard_padding: s.discardPadding, skip_reason: 0, discard_reason: 0 }] } : {}) };
+      }
     } } : undefined,
     frames: options.showFrames ? { *[Symbol.iterator]() {
       for (const s of spans()) {

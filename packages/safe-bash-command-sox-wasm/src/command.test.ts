@@ -78,3 +78,36 @@ test('SoX reverse uses temporary storage in the supplied virtual filesystem', as
     assert.deepEqual(await readFuseFile(fs, '/output.raw'), Uint8Array.of(4, 3, 2, 1));
   } finally { await fs.destroy(); }
 });
+
+// Persistent filesystems pay for every write. Count calls instead of timing a slow backend.
+test('SoX batches synthesis and normalization writes without changing PCM', async t => {
+  const fs = createMemoryFuseFileSystem();
+  assert.ok(fs.write);
+  const writes = t.mock.fn(fs.write.bind(fs));
+  fs.write = writes;
+  try {
+    const synth = ['-D', '-n', '-r', '48000', '-c', '2', '-b', '16', '-e', 'signed-integer'];
+    const effect = ['synth', '2', 'sine', '440', 'gain', '-24'];
+    const generated = await run(createSoxCommand(), [...synth, '/tone.wav', ...effect], fs);
+    assert.equal(generated.exitCode, 0, generated.stderr);
+    const tone = await readFuseFile(fs, '/tone.wav');
+    assert.equal(tone.length, 384044);
+    assert.ok(writes.mock.callCount() <= 16, `synthesis used ${writes.mock.callCount()} filesystem writes`);
+    writes.mock.resetCalls();
+    const normalized = await run(createSoxCommand(), ['-D', '/tone.wav', '/normalized.wav', 'norm', '-3'], fs);
+    assert.equal(normalized.exitCode, 0, normalized.stderr);
+    assert.ok(writes.mock.callCount() <= 32, `normalization used ${writes.mock.callCount()} filesystem writes`);
+    const audio = Buffer.from(await readFuseFile(fs, '/normalized.wav'));
+    assert.equal(audio.length, 384044);
+    let peak = 0;
+    for (let offset = 44; offset < audio.length; offset += 2) peak = Math.max(peak, Math.abs(audio.readInt16LE(offset)));
+    assert.ok(Math.abs(20 * Math.log10(peak / 32768) + 3) < 0.01);
+    assert.deepEqual(await readFuseFile(fs, '/tone.wav'), tone);
+    const reference = await run(createSoxCommand(), ['--buffer', '8192', ...synth, '/reference.wav', ...effect], fs);
+    assert.equal(reference.exitCode, 0, reference.stderr);
+    assert.deepEqual(await readFuseFile(fs, '/reference.wav'), tone);
+    const referenceNorm = await run(createSoxCommand(), ['--buffer', '8192', '-D', '/tone.wav', '/reference-norm.wav', 'norm', '-3'], fs);
+    assert.equal(referenceNorm.exitCode, 0, referenceNorm.stderr);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, '/reference-norm.wav')), audio);
+  } finally { await fs.destroy(); }
+});

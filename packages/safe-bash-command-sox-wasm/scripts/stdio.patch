@@ -37,3 +37,9 @@
 +    p->factor = (unsigned int)factor;
 +  }
 +  return SOX_SUCCESS;
+--- a/src/libsox.c
++++ b/src/libsox.c
+@@ -128 +128,2 @@
+-  8192,            /* size_t       bufsiz */
++  /* Batch filesystem crossings; --buffer still overrides this default. */
++  262144,          /* size_t       bufsiz */

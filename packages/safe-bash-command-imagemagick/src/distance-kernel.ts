@@ -22,21 +22,26 @@ export function* distancePixelSteps(image: { width: number; height: number; hasA
         for (let start = 0; start < width; start += 1024) {
             const count = Math.min(1024, width - start), left = reverse ? width - start - count : start;
             const position = (y * width + left) * 4;
-            const bytes = yield { kind: "read", highDepth: true, position, length: count * 4 };
-            if (!bytes || bytes.length !== count * 8) throw new Error("Truncated distance pixels");
-            const data = new Uint16Array(bytes.slice().buffer);
+            const working = yield { kind: "read", evaluate: true, position, length: count * 4 };
+            const bytes = working?.length ? working : yield { kind: "read", highDepth: true, position, length: count * 4 };
+            if (!bytes || bytes.length !== count * (working?.length ? 32 : 8)) throw new Error("Truncated distance pixels");
+            const data = working?.length ? new Float64Array(bytes.slice().buffer).map(value => value * 257)
+                : Float64Array.from(new Uint16Array(bytes.slice().buffer));
             for (let column = 0; column < count; column++) {
                 const x = reverse ? count - 1 - column : column;
                 for (let channel = 0; channel < 4; channel++) {
-                    if (channels ? !channels[channel] : channel === 3) continue;
+                    if (channels && !channels[channel]) continue;
                     if (channel === 3 && image.hasAlpha === false) continue;
                     const offset = x * 4 + channel, above = (left + x) * 4 + channel;
                     const value = Math.min(data[offset]!, previous[above]! + scale, adjacent[channel]! + scale);
                     previous[above] = adjacent[channel] = value;
-                    data[offset] = Math.round(value);
+                    data[offset] = value;
                 }
             }
-            yield { kind: "write", highDepth: true, position, data: new Uint8Array(data.buffer) };
+            const encoded = Uint16Array.from(data, value => Math.max(0, Math.min(65535, Math.round(value))));
+            yield { kind: "write", highDepth: true, position, data: new Uint8Array(encoded.buffer) };
+            // The next raster sweep must read the fractions, not the rounded output plane.
+            yield { kind: "write", evaluate: true, position, data: new Uint8Array(data.map(value => value / 257).buffer) };
         }
     }
 }

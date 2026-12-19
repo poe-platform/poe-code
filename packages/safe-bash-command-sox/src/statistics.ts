@@ -124,10 +124,11 @@ export function statsAudio(pcm: PcmAudio, args: readonly string[], charge?: (sam
     hexBits = 0,
     window = 0.05;
   for (let i = 0; i < args.length; i++) {
-    const option = args[i];
-    if (!["-s", "-b", "-x", "-w"].includes(option!))
-      throw new Error(`Unsupported stats option ${option}`);
-    const value = numeric(args[++i], `stats ${option}`);
+    const token = args[i]!;
+    const option = token.slice(0, 2);
+    if (!["-s", "-b", "-x", "-w"].includes(option))
+      throw new Error(`Unsupported stats option ${token}`);
+    const value = numeric(token.length > 2 ? token.slice(2) : args[++i], `stats ${option}`);
     if (option === "-w") {
       if (value < 0.01 || value > 10) throw new Error("Stats window out of range");
       window = value;

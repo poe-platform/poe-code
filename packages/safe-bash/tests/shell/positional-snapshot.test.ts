@@ -1,3 +1,4 @@
+import { setup } from "./helpers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ArrayLedger, ArrayOwner, type Charge } from "../../src/shell/arrays/ledger.js";
@@ -5,7 +6,6 @@ import { requireArrays, snapshotState, stateMonitor, trackState } from "../../sr
 import { InvocationScope } from "../../src/shell/cleanup.js";
 import { RootShellState, type State } from "../../src/shell/runtime.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { setup } from "./helpers.js";
 
 test("pipeline snapshots admit unchanged positional arguments in batches", async context => {
   const { shell } = setup();

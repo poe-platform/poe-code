@@ -297,11 +297,7 @@ export class StateMonitor {
     if (this.lazyPipeStatus !== undefined) this.lazyPipeStatus = undefined;
     if (this._getoptsInput) this.invalidateGetoptsInput();
     this.replaceExplicitGetoptsInput(undefined);
-    if (this.store) {
-      for (const [name] of this.store.bindings) {
-        void this.store.remove(name, { generation: 0, version: 0, epoch: 0 });
-      }
-    }
+    this.store?.bindings.close();
     if (this._internalEnrollment) {
       this._internalEnrollment.release();
       this._internalEnrollment = undefined;
@@ -983,9 +979,6 @@ export async function snapshotState(state: State, clone: () => State, signal: Ab
     await scope.drainWork();
     for (const owned of session.monitors!) {
       owned.closeValues();
-      if (owned.store) for (const [name] of owned.store.bindings) {
-        await scope.cleanup(async () => { await owned.store!.remove(name, { generation: 0, version: 0, epoch: 0 }); });
-      }
     }
     session.monitors!.clear();
     await session.owner?.close();
@@ -1034,22 +1027,15 @@ export async function snapshotState(state: State, clone: () => State, signal: Ab
     result = new StateMonitor(clone(), session, monitor);
     result.snapshotOwner = owner;
     const destination = result.activate(internal);
-    for (const [name, entry] of store.bindings) {
-      check();
-      const prepared = destination.prepareExistingName(name, entry.name.bytes, owner, signal);
-      check();
-      const tickets = owner.reserve({ generation: true, version: true, epoch: true, work: 5 });
-      entry.binding.retain();
-      destination.publish(name, entry.binding, tickets, prepared);
-      const pending = owner.ledger.checkpoint(signal, 5);
-      if (pending) await pending;
-    }
+    // Admit shared membership in one batch; individual name records are only
+    // allocated when a fork accesses the binding.
+    owner.reserve({ slots: store.bindings.size, metadata: store.bindings.size * 64, work: 5 });
+    destination.bindings.inherit(store.bindings);
     check();
     if (prepare) { await prepare(result.proxy, owner); check(); }
     return result.proxy;
   } catch (error) {
     result?.closeValues();
-    if (result?.store) for (const [name] of result.store.bindings) await result.store.remove(name, { generation: 0, version: 0, epoch: 0 });
     await owner.close();
     throw error;
   } finally { holding.release(); }

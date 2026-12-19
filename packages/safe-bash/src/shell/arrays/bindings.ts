@@ -576,8 +576,112 @@ export interface PreparedBinding {
   close(): Promise<void>;
 }
 
+// Forks share the name order and inherit records until either side accesses a
+// binding. Retaining that binding before returning it keeps the existing
+// reference-counted mutation paths safe without enrolling untouched names.
+class BindingTable extends Map<string, NamedBinding> {
+  private names: Set<string> | undefined;
+  private sharedNames = false;
+  private source: BindingTable | undefined;
+  private readonly children = new Set<BindingTable>();
+  private closed = false;
+
+  constructor(private readonly store: BindingStore) { super(); }
+
+  inherit(source: BindingTable): void {
+    this.names = source.names ??= new Set(source.keys());
+    this.sharedNames = source.sharedNames = true;
+    this.source = source;
+    source.children.add(this);
+  }
+
+  override get size(): number { return this.names?.size ?? super.size; }
+  override has(name: string): boolean { return this.names?.has(name) ?? super.has(name); }
+  override keys(): MapIterator<string> { return this.names?.keys() ?? super.keys(); }
+
+  override get(name: string): NamedBinding | undefined {
+    if (!this.has(name)) return undefined;
+    let entry = super.get(name);
+    if (!entry) {
+      this.source!.get(name);
+      entry = super.get(name)!;
+    }
+    for (const child of this.children) {
+      if (!child.has(name) || Map.prototype.has.call(child, name)) continue;
+      const owner = child.store.owner;
+      owner.chargeWork(name.length);
+      const token = new OwnedText(name, entry.name.bytes, owner.reserve({ payload: entry.name.bytes, metadata: 32, work: 4 }));
+      let admission: Admission | undefined;
+      try {
+        admission = owner.reserve({ slots: 1, metadata: 32, work: 5 });
+        const retained = { binding: entry.binding.retain(), identity: entry.identity, name: token, admission };
+        admission.cleanup = () => {
+          if (!child.owns(name, retained)) return;
+          child.delete(name);
+          retained.name.release();
+          void retained.binding.release();
+        };
+        Map.prototype.set.call(child, name, retained);
+      } catch (error) { admission?.release(); token.release(); throw error; }
+    }
+    return entry;
+  }
+
+  owns(name: string, entry: NamedBinding): boolean { return super.get(name) === entry; }
+
+  override set(name: string, entry: NamedBinding): this {
+    this.get(name);
+    if (this.names && !this.names.has(name)) {
+      if (this.sharedNames) { this.names = new Set(this.names); this.sharedNames = false; }
+      this.names.add(name);
+    }
+    return super.set(name, entry);
+  }
+
+  override delete(name: string): boolean {
+    const existed = this.has(name);
+    this.get(name);
+    if (existed && this.names) {
+      if (this.sharedNames) { this.names = new Set(this.names); this.sharedNames = false; }
+      this.names.delete(name);
+    }
+    super.delete(name);
+    return existed;
+  }
+
+  override *entries(): MapIterator<[string, NamedBinding]> {
+    for (const name of this.keys()) yield [name, this.get(name)!];
+  }
+  override *values(): MapIterator<NamedBinding> {
+    for (const name of this.keys()) yield this.get(name)!;
+  }
+  override [Symbol.iterator](): MapIterator<[string, NamedBinding]> { return this.entries(); }
+  override forEach(callback: (value: NamedBinding, key: string, map: Map<string, NamedBinding>) => void, thisArg?: unknown): void {
+    for (const [name, entry] of this) callback.call(thisArg, entry, name, this);
+  }
+
+  close(): void {
+    this.closed = true;
+    // A nested snapshot can outlive its source monitor. Keep the source's
+    // records until the last dependent closes; closing a fork visits only its
+    // materialized entries, never the inherited table.
+    if (this.children.size) return;
+    const source = this.source;
+    this.source = undefined;
+    this.names = undefined;
+    for (const name of super.keys()) void this.store.remove(name, { generation: 0, version: 0, epoch: 0 });
+    for (const name of this.store.recycledBindings.keys()) this.store.releaseRecycled(name);
+    source?.children.delete(this);
+    if (source && !source.source && !source.children.size) {
+      source.names = undefined;
+      source.sharedNames = false;
+    }
+    if (source?.closed) source.close();
+  }
+}
+
 export class BindingStore {
-  readonly bindings = new Map<string, NamedBinding>();
+  readonly bindings = new BindingTable(this);
   readonly watches = new Map<string, Watch>();
   epoch = 0;
 
@@ -779,7 +883,7 @@ export class BindingStore {
       owner.adopt(prepared.admission, restoring);
       const entry = { binding, identity: restoring ? prepared.identity ?? tickets.generation : tickets.generation, name: prepared.name, admission: prepared.admission };
       prepared.admission.cleanup = () => {
-        if (this.bindings.get(name) === entry) {
+        if (this.bindings.owns(name, entry)) {
           this.bindings.delete(name);
         } else if ((this.recycledBindings ??= new Map()).get(name) === entry) {
           (this.recycledBindings ??= new Map()).delete(name);

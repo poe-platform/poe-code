@@ -7438,7 +7438,12 @@ export class Runtime {
       && this.firstInternalDiscovery(name, state, bypassFunctions) === "builtin";
     let contextCwd = deferDirectory ? undefined : state.cwd;
     const env = exportedEnvironment(state);
-    const initialEnv = hasMiddleware ? { ...env } : env;
+    let initialEnv: Record<string, string> | undefined;
+    let contextEnv = env;
+    const readEnv = (): Record<string, string> => {
+      initialEnv ??= { ...env };
+      return contextEnv;
+    };
     const runtimeFrame: RuntimeOutcomeFrame = {};
     let scopedSignal: AbortSignal | undefined = signalIsScoped ? this.signal : undefined;
     const getScopedSignal = (): AbortSignal => (scopedSignal ??= combineManagedSignals(this.signal, scope.signal));
@@ -7481,6 +7486,13 @@ export class Runtime {
         void invocation.catch(() => undefined);
         return invocation;
       }, };
+    if (hasMiddleware) Object.defineProperty(context, "env", {
+      configurable: true, enumerable: true, get: readEnv,
+      set(replacement: Record<string, string>) {
+        initialEnv ??= env;
+        contextEnv = replacement;
+      },
+    });
     workerRuntimeContexts.set(context, Object.defineProperty({
       budget: this.budget, umask: state.umask ?? 0o022, ignoredSignals: captureIgnoredTrapSignals(state.extensions),
     }, "fs", {
@@ -7504,10 +7516,16 @@ export class Runtime {
       const commandName = !hasMiddleware && typeof nameValue === "string" ? name : (Object.getOwnPropertyDescriptor(forwarded, "command")?.get === readName ? currentName : forwarded.command);
       const forwardedValues = hasMiddleware ? getCommandArguments(forwarded) : argumentValues;
       const admitted = forwardedValues === argumentValues ? argumentValues : this.admitArguments(forwardedValues.values, allocation);
+      // Read the accessor's backing value directly so terminal dispatch does
+      // not turn an untouched middleware environment into an observed one.
+      const envDescriptor = hasMiddleware ? Object.getOwnPropertyDescriptor(forwarded, "env") : undefined;
+      const forwardedEnv = hasMiddleware && envDescriptor?.get !== readEnv ? forwarded.env : contextEnv;
+      const reconcileEnvironment = hasMiddleware && (initialEnv !== undefined || envDescriptor?.get !== readEnv);
+      const baselineEnv = initialEnv ?? env;
       const context = (hasMiddleware
         ? Object.create(Object.getPrototypeOf(forwarded), {
           ...Object.getOwnPropertyDescriptors(forwarded), ...Object.getOwnPropertyDescriptors({
-            args: admitted.args, argumentValues: admitted, [invocationScope]: scope, ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), }), })
+            env: forwardedEnv, args: admitted.args, argumentValues: admitted, [invocationScope]: scope, ...(io[valueScope] === undefined ? {} : { [valueScope]: io[valueScope] }), }), })
         : forwarded) as ShellCommandContext & {
         args: readonly string[];
         argumentValues: CommandArguments;
@@ -7527,8 +7545,8 @@ export class Runtime {
       let cwdRestoration: Restoration | undefined;
       if (hasMiddleware) {
       const prevMap = previous!;
-      const environmentKeys = new Set([...Object.keys(initialEnv), ...Object.keys(context.env)]);
-      const typedEnvironment = [...environmentKeys].some(key => arrayStore(state)?.get(key) && initialEnv[key] !== context.env[key]);
+      const environmentKeys = reconcileEnvironment ? new Set([...Object.keys(baselineEnv), ...Object.keys(context.env)]) : new Set<string>();
+      const typedEnvironment = [...environmentKeys].some(key => arrayStore(state)?.get(key) && baselineEnv[key] !== context.env[key]);
       cwdRestoration = stateMonitor(state)?.restoration(true);
       if (typedEnvironment) {
         const store = requireArrays(state);
@@ -7538,12 +7556,12 @@ export class Runtime {
           for (const key of environmentKeys) {
             const value: unknown = Object.hasOwn(context.env, key) ? context.env[key] : undefined;
             if (key.includes("\0") || key.includes("=") || Object.hasOwn(context.env, key) && (typeof value !== "string" || value.includes("\0"))) throw new TypeError("Invalid middleware environment value");
-            if (initialEnv[key] === value) continue;
+            if (baselineEnv[key] === value) continue;
             if (state.readonlyVariables?.has(key)) throw new ArrayFailure("readonly environment collision");
           }
           for (const key of environmentKeys) {
             const value = Object.hasOwn(context.env, key) ? context.env[key] : undefined;
-            if (initialEnv[key] === value) continue;
+            if (baselineEnv[key] === value) continue;
             const saved = { ...saveVariable(state, key), overlay: value };
             await this.prepareVariable(state, key, saved);
             if (value !== undefined) await textToken(store.owner, value, this.signal);
@@ -7581,7 +7599,7 @@ export class Runtime {
       if (state.cwd !== cwd) state.logicalCwd = undefined;
       for (const key of environmentKeys) {
         if (Object.hasOwn(context.env, key) && typeof context.env[key] !== "string") throw new TypeError("Invalid middleware environment value");
-        if (initialEnv[key] === context.env[key]) continue;
+        if (baselineEnv[key] === context.env[key]) continue;
         const value = context.env[key];
         if (key.includes("\0") || key.includes("=") || (value !== undefined && (typeof value !== "string" || value.includes("\0")))) throw new TypeError("Invalid middleware environment value");
         prevMap.set(key, { ...saveVariable(state, key), overlay: value });

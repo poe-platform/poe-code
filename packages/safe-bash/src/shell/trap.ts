@@ -156,7 +156,11 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
           if (!args.length) print = true;
           let action: ShellValue | undefined;
           const first = args[0];
-          const numericReset = !!first && [...first].every(character => character >= "0" && character <= "9");
+          let numericReset = !!first;
+          if (first) for (let index = 0; index < first.length; index++) {
+            const character = first[index]!;
+            if (character < "0" || character > "9") { numericReset = false; break; }
+          }
           if (!print && args.length > 1 && !numericReset) { action = context.argumentValues[context.args.length - args.length]; args.shift(); }
           if (!print && args.length === 1 && args[0] === "-") { await context.stderr.write(new TextEncoder().encode("trap: usage: trap [-lp] [arg signal_spec ...]\n")); return 2; }
           if (action !== undefined && shellValueText(action) !== "-") context.accountSource(action);

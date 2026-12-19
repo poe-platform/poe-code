@@ -509,6 +509,8 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
       hReader.skip(8); // version + flags + pre_defined
       handlerType = hReader.readFourCC();
       hReader.skip(12); // reserved
+      // QuickTime can use a Pascal string; ISO BMFF always uses a C string.
+      if ((!ftypBox || majorBrand === "qt  ") && hdlr.payload[24] === hdlr.payload.byteLength - 25) hReader.skip(1);
       handlerName = hReader.readNullTerminatedString();
     }
 

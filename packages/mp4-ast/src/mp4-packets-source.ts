@@ -75,8 +75,15 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     if (!parent?.children) return;
     for await (const box of scanMp4Boxes(source, { ...parent.children, ...work })) if (box.type === type) return box;
   }
-  let moov: Mp4BoxSpan | undefined, fragmented = false;
-  for await (const box of scanMp4Boxes(source, work)) { if (box.type === 'moov' && !moov) moov = box; if (box.type === 'moof') fragmented = true; }
+  let moov: Mp4BoxSpan | undefined, ftyp: Mp4BoxSpan | undefined, styp: Mp4BoxSpan | undefined, fragmented = false;
+  for await (const box of scanMp4Boxes(source, work)) {
+    if (box.type === 'moov' && !moov) moov = box;
+    if (box.type === 'ftyp' && !ftyp) ftyp = box;
+    if (box.type === 'styp' && !styp) styp = box;
+    if (box.type === 'moof') fragmented = true;
+  }
+  const brand = ftyp ?? styp;
+  const isQuickTime = !brand || (mode === 'streams' && brand.payloadSize >= 8 && (await read(brand, 4)).readFourCC() === 'qt  ');
   if (!moov) throw new Error("Invalid MP4/ISOBMFF file: missing 'moov' atom");
   const mvhd = await first(moov, 'mvhd'), movie = await read(mvhd, withCodec ? 84 : 32);
   let movieTimescale = 1000, movieDuration = 0;
@@ -122,7 +129,9 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     }
     let handlerName: MediaProbeText | undefined;
     if (mode === 'streams' && hdlr && hdlr.payloadSize > 24) {
-      const offset = hdlr.payloadOffset + 24; let length = hdlr.payloadSize - 24;
+      let offset = hdlr.payloadOffset + 24, length = hdlr.payloadSize - 24;
+      // Only QuickTime names whose prefix matches the atom's remaining bytes are Pascal strings.
+      if (isQuickTime && (await readMp4SampleRange(source, offset, 1, work))[0] === length - 1) { offset++; length--; }
       for (let used = 0; used < length;) {
         const bytes = await readMp4SampleRange(source, offset + used, Math.min(16384, length - used), work), nul = bytes.indexOf(0);
         budget.checkCpu();

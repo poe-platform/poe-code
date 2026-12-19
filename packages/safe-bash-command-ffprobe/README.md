@@ -64,6 +64,6 @@ Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel 
 
 PNG frame reports include plain and zlib-compressed text metadata. Use `-show_entries frame=width,height:frame_tags=Title` to select a tag; decompression honors the configured CPU and memory limits.
 
-Image inputs default to 25 fps. BMP format reports use `bmp_pipe` / `piped bmp sequence` for automatic detection and `-f bmp_pipe`; explicit `-f image2` retains `image2` / `image2 sequence`. Use `-framerate 30000/1001` to set stream and packet/frame timing for a literal image, a numbered sequence, or `-f image2pipe` input on stdin.
+Image inputs default to 25 fps. Automatically detected PNG, JPEG, TIFF, PPM, QOI and EXR inputs report the first frame’s `pkt_pos` as `"0"`; explicit `-f image2` omits that field. BMP format reports use `bmp_pipe` / `piped bmp sequence` for automatic detection and `-f bmp_pipe`; explicit `-f image2` retains `image2` / `image2 sequence`. Use `-framerate 30000/1001` to set stream and packet/frame timing for a literal image, a numbered sequence, or `-f image2pipe` input on stdin.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

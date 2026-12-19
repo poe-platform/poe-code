@@ -101,7 +101,12 @@ export async function valueToken(owner: ArrayOwner, value: ShellValue, signal: A
         text = undefined;
       }
     }
-    if (text !== undefined) return await textToken(owner, text, signal);
+    if (text !== undefined) {
+      signal.throwIfAborted();
+      // Successful fatal decoding preserves the original UTF-8 length, including BOMs.
+      const admission = owner.reserve({ payload: bytes, metadata: 32, work: exactSum(text.length, 4) });
+      return new OwnedText(text, bytes, admission);
+    }
     // Invalid UTF-8 needs an owned raw copy and its decoded projection.
     const admission = owner.reserve({ payload: bytes * 4, metadata: 128, work: 4 });
     try {

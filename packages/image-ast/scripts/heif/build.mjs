@@ -45,7 +45,7 @@ for (const [name, flags] of [
   run("cmake", ["--install", build]);
 }
 const artifact = join(output, "runtime.js");
-const exports = ["malloc", "free", "codec_error", "codec_close", "codec_decode", "codec_depth", "codec_oriented", "codec_width", "codec_height", "codec_pixels", "codec_stride", "codec_create", "codec_profile", "codec_encode", "codec_output", "codec_output_size"];
+const exports = ["malloc", "free", "codec_error", "codec_close", "codec_decode", "codec_depth", "codec_oriented", "codec_width", "codec_height", "codec_pixels", "codec_stride", "codec_create", "codec_profile", "codec_clli", "codec_cicp", "codec_encode", "codec_output", "codec_output_size"];
 run(join(dirname(compiler), "em++"), ["-O2", "-std=c++20", "-I" + join(prefix, "include"), join(root, "scripts/heif/codec.cpp"),
   ...["libheif.a", "libde265.a", "libkvazaar.a", "libaom.a"].map(name => join(prefix, "lib", name)),
   "-sWASM=0", "-sWASM_ASYNC_COMPILATION=0", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sENVIRONMENT=web", "-sFILESYSTEM=0", "-sDYNAMIC_EXECUTION=0",

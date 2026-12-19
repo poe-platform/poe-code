@@ -26,7 +26,7 @@ export function allocateHeifInput(codec: HeifRuntime, length: number): number {
 }
 
 export function finishHeifEncoding(codec: HeifRuntime,
-  image: Pick<RgbaImage, "hasAlpha" | "icc" | "orientation">,
+  image: Pick<RgbaImage, "hasAlpha" | "icc" | "orientation" | "properties">,
   options: Pick<OutputEncodeOptions, "format" | "compression" | "quality" | "lossless" | "orientation" | "chromaSubsampling">): void {
   if (image.icc) {
     const pointer = allocateHeifInput(codec, image.icc.length);
@@ -35,9 +35,29 @@ export function finishHeifEncoding(codec: HeifRuntime,
       checkHeifResult(codec, codec._codec_profile(pointer, image.icc.length));
     } finally { codec._free(pointer); }
   }
+  const clli = image.properties?.["heic:clli"];
+  if (clli !== undefined) {
+    const fields = heifMetadataFields("heic:clli", clli, ",", 2);
+    codec._codec_clli(fields[0]!, fields[1]!);
+  }
+  const cicp = image.properties?.["heic:cicp"];
+  if (cicp !== undefined) {
+    const fields = heifMetadataFields("heic:cicp", cicp, "/", 4);
+    if (fields[3]! > 1) throw new Error(`Invalid heic:cicp=${cicp}`);
+    checkHeifResult(codec, codec._codec_cicp(fields[0]!, fields[1]!, fields[2]!, fields[3]!));
+  }
   checkHeifResult(codec, codec._codec_encode(
     Number((options.compression ?? (options.format === "avif" ? "av1" : "hevc")) === "av1"),
     options.quality ?? 50, Number(options.lossless ?? false), Number(image.hasAlpha),
     options.orientation ?? image.orientation ?? 1,
     options.chromaSubsampling === undefined ? 0 : options.chromaSubsampling === "4:4:4" ? 444 : 420));
+}
+
+function heifMetadataFields(name: string, value: string, separator: string, count: number): number[] {
+  const fields = value.split(separator).map(field => field.trim());
+  if (fields.length !== count || fields.some(field => {
+    const digits = field.startsWith("+") ? field.slice(1) : field;
+    return digits.length === 0 || [...digits].some(char => char < "0" || char > "9") || Number(field) > 65535;
+  })) throw new Error(`Invalid ${name}=${value}`);
+  return fields.map(Number);
 }

@@ -86,6 +86,21 @@ int codec_create(int width, int height, int depth) {
 int codec_profile(const void* bytes, int length) {
   return check(heif_image_set_raw_color_profile(image, "prof", bytes, length));
 }
+void codec_clli(int maximum, int average) {
+  heif_content_light_level light{static_cast<uint16_t>(maximum), static_cast<uint16_t>(average)};
+  heif_image_set_content_light_level(image, &light);
+}
+int codec_cicp(int primaries, int transfer, int matrix, int full_range) {
+  auto* nclx = heif_nclx_color_profile_alloc();
+  if (!nclx) return 0;
+  const bool valid = check(heif_nclx_color_profile_set_color_primaries(nclx, primaries)) &&
+    check(heif_nclx_color_profile_set_transfer_characteristics(nclx, transfer)) &&
+    check(heif_nclx_color_profile_set_matrix_coefficients(nclx, matrix));
+  nclx->full_range_flag = full_range;
+  const int result = valid && check(heif_image_set_nclx_color_profile(image, nclx));
+  heif_nclx_color_profile_free(nclx);
+  return result;
+}
 static heif_error write_output(heif_context*, const void* data, size_t size, void*) {
   if (size > 67108864 || output.size() > 67108864 - size)
     return {heif_error_Memory_allocation_error, heif_suberror_Unspecified, "HEIF encoded output exceeds 64 MiB"};

@@ -82,10 +82,14 @@ export function positionedGraph(
   for (const [index, retainedEdge] of retained.entries()) {
     if (!retainedEdge) continue;
     const edge = placed.edges[index]!;
-    edge.points = retainedEdge.splines.flatMap((spline) => spline.points.map(translate));
-    edge.path = retainedEdge.splines
+    edge.splines = retainedEdge.splines.map((spline) => ({
+      points: spline.points.map(translate),
+      markers: spline.markers.map((marker) => ({ ...marker, point: translate(marker.point) }))
+    }));
+    edge.points = edge.splines.flatMap((spline) => spline.points);
+    edge.path = edge.splines
       .map((spline) => {
-        const [first, ...rest] = spline.points.map(translate);
+        const [first, ...rest] = spline.points;
         return `M${first!.x},${first!.y}${rest.map((p, index) => `${index % 3 ? " " : "C"}${p.x},${p.y}`).join("")}`;
       })
       .join(" ");

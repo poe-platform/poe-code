@@ -12,12 +12,16 @@ and the anonymously downloaded Safe Bash archive matches the SHA-512 of the
 exact archive tested in fresh npm and Bun consumers. FFmpeg Wasm 0.0.5,
 ImageMagick Wasm 0.0.8 and shared runtime 0.0.6 are the selected media packages.
 
-The ECS integration is in https://github.com/poe-internal/poe/pull/1476 at
-4ab972f6209870f9b753c504631ba54fb381fe92. Its three manifests and Bun lockfile
+The ECS integration merged through https://github.com/poe-internal/poe/pull/1476
+as ce9f54070a652871c73cd9b9720d3479506482f9. Its three manifests and Bun lockfile
 use public 1.0.461 pins, including the SafeFS peer. Public installation, package
 source receipts, lockfile integrity and scoped lint passed after replacing the
 temporary archive pins. The published bytes match the fully tested archive.
-The consumer PR still needs merge checks; deployment is not verified.
+Required CI passed on the final PR revision, 53c0616. Follow-up checks fixed a
+Node/DOM URL base type mismatch and updated attachment and LLM stream fixtures
+to match the published command contracts; all 44 affected tests passed locally.
+Production workflow 50431815275 has started its checks for the merge commit.
+Deployment is not yet verified.
 
 ## Deployment and acceptance
 

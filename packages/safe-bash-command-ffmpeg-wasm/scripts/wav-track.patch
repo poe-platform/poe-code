@@ -1,9 +1,6 @@
 --- a/libavformat/riffdec.c
 +++ b/libavformat/riffdec.c
-@@ -295,6 +295,9 @@
-             return AVERROR(ENOMEM);
-         }
- 
+@@ -298,3 +298,6 @@
 +        /* WAV track aliases share one entry, in INFO input order. */
 +        if (chunk_code == MKTAG('I', 'P', 'R', 'T') && !strcmp(s->iformat->name, "wav"))
 +            chunk_code = MKTAG('I', 'T', 'R', 'K');

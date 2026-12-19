@@ -1,3 +1,4 @@
+import { decodeAvsToStorage } from "./avs-input.js";
 import { decodeAaiToStorage } from "./aai-input.js";
 import type { SharpInputOptions } from "../ast.js";
 import { isDpxBytes, decodeDpxToStorage } from "./dpx-input.js";
@@ -57,6 +58,7 @@ import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
 export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
  signal.throwIfAborted();
+ if(options?.format === "avs")return decodeAvsToStorage;
  if(options?.format === "aai")return decodeAaiToStorage;
  const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");

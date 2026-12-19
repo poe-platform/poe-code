@@ -10446,15 +10446,21 @@ export class Runtime {
         indexedLocal = associativeDeclaration || enabled.has("a");
         namerefDeclaration = enabled.has("n");
         if (enabled.has("f") || enabled.has("F")) {
-          let status = 0;
-          const names = declarationArgs.length ? declarationArgs : [...state.functions.keys()].sort();
-          for (const name of names) {
-            const body = state.functions.get(name);
-            if (!body) { status = 1; continue; }
-            if (enabled.has("t")) continue;
-            await writeText(stdout, enabled.has("F") ? `${name}\n` : functionDisplay(name, body));
+          const output = this.bufferedFileOutput(context);
+          try {
+            let status = 0;
+            const names = declarationArgs.length ? declarationArgs : [...state.functions.keys()].sort();
+            for (const name of names) {
+              this.signal.throwIfAborted();
+              const body = state.functions.get(name);
+              if (!body) { status = 1; continue; }
+              if (enabled.has("t")) continue;
+              await writeText(output ?? stdout, enabled.has("F") ? `${name}\n` : functionDisplay(name, body));
+            }
+            return status;
+          } finally {
+            if (!this.signal.aborted) await output?.flush();
           }
-          return status;
         }
       }
       if (command === "local") {

@@ -31,3 +31,40 @@ test("bundled ImageMagick writes DCX directories and PCX pages for suffix and pr
         assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["chart.png", "prefdcx", "sample.dcx"]);
     } finally { await shell.dispose(); await fs.destroy(); }
 });
+
+test("bundled ImageMagick reads DCX filenames, coder prefixes, alpha and selected pages", async () => {
+    const { default: fixtures } = await import("../../image-ast/src/fixtures/dcx.json", { with: { type: "json" } });
+    const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs, cwd: "/" }).use(imagemagickCommands());
+    try {
+        await writeFuseFile(fs, "/input.dcx", Buffer.from(fixtures.input, "base64"));
+        await writeFuseFile(fs, "/pages.dcx", Buffer.from(fixtures.twoPages, "base64"));
+        for (const prefix of ["", "dcx:"]) {
+            const converted = await shell.exec(`magick ${prefix}input.dcx -depth 8 out.png`);
+            assert.equal(converted.exitCode, 0, converted.stderr);
+            const image = decodeImage(await readFuseFile(fs, "/out.png"));
+            assert.equal(image.width, 64); assert.equal(image.height, 64);
+            for (const { x, y, rgba } of fixtures.samples) assert.deepEqual([...image.data.subarray((y * 64 + x) * 4, (y * 64 + x + 1) * 4)], rgba);
+            const identified = await shell.exec(`magick identify -format '%m %w %h;' ${prefix}input.dcx`);
+            assert.equal(identified.exitCode, 0, identified.stderr);
+            assert.equal(identified.stdout, "DCX 64 64;");
+            const pages = await shell.exec(`magick identify -ping -format '%m %w %h;' ${prefix}pages.dcx`);
+            assert.equal(pages.exitCode, 0, pages.stderr);
+            assert.equal(pages.stdout, "DCX 3 2;DCX 1 1;");
+        }
+        const selected = await shell.exec("magick 'dcx:pages.dcx[1]' -depth 8 rgba:selected.raw");
+        assert.equal(selected.exitCode, 0, selected.stderr);
+        assert.equal(Buffer.from(await readFuseFile(fs, "/selected.raw")).toString("hex"), fixtures.frames[1]!.rgba);
+    } finally { await shell.dispose(); await fs.destroy(); }
+});
+
+test("bundled image library decodes the published DCX pages", async () => {
+    const { decodeImage: decode } = await import("../src/image-ast.js");
+    const { default: fixtures } = await import("../../image-ast/src/fixtures/dcx.json", { with: { type: "json" } });
+    const bytes = Buffer.from(fixtures.twoPages, "base64");
+    for (const [page, expected] of fixtures.frames.entries()) {
+        const image = decode(bytes, { page });
+        assert.equal(image.format, "dcx");
+        assert.equal(image.width, expected.width); assert.equal(image.height, expected.height);
+        assert.equal(Buffer.from(image.data).toString("hex"), expected.rgba);
+    }
+});

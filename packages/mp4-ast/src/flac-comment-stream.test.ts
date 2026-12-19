@@ -62,3 +62,17 @@ for (const chunkSize of [1, 7, 4095, 16384]) it(`matches resident comments acros
   assert.deepEqual(scanner.tags, expected);
   assert.equal(scanner.chapters(48000)[0]?.title, "é😀");
 });
+
+for (const [original, converted] of [["TRACKNUMBER", "track"], ["DISCNUMBER", "disc"], ["ALBUMARTIST", "album_artist"], ["DESCRIPTION", "comment"]]) {
+  for (const [comments, expected] of [
+    [[`${original}=01`, `${converted}=02`], "02"],
+    [[`${converted}=02`, `${original}=01`], "01"],
+    [[`${original}=01`, `${original}=02`], "01;02"],
+    [[`${original}=01`, `${converted}=02`, `${original}=03`], "02"]
+  ] as const) it(`converts ${original} after grouping ${comments.join(", ")}`, () => {
+    const bytes = fixture([...comments]), scanner = new FlacFrameScanner();
+    for (let offset = 0; offset < bytes.length; offset += 13) scanner.push(bytes.subarray(offset, offset + 13));
+    scanner.push(new Uint8Array(), true);
+    assert.deepEqual(scanner.tags, { [converted!]: expected });
+  });
+}

@@ -58,7 +58,7 @@ export function frameHeader(bytes: Uint8Array, start: number): { duration: numbe
 
 /** Decode comment payloads incrementally; never retain the encoded metadata block. */
 class FlacComments {
-  readonly tags = new Map<string, [string, string]>();
+  readonly tags = new Map<string, [string, string[]]>();
   readonly chapters: Record<string, string> = {};
   hasReplayGain = false;
   private state: "vendorLength" | "vendor" | "count" | "length" | "comment" = "vendorLength";
@@ -100,10 +100,9 @@ class FlacComments {
       if (this.used === this.buffer.length || !this.left) this.decode(!this.left);
       if (this.left) return;
       if (this.separated && this.name) {
-        const name = this.folded.length <= 12 ? flacFormatTagName(this.name) : this.name;
-        const folded = name === this.name ? this.folded : name.toUpperCase();
-        const previous = this.tags.get(folded)?.[1];
-        this.tags.set(folded, [name, previous ? `${previous};${this.value}` : this.value]);
+        const previous = this.tags.get(this.folded)?.[1];
+        if (previous?.[0]) { previous.push(this.value); this.tags.set(this.folded, [this.name, previous]); }
+        else this.tags.set(this.folded, [this.name, [this.value]]);
         if (this.folded.startsWith("CHAPTER")) {
           const previous = this.chapters[this.folded];
           this.chapters[this.folded] = previous ? `${previous}\n${this.value}` : this.value;
@@ -214,7 +213,12 @@ export class FlacFrameScanner {
             this.comments.push(bytes[pos]!);
             if (this.offset + 1 === this.metadataEnd) {
               if (this.comments.complete) {
-                Object.assign(this.tags, Object.fromEntries(this.comments.tags.values()));
+                const converted = new Map<string, [string, string]>();
+                for (const [folded, [key, values]] of this.comments.tags) {
+                  const name = folded.length <= 12 ? flacFormatTagName(key) : key;
+                  converted.set(name === key ? folded : name.toUpperCase(), [name, values.join(";")]);
+                }
+                Object.assign(this.tags, Object.fromEntries(converted.values()));
                 Object.assign(this.chapterTags, this.comments.chapters);
                 this.hasReplayGain ||= this.comments.hasReplayGain;
               }

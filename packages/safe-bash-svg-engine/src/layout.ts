@@ -1,5 +1,8 @@
 export interface SvgRenderOptions {
   readonly signal?: AbortSignal;
+  /** Admit owned working storage before allocation. The caller retains these
+   * reservations until it has consumed the returned bytes, including failures. */
+  readonly onAllocation?: (bytes: number) => void;
   readonly exportId?: string;
   readonly stylesheet?: string;
   readonly acceptLanguage?: string;

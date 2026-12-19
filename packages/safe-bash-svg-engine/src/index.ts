@@ -107,6 +107,11 @@ async function transforms(source: string, signal: AbortSignal): Promise<PdfConte
 /** Converts SVG without host fonts or network access; simple PDFs retain vectors. */
 async function renderSvgPage(source: string, format: "pdf" | "png", options: SvgRenderOptions, doc: PdfDocument): Promise<Uint8Array | undefined> {
   const signal = options.signal ?? new AbortController().signal;
+  // XML nodes, prepared copies, styles, path tokens, PDF operators and their
+  // serialized forms overlap. Charge a conservative representation allowance
+  // before parsing, including user CSS potentially applied to every element.
+  const nodes = Math.min(options.maxNodes ?? 10_000, Math.floor(source.length / 3));
+  options.onAllocation?.(4096 + source.length * 256 + (options.stylesheet?.length ?? 0) * (nodes + 1) * 16);
   const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
   let parsed = parser.next();
   while (!parsed.done) { await yieldTurn(signal); parsed = parser.next(); }
@@ -120,19 +125,22 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
-  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf" && options.keepImageData !== false);
+  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf" && options.keepImageData !== false, options.onAllocation);
   const rootFontSize = svgLength(rootAttrs["font-size"], 16, dpiY);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX, undefined, rootFontSize);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY, undefined, rootFontSize);
-  const bounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
+  const bounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal, options.onAllocation) : undefined;
   const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
+  // RGBA surfaces, coverage/compositing scratch, PNG scanlines and encoded
+  // output (or PS hex strings) can coexist. Include encoder tables/row scratch.
+  options.onAllocation?.(Math.ceil(layout.pageWidth) * Math.ceil(layout.pageHeight) * 64 + 512 * 1024);
   const unitX = format === "pdf" ? 72 / dpiX : 1, unitY = format === "pdf" ? 72 / dpiY : 1;
   const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
 
   if (artwork) {
-    const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds);
+    const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds, options.onAllocation);
     if (format === "png") return png;
     page.drawImage(doc.embedPng(png), { x: 0, y: 0, width: page.width, height: page.height });
     signal.throwIfAborted();
@@ -320,9 +328,14 @@ export async function renderSvgDocument(source: string | readonly string[], form
   }
   for (const input of sources) {
     await yieldTurn(signal);
+    options.onAllocation?.(Math.max(1, input.length * 3));
     remaining = takeSvgBytes(input, remaining, "input");
   }
-  if (options.stylesheet !== undefined) takeSvgBytes(options.stylesheet, remaining, "input");
+  if (options.stylesheet !== undefined) {
+    options.onAllocation?.(Math.max(1, options.stylesheet.length * 3));
+    takeSvgBytes(options.stylesheet, remaining, "input");
+  }
+  options.onAllocation?.(4096);
   const doc = PdfDocument.create();
   if (format === "pdf" && options.sourceDateEpoch !== undefined) {
     const epoch = options.sourceDateEpoch;

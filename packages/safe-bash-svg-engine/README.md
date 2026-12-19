@@ -42,4 +42,11 @@ Arcs, gradients, patterns, references, masks, clipping, filters, markers, opacit
 
 The `safe-bash-svg-engine/rasterizer` entry point exposes synchronous `rasterizeSvg(source, scale)` RGBA pixels with the same isolated, metered WebAssembly renderer, without loading PDF or image codecs. Bundled fonts include Liberation Sans and DejaVu Sans regular/bold, so explicit DejaVu counter styling works without host font access.
 
+`onAllocation(bytes)` admits working storage before parsing, rendering and encoding.
+Keep its reservations until the returned bytes have been consumed, and release them
+on errors and cancellation too. Admission includes overlapping XML/style/PDF
+representations, pixel and encoder scratch, embedded images, and each WASM
+instance's initial memory and growth. Representation allowances are conservative;
+input strings and shared immutable fonts/compiled modules remain caller/module-owned.
+
 See [rsvg-convert](../safe-bash-command-rsvg-convert/README.md) for shell conversion.

@@ -5,7 +5,7 @@ import { inheritedStyle } from "./style.js";
 import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** Select the full renderer before drawing anything; never retry malformed input. */
-export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPixels: number, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>, keepImageData = false): Promise<boolean> {
+export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPixels: number, style: (node: XmlElement, inherited: Record<string, string>) => Record<string, string>, keepImageData = false, onAllocation?: (bytes: number) => void): Promise<boolean> {
   let artwork = false;
   let imagePixels = 0;
   const nodes = [{ node: root, inherited: {} as Record<string, string> }];
@@ -35,6 +35,7 @@ export async function needsArtwork(root: XmlElement, signal: AbortSignal, maxPix
         } }, signal);
         imagePixels += metadata.width * metadata.height;
         if (!Number.isFinite(imagePixels) || imagePixels > maxPixels) throw new RangeError("SVG embedded image pixel limit exceeded");
+        onAllocation?.(metadata.width * metadata.height * 64 + 512 * 1024);
       }
       if (["clip-path", "mask", "filter", "marker-start", "marker-mid", "marker-end", "opacity", "fill-opacity", "stroke-opacity"].includes(name)
         || name === "d" && (value.includes("a") || value.includes("A"))
@@ -68,10 +69,10 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
   return `<${node.name}${attributes}${viewport}>${content}</${node.name}>`;
 }
 
-export async function renderArtwork(root: XmlElement, width: number, height: number, layout: ReturnType<typeof svgLayout>, maxPixels: number, signal: AbortSignal, bounds?: { x: number; y: number; width: number; height: number }): Promise<Uint8Array> {
+export async function renderArtwork(root: XmlElement, width: number, height: number, layout: ReturnType<typeof svgLayout>, maxPixels: number, signal: AbortSignal, bounds?: { x: number; y: number; width: number; height: number }, onAllocation?: (bytes: number) => void): Promise<Uint8Array> {
   await yieldTurn(signal);
   const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
-  const renderer = await createRenderer(await loadWasm());
+  const renderer = await createRenderer(await loadWasm(), onAllocation);
   await yieldTurn(signal);
   // The WASM build meters every function and loop and caps memory at 256 MiB.
   // Each invocation owns its instance, so a trap cannot poison the next document.
@@ -100,10 +101,10 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
 }
 
 /** Measure painted geometry without allocating a bitmap or using a fixed viewport. */
-export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: number, signal: AbortSignal) {
+export async function measureArtwork(root: XmlElement, dpiX: number, dpiY: number, signal: AbortSignal, onAllocation?: (bytes: number) => void) {
   await yieldTurn(signal);
   const [{ loadWasm }, { createRenderer }, { fonts }] = await Promise.all([import("#svg-wasm"), import("../dist/renderer.js"), import("../dist/font.js")]);
-  const renderer = await createRenderer(await loadWasm());
+  const renderer = await createRenderer(await loadWasm(), onAllocation);
   renderer.budget(100_000_000);
   try {
     const svg = new renderer.Resvg(serialize(root, undefined, undefined, dpiX, dpiY), {

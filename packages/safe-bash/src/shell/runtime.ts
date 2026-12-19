@@ -14703,7 +14703,7 @@ export class Runtime {
     const work: StringWork = { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") };
     const wantDir = value.endsWith("/");
     const knownDirectories = new Set<string>();
-    let candidates = [""];
+    let candidates = [{ path: "", bytes: 0 }];
     let separator = "";
     let wildcardPrefix = false;
     let terminalWildcard = false;
@@ -14724,21 +14724,23 @@ export class Runtime {
       }
       knownDirectories.clear();
       const wildcard = state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment);
-      const next: string[] = [];
+      const next: typeof candidates = [];
       let candidateBytes = 0;
-      const addCandidate = (candidate: string): void => {
-        const size = shellValueByteLength(candidate);
+      const addCandidate = (path: string, size: number): void => {
         if (size > this.budget.limits.maxExpansionBytes - candidateBytes) this.budget.fail("maxExpansionBytes");
         candidateBytes += size;
-        next.push(candidate);
+        next.push({ path, bytes: size });
         if (next.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");};
       if (segment === "." || segment === ".." || !wildcard) {
         const literal = segment.replace(/\\(.)/gu, "$1");
-        for (const candidate of candidates) addCandidate(`${candidate}${separator}${literal}`);
+        const appendedBytes = separator.length + shellValueByteLength(literal);
+        for (const candidate of candidates) addCandidate(`${candidate.path}${separator}${literal}`, candidate.bytes + appendedBytes);
       } else {
         const scratch = this.budget.values.scope();
         work.allocation = scratch;
         const matched = new Map<Awaited<ReturnType<typeof readDirectory>>, Awaited<ReturnType<typeof readDirectory>>[number][]>();
+        const matchKey = directories ? JSON.stringify([segment, byteLocale(state.variables), !!state.nocaseglob, !!state.extglob,
+          !!state.dotglob, state.globskipdots === false, !!state.globIgnoreActive, index < segments.length - 1]) : undefined;
         let parent: ResolvedFusePath | undefined;
         let parentPath: string | undefined;
         let reusable = false;
@@ -14747,7 +14749,7 @@ export class Runtime {
           const matchSegment = await patternText(segment, byteLocale(state.variables), work);
           const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
           const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
-          for (const candidate of candidates) {
+          for (const { path: candidate, bytes } of candidates) {
             let entries;
             let cached = false;
             let directory: ResolvedFusePath | undefined;
@@ -14841,9 +14843,10 @@ export class Runtime {
                 cached = true;
               }
               if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
-                for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
+                for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`, bytes + separator.length + name.length);
               }
-              let selected = matched.get(entries);
+              const sharedMatches = directories?.matches?.get(entries);
+              let selected = matched.get(entries) ?? (matchKey === undefined ? undefined : sharedMatches?.get(matchKey));
               if (!selected) {
                 scratch.reserveBytes(64);
                 selected = [];
@@ -14855,12 +14858,25 @@ export class Runtime {
                   }
                 }
                 matched.set(entries, selected);
+                // Only retain matches whose listing belongs to this expansion's
+                // bounded cache. Transient listings may be disposed after this glob.
+                if (directories && matchKey !== undefined && directories.entries.get(path) === entries) {
+                  const bytes = 64 + matchKey.length * 2 + selected.length * 8 + (sharedMatches ? 0 : 64) + (directories.matches ? 0 : 64);
+                  const usage = this.budget.values.usage;
+                  if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+                    directories.scope.reserveBytes(bytes);
+                    directories.remainingBytes -= bytes;
+                    const matches = sharedMatches ?? new Map();
+                    matches.set(matchKey, selected);
+                    (directories.matches ??= new Map()).set(entries, matches);
+                  }
+                }
               }
               for (const entry of selected) {
                 const pending = stringCheckpoint(work);
                 if (pending) await pending;
                 const path = `${candidate}${separator}${entry.name}`;
-                addCandidate(path);
+                addCandidate(path, bytes + separator.length + shellValueByteLength(entry.name));
                 if (wantDir && entry.type === "directory") knownDirectories.add(path);
               }
               readFailed = false;
@@ -14883,7 +14899,7 @@ export class Runtime {
     }
     const scratch = this.budget.values.scope();
     try {
-      const found = wantDir ? candidates.map(candidate => candidate + "/") : candidates;
+      const found = candidates.map(candidate => candidate.path + (wantDir ? "/" : ""));
       // Exclude rendered paths before probing literal suffixes or symlink targets.
       await this.filterGlobIgnore(found, state, work, ignore);
       const sortBySize = found.length > 1 && ["size", "+size", "-size"].includes(state.variables.GLOBSORT ?? "");

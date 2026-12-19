@@ -8938,7 +8938,7 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
     return undefined;
 }
 
-const singleImageOutputFormats = new Set<ImageFormat>(["dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
+const singleImageOutputFormats = new Set<ImageFormat>(["pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
@@ -8975,6 +8975,9 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
   const rawCoder = ext.toLowerCase();
   if (isRawCoder(rawCoder)) return rawCoder;
   switch (ext.toLowerCase()) {
+    case "pcd":
+    case "pcds":
+      return "pcd";
     case "pgx":
       return "pgx";
     case "dds":
@@ -15842,6 +15845,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             else if (stack.length > 0 && writePath && writePath.toLowerCase() !== "null:") {
                 const top = stack[stack.length - 1]!;
                 const { format, path, singleImage, pngCoder, bmpFormat, gifVersion, tiffBig } = inferOutputFormat(writePath, top.format, (stack[0] as MagickImage)[magickInput]?.inputFormat, analysis);
+                if (format === "pcd") state.resources.check([{ width: 768, height: 512 }]);
                 if ((!state.filenameLiteral && writePath !== writeTemplate) || hasSceneOutputPattern(path, state.filenameLiteral) || (stack.length > 1 && (!state.adjoin || format === "farbfeld" || (path !== "-" && singleImage)))) {
                     for (let idx = 0; idx < stack.length; idx++) {
                         if (++cooperativeWork % 65536 === 0)
@@ -18252,6 +18256,7 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
             return { exitCode: 0, stdout: hist, stderr: "" };
         }
         const { format, path: outPath, singleImage, pngCoder, bmpFormat, gifVersion, tiffBig } = inferOutputFormat(outSpec, "png", (stack[0] as MagickImage)[magickInput]?.inputFormat, analysis);
+        if (format === "pcd") state.resources.check([{ width: 768, height: 512 }]);
         if ((!state.filenameLiteral && filenameExpanded) || hasSceneOutputPattern(outPath, state.filenameLiteral) || (stack.length > 1 && (!state.adjoin || format === "farbfeld" || (outPath !== "-" && singleImage)))) {
             for (let idx = 0; idx < stack.length; idx++) {
                 if (++cooperativeWork % 64 === 0)

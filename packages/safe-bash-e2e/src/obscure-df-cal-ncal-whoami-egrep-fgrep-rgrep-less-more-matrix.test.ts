@@ -49,8 +49,8 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
         .slice(1)
         .map((line) => line.trim().split(/\s+/));
       assert.deepEqual(rowsAll.map((r) => [r[0], r[1], r[5], r[6]]), [
-        ["sandbox-vfs", "vfs", "1%", "/"],
-        ["tmpfs", "tmpfs", "1%", "/tmp"],
+        ["sandbox-vfs", "vfs", "-", "/"],
+        ["tmpfs", "tmpfs", "-", "/tmp"],
         ["proc", "proc", "-", "/proc"],
       ]);
 

@@ -41,7 +41,7 @@ for (const mode of ["-L", "-P"]) {
     }
     t.diagnostic(`lookups [one copy, 64 copies] per distinct candidate count: ${JSON.stringify(counts)}`);
     assert.deepEqual(counts.map(row => row[1]! - row[0]!), [0, 0]);
-    assert.equal(counts[1]![0]! - counts[0]![0]!, 33);
+    assert.equal(counts[1]![0]! - counts[0]![0]!, 1);
   });
 }
 

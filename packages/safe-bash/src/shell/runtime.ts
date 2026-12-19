@@ -2240,6 +2240,13 @@ class CdLookup {
     let directory: ResolvedFusePath | undefined;
     let reusable = !!search && cwd === normalizePath(cwd, "/");
     const prefix = cwd === "/" ? "" : cwd;
+    const parents: { name: string; entry: ResolvedFusePath }[] = [];
+    let parentRevision = this.paths.revision;
+    const releaseParents = async (keep = 0): Promise<void> => {
+      const results = await Promise.allSettled(parents.splice(keep).map(parent => parent.entry.forget()));
+      const failure = results.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+    };
     const probe = async (component: string, componentBytes: number, resolvePhysical = physical): Promise<{ path: string; physicalPath: string; entry: ResolvedFusePath; print?: string }> => {
       const rawBytes = absolute ? targetBytes : component.startsWith("/") ? componentBytes + 1 + targetBytes
         : cwdBytes + 1 + (component ? componentBytes + 1 : 0) + targetBytes;
@@ -2277,8 +2284,54 @@ class CdLookup {
       await this.charge(1);
       this.signal.throwIfAborted();
       let entry;
-      let relative = false;
+      let resolvedPrefix: string | undefined;
       try {
+        // Keep only the current absolute ancestry. Siblings share its lookups,
+        // while mutations and opaque execution force a fresh full-path walk.
+        const revision = this.paths.revision;
+        if (revision !== parentRevision) {
+          await releaseParents();
+          parentRevision = revision;
+        }
+        if (search && component.startsWith("/") && revision !== undefined && operand === path
+          && !raw.split("/").includes("..") && isWellFormedString(operand, false) && !operand.includes("\0")
+          && pathBytes <= (fs.pathLimits?.maxPathBytes ?? Infinity)
+          && operand.split("/").filter(Boolean).length <= (fs.pathLimits?.maxPathComponents ?? Infinity)) {
+          const names = operand.slice(1).split("/");
+          let shared = 0;
+          while (shared < parents.length && shared < names.length - 1 && parents[shared]!.name === names[shared]) shared++;
+          await releaseParents(shared);
+          try {
+            for (let index = shared; index < names.length; index++) {
+              this.signal.throwIfAborted();
+              const child = await resolveFusePath(fs, new BytePath(new TextEncoder().encode(names[index]!)), {
+                signal: this.signal, root: parents.at(-1)?.entry.ino ?? fs.root, maxSymlinks: 0,
+              });
+              if (index === names.length - 1) entry = child;
+              else if (child.attr.type === "directory") parents.push({ name: names[index]!, entry: child });
+              else {
+                await child.forget();
+                throw new FsError("ENOTDIR", { path: operand });
+              }
+              if (revision !== this.paths.revision) {
+                await entry?.forget();
+                entry = undefined;
+                await releaseParents();
+                break;
+              }
+            }
+            if (entry) resolvedPrefix = operand.slice(0, operand.lastIndexOf("/"));
+          } catch (error) {
+            this.signal.throwIfAborted();
+            if (!(error instanceof FsError)) throw error;
+            if (error.code !== "ELOOP") {
+              if (error.path !== undefined) throw error;
+              const annotated = toFsError(error, { path: operand });
+              annotated.message = `${error.message} '${operand}'`;
+              throw annotated;
+            }
+          }
+        }
         // A borrowed root changes symlink and parent traversal boundaries. Use it
         // only for ordinary relative paths, retaining the full resolver otherwise.
         if (search && reusable && !absolute && !component.startsWith("/") && !raw.split("/").includes("..")
@@ -2292,7 +2345,7 @@ class CdLookup {
             entry = await resolveFusePath(fs, new BytePath(new TextEncoder().encode(operand.slice(prefix.length + 1))), {
               signal: this.signal, root: directory.ino, maxSymlinks: 0,
             });
-            relative = true;
+            resolvedPrefix = prefix;
           } catch (error) {
             this.signal.throwIfAborted();
             if (!(error instanceof FsError)) throw error;
@@ -2322,12 +2375,13 @@ class CdLookup {
         await this.charge(1);
         try { physicalPath = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
         catch (cause) { throw new FsError("ENOTSUP", { syscall: "realpath", cause, message: "path cannot be represented as UTF-8" }); }
-        if (relative) physicalPath = prefix + physicalPath;
+        if (resolvedPrefix !== undefined) physicalPath = resolvedPrefix + physicalPath;
         await this.scan(physicalPath);
         // Finish search cleanup before handing the selected lookup to cwd.
         const parent = directory;
         directory = undefined;
         await parent?.forget();
+        await releaseParents();
         this.signal.throwIfAborted();
         if (resolvePhysical) path = physicalPath;
         return {
@@ -2360,7 +2414,8 @@ class CdLookup {
       return await probe("", 0);
     } catch (error) { failed = true; throw error; }
     finally {
-      await directory?.forget().catch(error => { if (!failed) throw error; });
+      try { await directory?.forget().catch(error => { if (!failed) throw error; }); }
+      finally { await releaseParents().catch(error => { if (!failed) throw error; }); }
     }
   }
 }

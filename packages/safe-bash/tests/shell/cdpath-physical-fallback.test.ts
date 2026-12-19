@@ -43,7 +43,7 @@ test("physical cwd fallback does not replay absolute CDPATH misses", async t => 
   assert.equal(retained, 0);
   t.diagnostic(`absolute search costs [lookups, forgets]: ${JSON.stringify(costs)}`);
   // The physical retry also borrows its cwd once for the original operand.
-  assert.deepEqual(costs, [[2500, 2400], [2501, 2401]]);
+  assert.deepEqual(costs, [[124, 24], [125, 25]]);
 });
 
 for (const [cdpath, destination, stdout] of [

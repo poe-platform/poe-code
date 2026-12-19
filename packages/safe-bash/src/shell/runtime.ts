@@ -13256,16 +13256,26 @@ export class Runtime {
   }
   private async *splitRawValue(value: ShellValue, separators: ShellValue, io: IO, byteCount: boolean): AsyncGenerator<{ value: ShellValue; separator: boolean; whitespace: boolean }> {
     let whitespaceRun = false;
+    const work = this.splitWork ??= { scanned: 0 };
     if (typeof value === "string" && typeof separators === "string" && !byteCount) {
+      let start = 0;
+      let offset = 0;
       for (const character of value) {
         const separator = separators.includes(character);
         const whitespace = separator && " \t\n".includes(character);
-        if (!whitespace || !whitespaceRun) yield { value: character, separator, whitespace };
+        if (separator) {
+          if (start < offset) yield { value: value.slice(start, offset), separator: false, whitespace: false };
+          if (!whitespace || !whitespaceRun) yield { value: character, separator, whitespace };
+          start = offset + character.length;
+        }
         whitespaceRun = whitespace;
+        offset += character.length;
+        work.scanned += character.length;
+        if (work.scanned >= 4096) { work.scanned = 0; await yieldTurn(this.signal); }
       }
+      if (start < value.length) yield { value: start === 0 ? value : value.slice(start), separator: false, whitespace: false };
       return;
     }
-    const work = this.splitWork ??= { scanned: 0 };
     const bytes = shellValueBytes(value, io[valueScope]);
     const delimiters = shellValueBytes(separators, io[valueScope]);
     const key = (input: Uint8Array, offset: number, length: number): number => {

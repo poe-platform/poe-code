@@ -1,0 +1,218 @@
+[
+  {
+    "name": "pam/1/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820310a4d415856414c203235350a5455504c5459504520475241595343414c450a454e444844520a00070e151c232a31",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "gray"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "gray"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/1/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820310a4d415856414c2036353533350a5455504c5459504520475241595343414c450a454e444844520a000004c109820e43130417c51c862147",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "gray16le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "gray16le"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/2/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820320a4d415856414c203235350a5455504c5459504520475241595343414c455f414c5048410a454e444844520a00070e151c232a31383f464d545b6269",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "ya8"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "ya8"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/2/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820320a4d415856414c2036353533350a5455504c5459504520475241595343414c455f414c5048410a454e444844520a000004c109820e43130417c51c86214726082ac92f8a344b390c3dcd428e474f",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "ya16le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "ya16le"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/3/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820330a4d415856414c203235350a5455504c54595045205247420a454e444844520a00070e151c232a31383f464d545b626970777e858c939aa1",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/3/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820330a4d415856414c2036353533350a5455504c54595045205247420a454e444844520a000004c109820e43130417c51c86214726082ac92f8a344b390c3dcd428e474f4c1050d155925a535f1463d568966d57",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb48le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb48le"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/4/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pam/4/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pam"
+    ],
+    "inputHex": "50370a574944544820340a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a000004c109820e43130417c51c86214726082ac92f8a344b390c3dcd428e474f4c1050d155925a535f1463d568966d57721876d97b9a805b851c89dd8e9e935f",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgba64le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgba64le"
+        }
+      ],
+      "stream_groups": []
+    }
+  }
+]

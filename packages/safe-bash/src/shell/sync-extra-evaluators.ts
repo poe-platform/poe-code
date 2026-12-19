@@ -3345,7 +3345,7 @@ const syncExtraRuntimeMethods = {
     const collation = state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C";
     const characters = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "C";
     if (!cCollation(collation) || !(cCollation(characters) || utf8Locale(characters))) return undefined;
-    const patWithCache = pat as { text: string; literal: boolean; _fastAnchoredRe?: RegExp | null };
+    const patWithCache = pat as { text: string; literal: boolean; _fastAnchoredRe?: RegExp | null; _fastAnchoredPrefix?: string };
     if (patWithCache._fastAnchoredRe === undefined) {
       const bothAnchored = pat.text.startsWith("^") && pat.text.endsWith("$") && !pat.text.slice(0, -1).includes("$");
       const safeUnanchored =
@@ -3383,6 +3383,13 @@ const syncExtraRuntimeMethods = {
       ) {
         try {
           patWithCache._fastAnchoredRe = new RegExp(pat.text, "s");
+          if (pat.text.startsWith("^")) {
+            let end = 1;
+            while (end < pat.text.length && !".^$()[]*+?|".includes(pat.text[end]!)) end++;
+            // Both * and ? make the preceding literal optional.
+            if (pat.text[end] === "*" || pat.text[end] === "?") end--;
+            patWithCache._fastAnchoredPrefix = pat.text.slice(1, end);
+          }
         } catch {
           patWithCache._fastAnchoredRe = null;
         }
@@ -3434,14 +3441,19 @@ const syncExtraRuntimeMethods = {
         cached.version = tickets.version;
         return cached.status;
       }
-      let asciiSubj = true;
-      for (let i = 0; i < subject.length; i++) {
-        const c = subject.charCodeAt(i);
-        if (c === 0 || c >= 128) { asciiSubj = false; break; }
-      }
-      if (asciiSubj) {
-        const m: RegExpExecArray | null = fastAnchoredRe.exec(subject);
-        fastMatchValues = m ? Array.from(m, g => g ?? "") : null;
+      const prefix = (pat as { _fastAnchoredPrefix?: string })._fastAnchoredPrefix;
+      if (prefix && !subject.startsWith(prefix)) {
+        fastMatchValues = null;
+      } else {
+        let asciiSubj = true;
+        for (let i = 0; i < subject.length; i++) {
+          const c = subject.charCodeAt(i);
+          if (c === 0 || c >= 128) { asciiSubj = false; break; }
+        }
+        if (asciiSubj) {
+          const m: RegExpExecArray | null = fastAnchoredRe.exec(subject);
+          fastMatchValues = m ? Array.from(m, g => g ?? "") : null;
+        }
       }
     }
     let status: number;

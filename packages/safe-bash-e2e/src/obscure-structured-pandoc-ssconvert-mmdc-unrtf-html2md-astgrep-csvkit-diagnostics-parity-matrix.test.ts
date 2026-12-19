@@ -212,7 +212,7 @@ describe("obscure structured pandoc ssconvert mmdc unrtf html2md astgrep csvkit 
       pandoc /tmp/missing_p.md 2>&1; echo "rc7=$?"
     `);
     assert.equal(r.exitCode, 0);
-    assert.match(r.stdout, /E_OPTION: Invalid wrap policy\nrc1=2\n/);
+    assert.match(r.stdout, /--wrap must be auto, none, or preserve\nrc1=6\n/);
     assert.match(r.stdout, /E_OPTION: Invalid raw-content policy\nrc2=2\n/);
     assert.match(r.stdout, /E_OPTION: Metadata requires a key\nrc3=2\n/);
     assert.match(r.stdout, /E_OPTION: Metadata files must use \.json; YAML is unsupported\nrc4=2\n/);

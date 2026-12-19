@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
+import { readExrHeader } from "../src/image-ast.js";
 import cases from "./fixtures/ffprobe-exr-aspect-ratio.json" with { type: "json" };
 
 for (const { name, args, inputHex, expected } of cases) {
@@ -21,3 +22,7 @@ for (const { name, args, inputHex, expected } of cases) {
     assert.deepEqual(JSON.parse(stdout), expected);
   });
 }
+
+test("bundled image headers retain the EXR pixel aspect ratio", () => {
+  assert.equal(readExrHeader(Buffer.from(cases[1]!.inputHex, "hex")).pixelAspectRatio, 1.5);
+});

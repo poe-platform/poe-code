@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
-import cases from "./fixtures/rawvideo-packet-flags.json";
+import cases from "./fixtures/rawvideo-packet-flags.json" with { type: "json" };
 
 // Recorded FFmpeg 7 packet flags for complete frames and five-byte short tails.
 it.each(cases)("reports rawvideo packet flags for $case.name", async ({ case: input, expected }) => {

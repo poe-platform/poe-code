@@ -88,6 +88,8 @@ The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implem
 
 `-ping` reads metadata for subsequent image inputs; `+ping` restores full decoding for later inputs. For example, `magick -ping input.png -format "%w %h" info:` reports dimensions without decoding pixels.
 
+Read DCX with `magick input.dcx output.png` or `magick dcx:input.dcx output.png`. RGB and RGBA PCX pages are supported; `identify input.dcx` lists each page, and `input.dcx[1]` selects the second.
+
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
 AAI output (`image.aai` or `aai:image`) stores BGRA pixels with little-endian

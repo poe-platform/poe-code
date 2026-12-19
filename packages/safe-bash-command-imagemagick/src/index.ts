@@ -10247,7 +10247,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             readState.resources.checkCount(targets.length);
             readState.resources.check([meta], !!reader);
             validateCoder(meta);
-            if (pageIdx === undefined && ["tiff", "gif", "webp", "apng", "mng", "ico", "cur", "miff", "psd", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt", "fits"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
+            if (pageIdx === undefined && ["dcx", "tiff", "gif", "webp", "apng", "mng", "ico", "cur", "miff", "psd", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt", "fits"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
                     targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });

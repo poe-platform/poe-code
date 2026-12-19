@@ -27,6 +27,7 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
   const riffSize = header.u32(4, true), end = riffSize === 0xffffffff ? source.size : riffSize + 8;
   if (end > source.size) throw new Error("Truncated or invalid audio structure");
   const tags: AudioTags = {};
+  const infoKeys = new Map<string, string>();
   let format = 0, sampleRate = 0, channels = 0, bits = 0, validBits = 0, align = 0, dataSize = 0;
   let samplesPerBlock = 0;
   let channelMask: number | undefined;
@@ -78,7 +79,11 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
           if (!ended) { const zero = part.indexOf("\0"); text += zero < 0 ? part : part.slice(0, zero); ended = zero >= 0; }
         }
         const tail = decoder.decode();
-        tags[infoNames[id] ?? id] = cleanText(text + (ended ? "" : tail));
+        const key = infoNames[id] ?? id, folded = key.toLowerCase();
+        const previous = infoKeys.get(folded);
+        if (previous !== undefined && previous !== key) delete tags[previous];
+        infoKeys.set(folded, key);
+        tags[key] = cleanText(text + (ended ? "" : tail));
         pos += 8 + length + length % 2;
       }
     }

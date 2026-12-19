@@ -40,6 +40,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
   r.check(0, end);
   const nodes: AudioNode[] = [],
     tags: AudioTags = {};
+  const infoKeys = new Map<string, string>();
   let channelMask: number | undefined;
   let samplesPerBlock = 0;
   let hasFmt = false;
@@ -121,7 +122,11 @@ export function parseWav(bytes: Uint8Array): AudioAst {
         if (length > start + size - pos - 8) throw new Error("WAV INFO exceeds LIST bounds");
         const data = r.slice(pos + 8, length);
         node.children.push({ type: id, offset: pos, size: length + 8, data });
-        tags[infoNames[id] ?? id] = cleanText(new TextDecoder().decode(data));
+        const key = infoNames[id] ?? id, folded = key.toLowerCase();
+        const previous = infoKeys.get(folded);
+        if (previous !== undefined && previous !== key) delete tags[previous];
+        infoKeys.set(folded, key);
+        tags[key] = cleanText(new TextDecoder().decode(data));
         pos += 8 + length + (length % 2);
       }
     }

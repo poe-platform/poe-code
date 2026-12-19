@@ -108,6 +108,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
     header.dataSize = Math.min(header.dataSize, Math.max(0, end - header.dataOffset));
   };
   const cueIndices = new Map<number, number>();
+  const infoKeys = new Map<string, string>();
   const chunkHeader = wave64 ? 24 : 8;
   while (pos + chunkHeader <= Math.min(byteLength, riffEnd)) {
     const read = yield { offset: pos, length: chunkHeader };
@@ -244,8 +245,17 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           }
           value = (value + decoder.decode()).split("\0")[0]!;
           const key = id === "IPRT" ? "trackNumber" : wavInfoTags[id as keyof typeof wavInfoTags];
-          header.metadata = key ? { ...header.metadata, [key]: value }
-            : { ...header.metadata, custom: { ...header.metadata?.custom, [id === "ITCH" ? "encoded_by" : id === "ILNG" ? "language" : id]: value } };
+          const metadata = header.metadata ??= {};
+          if (key) Object.assign(metadata, { [key]: value });
+          else {
+            const custom = metadata.custom ?? {};
+            if (!metadata.custom) Object.assign(metadata, { custom });
+            const name = id === "ITCH" ? "encoded_by" : id === "ILNG" ? "language" : id;
+            const folded = name.toLowerCase(), previous = infoKeys.get(folded);
+            if (previous !== undefined && previous !== name) Reflect.deleteProperty(custom, previous);
+            infoKeys.set(folded, name);
+            Object.assign(custom, { [name]: value });
+          }
           offset += 8 + length + (length & 1);
         }
       } else if (decodeFourCC(list.bytes, 0) === "adtl" && (seekable || !header.dataOffset)) {

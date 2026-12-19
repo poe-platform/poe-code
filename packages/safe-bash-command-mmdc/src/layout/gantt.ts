@@ -13,20 +13,19 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
   const barHeight = config?.barHeight ?? 24;
   const barGap = config?.barGap ?? 72;
   const tasks = document.tasks!;
-  let start = Infinity, end = -Infinity, labelWidth = 120;
+  const labels = new Map(document.nodes.map(node => [node.id, node]));
+  let start = Infinity, end = -Infinity, labelWidth = 120, hasMarkers = false;
   for (const task of tasks) {
     yield;
     budget.chargeWork(1);
     start = Math.min(start, task.start);
     end = Math.max(end, task.end);
-  }
-  const labels = new Map(document.nodes.map(node => [node.id, node]));
-  const groups = new Map(document.groups.map(group => [group.id, group.label]));
-  for (const node of document.nodes) {
-    yield;
+    const node = labels.get(task.id)!;
     budget.chargeWork(node.label.length);
     labelWidth = Math.max(labelWidth, measureLineWidth(node.label, fontSize, 'ui', 400) + 16);
+    if (task.status?.includes('vert')) hasMarkers = true;
   }
+  const groups = new Map(document.groups.map(group => [group.id, group.label]));
   const plotX = padding + Math.max(labelWidth + 32, config?.leftPadding ?? 0);
   const plotWidth = 600;
   const width = plotX + plotWidth + padding + 8;
@@ -73,6 +72,7 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
   for (const task of tasks) {
     yield;
     budget.chargeWork(1);
+    if (task.status?.includes('vert')) continue;
     const node = labels.get(task.id)!;
     if (node.groupId && node.groupId !== previousGroup) {
       addText(`heading_${node.groupId}`, groups.get(node.groupId)!, padding, y, width - padding * 2);
@@ -90,7 +90,20 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     if (barGap >= fontSize * 3) addText(`schedule_${task.id}`, schedule, plotX, y + barHeight + 24, plotWidth);
     y += barHeight + barGap;
   }
-  const height = y + padding;
+  const height = y + padding + (hasMarkers ? 24 : 0);
+  for (const task of tasks) {
+    yield;
+    budget.chargeWork(1);
+    if (!task.status?.includes('vert')) continue;
+    const node = labels.get(task.id)!;
+    const x = plotX + (task.start - start) / Math.max(1, end - start) * plotWidth;
+    const top = padding + 28;
+    const fill = task.status.includes('crit') ? '#dc2626' : task.status.includes('done') ? '#64748b' : theme.accent;
+    nodes.push({ id: task.id, classes: ['gantt-vert'], href: node.href, shape: 'rect', x, y: top, width: barHeight * 0.08, height: y - top, rx: 0, fill, stroke: theme.border, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [] });
+    const textWidth = measureLineWidth(node.label, fontSize, 'ui', 400);
+    const labelX = Math.max(padding, Math.min(x - textWidth / 2, width - padding - textWidth));
+    addText(`label_${task.id}`, node.label, labelX, y, textWidth, 'center');
+  }
   const lifelines: SceneLifeline[] = [];
   for (const [index, time] of ticks.entries()) {
     yield;

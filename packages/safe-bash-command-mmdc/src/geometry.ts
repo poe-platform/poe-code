@@ -337,6 +337,8 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
     const a = scene.nodes[i]!;
     for (let j = i + 1; j < scene.nodes.length; j++) {
       const b = scene.nodes[j]!;
+      // Vertical Gantt references deliberately cross task bars and captions.
+      if (scene.family === "gantt" && (a.classes?.includes("gantt-vert") || b.classes?.includes("gantt-vert"))) continue;
       const clearance = rectClearance(a, b);
       if (clearance < minimumClearance - 0.01) {
         violations.push(

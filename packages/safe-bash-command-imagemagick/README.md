@@ -34,6 +34,16 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`magick -debug Coder -log '%d: %e' /input.png /output.png` writes local image
+read/write events to stderr, preserving binary stdout. `-debug None` and `+debug`
+disable later events. Debug selection and formatting follow argument order;
+`-log` alone does not enable events, and `+log` restores `%d: %e`. The bounded
+local profile supports `Coder` and `None`, with `%d` (domain), `%e` (event) and
+`%%` (literal percent); other domains and escapes are rejected. Formats are
+limited to 1,024 UTF-16 code units, filenames to 256, and event lines to 4,096.
+Each conversion retains at most 64 KiB or 512 events, then emits a truncation
+notice and skips further formatting. This uses no host log files or services.
+
 `-guided-filter radius[xepsilon][+subsampling]` smooths noise while retaining edges with a per-channel self-guide, clipped windows, and premultiplied alpha. Epsilon must be positive (default `0.01`); subsampling defaults to `1` and also accepts `radiusxepsilonxsubsampling`. Working planes are limited to 128 MiB.
 
 The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `identify`, and `compare`. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. `-perceptible epsilon` moves selected samples with magnitude below epsilon to the nearest signed epsilon in Q16 units; zero leaves samples unchanged. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. HEIC, HEIF and AVIF support compressed input and output, including alpha and ICC profiles, within a 16-megapixel codec limit. Bundled LittleCMS converts ICC profiles, including RGB under transparent pixels; `magick -list configure` reports `lcms`. `identify -features 1 -verbose image.png` and `magick image.png -features 1 -verbose info:` report channel texture statistics in four directions and their average. Use a positive integer pixel distance; `+features` clears it. It does not launch native ImageMagick or arbitrary delegates.

@@ -1,3 +1,4 @@
+import { MagickDebug } from "./debug.js";
 import { MagickResourceLimits } from "./resource-limits.js";
 import { compositeStoredView, prepareStored16BitOutput, prepareStoredInactiveAlphaOutput } from "./pixel-views.js";
 import type { FuseDirectoryCreation, FuseFileSystem } from "@poe-code/safe-fs/contracts";
@@ -27,6 +28,7 @@ import { cropReadMaskSteps, cropStoredReadMask } from "./crop-read-mask.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan } from "./font/caption.js";
 import { fontAnnotationPixelSteps, type FontAnnotation } from "./font/annotation.js";
+import { textPageLayout } from "./font/text-page.js";
 import { fontTextLines, type TextDirection } from "./font/direction.js";
 import { parseFontEncoding } from "./font/encoding.js";
 import { measureFontLabel } from "./font/label.js";
@@ -9464,6 +9466,23 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     if (builtin) {
         return yield* applyMod([decodeImage(Uint8Array.from(atob(builtin), char => char.charCodeAt(0)))]);
     }
+    if (lower.startsWith("text:")) {
+        const path = baseToken.slice(5), bytes = path === "-" ? stdinBytes : files.get(path);
+        if (!bytes) return undefined;
+        const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
+        if (!font) throw new Error(`unable to read font '${state.font}'`);
+        const layout = textPageLayout(bytes, font, state);
+        state.resources.check(layout.pages.map(() => layout));
+        const frames: RgbaImage[] = [];
+        for (const page of selectedInputPages(pageSpec, layout.pages.length, onInvalidIndex)) {
+            let image = yield* createSolidRgbaImageSteps(layout.width, layout.height, state.background, true);
+            // The TEXT decoder annotates the final page again after closing its input loop.
+            for (let pass = 0; pass < (page === layout.pages.length - 1 ? 2 : 1); pass++)
+                image = yield* applyMagickRasterSteps(image, fontAnnotationPixelSteps(image, layout.pages[page]!, font, { ...state, x: layout.x, y: layout.y }));
+            frames.push(Object.assign(image, { [magickInput]: { filePath: path, byteLen: bytes.length, inputFormat: "TEXT", sceneIdx: page } }));
+        }
+        return yield* applyMod(frames);
+    }
     if (lower.startsWith("label:") || lower.startsWith("caption:")) {
         const source = baseToken.slice(baseToken.indexOf(":") + 1), text = decodeMagickText(source);
         const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
@@ -15069,6 +15088,11 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         yield;
         const t = tokens[i]!;
         if (!operandsOnly) validateConvertOptionArguments(tokens, i, argumentOffset);
+        if (!operandsOnly && ["-debug", "+debug", "-log", "+log"].includes(t)) {
+            analysis.debug.configure(t, t.startsWith("-") ? tokens[++i] : undefined);
+            i++;
+            continue;
+        }
         if (!operandsOnly && t === "-exit") throw new ConvertExit();
         const layerMethod = !operandsOnly && t === "-layers" ? parseMagickLayerMethod(tokens[i + 1] ?? "") : "";
         if (!operandsOnly && ["trimbounds", "coalesce", "dispose", "compareany", "compareoverlay", "compareclear", "optimizetransparency", "removedups", "removezero", "optimizeplus", "optimizeframe", "optimize"].includes(layerMethod) && !stack.length) throw new Error("no images found for operation '-layers'");
@@ -15082,6 +15106,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     const name = filename + inputName.slice(baseToken.length);
                     const loaded = yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis);
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
+                    analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
@@ -15712,6 +15737,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (descriptionOutput !== undefined) {
                 const result = yield* writeDescriptionOutputSteps(stack, descriptionOutput, files, state.inputDepth, state.precision);
                 analysis.text += result.stdout;
+                analysis.debug.coder("Write", writePath);
                 i++;
                 continue;
             }
@@ -15720,6 +15746,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 analysis.text += result.stdout;
                 if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
                 if (result.exitCode) throw new Error(result.stderr.trim());
+                analysis.debug.coder("Write", writePath);
                 i++;
                 continue;
             }
@@ -15781,6 +15808,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     else storeMagickOutput(files, formatAdjoinedOutputPath(path, stack.length, state.scene ?? 0, state.filenameLiteral), encoded, format, state);
                 }
             }
+            analysis.debug.coder("Write", writePath);
         }
         else if (t === "+geometry" || t === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
@@ -17837,6 +17865,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     const name = filename + inputName.slice(baseToken.length);
                     const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis));
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
+                    analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
                         if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
@@ -17918,7 +17947,7 @@ class ConvertExit extends Error {}
 function createConvertAnalysis(composite = false) {
     let warnings = "";
     return {
-        composite, compositeError: false, text: "", errors: "", progress: "", bytes: [] as Uint8Array[], quiet: false, regardWarnings: false, boundsWarning: false, unknownPropertyWarning: false, pngDefinitionWarning: false,
+        composite, debug: new MagickDebug(), compositeError: false, text: "", errors: "", progress: "", bytes: [] as Uint8Array[], quiet: false, regardWarnings: false, boundsWarning: false, unknownPropertyWarning: false, pngDefinitionWarning: false,
         get warnings() { return warnings; },
         set warnings(value: string) { if (!this.quiet) warnings = value; }
     };
@@ -17932,7 +17961,7 @@ function validateMagickComposeArgs(state: MagickState, analysis: ReturnType<type
 }
 
 function combineConvertOutput(result: ImageMagickCliResult, analysis: ReturnType<typeof createConvertAnalysis>): ImageMagickCliResult {
-    const stdout = analysis.text + result.stdout, stderr = analysis.progress + analysis.warnings + analysis.errors + result.stderr;
+    const stdout = analysis.text + result.stdout, stderr = analysis.debug.text + analysis.progress + analysis.warnings + analysis.errors + result.stderr;
     if (analysis.errors || analysis.compositeError || analysis.regardWarnings && (analysis.boundsWarning || analysis.unknownPropertyWarning || analysis.pngDefinitionWarning)) result = { ...result, exitCode: 1 };
     if (!analysis.bytes.length) return { ...result, stdout, stderr };
     const chunks = [...analysis.bytes, ...(result.stdoutBytes ? [result.stdoutBytes] : stdout ? [new TextEncoder().encode(stdout)] : [])];
@@ -18050,7 +18079,9 @@ function* runConvertCliResultSteps(argv: readonly string[], files: Map<string, U
         }
         // Intermediate PNG writes retain diagnostics, but only final output warnings affect status.
         analysis.pngDefinitionWarning = false;
-        return yield* writeConvertOutputSteps(stack, state, outSpec, files, signal, analysis);
+        const result = yield* writeConvertOutputSteps(stack, state, outSpec, files, signal, analysis);
+        if (result.exitCode === 0) analysis.debug.coder("Write", outSpec);
+        return result;
     }
     catch (err) {
         if (err instanceof ConvertExit) return { exitCode: 0, stdout: "", stderr: "" };
@@ -18648,6 +18679,11 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         if (!operandsOnly) {
             try { validateConvertOptionArguments(tokens, i); }
             catch (error) { stackStep(async () => { throw error; }); break; }
+        }
+        if (!operandsOnly && ["-debug", "+debug", "-log", "+log"].includes(token)) {
+            const value = token.startsWith("-") ? tokens[++i] : undefined;
+            stackStep(async stack => { analysis.debug.configure(token, value); return stack; });
+            continue;
         }
         if (!operandsOnly && token === "-exit") {
             stackStep(async () => { throw new ConvertExit(); });
@@ -20717,6 +20753,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 if (descriptionOutput !== undefined) {
                     const result = await writeStoredDescriptionOutput(stack, descriptionOutput, input, backend, signal, netpbmDepth, true, settings.precision);
                     analysis.text += result.stdout;
+                    analysis.debug.coder("Write", path);
                     return stack;
                 }
                 if (ubrlOutput(path) || path.toLowerCase() === "html:-" || path.toLowerCase().startsWith("histogram:") || path.toLowerCase().startsWith("sparse-color:")) {
@@ -20726,6 +20763,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     analysis.text += result.stdout;
                     if (result.stdoutBytes) analysis.bytes.push(result.stdoutBytes);
                     if (result.exitCode) throw new Error(result.stderr.trim());
+                    analysis.debug.coder("Write", path);
                     return stack;
                 }
                 if (path.slice(0, 4).toLowerCase() === "mpr:") {
@@ -20787,6 +20825,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         if (bytes) analysis.bytes.push(bytes);
                     }
                 }
+                analysis.debug.coder("Write", path);
                 return stack;
             });
         } else if (!operandsOnly && (token === "-dither" || token === "+dither")) {
@@ -22176,6 +22215,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             await stack.push(captured.backgroundExplicit ? { ...image, backgroundColor: captured.background } : image);
                         } });
                         if (!loaded) throw new Error(`unable to open image '${name}'`);
+                        analysis.debug.coder("Read", name);
                         if (captured.page) syncedPages.add(captured.page);
                     }
                 }
@@ -22253,7 +22293,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         try {
             // Intermediate PNG writes retain diagnostics, but only final output warnings affect status.
             analysis.pngDefinitionWarning = false;
-            return await writeStoredConvertOutput(stack, state, outSpec, input, backend, signal, analysis);
+            const result = await writeStoredConvertOutput(stack, state, outSpec, input, backend, signal, analysis);
+            if (result.exitCode === 0) analysis.debug.coder("Write", outSpec);
+            return result;
         } catch (error) {
             signal.throwIfAborted();
             return { exitCode: 1, stdout: "", stderr: `magick: ${(error as Error).message}\n` };
@@ -22469,6 +22511,7 @@ export function runConvertCliSync(argv: readonly string[], files: Map<string, Ui
 }
 
 const flagsWithOneArg = new Set([
+    "-debug", "-log",
     "-affine",
     "-print",
     "-resample",
@@ -22599,6 +22642,7 @@ const flagsWithOneArg = new Set([
 ]);
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
+    "+debug", "+log",
     "-ping", "+ping",
     "+affine", "-transform", "+word-break", "+encoding", "+direction",
     "-matte", "+matte",
@@ -23300,6 +23344,25 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   image={position,width,height,...(storedData16?{storedData16}:{}),...(storedEvaluateSamples===undefined?{}:{storedEvaluateSamples}),...(storedHueSamples===undefined?{}:{storedHueSamples}),format:"png",channels:a.space?(a.a<255||b.a<255?2:1):4,depth:checker?"uchar":"ushort",space:a.cmyk?"cmyk":a.space??"srgb",density:72,hasAlpha:checker||a.a<255||b.a<255};
   if (pattern) image = { ...image, space: state.hasSize ? "srgb" : pattern.space, channels: state.hasSize || pattern.space === "srgb" ? 3 : 1, hasAlpha: false };
   image = Object.assign(image, { ...(pattern ? { bitsPerSample: state.hasSize ? state.inputDepth ?? 16 : pattern.bitsPerSample } : {}), [magickInput]: { filePath: pattern ? spec : first || "white", inputFormat: pattern && !state.hasSize ? pattern.format.toUpperCase() : baseToken.slice(0, baseToken.indexOf(":")).toUpperCase() } });
+ }else if(lower.startsWith("text:")){
+  const path = baseToken.slice(5);
+  const bytes = await backend.read(path, async source => {
+   if (source.size > 65536) throw new Error("font text exceeds layout limit");
+   return source.read(0, source.size, { signal });
+  });
+  if (!bytes) return;
+  const font = state.font === undefined ? defaultCaptionFont : await readStoredAnnotationFont(state.font, backend, signal);
+  const layout = textPageLayout(bytes, font!, state, signal);
+  state.resources.check(layout.pages.map(() => layout));
+  for (const page of selectedInputPages(pageSpec, layout.pages.length, readOptions.onInvalidIndex)) {
+   image = await createStoredCanvas(layout.width, layout.height, state.background, backend, signal, true);
+   for (let pass = 0; pass < (page === layout.pages.length - 1 ? 2 : 1); pass++)
+    image = await transformStoredMagickRaster(image, backend, fontAnnotationPixelSteps(image, layout.pages[page]!, font, { ...state, x: layout.x, y: layout.y }, signal), signal);
+   image = await finish(Object.assign(image, { [magickInput]: { filePath: path, byteLen: bytes.length, inputFormat: "TEXT", sceneIdx: page } }));
+   await readOptions.visit?.(image);
+   if (!readOptions.visit && !readOptions.lastPage) break;
+  }
+  return image;
  }else if(lower.startsWith("label:")||lower.startsWith("caption:")){
   const source = baseToken.slice(baseToken.indexOf(":") + 1), text = decodeMagickText(source), kind = lower.startsWith("caption:") ? "caption" : "label";
   const font = state.font === undefined ? defaultCaptionFont : await backend.read(state.font, async source => {

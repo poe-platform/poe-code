@@ -42,13 +42,16 @@ function verify(output: Uint8Array, property: "b" | "i", format = "decimal", set
     assert.equal(attr(level, "start-value"), "27");
     assert.deepEqual(content.filter(node => node.localName === "list-item").map(node => attr(node, "start-value")), ["27", undefined, undefined, undefined]);
   }
-  const values = content.filter(node => node.localName === "span").map(span => {
+  const spans = content.filter(node => node.localName === "span").map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     assert.ok(!named.some(node => attr(node, "name") === attr(span, "style-name")), "inline styles stay automatic");
-    return attr(style.children[0]!, attribute);
+    return {value: attr(style.children[0]!, attribute), text: text(span)};
   });
-  assert.ok(values.every(value => value === enabled));
-  assert.deepEqual(content.filter(node => node.localName === "span").map(text), ["First1Last1", "First2", "Last3"]);
+  // Unformatted runs may be plain text or explicit normal spans.
+  assert.ok(spans.every(span => span.value === enabled || span.value === "normal"));
+  assert.deepEqual(spans.filter(span => span.value === enabled).map(span => span.text), ["First1Last1", "First2", "Last3"]);
+  const normalTexts = spans.filter(span => span.value === "normal").map(span => span.text);
+  assert.deepEqual(normalTexts, normalTexts.length ? ["Last2", "First3", "First4Last4"] : []);
 }
 
 for (const property of ["b", "i"] as const) for (const cell of [false, true]) for (const format of ["decimal", "bullet"]) for (const setting of [undefined, false, true]) it(`retains ${format} ${property} ${String(setting)} in ${cell ? "cell" : "body"} lists`, async () => {

@@ -48,6 +48,7 @@ export interface JobState {
   snapshot(listedOnly?: boolean): readonly JobSnapshot[];
   listedJob(jobId: number): JobHandle | undefined;
   retireNotified(): void;
+  isActive(handle: JobHandle): boolean;
   savedStatus(handle: JobHandle): number | undefined;
   disown(handle: JobHandle, nohupOnly?: boolean): boolean;
   signal(handle: JobHandle, signal: number): boolean;
@@ -309,6 +310,11 @@ class JobRegistry implements JobState {
       }
     }
     if (changed) this.#notify();
+  }
+
+  isActive(handle: JobHandle): boolean {
+    const record = this.#records.get(handle);
+    return record !== undefined && !record.saved;
   }
 
   savedStatus(handle: JobHandle): number | undefined {

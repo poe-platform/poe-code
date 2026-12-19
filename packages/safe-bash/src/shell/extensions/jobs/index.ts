@@ -326,8 +326,6 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           const saved = handle ? jobs!.savedStatus(handle) : undefined;
           if (saved !== undefined) return await publish(saved, processId);
         }
-        const active = offset < context.args.length
-          ? new Set(jobs!.snapshot().filter(entry => entry.residency !== "saved").map(entry => entry.handle)) : undefined;
         const targets: { handle: JobHandle }[] = [];
         for (let index = offset; index < context.args.length; index++) {
           context.signal.throwIfAborted();
@@ -336,7 +334,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           const processId = waitProcessId(operand, true);
           const handle = resolve(operand, true);
           if (handle === null) { await context.diagnostic(`wait: ${operand.slice(1)}: ambiguous job spec`); continue; }
-          if (handle && active!.has(handle)) { targets.push({ handle }); continue; }
+          if (handle && jobs!.isActive(handle)) { targets.push({ handle }); continue; }
           if ((processId === undefined || processId === -1) && operand.length && operand[0] !== "%") await context.diagnostic(concatShellValues(["wait: warning: ", raw, ": job specification requires leading `%'"]));
           await context.diagnostic(concatShellValues(["wait: `", raw, operand[0] === "%" ? "': no such job" : "': not a pid or valid job spec"]));
         }

@@ -45,7 +45,7 @@ import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
-import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange } from "./brace-expansion.js";
+import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange, type CachedBraceRange } from "./brace-expansion.js";
 import { createAliasCommand } from "safe-bash-command-alias";
 import { createEnableCommand } from "safe-bash-command-enable";
 import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller";
@@ -422,6 +422,7 @@ export class Budget {
   declare readonly onInternalError: InternalErrorHandler | undefined;
   declare _arraySession: unknown;
   declare private _executionScope: object | undefined;
+  declare braceRanges: WeakMap<Word, CachedBraceRange | null> | undefined;
   declare private _pathLookup: PathLookup | undefined;
   declare private _pathLookupSuspensions: number;
   declare readonly parsing: ParseBudget;
@@ -600,6 +601,7 @@ export class Budget {
     return this._wallClockDeadline;
   }
   close(): void {
+    this.braceRanges = undefined;
     if (this._hasExternalSignal) releaseCombinedSignal(this.signal);
     const timer = this._wallClockTimer;
     if (timer === undefined) return;
@@ -6103,8 +6105,27 @@ export class Runtime {
           // also replace it. Retain the entry vector and offset without copying it.
           const borrowPositionals = (!command.words || quotedPositionals) && !hasActiveExtensions(rawLoopState)
             && !stateMonitor(state)?.positionals.hasObjectValues();
+          let arrayLoopValues: readonly ShellValue[] | undefined;
+          if (command.words?.length === 1 && !hasActiveExtensions(rawLoopState) && !hasActiveVariableAttributes(rawLoopState) && !guestArrays(rawLoopState)) {
+            const word = command.words[0]!;
+            const part = word.parts.find(part => part.kind === "variable");
+            if (part?.kind === "variable" && word.spelling === '"${' + part.name + '[@]}"') {
+              const binding = arrayStore(rawLoopState)?.get(part.name);
+              if (binding && !binding.associative) {
+                const owner = this.arrayExpansionOwner(state, io);
+                const holding = owner.hold();
+                binding.retain();
+                try {
+                  const snapshot = await binding.loopValues(owner, this.signal);
+                  if (snapshot.values.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
+                  if (snapshot.bytes > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+                  arrayLoopValues = snapshot.values;
+                } finally { await binding.release(); holding.release(); }
+              }
+            }
+          }
           const values = borrowPositionals ? rawLoopState.positional
-            : fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
+            : arrayLoopValues ?? fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
           const start = borrowPositionals ? rawLoopState.positionalOffset ?? 0 : 0;
           if (borrowPositionals && quotedPositionals) {
             if (values.length - start > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");

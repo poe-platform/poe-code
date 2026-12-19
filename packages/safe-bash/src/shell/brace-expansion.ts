@@ -37,26 +37,11 @@ function isSimpleUnpaddedInt(s: string): boolean {
   return true;
 }
 
-interface CachedBraceRange {
+export interface CachedBraceRange {
   readonly values: readonly string[];
   readonly totalCharLen: number;
   readonly maxTermBytes: number;
 }
-const braceRangeSymbol = Symbol("safe-bash.braceRangeWordCache");
-let fallbackBraceRangeWordCache: WeakMap<Word, CachedBraceRange | null> | undefined;
-const braceRangeWordCache = {
-  get(word: Word): CachedBraceRange | null | undefined {
-    const val = (word as unknown as Record<symbol, CachedBraceRange | null | undefined>)[braceRangeSymbol];
-    return val !== undefined ? val : fallbackBraceRangeWordCache?.get(word);
-  },
-  set(word: Word, value: CachedBraceRange | null): void {
-    if (Object.isExtensible(word)) {
-      (word as unknown as Record<symbol, CachedBraceRange | null>)[braceRangeSymbol] = value;
-    } else {
-      (fallbackBraceRangeWordCache ??= new WeakMap()).set(word, value);
-    }
-  },
-};
 
 export function tryFastExpandBraceRange(
   word: Word,
@@ -75,7 +60,9 @@ export function tryFastExpandBraceRange(
   reserveBytes?: (bytes: number, objects: number) => void,
   signal?: AbortSignal,
 ): string[] | Promise<string[]> | undefined {
-  const cached = braceRangeWordCache.get(word);
+  // Parsed words can outlive the execution in the global eval cache.
+  const cache = budget.braceRanges ??= new WeakMap();
+  const cached = cache.get(word);
   if (cached !== undefined) {
     if (cached === null) return undefined;
     if (cached.values.length > budget.limits.maxExpansionFields || cached.values.length * cached.maxTermBytes > budget.limits.maxExpansionBytes) {
@@ -88,18 +75,18 @@ export function tryFastExpandBraceRange(
   if (word.parts.length !== 1) return undefined;
   const part = word.parts[0]!;
   if (part.kind !== "text" || part.quoted || part.byteValue) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   const text = part.value;
   const open = text.indexOf("{");
   if (open < 0) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   const close = text.indexOf("}", open + 1);
   if (close < 0) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   for (let i = 0; i < text.length; i++) {
@@ -109,14 +96,14 @@ export function tryFastExpandBraceRange(
       c === 123 || c === 125 || c === 44 || c === 92 || c === 126 ||
       c === 40 || c === 42 || c === 63 || c === 91 || c === 32 || c === 9 || c === 10
     ) {
-      braceRangeWordCache.set(word, null);
+      cache.set(word, null);
       return undefined;
     }
   }
   const inner = text.slice(open + 1, close);
   const dot = inner.indexOf("..");
   if (dot <= 0) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   const stepDot = inner.indexOf("..", dot + 2);
@@ -124,20 +111,20 @@ export function tryFastExpandBraceRange(
     const stride = inner.slice(stepDot + 2);
     // Range direction comes from the endpoints, including for signed strides.
     if (stride !== "1" && stride !== "-1" && stride !== "+1") {
-      braceRangeWordCache.set(word, null);
+      cache.set(word, null);
       return undefined;
     }
   }
   const startStr = inner.slice(0, dot);
   const endStr = inner.slice(dot + 2, stepDot < 0 ? undefined : stepDot);
   if (!isSimpleUnpaddedInt(startStr) || !isSimpleUnpaddedInt(endStr)) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   const start = Number(startStr);
   const end = Number(endStr);
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
-    braceRangeWordCache.set(word, null);
+    cache.set(word, null);
     return undefined;
   }
   const count = Math.abs(end - start) + 1;
@@ -177,7 +164,7 @@ export function tryFastExpandBraceRange(
     totalCharLen += charLen;
   };
   const finish = (): string[] => {
-    braceRangeWordCache.set(word, { values: out, totalCharLen, maxTermBytes });
+    cache.set(word, { values: out, totalCharLen, maxTermBytes });
     return out;
   };
   if (!signal || count <= 1024) {

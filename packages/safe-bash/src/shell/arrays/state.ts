@@ -263,6 +263,26 @@ export class StateMonitor {
     return this._positionals ??= this.session.values.createStore();
   }
 
+  suspendPositionals(): () => void {
+    const saved = this.positionals;
+    const positional = this.proxy.positional;
+    const offset = this.raw.positionalOffset ?? 0;
+    const current = this.session.values.createStore();
+    try {
+      const zero = saved.get("-1", this.raw.arg0 ?? "virtual-bash");
+      if (typeof zero !== "string") current.publish("-1", zero, () => true);
+    } catch (error) { current.close(); throw error; }
+    this._positionals = current;
+    return () => {
+      // Mutate the raw view while the callee still owns invalidation, then
+      // reattach the caller's retained values without admission or traversal.
+      this.proxy.positional = positional;
+      this.proxy.positionalOffset = offset;
+      current.close();
+      this._positionals = saved;
+    };
+  }
+
   closeValues(): void {
     this._values?.close();
     this._positionals?.close();

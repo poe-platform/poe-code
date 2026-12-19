@@ -7728,9 +7728,6 @@ export class Runtime {
           ensureRuntimeContext();
           if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
           if (state.functionDepth >= this.budget.limits.maxFunctionDepth) this.budget.fail("maxFunctionDepth");
-          const positional = state.positional;
-          const positionalOffset = state.positionalOffset ?? 0;
-          const savedPositionals = stateMonitor(state)!.positionals.clone();
           const positionalSetVersion = state.positionalSetVersion ?? 0;
           const frameOwner = guestArrays(state)?.owner;
           frameOwner?.reserve({ metadata: 256 + context.args.length * 32, allocatedSlots: context.args.length + 1, work: context.args.length + 16 });
@@ -7741,6 +7738,7 @@ export class Runtime {
           const hasAssignments = assignments.size > 0;
           const callerSetOptions = state.localSetOptions;
           let restoreGetoptsInput: (() => void) | undefined;
+          let restorePositionals: (() => void) | undefined;
           try {
             getoptsRestoration = stateMonitor(state)?.restoration();
             const stack = state.locals;
@@ -7750,6 +7748,7 @@ export class Runtime {
             const preparedArguments = frameOwner ? monitor!.prepareCollection(argumentsCopy, "positional") : argumentsCopy;
             const entry = () => {
               restoreGetoptsInput = monitor!.suspendGetoptsInput();
+              restorePositionals = monitor!.suspendPositionals();
               this.replacePositionals(state, context.argumentValues.values, () => { state.positional = preparedArguments; });
               state.functionDepth++;
               state.depth++;
@@ -7775,7 +7774,13 @@ export class Runtime {
               monitor!.publish(tickets, undefined, entry);
               tickets.release();
             } else entry();
-          } catch (error) { restoreGetoptsInput?.(); savedPositionals.close(); getoptsRestoration?.close(); functionRestoration?.close(); throw error; }
+          } catch (error) {
+            try {
+              if (restorePositionals) functionRestoration!.apply(restorePositionals, false);
+              restoreGetoptsInput?.();
+            } finally { getoptsRestoration?.close(); functionRestoration?.close(); }
+            throw error;
+          }
           const callerLoopDepth = state.loopDepth;
           state.loopDepth = 0;
           let restoredLocals = false;
@@ -7869,9 +7874,8 @@ export class Runtime {
                 }});
             }
             const restoreControls = () => {
-              stateMonitor(state)!.positionals.restore(savedPositionals, () => { state.positional = positional; state.positionalOffset = positionalOffset; });
+              restorePositionals!();
               restoreGetoptsInput?.();
-              savedPositionals.close();
               state.positionalSetVersion = positionalSetVersion;
               state.functionDepth--;
               state.loopDepth = callerLoopDepth;

@@ -18,13 +18,13 @@ function fixture(format: string): Buffer {
   }));
 }
 
-async function run(format: string, filter: string, input = fixture(format)) {
+async function run(format: string, filter: string, input = fixture(format), size = "8x6") {
   const volume = Volume.fromJSON({ "/in.raw": input });
   const chunks: Buffer[] = [];
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "error", "-f", "rawvideo", "-pixel_format", format,
-      "-video_size", "8x6", "-framerate", "4", "-i", "/in.raw", "-vf", filter,
+      "-video_size", size, "-framerate", "4", "-i", "/in.raw", "-vf", filter,
       "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
 
@@ -70,3 +70,60 @@ it("applies the YUV plane mask only on enabled frames", async () => {
   const output = await run("yuv444p", "median=planes=2:enable=gte(n\\,1)", Buffer.concat([input, input]));
   assert.deepEqual(output, Buffer.concat([input, filtered]));
 });
+
+// Recorded from the FFmpeg 7.0.2 median reference: three distinct frames,
+// replicated borders, and one radius pair shared by every selected plane.
+for (const [format, width, height, radius, radiusV, hashes] of [
+  ["yuv420p", 5, 3, 1, 0, [
+    "fcdfa9a2a4a769c335250e0efd879f5b7505ccc557d6c740fb7a328af82dab09",
+    "83d392470a53b55a737a3e21488cadfd349b0a18b3a0539307449d3b47bb2510",
+    "871ece23d1e9f0ef0bbbf4c852e5caef3059560e18fdda083c25c009ad1632f0",
+    "32056ebe746581098dccf759f408fa5044053eba033ee870bc22fa79cf1954c9",
+    "5697d6bd95ac603a8db619545f02f17d6f6bcd0c48410610e8704339e8c4358f",
+    "a24b38fc4b1340fd9c8caf367afc00a0a251fb322e1274951788422e04429ed1"
+  ]],
+  ["yuv422p", 5, 3, 2, 0, [
+    "0bffba80b34fce1e5c681d37c14693c6e3c791c03f934ed5f85efb72fa5bfef5",
+    "aba76549279c42af75a1848a2915aadacacd301f2e64008e11cebcd9b8f90fd4",
+    "c19856e09b0e7f5862241f13a7cd6e793ccb9642cc0174502a597b9b0c6d688d",
+    "ccf9315c21527325d357cce7948ba8ca1d627018191a1c9dff8a018ed5beea77",
+    "9d9d1d8d948593ff0c210e5a40d9f5f13358c9458b76bc7bdf0efe88956b07b0",
+    "0148cf1275fe27719c8bad56019496fd2fecedf0b48fca0b17b2c60acd76caab"
+  ]],
+  ["yuv420p", 7, 5, 2, 1, [
+    "4d41f1f55d4aa57bd85f51bd2eb3411c0e2d768a4c84c0acecb699f40f329b07",
+    "0cbb59eafb0c4a6ecbacc157c200dba31e6c2ae0a82e682619d721aa17761b74",
+    "4bfa7e943e8bb0a167176a7e551daf645a9f4d99208180f62494330daac74cd7",
+    "a10a9cb3d57e334db405952f468813397e33958af043568f9ad384bea3809f45",
+    "1ff6af670d153f13c8e9eb17f71a1e663a518488fa39112c2eb57b1823d477ca",
+    "a0b63aded07a40df1714f778c52f719b2b5f379b1c3f97c5075512ba594d6a17"
+  ]],
+  ["yuv422p", 7, 5, 2, 0, [
+    "ae4a02f4716b5922013bff592d8c0b9d72d0bdf08fc01c8bbb99aef801dd71dc",
+    "a793b2151f0456164644c6aaef1ac46666294a991ef7a77cbe2f7687b959b505",
+    "661f4e2b343cb90a3c0466773b4051938688be7d84ce4ad58f4c413327c69943",
+    "2fb8e3d2256fe300d346511394e87122e7a9668d829c4e724db607d584ea4dd4",
+    "131b0e53c45479ca516a5de44b9531eb98617c61943ec16ddd080e7e97b510a7",
+    "cbfc681cb11f21b2b901a2632804ced0dd10babea83c9537380de1b868cd4e63"
+  ]]
+] as const) {
+  const input = Buffer.from([0, 1, 2].flatMap(frame => [0, 1, 2].flatMap(plane => {
+    const planeWidth = plane ? Math.ceil(width / 2) : width;
+    const planeHeight = plane && format === "yuv420p" ? Math.ceil(height / 2) : height;
+    return Array.from({ length: planeWidth * planeHeight }, (_, i) => (i * 73 + plane * 47 + frame * 91 + 7) % 256);
+  })));
+  const size = `${width}x${height}`;
+  it(`preserves the odd-sized ${format} ${size} raw control`, async () => {
+    assert.deepEqual(await run(format, "null", input, size), input);
+  });
+  for (const [maskIndex, planes] of [15, 1].entries()) {
+    for (const [percentileIndex, percentile] of [0, 0.5, 1].entries()) {
+      const filter = `median=radius=${radius}:radiusV=${radiusV}:planes=${planes}:percentile=${percentile}`;
+      it(`shares only selected ${format} ${size} plane constraints for ${filter}`, async () => {
+        const output = await run(format, filter, input, size);
+        assert.equal(output.length, input.length);
+        assert.equal(createHash("sha256").update(output).digest("hex"), hashes[maskIndex * 3 + percentileIndex]);
+      });
+    }
+  }
+}

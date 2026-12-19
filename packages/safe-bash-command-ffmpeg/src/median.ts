@@ -90,6 +90,18 @@ export async function median(
     const coarse = sampleBytes === 2 ? new Uint32Array(256) : undefined;
     const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
     const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
+    let radius = values.radius;
+    let radiusV = values.radiusV || values.radius;
+    // FFmpeg clamps one shared window across all selected planes before filtering.
+    for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
+      if (!(values.planes & (1 << plane))) continue;
+      const width = Math.ceil(frame.width / (plane ? hsub : 1));
+      const height = Math.ceil(frame.height / (plane ? vsub : 1));
+      radius = Math.min(radius, Math.floor((width - 1) / 2));
+      radiusV = Math.min(radiusV, Math.floor((height - 1) / 2));
+    }
+    // FFmpeg selects floor((window size - 1) * percentile), using float precision.
+    const rank = Math.trunc(Math.fround(((2 * radius + 1) * (2 * radiusV + 1) - 1) * values.percentile));
     let offset = 0;
     for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
       const width = Math.ceil(frame.width / (plane ? hsub : 1));
@@ -97,10 +109,6 @@ export async function median(
       const start = offset;
       offset += width * height;
       if (!(values.planes & (1 << plane))) continue;
-      const radius = Math.min(values.radius, Math.floor((width - 1) / 2));
-      const radiusV = Math.min(values.radiusV || values.radius, Math.floor((height - 1) / 2));
-      // FFmpeg selects floor((window size - 1) * percentile), using float precision.
-      const rank = Math.trunc(Math.fround(((2 * radius + 1) * (2 * radiusV + 1) - 1) * values.percentile));
       for (let y = 0; y < height; y++) {
         histogram.fill(0);
         coarse?.fill(0);

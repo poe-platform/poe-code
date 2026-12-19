@@ -11973,6 +11973,7 @@ export class Runtime {
               ? await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, binding.owner)
               : await binding.keyIndex(shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(args[argument]!.indexOf("[") + 1, shellValueByteLength(original) - 1), context[valueScope]), binding.owner, this.signal);
             if (index !== undefined) await this.unsetIndexed(state, base, index);
+            continue;
           } else if (selector === "@" || selector === "*") {
             if (!binding && state.variables[base] !== undefined) {
               await this.diagnostic(context, `unset: ${base}: not an array variable`);
@@ -11980,6 +11981,7 @@ export class Runtime {
               continue;
             }
             await this.unsetIndexed(state, base, "members");
+            continue;
           }
           else {
             const scalar = !binding && state.variables[base] !== undefined;
@@ -11999,9 +12001,12 @@ export class Runtime {
               continue;
             }
             if (index === undefined) { await this.diagnostic(context, "indexed array: index outside 0..9223372036854775807"); status = 1; continue; }
-            await this.unsetIndexed(state, base, index);
+            if (!binding && index === 0) name = base;
+            else {
+              await this.unsetIndexed(state, base, index);
+              continue;
+            }
           }
-          continue;
         }
         if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(name)) { await writeDiagnostic(stderr, `unset: ${name}: not a valid identifier\n`); status = 1; continue; }
         const resolved = dereference ? this.referenceName(state, name) : name;

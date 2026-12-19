@@ -12,6 +12,6 @@ export async function decodeImageToStorage(source:ImageByteSource,storage:ImageB
  if(options?.create)return createStoredResource(storage,{...options,create:options.create},signal);
  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
  if(options?.raw)return decodeRawResource(source,storage,{...options,raw:options.raw},signal);
- const decoder=await storedImageDecoder(source,signal);if(!decoder)throw new UnsupportedStoredResource();
+ const decoder=await storedImageDecoder(source,signal,options);if(!decoder)throw new UnsupportedStoredResource();
  return decoder(source,storage,signal,options);
 }

@@ -82,7 +82,7 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
       }
     };
     const raw=options.raw;
-    decoder=raw?(source,storage,signal)=>decodeRawResource(source,storage,{...options,raw},signal):await storedImageDecoder(source,signal);
+    decoder=raw?(source,storage,signal)=>decodeRawResource(source,storage,{...options,raw},signal):await storedImageDecoder(source,signal,options);
 
     }
     const directory=dirname(output);

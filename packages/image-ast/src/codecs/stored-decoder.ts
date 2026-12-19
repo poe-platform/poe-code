@@ -1,3 +1,5 @@
+import { decodeAaiToStorage } from "./aai-input.js";
+import type { SharpInputOptions } from "../ast.js";
 import { isDpxBytes, decodeDpxToStorage } from "./dpx-input.js";
 import { isDdsBytes, decodeDdsToStorage } from "./dds-input.js";
 import { isSgiBytes, decodeSgiToStorage } from "./sgi-input.js";
@@ -53,8 +55,10 @@ import {decodeNetpbmToStorage} from "./netpbm-storage.js";
 import {decodeBmpToStorage} from "./bmp-storage.js";
 import {decodeTiffToStorage} from "./tiff-input-storage.js";
 /** Shared format admission for primary files and secondary resources. */
-export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal):Promise<typeof decodePngToStorage|undefined> {
- signal.throwIfAborted();const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
+export async function storedImageDecoder(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions):Promise<typeof decodePngToStorage|undefined> {
+ signal.throwIfAborted();
+ if(options?.format === "aai")return decodeAaiToStorage;
+ const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isDdsBytes(prefix))return decodeDdsToStorage;

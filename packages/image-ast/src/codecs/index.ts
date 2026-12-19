@@ -1,3 +1,4 @@
+import { readAaiEntry, decodeAaiImage } from "./aai-input.js";
 import { isDpxBytes, readDpxHeader, decodeDpxImage } from "./dpx-input.js";
 import { isJp2Bytes, UnsupportedImageFormat } from "./unsupported-storage.js";
 import { isSgiBytes, readSgiHeader, decodeSgiImage } from "./sgi-input.js";
@@ -273,6 +274,7 @@ export function readImageMetadata(
     case "gif":
       meta = readGifMetadata(bytes, options);
       break;
+    case "aai": meta = readAaiEntry(bytes, options).metadata; break;
     case "fl32": meta = readFl32Metadata(bytes); break;
     case "pfm": meta = readPfmHeader(bytes, options?.page).metadata; break;
     case "pam":
@@ -539,6 +541,7 @@ export function decodeImage(
     case "gif":
       decoded = decodeGifImage(bytes, options);
       break;
+    case "aai": decoded = decodeAaiImage(bytes, options); break;
     case "fl32": decoded = decodeFl32Image(bytes, options); break;
     case "pfm": decoded = decodePfmImage(bytes, options); break;
     case "pam":

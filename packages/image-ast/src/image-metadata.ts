@@ -37,7 +37,7 @@ export async function tryInspectImageMetadata<T>(input:ImageResourceInput,option
    if(generated)initial=await resources.readImage(undefined,options,signal);
    else if(options.raw)initial=await decodeRawResource(source!,storage,{...options,raw:options.raw},signal);
    else {
-    const decoder=await storedImageDecoder(source!,signal);
+    const decoder=await storedImageDecoder(source!,signal,options);
     initial=decoder?await decoder(source!,storage,signal,options):await tryPdfDecode(source!,storage,supplied as FuseFileSystem,options.workingDirectory??(typeof input==="string"?dirname(input):"."),signal,options);
     if(!initial)throw new UnsupportedStoredResource();
    }

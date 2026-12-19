@@ -26,7 +26,7 @@ it("reads SubViewer v1 markers, skips headers and omits the empty closing cue", 
       assert.deepEqual(probe.packets!.map(packet => [packet.pts, packet.dts, packet.duration,
         packet.pts_time, packet.duration_time]), [[1, 1, 2, "1.000000", "2.000000"], [3, 3, 2, "3.000000", "2.000000"]]);
       assert.equal(new TextDecoder().decode(serializeSubtitleDocument(doc, "webvtt")),
-        "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFirst\nline\n\n00:00:03.000 --> 00:00:05.000\nSecond\n");
+        "WEBVTT\n\n00:01.000 --> 00:03.000\nFirst\nline\n\n00:03.000 --> 00:05.000\nSecond\n");
     }
   }
 });

@@ -87,6 +87,12 @@ const cachedScalarSnapshots = new WeakMap<ShellSessionState, {
   variables: Record<string, string>;
   get: PropertyDescriptor["get"];
 }>();
+const cachedPositionalSnapshots = new WeakMap<ShellSessionState, {
+  values: string[];
+  get: PropertyDescriptor["get"];
+}>();
+// Only private frozen lists carry a reusable byte total.
+const cachedPositionalBytes = new WeakMap<string[], number>();
 // Bodies are replaced on redefinition; weak keys release text with its AST.
 const cachedFunctionTexts = new WeakMap<Command, Map<string, string>>();
 
@@ -232,6 +238,23 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   let sharedCommands = (monitor?.raw ?? state).hashedCommands;
   if (sharedCommands) sharedCommandHashes.add(sharedCommands);
   let hashedCommands: ShellSessionState["hashedCommands"] = sharedCommands ? undefined : {};
+  const rawPositionals = (monitor?.raw ?? state).positional;
+  const positionalOffset = state.positionalOffset ?? 0;
+  let sharedPositionals: string[] | undefined;
+  let positionalParams: ShellSessionState["positionalParams"];
+  if (!monitor?.positionals.hasObjectValues()) {
+    if (positionalOffset === 0 && cachedPositionalBytes.has(rawPositionals)) {
+      sharedPositionals = rawPositionals;
+    } else {
+      sharedPositionals = rawPositionals.slice(positionalOffset);
+      let bytes = 0;
+      for (const value of sharedPositionals) bytes += shellValueByteLength(value);
+      Object.freeze(sharedPositionals);
+      cachedPositionalBytes.set(sharedPositionals, bytes);
+    }
+  } else {
+    positionalParams = rawPositionals.slice(positionalOffset).map((value, index) => captureValue(monitor.positionals.get(String(index + positionalOffset), value)));
+  }
   const snapshot: ShellSessionState = {
     get hashedCommands() {
       // Public reads own editable records; internal turns retain the Map.
@@ -250,7 +273,20 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
-    positionalParams: state.positional.slice(state.positionalOffset ?? 0).map((value, index) => captureValue(monitor?.positionals.get(String(index + (state.positionalOffset ?? 0)), value) ?? value)),
+    get positionalParams() {
+      // Public reads expose an editable copy; internal turns keep the list.
+      if (sharedPositionals) {
+        positionalParams = sharedPositionals.slice();
+        sharedPositionals = undefined;
+        cachedPositionalSnapshots.delete(snapshot);
+      }
+      return positionalParams;
+    },
+    set positionalParams(value: ShellSessionState["positionalParams"]) {
+      positionalParams = value;
+      sharedPositionals = undefined;
+      cachedPositionalSnapshots.delete(snapshot);
+    },
     arg0: state.arg0,
     bashArgv0Disabled: state.bashArgv0Disabled,
     dirstackDisabled: state.dirstackDisabled,
@@ -297,6 +333,10 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     commands: sharedCommands,
     get: Object.getOwnPropertyDescriptor(snapshot, "hashedCommands")!.get,
   });
+  if (sharedPositionals) cachedPositionalSnapshots.set(snapshot, {
+    values: sharedPositionals,
+    get: Object.getOwnPropertyDescriptor(snapshot, "positionalParams")!.get,
+  });
   cachedFunctionAsts.set(snapshot, astMap);
   if (sharedVariables) cachedScalarSnapshots.set(snapshot, {
     variables: sharedVariables,
@@ -332,7 +372,12 @@ export async function restoreShellSessionState(
   }
   if (snapshot.secondsOrigin !== undefined) state.secondsOrigin = snapshot.secondsOrigin;
   if (snapshot.secondsDisabled !== undefined) state.secondsDisabled = snapshot.secondsDisabled;
-  if (snapshot.positionalParams) {
+  const cachedPositionals = cachedPositionalSnapshots.get(snapshot);
+  if (cachedPositionals && Object.getOwnPropertyDescriptor(snapshot, "positionalParams")?.get === cachedPositionals.get) {
+    budget.signal.throwIfAborted();
+    if (cachedPositionalBytes.get(cachedPositionals.values)! > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+    state.positional = cachedPositionals.values;
+  } else if (snapshot.positionalParams) {
     let bytes = 0;
     for (const value of snapshot.positionalParams) {
       budget.signal.throwIfAborted();

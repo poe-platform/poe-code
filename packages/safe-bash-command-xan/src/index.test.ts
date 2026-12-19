@@ -37,6 +37,20 @@ async function run(args: string[], input = 'name,score\nbob,2\nalice,10\ncarol,2
  return { ...result, stdout, stderr };
 }
 
+// XAN 0.61.0 config.rs / simd-csv 0.13.0, Rust 1.85 Linux/C I/O diagnostics.
+for (const [path, stderr] of [
+ ['/missing.csv', 'xan count: failed to open /missing.csv: No such file or directory (os error 2)\n'],
+ ['/', 'xan count: Is a directory (os error 21)\n'],
+]) test(`count renders native input diagnostics for ${path}`, async () => {
+ assert.deepEqual(await run(['count', path!]), { exitCode: 1, stdout: '', stderr });
+});
+
+test('count preserves valid file and stdin output', async () => {
+ for (const args of [['count', '/right.csv'], ['count']]) {
+  assert.deepEqual(await run(args), { exitCode: 0, stdout: '3\n', stderr: '' });
+ }
+});
+
 test('budget borrows signals without retaining abort listeners', () => {
  const first = new AbortController(), second = new AbortController();
  const budget = new Budget(defaultLimits, first.signal);

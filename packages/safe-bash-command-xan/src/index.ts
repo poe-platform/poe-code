@@ -50,7 +50,10 @@ async function execute(context: CommandContext, limits: XanLimits): Promise<Comm
     else if (operation?.signal.aborted) { failed = true; failure = operation.signal.reason; }
     else {
       result = { exitCode: 1 };
-      const parts = error instanceof DeserializationError || error instanceof UsageError ? [error.message, "\n"] : ["xan", command ? " " : "", command, ": ", error.message, "\n"];
+      let message = error.message;
+      if (error instanceof FsError && error.code === "ENOENT" && error.path !== undefined) message = `failed to open ${error.path}: No such file or directory (os error 2)`;
+      else if (error instanceof FsError && error.code === "EISDIR") message = "Is a directory (os error 21)";
+      const parts = error instanceof DeserializationError || error instanceof UsageError ? [message, "\n"] : ["xan", command ? " " : "", command, ": ", message, "\n"];
       const stderr = createOutputOperation(context, context.stderr);
       let bytes: Uint8Array | undefined;
       try {

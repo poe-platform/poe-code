@@ -170,7 +170,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     );
   });
 
-  test("11. xan join conflict/missing operand and missing/directory file readStream diagnostics", async () => {
+  test("11. xan join conflict/missing operand and native missing/directory input diagnostics", async () => {
     const bash = await createEnv();
     const r = await bash.exec(`
       mkdir -p /tmp/xandir
@@ -182,7 +182,7 @@ describe("obscure structured jq yq xq xan xmllint htmlq mdq diagnostics parity m
     assert.equal(r.exitCode, 0);
     assert.equal(
       r.stdout,
-      "xan join: conflicting join modes\nrc1=1\nxan join: join requires columns and two inputs\nrc2=1\nxan count: ENOENT: no such file or directory, readStream '/tmp/no_such_xan.csv'\nrc3=1\nxan count: EISDIR: illegal operation on a directory, readStream '/tmp/xandir'\nrc4=1\n"
+      "xan join: conflicting join modes\nrc1=1\nxan join: join requires columns and two inputs\nrc2=1\nxan count: failed to open /tmp/no_such_xan.csv: No such file or directory (os error 2)\nrc3=1\nxan count: Is a directory (os error 21)\nrc4=1\n"
     );
   });
 

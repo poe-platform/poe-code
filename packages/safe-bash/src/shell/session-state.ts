@@ -10,7 +10,7 @@ import type { InvocationScope } from "./cleanup.js";
 import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
-import type { Budget, State } from "./runtime.js";
+import { writableFunctions, type Budget, type State } from "./runtime.js";
 import type {
   ShellSessionArraySnapshot,
   ShellSessionOptionsSnapshot,
@@ -366,7 +366,7 @@ export async function restoreShellSessionState(
     for (const [name, sourceText] of Object.entries(snapshot.functions)) {
       const cached = cachedAsts?.get(name);
       if (cached) {
-        state.functions.set(name, cached);
+        writableFunctions(state).set(name, cached);
         continue;
       }
       if (typeof sourceText === "string" && sourceText.trim().length > 0) {
@@ -381,7 +381,7 @@ export async function restoreShellSessionState(
           if (cmd && cmd.kind === "function") {
             if (source?.sourceName !== undefined) cmd.body.sourceName = source.sourceName;
             if (source?.sourceFile !== undefined) cmd.body.sourceFile = source.sourceFile;
-            state.functions.set(name, cmd.body);
+            writableFunctions(state).set(name, cmd.body);
           }
         } catch {
           // Ignore malformed serialized function entries

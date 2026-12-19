@@ -1800,6 +1800,12 @@ function writableCommandHash(state: State): NonNullable<State["hashedCommands"]>
   if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);
   return state.hashedCommands!;
 }
+const sharedFunctions = new WeakSet<State["functions"]>();
+export function writableFunctions(state: State): State["functions"] {
+  const table = (stateMonitor(state)?.raw ?? state).functions;
+  if (sharedFunctions.has(table)) state.functions = new Map(table);
+  return state.functions;
+}
 function cloneRawState(raw: State, hasLocals: boolean): State {
   const variables = cloneScalarVariables(raw.variables);
   const exported = raw.exported.size ? new Set(raw.exported) : new Set<string>();
@@ -1807,7 +1813,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   const cloned: State = Object.assign( new RootShellState(raw.cwd, variables, exported, raw.extensions), raw, );
   (cloned as unknown as Record<symbol, unknown>)[monitorSymbol] = undefined;
   Object.assign( cloned, {
-      variables, exported, _functions: hasFunctions ? new Map(raw.functions) : undefined, positional: [...raw.positional], directoryStack: raw.directoryStack
+      variables, exported, _functions: hasFunctions ? raw.functions : undefined, positional: [...raw.positional], directoryStack: raw.directoryStack
         ? {
             entries: raw.directoryStack.entries.length ? [...raw.directoryStack.entries] : [], bytes: raw.directoryStack.bytes, }
         : undefined, locals: hasLocals
@@ -1823,6 +1829,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
   if (raw.callerFrames) cloned.callerFrames = [...raw.callerFrames];
   if (raw.aliases) cloned.aliases = new Map(raw.aliases);
   if (raw.disabledBuiltins) cloned.disabledBuiltins = new Set(raw.disabledBuiltins);
+  if (hasFunctions) sharedFunctions.add(raw.functions);
   if (raw.hashedCommands) sharedCommandHashes.add(raw.hashedCommands);
   if (raw.loopDepth > 0 || (raw as { _subshellInLoop?: boolean })._subshellInLoop) {
     (cloned as { _subshellInLoop?: boolean })._subshellInLoop = true;
@@ -5803,7 +5810,7 @@ export class Runtime {
         const bodyLine = io.functionCommandLines?.get(command.body);
         if (bodyLine !== undefined) body.line = bodyLine - offset;
         functionDiagnostics.set(body, { offset, ...(bodyLine === undefined ? {} : { lines: io.functionCommandLines! }) });
-        state.functions.set(command.name, body);
+        writableFunctions(state).set(command.name, body);
         if (state.allexport) (state.exportedFunctions ??= new Set()).add(command.name);
         status = 0;
       }
@@ -8172,7 +8179,7 @@ export class Runtime {
       const body = state.functions.get(name);
       const key = `BASH_FUNC_${name}%%`;
       if (body && context.env[key] === exportedFunctionText(body)) {
-        child.functions.set(name, body);
+        writableFunctions(child).set(name, body);
         (child.exportedFunctions ??= new Set()).add(name);
         delete child.variables[key];
         child.exported.delete(key);
@@ -9027,7 +9034,7 @@ export class Runtime {
     if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
     child.externalInvocation = options.externalInvocation === true;
     child.execReplacement = child.externalInvocation && context.command === "exec";
-    if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) child.functions.delete(key);
+    if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) writableFunctions(child).delete(key);
     this.reconcileGetopts(child, state.variables.OPTIND);
     child.depth++;
     child.loopDepth = 0;
@@ -11084,7 +11091,7 @@ export class Runtime {
             await this.diagnostic(context, `unset: ${name}: cannot unset: readonly function`);
             status = 1;
           } else {
-            state.functions.delete(name);
+            writableFunctions(state).delete(name);
             state.exportedFunctions?.delete(name);
           }
           continue;

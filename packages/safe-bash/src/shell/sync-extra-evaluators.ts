@@ -3025,7 +3025,7 @@ const syncExtraRuntimeMethods = {
       (monitor as unknown as { _positionals?: { invalidate(): void } })._positionals?.invalidate();
       monitor.lazyPipeStatus = singleStatusZero;
     }
-    if (rawRoot._functions?.size) rawRoot._functions.clear();
+    if (rawRoot._functions?.size) state.functions = new Map();
     if (rawRoot.variableAttributes?.size) rawRoot.variableAttributes.clear();
     rawRoot.variableAttributes.set("OPTIND", "i");
     if (rawRoot._exported && (rawRoot._exported.size > 1 || (rawRoot._exported.size === 1 && !rawRoot._exported.has("PWD")))) {

@@ -28,6 +28,7 @@ export function captureErrorExtensions(state: ShellExtensionState): ShellExtensi
 
 const ignoredPortableTrapSignals = new WeakMap<ShellExtensionInstance, () => readonly number[]>();
 export const trapReturnStatuses = new WeakMap<object, number>();
+export const portableTrapEvents = new WeakSet<NonNullable<ShellExtensionInstance["event"]>>();
 
 export function captureIgnoredTrapSignals(state: import("./extensions.js").ShellExtensionState | undefined): readonly number[] {
   const ignored = new Set<number>();
@@ -234,6 +235,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
         if (name === "DEBUG" && extendedDebug && status) return status === 2 && (context.functionDepth > 0 || context.sourceDepth > 0) ? { action: "return", status } : { action: "skip" };
       },
     };
+    portableTrapEvents.add(created.event!);
     portableErrorTrapActions.set(created, () => {
       const action = actions?.get(aliases.get("ERR")!);
       return !!action?.active && shellValueByteLength(action.source) > 0;

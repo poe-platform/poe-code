@@ -17,7 +17,7 @@ import { latin1Bytes, latin1Text } from "../byte-encoding.js";
 import type { InternalErrorHandler } from "../contracts/command.js";
 import { PublicDiagnostic, publicDiagnosticMessage } from "../diagnostics.js";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "../worker/runtime-context.js";
-import { captureErrorExtensions, captureIgnoredTrapSignals, isIdlePortableTrapInstance, trapReturnStatuses } from "./trap.js";
+import { captureErrorExtensions, captureIgnoredTrapSignals, isIdlePortableTrapInstance, portableTrapEvents, trapReturnStatuses } from "./trap.js";
 import { writeDiagnostic } from "../escaping.js";
 import { cancelTurn, hasYieldCheckpoint, inheritYieldCheckpoint, monotonicNow, registerInternalYieldCheckpoint, runInternalYieldCheckpoint, runYieldCheckpoint, scheduleTurn, yieldTurn, type TurnHandle } from "../contracts/yield.js";
 import {
@@ -2968,6 +2968,7 @@ export class Runtime {
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
   private readonly conditionalCollation: ConditionalCollationCache = {};
+  private trapEventSignal: AbortSignal | undefined;
   private readonly parameterSubscripts = new WeakMap<WordPart, {
     index: LiteralIndex;
     byteLocale: boolean;
@@ -4446,13 +4447,12 @@ export class Runtime {
       finally { await io[invocationScope].cleanup(() => this.releaseCwd(state)); }
     }
   }
-  private extensionContext(state: State, io: IO, command = "", args: readonly string[] = [], argumentValues: readonly ShellValue[] = args): ShellExtensionContext {
+  private extensionContext(state: State, io: IO, command = "", args: readonly string[] = [], argumentValues: readonly ShellValue[] = args, signal = AbortSignal.any([this.signal, this.budget.executionCleanup.controller.signal])): ShellExtensionContext {
     const frame = state.extensions!;
     let bindings: ShellExtensionBindings | undefined;
     let input: ShellExtensionInput | undefined;
     const createBindings = this.extensionBindings.bind(this, state, io, command);
     const createInput = this.extensionInput.bind(this, state, io);
-    const signal = AbortSignal.any([this.signal, this.budget.executionCleanup.controller.signal]);
     return {
       bufferedFileOutput: this.bufferedFileOutput.bind(this, io),
       command, args, argumentValues, status: state.status, functionDepth: state.functionDepth, sourceDepth: state.sourceDepth ?? 0, stdin: io.stdin, stdout: io.stdout, stderr: io.stderr, signal, scope: frame, get bindings() { return bindings ??= createBindings(); }, get input() { return input ??= createInput(); }, variable: name => state.variables[name], accountSource: source => this.budget.source(shellValueByteLength(source)), diagnostic: message => this.diagnostic(io, message), evaluate: async (source, options) => {
@@ -4962,7 +4962,13 @@ export class Runtime {
         this.signal.throwIfAborted();
         if (event === "command" && isIdlePortableTrapInstance(entry.instance, event)) continue;
         if (event === "error" && io.errorExtensions && !io.errorExtensions.includes(entry)) continue;
-        const result = await entry.instance.event?.(event, this.extensionContext(state, io, command));
+        const handler = entry.instance.event;
+        // Portable trap handlers only inspect cancellation. Custom handlers retain
+        // separate signals so their abort listeners cannot interfere with each other.
+        const signal = handler && portableTrapEvents.has(handler)
+          ? this.trapEventSignal ??= AbortSignal.any([this.signal, this.budget.executionCleanup.controller.signal])
+          : undefined;
+        const result = await handler?.call(entry.instance, event, this.extensionContext(state, io, command, [], [], signal));
         if (result !== undefined) {
           if (event !== "command" || !result || (result.action !== "skip" && result.action !== "return")) throw new TypeError("Invalid extension lifecycle control");
           if (result.action === "return") throw new Flow("return", validateExitCode(result.status), 1, status);

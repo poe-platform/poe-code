@@ -15326,7 +15326,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let audioTimestamps: AudioFilterFrame[] | undefined;
                   // Silence events and frame tags retain input PTS, including after seeking and reframing.
                   if (!sink && (index === undefined || hasFrameTags || t.samples.some(sample => "exactPts" in sample || "exactTimestamp" in sample) || outputCut || (index !== undefined && (audioSegment || checksumOutput)) || (filter && parseFilterChain(filter.expression)
-                    .some(item => ["areverse", "silencedetect", "adeclick", "adeclip", "afwtdn", "afftdn", "afftfilt"].includes(item.trim().split("=", 1)[0]!.split("@", 1)[0]!))))) {
+                    .some(item => ["areverse", "silencedetect", "adeclick", "adeclip", "afwtdn", "afftdn", "afftfilt", "mcompand"].includes(item.trim().split("=", 1)[0]!.split("@", 1)[0]!))))) {
                     if (index !== undefined && audioSegment) segmentAudioPackets = [];
                     audioTimestamps = [];
                     const length = stretched[0]?.length ?? 0;
@@ -17012,7 +17012,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         stretched = await compressAudio(stretched, origRate, trimmed, budget, context.signal, undefined, commands);
                         filteredSampleFormat = "dbl";
                       } else if (trimmed === "mcompand" || trimmed.startsWith("mcompand=")) {
-                        stretched = await multibandCompandAudio(stretched, origRate, trimmed, budget, context.signal);
+                        stretched = await multibandCompandAudio(stretched, origRate, trimmed, budget, context.signal, audioTimestamps);
                       } else if (trimmed === "compand" || trimmed.startsWith("compand=")) {
                         filteredSampleFormat = "dblp";
                         const companded = await compandAudio(stretched, origRate, trimmed, budget, context.signal, async message => {

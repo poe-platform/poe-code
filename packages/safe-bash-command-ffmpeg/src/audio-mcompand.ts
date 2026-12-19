@@ -5,7 +5,8 @@ import { compandAudio } from "./audio-compand.js";
 const defaultBands = "0.005,0.1 6 -47/-40,-34/-34,-17/-33 100 | 0.003,0.05 6 -47/-40,-34/-34,-17/-33 400 | 0.000625,0.0125 6 -47/-40,-34/-34,-15/-33 1600 | 0.0001,0.025 6 -47/-40,-34/-34,-31/-31,0/-30 6400 | 0,0.025 6 -38/-31,-28/-28,0/-25 22000";
 
 export async function multibandCompandAudio(
-  channels: readonly (Float32Array | Float64Array)[], sampleRate: number, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  channels: readonly (Float32Array | Float64Array)[], sampleRate: number, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal,
+  frames?: readonly { start: number; end: number }[]
 ): Promise<Float64Array[]> {
   let argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : defaultBands;
   if (argument.startsWith("args=")) argument = argument.slice(5);
@@ -49,19 +50,26 @@ export async function multibandCompandAudio(
       budget.allocateMemory(length * channels.length * 16 + channels.length * 12 * 8);
       low = channels.map(() => new Float64Array(length));
       const high = channels.map(() => new Float64Array(length));
-      for (let c = 0; c < channels.length; c++) {
-        const inputs = new Float64Array(4), lows = new Float64Array(4), highs = new Float64Array(4);
-        for (let i = 0; i < length; i++) {
-          if (i % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const sample = remaining[c]![i]!;
-          let l = lp[0]! * sample, h = hp[0]! * sample;
-          for (let j = 1; j <= 4; j++) {
-            const pos = (i - j) & 3;
-            l += lp[j]! * inputs[pos]! - denominator[j]! * lows[pos]!;
-            h += hp[j]! * inputs[pos]! - denominator[j]! * highs[pos]!;
+      const history = channels.map(() => ({ inputs: new Float64Array(4), lows: new Float64Array(4), highs: new Float64Array(4) }));
+      // FFmpeg shares the crossover cursor across channels, processing each
+      // audio frame channel by channel while retaining separate histories.
+      let cursor = 0;
+      for (const frame of frames ?? [{ start: 0, end: length }]) {
+        for (let c = 0; c < channels.length; c++) {
+          const { inputs, lows, highs } = history[c]!;
+          for (let i = frame.start; i < frame.end; i++) {
+            if (i % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            const sample = remaining[c]![i]!;
+            let l = lp[0]! * sample, h = hp[0]! * sample;
+            for (let j = 1; j <= 4; j++) {
+              const pos = (cursor - j) & 3;
+              l += lp[j]! * inputs[pos]! - denominator[j]! * lows[pos]!;
+              h += hp[j]! * inputs[pos]! - denominator[j]! * highs[pos]!;
+            }
+            inputs[cursor] = sample; lows[cursor] = l; highs[cursor] = h;
+            cursor = (cursor + 1) & 3;
+            low[c]![i] = l; high[c]![i] = h;
           }
-          inputs[i & 3] = sample; lows[i & 3] = l; highs[i & 3] = h;
-          low[c]![i] = l; high[c]![i] = h;
         }
       }
       remaining = high;

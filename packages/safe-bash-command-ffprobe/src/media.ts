@@ -1466,6 +1466,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           metadata: !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
+        let intervalTimeBase: string | undefined;
         let intervalPcm: { sampleRate: number; blockAlign: number } | undefined;
         let automaticAudio = findStreamInfo && !options.asts && (!explicitFormat || explicitFormat === "ogg") && !showPackets && !showFrames && !showChapters && !showPrograms && !countFrames && !countPackets;
         if (automaticAudio) { try { parseAudioArguments(args); } catch { automaticAudio = false; } }
@@ -1534,7 +1535,9 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         if (!probeResult && explicitFormat === "rawvideo") {
           const bytes = await readInput(inputTarget);
-          probeResult = { ...probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget),
+          const raw = probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget);
+          intervalTimeBase = raw.streams[0]!.time_base;
+          probeResult = { ...raw,
             packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
         }
         if (!probeResult) {
@@ -1609,7 +1612,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             // Metadata sources may be one-shot; replay them for stream output and counts.
             streams = metadata;
           }
-          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined);
+          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase);
           probeResult = { ...probeResult, packets: selection.packets, ...(showFrames ? { frames: selection.frames } : {}), streams: { async *[Symbol.asyncIterator]() {
             for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0),
               ...(showFrames ? { nb_read_frames: String(selection.frameCounts.get(stream.index) ?? 0) } : {}) };

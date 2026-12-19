@@ -66,7 +66,7 @@ export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
   selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
-  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>
+  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>, timeBase?: string
 ): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number>; frames: AsyncIterable<MediaProbeFrame>; frameCounts: Map<number, number> }> {
   const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
@@ -181,8 +181,19 @@ export async function readPacketIntervals(
       return;
     }
     let chosen = await read(stream.first);
+    let ticks: number | undefined;
+    if (timeBase) {
+      const [numerator, denominator] = timeBase.split("/").map(BigInt);
+      // FFprobe rescales microseconds to stream ticks with AV_ROUND_NEAR_INF
+      // before selecting the preceding keyframe. Keep half ticks exact.
+      const scaled = BigInt(Math.round(Math.abs(target) * 1e6)) * denominator!;
+      const divisor = 1000000n * numerator!;
+      ticks = Number((scaled + divisor / 2n) / divisor) * Math.sign(target);
+    }
     for (let head = chosen; head; head = await read(head.next)) {
-      if (Number(head.packet.pts_time) <= target && head.packet.flags.includes("K")) chosen = head;
+      const beforeTarget = ticks === undefined ? Number(head.packet.pts_time) <= target
+        : head.packet.pts !== undefined && head.packet.pts <= ticks;
+      if (beforeTarget && head.packet.flags.includes("K")) chosen = head;
     }
     stream.head = chosen;
   }

@@ -97,6 +97,7 @@ function mpegAudio(bytes: Uint8Array): boolean {
 function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Classification> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!options.exclude?.has("soft")) {
+    if (ascii(bytes, 0, 11) === "#?RADIANCE\n") yield result("Radiance HDR image data", "image/vnd.radiance");
     if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
       && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
       const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
@@ -136,6 +137,7 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       }
       yield result(`${description} ${bytes[2] === 1 ? "RLE compressed" : "uncompressed"}`, "image/x-pcx");
     }
+    if (matches(bytes, [0x76, 0x2f, 0x31, 0x01])) yield result("OpenEXR image data", "image/x-exr");
     if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
     if (bytes.length >= 22 && ascii(bytes, 0, 4) === "8BPS" && [1, 2].includes(view.getUint16(4)) && view.getUint32(18) > 0) {
       const channels = view.getUint16(12);

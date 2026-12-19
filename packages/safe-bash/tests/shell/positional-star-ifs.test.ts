@@ -1,7 +1,63 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getCommandArguments } from "../../src/contracts/command.js";
+import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
+
+test("plain quoted star assignments do not build interleaved positional lists", async context => {
+  const { shell } = setup();
+  context.after(() => shell.dispose());
+  const flatMap = Array.prototype.flatMap;
+  context.after(() => { Array.prototype.flatMap = flatMap; });
+  let slots = 0;
+  Array.prototype.flatMap = function (this: unknown[], ...args: Parameters<typeof flatMap>) {
+    const result = Reflect.apply(flatMap, this, args);
+    if (this.length === 64 && this[0] === "1" && this[63] === "64") slots += result.length;
+    return result;
+  };
+  const result = await shell.exec('set -- {1..64}; for i in {1..4}; do value="$*"; done; args "$value"');
+  assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
+    JSON.stringify([Array.from({ length: 64 }, (_, index) => String(index + 1)).join(" ")]), "", 0,
+  ]);
+  assert.equal(slots, 0, "plain positional joins must not allocate an interleaved list");
+});
+
+test("quoted star assignments reflect empty arguments, IFS, shift and replacement", async context => {
+  const { shell } = setup();
+  context.after(() => shell.dispose());
+  const result = await shell.exec(`
+    set -- '' a '' b ''; first="$*"
+    IFS=:unused; second="$*"
+    shift; third="$*"
+    shift 2; fourth="$*"
+    IFS=; fifth="$*"
+    set -- new '' values; sixth="$*"
+    unset IFS; seventh="$*"
+    set --; eighth="$*"
+    args "$first" "$second" "$third" "$fourth" "$fifth" "$sixth" "$seventh" "$eighth"
+  `);
+  assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
+    JSON.stringify([" a  b ", ":a::b:", "a::b:", "b:", "b", "newvalues", "new  values", ""]), "", 0,
+  ]);
+});
+
+for (const maxExpansionBytes of [256, 1024]) {
+  test(`plain quoted star retains joined-value accounting with ${maxExpansionBytes} bytes`, async context => {
+    const { shell, commands } = setup({ limits: { maxExpansionBytes } });
+    context.after(() => shell.dispose());
+    let admitted = false;
+    commands.register({ name: "mark", execute() { admitted = true; return { exitCode: 0 }; } });
+    const first = "a".repeat(64), second = "b".repeat(64);
+    const execution = shell.exec(`set -- ${first} ${second}; mark; value="$*"; args "$value"`);
+    if (maxExpansionBytes === 256) {
+      await assert.rejects(execution, error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
+    } else {
+      const result = await execution;
+      assert.deepEqual([result.stdout, result.stderr, result.exitCode], [JSON.stringify([`${first} ${second}`]), "", 0]);
+    }
+    assert.equal(admitted, true, "the positional arguments fit before joining them");
+  });
+}
 
 for (const length of [1, 32768]) {
   test(`quoted star does not materialize ${length} IFS characters`, async context => {

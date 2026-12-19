@@ -12630,8 +12630,13 @@ export class Runtime {
     let positionalValue: ShellValue | undefined;
     if ((part.name === "@" || part.name === "*") && part.operator !== "+") {
       const separator = io.nameExpansionContext === "document" || part.name === "@" && (!split || hereString) ? " " : this.ifsSeparator(state, io);
-      const values = this.positionalValues(state);
-      positionalValue = concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
+      if (typeof separator === "string" && !stateMonitor(state)?.positionals.hasObjectValues()) {
+        const offset = state.positionalOffset ?? 0;
+        positionalValue = (offset ? state.positional.slice(offset) : state.positional).join(separator);
+      } else {
+        const values = this.positionalValues(state);
+        positionalValue = concatShellValues(values.flatMap((entry, index) => index ? [separator, entry] : [entry]), io[valueScope]);
+      }
     }
     const namerefName = part.indirect && state.variableAttributes?.get(part.name)?.includes("n");
     let value = namerefName ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)

@@ -55,6 +55,7 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
       ...(track.type === 'video' && track.codec?.sarWidth && track.codec?.sarHeight
         ? { sample_aspect_ratio: `${track.codec.sarWidth}:${track.codec.sarHeight}` } : {}),
       pix_fmt: track.type === 'video' ? track.codec?.pixFmt : undefined,
+      ...(track.type === 'video' && track.codec?.colorTransfer ? { color_transfer: track.codec.colorTransfer } : {}),
       pict_type: undefined,
       sample_fmt: probeSampleFormat(track.type, track.codec?.codecName ?? (track.type === 'video' ? 'h264' : 'aac')),
       nb_samples: track.type === 'audio'

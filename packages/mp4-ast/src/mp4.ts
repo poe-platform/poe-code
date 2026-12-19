@@ -2767,7 +2767,7 @@ export function buildProbeResultFromDoc(
             height: h,
             ...(stream.sample_aspect_ratio ? { sample_aspect_ratio: stream.sample_aspect_ratio } : {}),
             pix_fmt: track.type === "video" ? desc?.pixFmt : undefined,
-            color_transfer: track.type === "video" ? desc?.colorTransfer : undefined,
+            ...(track.type === "video" && desc?.colorTransfer ? { color_transfer: desc.colorTransfer } : {}),
             pict_type: undefined,
             sample_fmt: sampleFormat,
             nb_samples: track.type === "audio"

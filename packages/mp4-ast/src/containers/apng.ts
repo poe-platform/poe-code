@@ -80,8 +80,12 @@ export function apngAst(): MediaAstPlugin {
           budget?.checkDuration((duration + ticks) / 1000000);
           frames.push({ width, height, data: canvas.slice(), ptsSeconds: duration / 1000000,
             durationSeconds: ticks / 1000000, keyframe: true });
+          // FFmpeg marks only full-canvas SOURCE/background-disposal packets as key.
+          // PREVIOUS disposal on the first frame is treated as BACKGROUND.
+          const isKeyframe = frame.width === width && frame.height === height && frame.x === 0 && frame.y === 0
+            && (frame.blend === 0 || frame.dispose === 1 || (samples.length === 0 && frame.dispose === 2));
           samples.push({ data: packet, offset, dts: duration, pts: duration, cts: 0, duration: ticks,
-            size: packet.length, isKeyframe: true, sampleDescriptionIndex: 1 });
+            size: packet.length, isKeyframe, sampleDescriptionIndex: 1 });
           duration += ticks;
           if (previous) canvas = previous;
           else if (frame.dispose === 1) {

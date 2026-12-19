@@ -14,7 +14,7 @@ function head() {
 function fingerprint(bytes: Uint8Array) { let hash = 2166136261; for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0; return [bytes.length, hash]; }
 // Independently constructed PCM16 records: ffprobe 9.0.1 and
 // n9.0.2-57-gd838f9f9ae agree on 512-sample packets and interleaving.
-// Keep the existing pkt_duration aliases in their public field order.
+// Current FFprobe frames use duration/duration_time, without legacy pkt_duration aliases.
 const records = Array.from({ length: payload / 1024 }, (_, index) => {
   const pts = index * 512, time = (pts / 8000).toFixed(6), pos = String(44 + index * 1024);
   return [
@@ -22,7 +22,7 @@ const records = Array.from({ length: payload / 1024 }, (_, index) => {
       dts: pts, dts_time: time, duration: 512, duration_time: "0.064000", size: "1024", pos, flags: "K__" },
     { type: "frame", media_type: "audio", stream_index: 0, key_frame: 1, pts, pts_time: time,
       pkt_dts: pts, pkt_dts_time: time, best_effort_timestamp: pts, best_effort_timestamp_time: time,
-      pkt_duration: 512, pkt_duration_time: "0.064000", duration: 512, duration_time: "0.064000",
+      duration: 512, duration_time: "0.064000",
       pkt_size: "1024", pkt_pos: pos, sample_fmt: "s16", nb_samples: 512, channels: 1 }
   ];
 }).flat();

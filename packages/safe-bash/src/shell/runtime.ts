@@ -14752,6 +14752,7 @@ export class Runtime {
         }
       }
       candidates = next;
+      if (!candidates.length) break;
       terminalWildcard = wildcard;
       wildcardPrefix ||= wildcard;
       separator = "/";

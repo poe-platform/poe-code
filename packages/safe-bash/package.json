@@ -4776,7 +4776,7 @@
     "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.17",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.32",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.46",
-    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.32",
+    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.36",
     "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.41",
     "tsx": "^4.23.12",
     "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.29",

@@ -7096,6 +7096,36 @@ async function applyVideoFilterChain(
             const native = { ...source, pixels };
             const data = scaleVideoPicture({ ...picture, native }, picture.width, picture.height)!;
             picture = { ...picture, data, native: { ...native, rgba: data } };
+          } else if (picture && source?.rgba === picture.data && source.width === picture.width && source.height === picture.height &&
+              [45, 49, 62, 68].includes(source.format)) {
+            const depth = source.format === 62 || source.format === 68 ? 10 : 16;
+            const sub = source.format === 45 || source.format === 62 ? 2 : 1;
+            const lumaSize = picture.width * picture.height;
+            const chromaSize = Math.ceil(picture.width / sub) * Math.ceil(picture.height / sub);
+            budget.allocateMemory((lumaSize + 2 * chromaSize) * 2 + lumaSize * 4);
+            const pixels = new Uint8Array((lumaSize + 2 * chromaSize) * 2);
+            const view = new DataView(pixels.buffer);
+            // Match drawutils at the destination depth, retaining the frame's colorspace and range.
+            const [kr, kb] = source.colorspace === 1 ? [0.2126, 0.0722]
+              : source.colorspace === 4 ? [0.3, 0.11] : source.colorspace === 7 ? [0.212, 0.087]
+                : [9, 10].includes(source.colorspace) ? [0.2627, 0.0593] : [0.299, 0.114];
+            const y = (kr! * color[0] + (1 - kr! - kb!) * color[1] + kb! * color[2]) / 255;
+            const u = (color[2] / 255 - y) / (2 * (1 - kb!));
+            const v = (color[0] / 255 - y) / (2 * (1 - kr!));
+            const fill = source.fullRange ? [y, u + 0.5, v + 0.5]
+              : [(y * 219 + 16) / 255, (u * 224 + 128) / 255, (v * 224 + 128) / 255];
+            let offset = 0;
+            for (let plane = 0; plane < 3; plane++) {
+              const size = plane === 0 ? lumaSize : chromaSize;
+              const value = Math.round(fill[plane]! * (2 ** depth - 1));
+              for (let sample = 0; sample < size; sample++, offset += 2) {
+                if (offset % 8192 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                view.setUint16(offset, value, true);
+              }
+            }
+            const native = { ...source, pixels };
+            const data = scaleVideoPicture({ ...picture, native }, picture.width, picture.height)!;
+            picture = { ...picture, data, native: { ...native, rgba: data } };
           } else {
             budget.allocateMemory(width * height * 4);
             const data = new Uint8Array(width * height * 4);

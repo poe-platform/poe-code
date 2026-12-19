@@ -67,8 +67,8 @@ test("an oversized unit is parsed and charged without displacing reusable units"
   assert.equal(getOrParseEvalUnit("small_cache=preserved", false, new ParseBudget()), small);
 });
 
-test("hits preserve parsing charges and enforce the caller's allowance", () => {
-  const source = "cached_charge='value'";
+test("large cache hits preserve parsing charges and enforce the caller's allowance", () => {
+  const source = "cached_charge='value'".padEnd(4097);
   const budget = new ParseBudget();
   budget.admit(7);
   const entry = getOrParseEvalUnit(source, false, budget);
@@ -82,7 +82,7 @@ test("hits preserve parsing charges and enforce the caller's allowance", () => {
 });
 
 test("cache keys preserve locale and extglob syntax distinctions", () => {
-  const source = "cached_locale=$'\\u00e9'";
+  const source = "cached_locale=$'\\u00e9'".padEnd(4097);
   const unicode = getOrParseEvalUnit(source, false, new ParseBudget());
   const bytes = getOrParseEvalUnit(source, true, new ParseBudget());
   assert.ok(unicode);
@@ -90,9 +90,41 @@ test("cache keys preserve locale and extglob syntax distinctions", () => {
   assert.notDeepEqual(unicode.script, bytes.script);
   assert.equal(getOrParseEvalUnit(source, false, new ParseBudget()), unicode);
   assert.equal(getOrParseEvalUnit(source, true, new ParseBudget()), bytes);
-  const pattern = ": @(cached|pattern)";
+  const pattern = ": @(cached|pattern)".padEnd(4097);
   const extended = getOrParseEvalUnit(pattern, false, new ParseBudget(), true);
   assert.ok(extended);
   assert.throws(() => getOrParseEvalUnit(pattern, false, new ParseBudget()), ShellSyntaxError);
   assert.equal(getOrParseEvalUnit(pattern, false, new ParseBudget(), true), extended);
+});
+
+test("retained source bytes bound sparse units independently of syntax charges", () => {
+  const sources = Array.from({ length: 12 }, (_, index) => `sparse_cache=${index}`.padEnd(65_536));
+  const entries = sources.map(source => getOrParseEvalUnit(source, false, new ParseBudget()));
+  let hits = 0;
+  for (let index = sources.length - 1; index >= 0; index--) {
+    if (getOrParseEvalUnit(sources[index]!, false, new ParseBudget()) === entries[index]) hits++;
+  }
+  assert.ok(hits > 0, "larger units should benefit from reuse");
+  assert.ok(hits * 65_536 * 2 <= 1_048_576, `retained ${hits} large source strings`);
+});
+
+test("a source exceeding the byte bound does not displace reusable units", () => {
+  const small = getOrParseEvalUnit("byte_cache=preserved", false, new ParseBudget());
+  const source = "byte_cache=oversized".padEnd(524_289);
+  const budget = new ParseBudget();
+  const entry = getOrParseEvalUnit(source, false, budget);
+  const nextBudget = new ParseBudget(entry.unitsCharged);
+  assert.notEqual(getOrParseEvalUnit(source, false, nextBudget), entry);
+  assert.equal(nextBudget.admittedUnits, budget.admittedUnits);
+  assert.equal(getOrParseEvalUnit("byte_cache=preserved", false, new ParseBudget()), small);
+});
+
+test("large cached units still validate syntax depth and cancellation", () => {
+  const source = "{ { : large_cached_depth; }; }".padEnd(4097);
+  const entry = getOrParseEvalUnit(source, false, new ParseBudget(undefined, undefined, undefined, 32));
+  assert.equal(getOrParseEvalUnit(source, false, new ParseBudget(undefined, undefined, undefined, 32)), entry);
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(undefined, undefined, undefined, 1)), ShellSyntaxError);
+  const reason = new Error("cancelled cached unit");
+  assert.throws(() => getOrParseEvalUnit(source, false, new ParseBudget(undefined, AbortSignal.abort(reason), undefined, 32)),
+    error => error === reason);
 });

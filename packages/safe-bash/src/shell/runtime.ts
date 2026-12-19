@@ -2677,14 +2677,18 @@ export interface ParsedEvalUnit {
 const evalSingleUnitCache = new Map<string, ParsedEvalUnit>();
 // Parser charges account for syntax allocations; source length alone does not.
 const maxEvalSingleUnitCacheUnits = 131_072;
+// Sparse scripts also retain source strings, independently of syntax allocations.
+const maxEvalSingleUnitCacheBytes = 1_048_576;
 let evalSingleUnitCacheUnits = 0;
+let evalSingleUnitCacheBytes = 0;
 export function isDefaultShellSyntax(syntax: NonNullable<State["extensions"]>["syntax"] | undefined): boolean {
   if (!syntax) return true;
   return ( !syntax.listTerminators?.length && !syntax.specialParameters?.length && !syntax.arrayKeys && !syntax.indexedDeclarations?.length && !syntax.indexedElementOperators);
 }
 export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBudget: ParseBudget, extglob = false): ParsedEvalUnit {
-  const key = (extglob ? "1:" : "0:") + (unitLocale ? "1:" : "0:") + parseBudget.maxSyntaxDepth + ":" + source;
-  const existing = evalSingleUnitCache.get(key);
+  const key = source.length * 2 <= maxEvalSingleUnitCacheBytes
+    ? (extglob ? "1:" : "0:") + (unitLocale ? "1:" : "0:") + parseBudget.maxSyntaxDepth + ":" + source : undefined;
+  const existing = key === undefined ? undefined : evalSingleUnitCache.get(key);
   if (existing !== undefined) {
     parseBudget.admit(existing.unitsCharged);
     return existing;
@@ -2698,14 +2702,17 @@ export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBud
   }
   const entry: ParsedEvalUnit = {
     ...unit, unitsCharged, };
-  if (unitsCharged > maxEvalSingleUnitCacheUnits) return entry;
-  while (evalSingleUnitCache.size >= 512 || evalSingleUnitCacheUnits + unitsCharged > maxEvalSingleUnitCacheUnits) {
+  if (key === undefined || key.length * 2 > maxEvalSingleUnitCacheBytes || unitsCharged > maxEvalSingleUnitCacheUnits) return entry;
+  while (evalSingleUnitCache.size >= 512 || evalSingleUnitCacheUnits + unitsCharged > maxEvalSingleUnitCacheUnits
+    || evalSingleUnitCacheBytes + key.length * 2 > maxEvalSingleUnitCacheBytes) {
     const [oldest, evicted] = evalSingleUnitCache.entries().next().value!;
     evalSingleUnitCache.delete(oldest);
     evalSingleUnitCacheUnits -= evicted.unitsCharged;
+    evalSingleUnitCacheBytes -= oldest.length * 2;
   }
   evalSingleUnitCache.set(key, entry);
   evalSingleUnitCacheUnits += unitsCharged;
+  evalSingleUnitCacheBytes += key.length * 2;
   return entry;
 }
 interface GlobDirectoryCache {
@@ -8669,7 +8676,7 @@ export class Runtime {
   }
   async runCurrentText(source: string, state: State, io: IO, fatalSyntax: boolean, syntaxName?: string, byteSource = false, includeSyntaxContext = true, sourceValues?: OwnedShellSource["values"]): Promise<number> {
     let firstUnit: ParsedEvalUnit | undefined;
-    if (!state.verbose && !state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax) && source.length <= 4096) {
+    if (!state.verbose && !state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax)) {
       try {
         const cachedUnit = getOrParseEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob);
         if (cachedUnit.lineIndex === undefined) {

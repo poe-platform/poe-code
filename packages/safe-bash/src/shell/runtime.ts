@@ -2141,7 +2141,7 @@ class CdLookup {
     if (search) components.push({ start, end: value.length, bytes: bytes - startBytes });
     return { bytes, components };
   }
-  async find(fs: FuseFileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean): Promise<{ path: string; physicalPath: string; print?: string }> {
+  async find(fs: FuseFileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean): Promise<{ path: string; physicalPath: string; entry: ResolvedFusePath; print?: string }> {
     const targetBytes = (await this.scan(target)).bytes;
     const absolute = target.startsWith("/");
     const cwdBytes = absolute ? 0 : (await this.scan(cwd)).bytes;
@@ -2150,7 +2150,7 @@ class CdLookup {
     let directory: ResolvedFusePath | undefined;
     let reusable = !!search && cwd === normalizePath(cwd, "/");
     const prefix = cwd === "/" ? "" : cwd;
-    const probe = async (component: string, componentBytes: number, resolvePhysical = physical): Promise<{ path: string; physicalPath: string; print?: string }> => {
+    const probe = async (component: string, componentBytes: number, resolvePhysical = physical): Promise<{ path: string; physicalPath: string; entry: ResolvedFusePath; print?: string }> => {
       const rawBytes = absolute ? targetBytes : component.startsWith("/") ? componentBytes + 1 + targetBytes
         : cwdBytes + 1 + (component ? componentBytes + 1 : 0) + targetBytes;
       if (rawBytes > this.limits.maxCdPathBytes) throw new PublicDiagnostic("cd: path byte limit exceeded");
@@ -2221,7 +2221,6 @@ class CdLookup {
         if (resolvePhysical || raw === path || !(error instanceof FsError) || error.code !== "ENOENT") throw error;
         return probe(component, componentBytes, true);
       }
-      let failed = false;
       let physicalPath: string;
       try {
         this.signal.throwIfAborted();
@@ -2234,15 +2233,20 @@ class CdLookup {
         try { physicalPath = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
         catch (cause) { throw new FsError("ENOTSUP", { syscall: "realpath", cause, message: "path cannot be represented as UTF-8" }); }
         if (relative) physicalPath = prefix + physicalPath;
-      } catch (error) { failed = true; throw error; }
-      finally {
-        await entry.forget().catch(error => { if (!failed) throw error; });
+        await this.scan(physicalPath);
+        // Finish search cleanup before handing the selected lookup to cwd.
+        const parent = directory;
+        directory = undefined;
+        await parent?.forget();
+        this.signal.throwIfAborted();
+        if (resolvePhysical) path = physicalPath;
+        return {
+          path, physicalPath, entry, ...(component ? { print: physical ? `${component}${component.endsWith("/") ? "" : "/"}${target}` : path } : {}), };
+      } catch (error) {
+        await entry.forget().catch(() => {});
+        throw error;
       }
-      this.signal.throwIfAborted();
-      await this.scan(physicalPath);
-      if (resolvePhysical) path = physicalPath;
-      return {
-        path, physicalPath, ...(component ? { print: physical ? `${component}${component.endsWith("/") ? "" : "/"}${target}` : path } : {}), };};
+    };
     let failed = false;
     try {
       for (const component of search?.components ?? []) {
@@ -7327,7 +7331,11 @@ export class Runtime {
     const runtime = fastInline
       ? this
       : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
-    if (!fastInline) scope.registerFinalizer(() => runtime.releaseCwd(state));
+    if (!fastInline) {
+      // Dispatch shares the caller's state, including ownership of cwd changes.
+      runtime.directoryReferences = this.directoryReferences;
+      runtime.missingCwds = this.missingCwds;
+    }
     try { return await runtime.dispatchScoped(name, values, state, { ...io, [invocationScope]: scope }, assignments, bypassFunctions, temporaryEnvironment, defaultPath, !fastInline, forceBuiltin); }
     finally { await scope.close(); }
   }
@@ -9507,7 +9515,7 @@ export class Runtime {
     const target = operand === "-" ? state.variables.OLDPWD : (operand ?? state.variables.HOME);
     if (target === undefined) { await writeDiagnostic(context.stderr, `${name}: ${operand === "-" ? "OLDPWD" : "HOME"} not set\n`); return 1; }
     let diagnosticTarget = target;
-    let selected: { path: string; physicalPath: string; print?: string };
+    let selected: Awaited<ReturnType<CdLookup["find"]>>;
     try {
       if (!stackHooks && operand !== undefined && operand !== "-") {
         const value = getCommandArguments(context).values[offset]!;
@@ -9554,7 +9562,22 @@ export class Runtime {
         : stackHooks && text.startsWith("cd: ") ? [name, text.slice(2)] : [text], this.budget.limits.maxDirectoryDiagnosticBytes));
       throw error;
     }
-    this.signal.throwIfAborted();
+    try {
+      this.signal.throwIfAborted();
+      await this.releaseCwd(state);
+      this.signal.throwIfAborted();
+      if (this.sourceFs.getpath) {
+        const entry = selected.entry;
+        const lifetime = new DescriptorLifetime(() => entry.forget());
+        // The execution filesystem owns the lookup; cwd metadata stays uncharged.
+        this.directoryReferences.set(stateMonitor(state)?.raw ?? state, {
+          path: selected.physicalPath, physical: false, entry, fs: this.sourceFs, lifetime, release: lifetime.release.bind(lifetime),
+        });
+      } else await selected.entry.forget();
+    } catch (error) {
+      await selected.entry.forget().catch(() => {});
+      throw error;
+    }
     const { path } = selected;
     const previousPwd = state.variables.PWD;
     state.cwd = selected.physicalPath;

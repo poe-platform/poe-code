@@ -138,6 +138,7 @@ import { joinAudio } from "./audio-join.js";
 import { enhanceDialogue } from "./audio-dialogue.js";
 import { normalizeLoudness, resampleLoudnorm } from "./audio-loudnorm.js";
 import { measureEbur128 } from "./audio-ebur128.js";
+import { createEbur128Video, parseEbur128VideoOptions } from "./ebur128-video.js";
 import { hashes, serializeFrameChecksum } from "./frame-checksum.js";
 import { murmur3 } from "./murmur3.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
@@ -2050,10 +2051,14 @@ const audioDelayTails = new WeakMap<MediaTrack, Set<string>>();
 const audioPassthroughFormats = new WeakMap<MediaTrack, Set<string>>();
 const audioGraphFormats = new WeakMap<MediaTrack, string>();
 const audioGraphTimeBases = new WeakMap<MediaTrack, number>();
+const ebur128VideoOutputs = new WeakMap<MediaTrack, MediaTrack>();
 
 // Resolve audio graph inputs and transitions before the PCM filter evaluator runs.
 async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {
-  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; concatOutput?: number; streamselectOutput?: number }>();
+  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; concatOutput?: number; streamselectOutput?: number; eburOutput?: number }>();
+  const meters = new Map<string[], Promise<MediaTrack>>();
+  let hasVideo = false;
+  let unsupportedFilter: string | undefined;
   const inputTrack = (label: string): MediaTrack => {
     const [input, selector, ordinal, ...extra] = label.split(":");
     const numeric = selector === "a" ? [input, ordinal ?? "0"] : [input, selector ?? "0"];
@@ -2107,7 +2112,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (!audioGraphFilterNames.has(name)) throw new Error(`Unsupported audio filter: ${name}`);
+      if (!audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -2115,14 +2120,17 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const concat = parseConcatOptions(last);
     const streamselect = last.split("=", 1)[0]!.split("@", 1)[0] === "astreamselect"
       ? parseAstreamselectOptions(last, budget) : undefined;
-    const sink = last.split("=", 1)[0]!.split("@", 1)[0] === "anullsink";
-    let outputCount = sink ? 0 : segments?.length ?? split?.selected.length ?? concat?.a ?? streamselect?.selected.length ?? 1;
+    const lastName = last.split("=", 1)[0]!.split("@", 1)[0];
+    const meter = lastName === "ebur128" && parseEbur128VideoOptions(last.includes("=") ? last.slice(last.indexOf("=") + 1) : "").video;
+    hasVideo ||= meter;
+    const sink = lastName === "anullsink" || lastName === "nullsink";
+    let outputCount = sink ? 0 : meter ? 2 : segments?.length ?? split?.selected.length ?? concat?.a ?? streamselect?.selected.length ?? 1;
     if (sink) {
-      if (last.includes("=") && last.indexOf("=") !== last.length - 1) throw new Error("anullsink does not accept options");
+      if (last.includes("=") && last.indexOf("=") !== last.length - 1) throw new Error(`${lastName} does not accept options`);
       // Internal sink nodes run through the same evaluator, but never become output streams.
       const label = `\0sink${sinks.length}`;
       sinks.push(label);
-      nodes.set(label, { inputs, expression: serializeFilterChain(filters.slice(0, -1)) || "anull" });
+      nodes.set(label, { inputs, expression: serializeFilterChain(filters.slice(0, -1)) || (lastName === "nullsink" ? "null" : "anull") });
     }
     if (last === "asplit" || last.startsWith("asplit=")) {
       const argument = last.slice("asplit=".length);
@@ -2147,13 +2155,14 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         : split ? expression + (last.endsWith(":") ? "" : last.includes("=") ? ":" : "=") + `channels=${split.selected[index]}` : expression;
       nodes.set(output, { inputs, expression: selected, asplit: last === "asplit" || last.startsWith("asplit="),
         ...(concat ? { concatOutput: index } : {}),
-        ...(streamselect ? { streamselectOutput: index } : {}) });
+        ...(streamselect ? { streamselectOutput: index } : {}), ...(meter ? { eburOutput: index } : {}) });
     }
     for (const input of inputs) {
       if (consumed.has(input)) reused.add(input);
       consumed.add(input);
     }
   }
+  if (unsupportedFilter && (!hasVideo || simple)) throw new Error(`Unsupported audio filter: ${unsupportedFilter}`);
   const graphInputs = new Map<string[], number>();
   for (const { inputs, expression } of nodes.values()) {
     const filter = parseFilterChain(expression)[0]!;
@@ -2199,6 +2208,22 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const node = nodes.get(label);
     if (node) {
       visiting.add(label);
+      if (node.eburOutput !== undefined) {
+        if (node.inputs.length !== 1) throw new Error("ebur128 requires one audio input");
+        let pending = meters.get(node.inputs);
+        if (!pending) {
+          pending = (async () => {
+            const source = await resolve(node.inputs[0]!, new Set(visiting));
+            if (source.track.type !== "audio") throw new Error("ebur128 requires one audio input");
+            return filterAudio(source.track, [source.expression, node.expression].filter(Boolean).join(","));
+          })();
+          meters.set(node.inputs, pending);
+        }
+        const audio = await pending;
+        const track = node.eburOutput === 0 ? ebur128VideoOutputs.get(audio) : audio;
+        if (!track) throw new Error("ebur128: missing video output");
+        return { track, expression: "" };
+      }
       const sources: { track: MediaTrack; expression: string }[] = [];
       for (const input of node.inputs) sources.push(await resolve(input, new Set(visiting)));
       const filters = parseFilterChain(node.expression);
@@ -14411,11 +14436,33 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (afFilters.length) throw new Error("Cannot combine simple and complex audio filters");
                   const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, context.signal, outputAudioFormat);
                   filterInvalidData ||= invalidData;
-                  audioSinks = sinks;
+                  for (const output of [...outputs, ...sinks]) {
+                    if (output.track.type !== "video") continue;
+                    if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                    if (vfFilters.length) throw new Error("Cannot combine simple and complex video filters");
+                    const track = output.track;
+                    const diagnostics = {
+                      frameDuration: 0.1, timescale: track.timescale, sar: 1, sarWidth: 1, sarHeight: 1,
+                      pixelFormat: track.codecDescriptions[0]?.pixFmt, chromaLocation: undefined, logLevel,
+                      write: (text: string) => writeBytes(context.stderr, encodeUtf8(text), context.signal),
+                      writeReport: async (file: string, text: string) => {
+                        if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
+                        else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
+                      }
+                    };
+                    const frames = await applyVideoFilterChain([...(track.decodedVideoFrames ?? [])], output.expression,
+                      budget, diagnostics, filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                    output.track = { ...track, timescale: diagnostics.timescale,
+                      width: frames[0]?.width ?? track.width, height: frames[0]?.height ?? track.height,
+                      decodedVideoFrames: frames, codecDescriptions: track.codecDescriptions.map(codec => ({ ...codec,
+                        pixFmt: diagnostics.pixelFormat, sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight })) };
+                  }
+                  audioSinks = sinks.filter(sink => sink.track.type === "audio");
                   workingDoc = await muxMp4Cooperatively(
                     [{ ...loadedDocs[0]!, tracks: outputs.map(output => output.track) }],
                     { stripAudio, stripVideo, stripSubtitles }, context.signal);
-                  afFilters.push(...outputs.map((output, ordinal) => ({ ordinal, expression: output.expression })));
+                  afFilters.push(...outputs.filter(output => output.track.type === "audio")
+                    .map((output, ordinal) => ({ ordinal, expression: output.expression })));
                 } else if (filterComplex.trim().endsWith("]")) {
                   let expression = filterComplex.trim();
                   const outputStart = expression.lastIndexOf("[");
@@ -14976,6 +15023,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             // A graph branch runs the same filters without final output conversion or cuts.
             async function filterAudio(t: MediaTrack, expression?: string, index?: number, downstreamFilter?: string): Promise<MediaTrack> {
                   let work = 0;
+                  let meterVideo: ReturnType<typeof createEbur128Video> | undefined;
                   const maxAudioFrames = index === undefined ? undefined : streamFrameLimits[index];
                   if (t.type !== "audio") return t;
                   if (features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
@@ -17068,7 +17116,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             metadata = parseFilterBoolean(option.slice("metadata=".length), "ebur128: invalid metadata");
                           } else options.push(option);
                         }
-                        if (metadata) {
+                        const display = parseEbur128VideoOptions(options.join(":"));
+                        if (display.video) {
+                          if (index !== undefined) throw new Error("ebur128: video requires a complex filtergraph with both outputs connected");
+                          if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                          meterVideo = createEbur128Video(display, budget, context.signal);
+                        }
+                        if (metadata || display.video) {
                           const previous = audioTimestamps;
                           const previousMetadata = audioMetadata.splice(0);
                           audioTimestamps = [];
@@ -17097,7 +17151,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         for await (const report of measureEbur128(stretched, origRate, filteredChannelMask,
                           options.join(":"), budget, logLevel, context.signal,
-                          audioTimestamps, audioStartSample, metadata ? audioMetadata : undefined)) {
+                          audioTimestamps, audioStartSample, metadata ? audioMetadata : undefined, meterVideo?.render)) {
                           await writeBytes(context.stderr, encodeUtf8(report), context.signal);
                         }
                       } else if (trimmed === "replaygain" || trimmed === "replaygain=") {
@@ -20849,6 +20903,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         channelLayout: filteredChannelNames === inputChannelNames ? inputChannelLayout : filteredChannelNames?.join("+") })),
                       decodedAudio: { ...audio, sampleRate: origRate, channels: stretched.length,
                         channelMask: filteredChannelMask, channelData: stretched } };
+                    if (meterVideo) ebur128VideoOutputs.set(result, meterVideo.track);
                     audioGraphFormats.set(result, filteredSampleFormat);
                     if (audioTimeBase !== undefined) audioGraphTimeBases.set(result, audioTimeBase);
                     if (paddingEof !== undefined) audioPaddingEof.set(result, paddingEof);

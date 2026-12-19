@@ -38,6 +38,7 @@ try {
 | Encode an image                | Output-format methods such as `.png()`                 |
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+Lossy WebP accepts `filterStrength` (0–100, default 60); use 0 to disable deblocking.
 Lossy WebP accepts `filterType`: 0 selects simple luma filtering; 1 (the default) selects normal luma and chroma filtering.
 Lossy WebP accepts `filterSharpness` (0–7, default 0) to preserve sharper edges during deblocking.
 Lossless WebP compresses repeated pixels and uses `effort` (0–6) to control prediction and match searching, including when writing through caller storage.

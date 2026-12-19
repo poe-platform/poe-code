@@ -17,6 +17,7 @@ export interface VP8EncodeOptions {
     effort?: number;
     filterSharpness?: number;
     filterType?: 0 | 1;
+    filterStrength?: number;
     smartSubsample?: boolean;
 }
 export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, probabilities = DEFAULT_COEF_PROBS): Uint8Array {
@@ -33,6 +34,9 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
         throw new RangeError("WebP filter sharpness must be an integer from 0 to 7");
     const filterType = options.filterType ?? 1;
     if (filterType !== 0 && filterType !== 1) throw new RangeError("WebP filter type must be 0 or 1");
+    const filterStrength = options.filterStrength ?? 60;
+    if (!Number.isInteger(filterStrength) || filterStrength < 0 || filterStrength > 100)
+        throw new RangeError("WebP filter strength must be an integer from 0 to 100");
     const effort = options.effort ?? 4;
     if (!Number.isInteger(effort) || effort < 0 || effort > 6)
         throw new RangeError("WebP effort must be an integer from 0 to 6");
@@ -67,7 +71,7 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     // strength with quantization, leaving the finest quantizer unfiltered.
     // Intra prediction uses unfiltered reconstruction; filtering is applied
     // by the decoder after reconstruction, not to Yrec/Urec/Vrec here.
-    bw.writeLiteral(Math.min(63, Math.round(baseQ / 2)), 6);
+    bw.writeLiteral(Math.min(63, Math.round(baseQ * filterStrength / 120)), 6);
     bw.writeLiteral(sharpness, 3);
     bw.writeBitUniform(0);
     bw.writeLiteral(0, 2);

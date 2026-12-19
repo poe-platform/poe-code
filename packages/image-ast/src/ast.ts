@@ -635,6 +635,7 @@ export interface OutputEncodeOptions {
   readonly alphaQuality?: number;
   readonly filterSharpness?: number;
   readonly filterType?: 0 | 1;
+  readonly filterStrength?: number;
   readonly smartSubsample?: boolean;
   readonly density?: number;
   readonly orientation?: number;

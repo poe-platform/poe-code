@@ -31,9 +31,13 @@ export async function probeImageSequence(
   showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<number>
 ): Promise<MediaProbeResult> {
   const rate = (frameRate ?? "25").split("/").map(Number);
-  const numerator = rate[0]!, denominator = rate[1] ?? 1;
+  let numerator = rate[0]!, denominator = rate[1] ?? 1;
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
     throw new Error("image2 input requires a positive integer or fraction for -framerate");
+  let divisor = numerator, remainder = denominator;
+  while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
+  numerator /= divisor;
+  denominator /= divisor;
   const fps = numerator / denominator;
   const numbered = imageSequenceFilename(pattern, 0) !== undefined;
   let startPts = 0;
@@ -63,7 +67,7 @@ export async function probeImageSequence(
     const duration = (tsFromFile ? durationTicks / ticksPerSecond : 1 / fps).toFixed(6);
     for (const packet of probe.packets ?? []) packets.push({ ...packet, ...(exportPathMetadata ? imagePathMetadata(filename) : {}), pts, pts_time: time, dts: pts, dts_time: time, duration: durationTicks, duration_time: duration });
     for (const frame of probe.frames ?? []) frames.push({ ...frame, pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
-      best_effort_timestamp: pts, best_effort_timestamp_time: time, duration: durationTicks, duration_time: duration, pkt_duration: durationTicks, pkt_duration_time: duration });
+      best_effort_timestamp: pts, best_effort_timestamp_time: time, duration: durationTicks, duration_time: duration });
     count++;
     size += bytes.length;
     if (!numbered) break;

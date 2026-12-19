@@ -41,6 +41,26 @@ it("uses the input frame rate for numbered packets", async () => {
   expect(JSON.parse(result.output).packets[1]).toEqual({ pts: 1, pts_time: "0.033367" });
 });
 
+it.each([
+  { frameRate: undefined, rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
+  { frameRate: "25", rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
+  { frameRate: "50/2", rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
+  { frameRate: "30000/1001", rate: "30000/1001", timeBase: "1001/30000", times: ["0.000000", "0.033367", "0.066733"], duration: "0.033367" },
+  { frameRate: "60000/2002", rate: "30000/1001", timeBase: "1001/30000", times: ["0.000000", "0.033367", "0.066733"], duration: "0.033367" },
+  { frameRate: "24000/1001", rate: "24000/1001", timeBase: "1001/24000", times: ["0.000000", "0.041708", "0.083417"], duration: "0.041708" }
+])("reduces image-sequence rate $frameRate without changing packet timing", async ({ frameRate, rate, timeBase, times, duration }) => {
+  const result = await run(["frame000.png", "frame001.png", "frame002.png"], "frame%03d.png", [
+    "-f", "image2", ...(frameRate === undefined ? [] : ["-framerate", frameRate]),
+    "-show_streams", "-show_entries", "stream=r_frame_rate,avg_frame_rate,time_base:packet=dts,dts_time,duration,duration_time"
+  ]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  const probe = JSON.parse(result.output);
+  expect(probe.streams).toEqual([{ r_frame_rate: rate, avg_frame_rate: rate, time_base: timeBase }]);
+  expect(probe.packets).toEqual(times.map((time, index) => ({
+    pts: index, pts_time: time, dts: index, dts_time: time, duration: 1, duration_time: duration
+  })));
+});
+
 it("rejects a missing sequence", async () => {
   const result = await run(["in5.png"], "in%d.png", ["-f", "image2"]);
   expect(result.exitCode).toBe(1);

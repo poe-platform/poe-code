@@ -14064,6 +14064,14 @@ export class Runtime {
     let wildcardPrefix = false;
     let terminalWildcard = false;
     const segments = pattern.split("/");
+    const retained = this.budget.values.scope();
+    const resolved = new Map<ResolvedFusePath["ino"], {
+      directory: ResolvedFusePath;
+      entries: Awaited<ReturnType<typeof readDirectory>>;
+      owned: boolean;
+    }>();
+    let expansionFailed = true;
+    try {
     for (let index = 0; index < segments.length; index++) {
       const segment = segments[index]!;
       if (!segment) {
@@ -14086,6 +14094,7 @@ export class Runtime {
       } else {
         const scratch = this.budget.values.scope();
         work.allocation = scratch;
+        const matched = new Map<Awaited<ReturnType<typeof readDirectory>>, Awaited<ReturnType<typeof readDirectory>>[number][]>();
         let parent: ResolvedFusePath | undefined;
         let parentPath: string | undefined;
         let reusable = false;
@@ -14106,44 +14115,50 @@ export class Runtime {
                 entries = listing?.path === path && listing.entries ? listing.entries : directories?.entries.get(path);
                 cached = entries !== undefined;
                 if (entries === null) continue;
-                if (!entries) {
-                  const split = path.lastIndexOf("/");
-                  const name = path.slice(split + 1);
-                  if (candidates.length > 1 && name && name !== "." && name !== ".."
-                    && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
-                    && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
-                    try {
-                      const prefix = path.slice(0, split) || "/";
-                      if (prefix !== parentPath) {
-                        if (!parentPath) scratch.reserveBytes(384);
-                        const previous = parent;
-                        parent = undefined;
-                        parentPath = undefined;
-                        await previous?.forget();
-                        parent = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(prefix)), { signal: this.signal });
-                        parentPath = prefix;
-                        reusable = new TextDecoder().decode(parent.canonicalPath.bytes()) === prefix;
-                      }
-                      if (reusable) directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(name)), {
-                        signal: this.signal, root: parent!.ino, followFinal: false,
-                      });
-                    } catch (error) {
-                      this.signal.throwIfAborted();
-                      if (error instanceof FsError && error.path === undefined) {
-                        const annotated = toFsError(error, { path });
-                        annotated.message = `${error.message} '${path}'`;
-                        throw annotated;
-                      }
-                      throw error;
+                const split = path.lastIndexOf("/");
+                const name = path.slice(split + 1);
+                if (candidates.length > 1 && name && name !== "." && name !== ".."
+                  && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+                  && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+                  try {
+                    const prefix = path.slice(0, split) || "/";
+                    if (prefix !== parentPath) {
+                      if (!parentPath) scratch.reserveBytes(384);
+                      const previous = parent;
+                      parent = undefined;
+                      parentPath = undefined;
+                      await previous?.forget();
+                      parent = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(prefix)), { signal: this.signal });
+                      parentPath = prefix;
+                      reusable = new TextDecoder().decode(parent.canonicalPath.bytes()) === prefix;
                     }
+                    if (reusable) directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(name)), {
+                      signal: this.signal, root: parent!.ino, followFinal: false,
+                    });
+                  } catch (error) {
+                    this.signal.throwIfAborted();
+                    if (error instanceof FsError && error.path === undefined) {
+                      const annotated = toFsError(error, { path });
+                      annotated.message = `${error.message} '${path}'`;
+                      throw annotated;
+                    }
+                    throw error;
                   }
-                  // Symlinks keep full-path resolution: their absolute and '..'
-                  // targets must not be interpreted under the borrowed parent.
-                  const relative = directory?.attr.type === "directory";
-                  const pending = readDirectory(this.fs, relative ? "." : path, {
-                    signal: this.signal, memoryBudget: this.budget.memoryBudget,
-                    ...(relative ? { root: directory!.ino } : {}),
-                  });
+                }
+                // Resolve symlinks and '..' in the full namespace before
+                // sharing a listing; textual normalization changes their meaning.
+                if (directory && directory.attr.type !== "directory") {
+                  const previous = directory;
+                  directory = undefined;
+                  await previous.forget();
+                }
+                directory ??= await resolveFusePath(this.fs, path, { signal: this.signal });
+                if (directory.attr.type !== "directory") continue;
+                const shared = resolved.get(directory.ino);
+                if (shared) { entries = shared.entries; cached = true; }
+                if (!entries) {
+                  const options = { signal: this.signal, memoryBudget: this.budget.memoryBudget, root: directory.ino };
+                  const pending = readDirectory(this.fs, ".", options);
                   try { entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending; }
                   catch (error) { void pending.then(entries => entries[Symbol.dispose](), () => {}); throw error; }
                 }
@@ -14174,16 +14189,35 @@ export class Runtime {
                 listing.entries = entries;
                 cached = true;
               }
+              // The inode identity stays valid only while its lookup is retained.
+              if (directory && !resolved.has(directory.ino)) {
+                retained.reserveBytes(192);
+                resolved.set(directory.ino, { directory, entries, owned: !cached });
+                directory = undefined;
+                cached = true;
+              }
               if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
                 for (const name of [".", ".."]) if (await matchesDot(name)) addCandidate(`${candidate}${separator}${name}`);
               }
-              for (const entry of entries) {
-                if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
-                if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) {
-                  const path = `${candidate}${separator}${entry.name}`;
-                  addCandidate(path);
-                  if (wantDir && entry.type === "directory") knownDirectories.add(path);
+              let selected = matched.get(entries);
+              if (!selected) {
+                scratch.reserveBytes(64);
+                selected = [];
+                for (const entry of entries) {
+                  if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
+                  if (entry.name !== "." && entry.name !== ".." && await (state.dotglob || !entry.name.startsWith(".") ? matches : matchesDot!)(await patternText(entry.name, byteLocale(state.variables), work))) {
+                    scratch.reserveBytes(8);
+                    selected.push(entry);
+                  }
                 }
+                matched.set(entries, selected);
+              }
+              for (const entry of selected) {
+                const pending = stringCheckpoint(work);
+                if (pending) await pending;
+                const path = `${candidate}${separator}${entry.name}`;
+                addCandidate(path);
+                if (wantDir && entry.type === "directory") knownDirectories.add(path);
               }
               readFailed = false;
             } finally {
@@ -14238,8 +14272,19 @@ export class Runtime {
         remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
       await this.sortGlob(found, state, sortingWork, sizes);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
+      expansionFailed = false;
       return found.length ? found : state.nullglob ? [] : [value];
     } finally { scratch.close(); }
+    } finally {
+      try {
+        const results = await Promise.allSettled([...resolved.values()].map(async directory => {
+          try { if (directory.owned) directory.entries[Symbol.dispose](); }
+          finally { await directory.directory.forget(); }
+        }));
+        const failure = results.find(result => result.status === "rejected");
+        if (!expansionFailed && failure?.status === "rejected") throwCleanupFailures([failure.reason]);
+      } finally { retained.close(); }
+    }
   }
 }
 Object.assign(Budget.prototype, {

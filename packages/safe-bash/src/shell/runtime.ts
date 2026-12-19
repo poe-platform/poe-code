@@ -2259,16 +2259,24 @@ class CdLookup {
         throw error;
       }
     };
+    const misses = new Map<string, number>();
     let failed = false;
     try {
       for (const component of search?.components ?? []) {
         // Absolute entries cannot change with cwd; reuse only this search's stable misses.
         if (cdpath![component.start] === "/" && exhaustedRevision !== undefined && exhaustedRevision === this.paths.revision) continue;
+        const value = cdpath!.slice(component.start, component.end);
+        const revision = value.startsWith("/") ? this.paths.revision : undefined;
+        if (revision !== undefined && misses.get(value) === revision) {
+          await this.charge(1);
+          continue;
+        }
         try {
-          return await probe(cdpath!.slice(component.start, component.end), component.bytes);
+          return await probe(value, component.bytes);
         } catch (error) {
           this.signal.throwIfAborted();
           if (!(error instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) throw error;
+          if (revision !== undefined && revision === this.paths.revision) misses.set(value, revision);
         }
       }
       return await probe("", 0);

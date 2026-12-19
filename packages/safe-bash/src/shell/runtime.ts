@@ -13889,7 +13889,7 @@ export class Runtime {
       const slice = (start: number, end: number): string => {
         if (start === 0 && end === text.length) return text;
         scratch?.reserve((end - start) * 2, 0);
-        return text.slice(start, end);};
+        return sliceScalarString(text, start, end);};
       let start = 0;
       for (let index = 0; index < text.length;) {
         const point = text.codePointAt(index)!;

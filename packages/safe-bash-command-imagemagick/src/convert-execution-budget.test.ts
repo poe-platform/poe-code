@@ -83,11 +83,82 @@ for (const [name, fixture] of [["64x64 PPM flip", ppm(64)], ["256x256 PPM flip",
   });
 }
 
-test("direct convert still enforces its local input allowance with an accepting owner", async () => {
+test("direct convert still enforces its local input allowance with accepting owners", async () => {
   const fixture = ppm(64), run = await invocation(fixture), checkBudget = vi.fn();
-  await expect(createConvertCommand({ limits: { maxInputBytes: Math.floor(fixture.input.length / 2) } }).execute({ ...run.context, checkBudget })).rejects.toThrow();
+  let live = 0;
+  await expect(createConvertCommand({ limits: { maxInputBytes: Math.floor(fixture.input.length / 2) } }).execute({ ...run.context, checkBudget,
+    memoryBudget: { reserve(bytes) { live += bytes; return () => { live -= bytes; }; } },
+  })).rejects.toThrow("input byte limit");
+  expect(live).toBe(0);
   expect(checkBudget).toHaveBeenCalled();
   await expect(readFuseFile(run.context.fs, fixture.output)).rejects.toMatchObject({ code: "ENOENT" });
   expect(run.stdout).not.toHaveBeenCalled();
   expect(run.stderr).not.toHaveBeenCalled();
 });
+
+for (const [name, fixture, prefix] of [
+  ["PPM flip", ppm(64), []],
+  ["unsigned FITS", fits(24, 16), []],
+  ["single benchmark", ppm(64), ["-bench", "1"]],
+  ["repeated benchmark", ppm(64), ["-bench", "3"]],
+] as const) {
+  test(`direct convert balances caller memory for ${name}`, async () => {
+    const run = await invocation(fixture), inputCheck = vi.fn();
+    const args = createCommandArguments([...prefix, ...fixture.args]).args;
+    const iterations = prefix[1] === "3" ? 3 : 1;
+    let live = 0, peak = 0, reservations = 0;
+    const memoryBudget = { reserve(bytes: number) {
+      expect(bytes).toBeGreaterThan(0);
+      if (live + bytes > 8 * 1024 * 1024) throw new Error("finite memory allowance exceeded");
+      live += bytes;
+      peak = Math.max(peak, live);
+      reservations++;
+      let released = false;
+      return () => { expect(released).toBe(false); released = true; live -= bytes; };
+    } };
+    expect(await createConvertCommand().execute({ ...run.context, args, memoryBudget,
+      inputBudget: { maxBytes: fixture.input.length * iterations, check: inputCheck },
+    })).toEqual({ exitCode: 0 });
+    expect(peak).toBeGreaterThan(0);
+    expect(live).toBe(0);
+    expect(await readFuseFile(run.context.fs, fixture.output)).toEqual(fixture.expected);
+
+    const control = await invocation(fixture), controlInputCheck = vi.fn();
+    expect(await createConvertCommand().execute({ ...control.context,
+      args,
+      inputBudget: { maxBytes: fixture.input.length * iterations, check: controlInputCheck },
+    })).toEqual({ exitCode: 0 });
+    expect(inputCheck.mock.calls).toEqual(controlInputCheck.mock.calls);
+    expect(await readFuseFile(control.context.fs, fixture.output)).toEqual(fixture.expected);
+
+    for (const outcome of ["refusal", "cancellation"] as const) {
+      for (const stop of new Set([1, Math.ceil(reservations / 2), reservations])) {
+        const rejected = await invocation(fixture), controller = new AbortController();
+        const reason = new Error(outcome);
+        let calls = 0, retained = 0;
+        await expect(createConvertCommand().execute({ ...rejected.context,
+          args, signal: controller.signal,
+          memoryBudget: { reserve(bytes) {
+            if (++calls === stop) {
+              if (outcome === "refusal") throw reason;
+              controller.abort(reason);
+            }
+            retained += bytes;
+            return () => { retained -= bytes; };
+          } },
+        })).rejects.toBe(reason);
+        expect(calls).toBeGreaterThanOrEqual(stop);
+        expect(retained).toBe(0);
+        // Later benchmark iterations can leave the completed earlier result.
+        if (prefix[1] === "3" && stop > reservations / 3) {
+          expect(await readFuseFile(rejected.context.fs, fixture.output)).toEqual(fixture.expected);
+        } else {
+          await expect(readFuseFile(rejected.context.fs, fixture.output)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+        expect(await readFuseFile(rejected.context.fs, fixture.args[0]!)).toEqual(fixture.input);
+        expect(rejected.stdout).not.toHaveBeenCalled();
+        expect(rejected.stderr).not.toHaveBeenCalled();
+      }
+    }
+  });
+}

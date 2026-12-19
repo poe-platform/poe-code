@@ -296,6 +296,17 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
       rawName = "sBIT"; name = "SignificantBits"; raw = data;
       value = Array.from(data, byte => String(byte)).join(" ");
     }
+    if (type === "oFFs") {
+      if (size !== 9) throw new Error("Invalid PNG oFFs length");
+      // Two uint32 values and their unit label take at most 32 characters.
+      resources.admit("decoded", 64);
+      resources.admit("retained", 512);
+      resources.admit("work", 64);
+      rawName = "oFFs"; name = "ImageOffset"; raw = data;
+      // PNG.pm uses ValueConv, so numeric output retains the unit label.
+      value = view.getUint32(offset + 8) + ", " + view.getUint32(offset + 12)
+        + (data[8] ? " (microns)" : " (pixels)");
+    }
     if (type === "gAMA" && !stripMetadata) {
       if (size !== 4) throw new Error("Invalid PNG gAMA length");
       // The uint32 reciprocal has at most 11 characters, including rounding.

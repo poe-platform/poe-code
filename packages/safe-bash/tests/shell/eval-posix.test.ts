@@ -11,7 +11,7 @@ for (const [name, source, stdout, exitCode, syntaxError] of [
   ["condition", "set -o posix; if eval 'if'; then echo caught; fi; echo published", "", 2, true],
   ["negation", "set -o posix; ! eval 'if'; echo published", "", 2, true],
   ["builtin eval", "set -o posix; builtin eval 'if' || echo caught; echo published", "", 2, true],
-  ["uncached parser", "set -o posix; shopt -s expand_aliases; eval 'if' || echo caught; echo published", "", 2, true],
+  ["uncached parser", "set -o posix; shopt -s expand_aliases; alias unused=echo; eval 'if' || echo caught; echo published", "", 2, true],
   ["ordinary failure", "set -o posix; eval false || echo caught; echo published", "caught\npublished\n", 0, false],
   ["ordinary status 2", "set -o posix; eval '(exit 2)' || echo caught; echo published", "caught\npublished\n", 0, false],
   ["command eval", "set -o posix; command eval 'if' || echo caught; echo published", "caught\npublished\n", 0, true],

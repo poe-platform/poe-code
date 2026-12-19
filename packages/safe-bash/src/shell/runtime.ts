@@ -8796,7 +8796,7 @@ export class Runtime {
   }
   async runCurrentText(source: string, state: State, io: IO, fatalSyntax: boolean, syntaxName?: string, byteSource = false, includeSyntaxContext = true, sourceValues?: OwnedShellSource["values"]): Promise<number> {
     let firstUnit: ParsedEvalUnit | undefined;
-    if (!state.verbose && !state.expand_aliases && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax)) {
+    if (!state.verbose && (!state.expand_aliases || !state.aliases?.size) && !sourceValues && !byteSource && isDefaultShellSyntax(state.extensions?.syntax)) {
       try {
         const cachedUnit = getOrParseEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob);
         if (cachedUnit.lineIndex === undefined) {

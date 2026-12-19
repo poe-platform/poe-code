@@ -82,13 +82,24 @@ function parseAu(bytes: Uint8Array, options: ParseMediaOptions = {}) {
     doc = { ...doc, duration, durationSeconds: duration / track.timescale, tracks: [{ ...track, duration }] };
   }
   const metadata = { ...doc.metadata };
-  const annotation = new TextDecoder().decode(bytes.subarray(24, offset)).split("\0")[0]!;
-  for (const line of annotation.split("\n")) {
-    const separator = line.indexOf("=");
-    const key = line.slice(0, separator).toLowerCase();
-    if (separator >= 0 && (key === "title" || key === "artist" || key === "album" || key === "track" || key === "genre")) {
-      metadata[key === "track" ? "trackNumber" : key] = line.slice(separator + 1);
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let start = 24;
+  let key: string | undefined;
+  // LF ends a value, but remains part of a pending key until '='.
+  for (let i = start; i < offset; i++) {
+    if ((i & 4095) === 0) budget.checkCpu();
+    const byte = bytes[i]!;
+    if (key === undefined && byte === 61) {
+      key = decoder.decode(bytes.subarray(start, i)).toLowerCase();
+      start = i + 1;
+    } else if (key !== undefined && (byte === 0 || byte === 10)) {
+      if (key === "title" || key === "artist" || key === "album" || key === "track" || key === "genre") {
+        metadata[key === "track" ? "trackNumber" : key] = decoder.decode(bytes.subarray(start, i));
+      }
+      key = undefined;
+      start = i + 1;
     }
+    if (byte === 0) break;
   }
   return { ...doc, metadata, containerFormat: "au", byteLength: bytes.length };
 }

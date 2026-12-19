@@ -23,3 +23,25 @@ it("pads 16-bit grayscale through the published sips plugin without shifting sam
     assert.deepEqual(await readFuseFile(fs, "/in.png"), input);
   } finally { await shell.dispose(); }
 });
+
+it("keeps PNG16 low bits through odd centered crops and padding in the published plugin", async () => {
+  const data16 = Uint16Array.from({ length: 10 * 10 * 4 }, (_, index) => {
+    const pixel = Math.floor(index / 4);
+    return [2570 * (pixel % 10) + 101, 2570 * Math.floor(pixel / 10) + 101, 12951, 65535][index % 4]!;
+  });
+  const input = encodeImage({ width: 10, height: 10, format: "png", space: "rgb16", channels: 3, depth: "ushort", density: 72,
+    hasAlpha: false, data16, data: Uint8Array.from(data16, value => Math.round(value / 257)) }, {}).data;
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs }).use(sipsCommands());
+  try {
+    await writeFuseFile(fs, "/in.png", input);
+    assert.partialDeepStrictEqual(await shell.exec("sips -c 5 5 /in.png --out /crop.png; sips -p 13 13 /in.png --out /pad.png"), { exitCode: 0, stderr: "" });
+    const crop = decodeImage(await readFuseFile(fs, "/crop.png"));
+    assert.partialDeepStrictEqual(crop, { width: 5, height: 5, depth: "ushort" });
+    assert.deepEqual(crop.data16!.slice(0, 4), Uint16Array.of(6526, 6526, 12951, 65535));
+    const pad = decodeImage(await readFuseFile(fs, "/pad.png"));
+    assert.partialDeepStrictEqual(pad, { width: 13, height: 13, depth: "ushort" });
+    const center = (6 * 13 + 6) * 4;
+    assert.deepEqual(pad.data16!.slice(center, center + 4), Uint16Array.of(11666, 11666, 12951, 65535));
+    assert.deepEqual(await readFuseFile(fs, "/in.png"), input);
+  } finally { await shell.dispose(); }
+});

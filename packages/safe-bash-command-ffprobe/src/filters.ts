@@ -52,14 +52,14 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "hstack", "vstack", "xstack",
   ],
   "N->N": [
-    "concat",
+    "astreamselect", "concat",
   ],
   "AA->A": [
     "acrossfade", "amultiply", "anlmf", "anlms", "axcorrelate", "sidechaincompress",
     "sidechaingate",
   ],
   "N->A": [
-    "amerge", "amix", "astreamselect", "headphone", "join",
+    "amerge", "amix", "headphone", "join",
   ],
   "A->N": [
     "asegment", "asplit", "channelsplit",
@@ -82,5 +82,5 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
 export const audioGraphFilterNames: ReadonlySet<string> = new Set([
   ...Object.entries(mediaFilters).filter(([signature]) => signature.startsWith("A") && signature !== "A->V" || signature === "N->A")
     .flatMap(([, names]) => names),
-  "concat"
+  ...mediaFilters["N->N"]!
 ]);

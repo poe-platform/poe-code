@@ -413,6 +413,7 @@ Limits:
           context.signal.throwIfAborted();
           let tags: readonly MetadataTag[] = [];
           try {
+            if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
             const { path, original, bytes } = await acquire(file);
             if (!bytes.length) throw new Error("File is empty");
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();

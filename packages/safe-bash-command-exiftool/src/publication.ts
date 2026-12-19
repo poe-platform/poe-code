@@ -8,6 +8,8 @@ import { FsError } from "safe-bash-contracts/errors";
 export class Publication {
   readonly #context: CommandContext;
   readonly #pending = new Set<Promise<unknown>>();
+  readonly #sequence = { file: -1, directory: -1 };
+  readonly #directorySequences = new Map<string, number>();
   #closed = false;
   #cleanupFailure: {reason: unknown} | undefined;
   #closing: Promise<void> | undefined;
@@ -27,13 +29,21 @@ export class Publication {
     this.#closing = Promise.allSettled([...this.#pending]).then(() => {if (this.#cleanupFailure) throw this.#cleanupFailure.reason;});
     return this.#closing;
   }
+  nextFile(file: string, resources: Resources): void {
+    resources.admit("work", file.length + 1);
+    resources.admit("retained", file.length * 2 + 64);
+    const directory = file.slice(0, file.lastIndexOf("/") + 1);
+    this.#sequence.file++;
+    this.#sequence.directory = (this.#directorySequences.get(directory) ?? -1) + 1;
+    this.#directorySequences.set(directory, this.#sequence.directory);
+  }
   async output(format: string, file: string, bytes: Uint8Array, resources: Resources, mtimeNs?: bigint): Promise<number> {
     return this.track(async () => {
       const { fs, signal, cwd } = this.#context;
       let directories = 0;
       for (let copy = 0; ; copy++) {
         await yieldTurn(signal);
-        const formatted = outputPath(format, file, copy, resources);
+        const formatted = outputPath(format, file, copy, resources, this.#sequence);
         let path = virtualPath(cwd, formatted.path, resources);
         let directory = formatted.path.endsWith("/");
         try { directory ||= (await statFusePath(fs, path, { signal, followFinal: false })).type === "directory"; }

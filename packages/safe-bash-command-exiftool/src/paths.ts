@@ -16,7 +16,7 @@ export function virtualPath(cwd: string, input: string, resources: Resources): s
 }
 
 /** Filename substitutions only; no tag expressions or host path access. */
-export function outputPath(format: string, file: string, copy: number, resources: Resources): { path: string; numbered: boolean } {
+export function outputPath(format: string, file: string, copy: number, resources: Resources, sequence = { file: 0, directory: 0 }): { path: string; numbered: boolean } {
   resources.admit("work", format.length + file.length);
   resources.admit("retained", (format.length + file.length) * 4);
   const slash = file.lastIndexOf("/");
@@ -39,10 +39,19 @@ export function outputPath(format: string, file: string, copy: number, resources
     const width = widthText ? Number(widthText) : undefined, offset = Number(offsetText);
     if (width !== undefined && !Number.isSafeInteger(width) || !Number.isSafeInteger(offset)) throw new RangeError("ExifTool filename format width exceeds supported address space");
     let value: string;
-    if (code === "c") {
-      numbered = true;
-      const number = copy + (modifier === "n" ? 1 : 0);
-      const padding = Math.max(width ?? 0, offset);
+    if (code === "c" || code === "C") {
+      let number = copy;
+      if (code === "C") {
+        const counter = sign === "-" ? "directory" : "file";
+        if (separator === ":") {
+          numbered = true;
+          if (copy) sequence[counter]++;
+        }
+        number = (width ?? 0) + sequence[counter];
+      } else numbered = true;
+      if (modifier === "n") number++;
+      if (!Number.isSafeInteger(number)) throw new RangeError("ExifTool filename sequence exceeds supported address space");
+      const padding = code === "C" ? offset : Math.max(width ?? 0, offset);
       resources.admit("retained", padding * 4 + 64);
       resources.admit("work", padding + 64);
       value = String(number);
@@ -51,7 +60,7 @@ export function outputPath(format: string, file: string, copy: number, resources
         let remaining = number;
         do { value = String.fromCharCode((modifier === "l" ? 97 : 65) + remaining % 26) + value; remaining = Math.floor(remaining / 26) - 1; } while (remaining >= 0);
       }
-      value = copy || separator ? (sign === "-" ? "-" : sign === "+" ? "_" : "") + value.padStart(padding, modifier === "l" ? "a" : modifier === "u" ? "A" : "0") : "";
+      value = code === "C" || copy || separator ? (code === "C" ? "" : sign === "-" ? "-" : sign === "+" ? "_" : "") + value.padStart(padding, modifier === "l" ? "a" : modifier === "u" ? "A" : "0") : "";
     } else {
       if (!Object.hasOwn(values, code) || modifier === "n") throw new Error("Unsupported ExifTool filename format: %" + code);
       value = values[code]!;

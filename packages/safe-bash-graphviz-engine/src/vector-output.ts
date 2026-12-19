@@ -150,7 +150,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
   const add = (
     attributes: Attributes,
     label: string,
-    shape: "rect" | "poly",
+    shape: "rect" | "poly" | "circle",
     points: number[][],
     nodeName = label
   ) => {
@@ -193,6 +193,16 @@ export function imageMap(graph: GraphLayout, format: string): string {
         node.id
       );
     else if (["ellipse", "oval", "circle", "doublecircle"].includes(shape)) {
+      if (!rectangles && node.width === node.height) {
+        add(
+          node.attributes,
+          node.attributes.label ?? node.id,
+          "circle",
+          [[node.x, node.y, node.width / 2]],
+          node.id
+        );
+        continue;
+      }
       const points = Array.from({ length: 20 }, (_, i) => [
         node.x + (node.width / 2) * Math.cos((i * Math.PI) / 10),
         node.y + (node.height / 2) * Math.sin((i * Math.PI) / 10)

@@ -152,6 +152,66 @@ test.each(["json0", "dot_json", "xdot_json", "ps", "cmapx", "imap"])(
   }
 );
 
+// Graphviz 16.1.3 (@viz-js/viz 3.32.0) records circle maps as cx,cy,r
+// in both client maps and imap, including the outer ring of doublecircle.
+test.each(["cmap", "cmapx", "imap"])(
+  "%s uses native circle regions and keeps noncircular ellipses as polygons",
+  async (format) => {
+    for (const shape of ["circle", "doublecircle", "ellipse", "oval"]) {
+      const source = `digraph Places { dpi=72; a [shape=${shape},fixedsize=true,width=1,height=1,URL="/a"] }`;
+      const result = await run(format, source);
+      expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+      const rectangle = await run("cmapx_np", source);
+      const [left, top, right, bottom] = rectangle.output
+        .split('coords="')[1]!
+        .split('"')[0]!
+        .split(",")
+        .map(Number);
+      const coords = `${(left! + right!) / 2},${(top! + bottom!) / 2},36`;
+      if (format === "imap") expect(result.output).toBe(`base referer\ncircle /a ${coords}\n`);
+      else {
+        expect(result.output).toContain('shape="circle"');
+        expect(result.output).toContain(`coords="${coords}"`);
+      }
+    }
+    for (const shape of ["ellipse", "oval"]) {
+      const result = await run(
+        format,
+        `graph { a [shape=${shape},width=1,height=0.5,fixedsize=true,URL="/a"] }`
+      );
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.output).toContain(format === "imap" ? "poly /a " : 'shape="poly"');
+    }
+  }
+);
+
+test.each(["cmapx_np", "imap_np", "ismap"])("%s keeps circles rectangular", async (format) => {
+  const result = await run(format, 'graph { a [shape=doublecircle,URL="/a"] }');
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.output).toContain(
+    format === "cmapx_np" ? 'shape="rect"' : format === "ismap" ? "rectangle " : "rect "
+  );
+  expect(result.output).not.toContain("circle");
+});
+
+test("circle centers and outer radii follow DPI and size scaling", async () => {
+  const coords = (text: string) => text.split('coords="')[1]!.split('"')[0]!.split(",").map(Number);
+  const source =
+    'graph { dpi=72; a [shape=doublecircle,fixedsize=true,width=1,height=1,URL="/a"] }';
+  const normal = coords((await run("cmapx", source)).output);
+  expect(normal).toHaveLength(3);
+  for (const attributes of ["dpi=144", 'dpi=72; size="4,4!"', 'dpi=72; size="0.5,0.5"']) {
+    const scaledSource = source.replace("dpi=72", attributes);
+    const scaled = coords((await run("cmapx", scaledSource)).output);
+    const [left, top, right, bottom] = coords((await run("cmapx_np", scaledSource)).output);
+    expect(scaled).toHaveLength(3);
+    const expected = [(left! + right!) / 2, (top! + bottom!) / 2, (right! - left!) / 2];
+    scaled.forEach((value, i) => expect(Math.abs(value - expected[i]!)).toBeLessThanOrEqual(1));
+    if (attributes === "dpi=144")
+      scaled.forEach((value, i) => expect(Math.abs(value - normal[i]! * 2)).toBeLessThanOrEqual(1));
+  }
+});
+
 test("unknown output formats still fail without touching destinations", async () => {
   expect(await run("unknown")).toMatchObject({
     exitCode: 1,

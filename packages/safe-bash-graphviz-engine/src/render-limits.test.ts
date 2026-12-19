@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { parseDot, renderGraph, settings } from "./index.js";
 
-const source = 'digraph { a [label="é🦋"]; a -> b }';
+const source = 'digraph { a [shape=circle,URL="/a",label="é🦋"]; a -> b }';
 const formats = [
   "svg",
   "canon",

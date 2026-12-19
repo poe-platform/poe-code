@@ -37,6 +37,8 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
+Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.
+
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
 Lossy WebP accepts `preprocessing: 2` for deterministic color-conversion dithering (default 0); bit 4 selects sharp YUV conversion, which takes precedence over dithering.
 Lossy WebP accepts `filterStrength` (0–100, default 60); use 0 to disable deblocking.

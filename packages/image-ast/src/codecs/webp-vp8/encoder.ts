@@ -18,6 +18,7 @@ export interface VP8EncodeOptions {
     effort?: number;
     filterSharpness?: number;
     filterType?: 0 | 1;
+    partitionLimit?: number;
     filterStrength?: number;
     smartSubsample?: boolean;
     dithering?: number;
@@ -36,6 +37,13 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
         throw new RangeError("WebP filter sharpness must be an integer from 0 to 7");
     const filterType = options.filterType ?? 1;
     if (filterType !== 0 && filterType !== 1) throw new RangeError("WebP filter type must be 0 or 1");
+    const partitionLimit = options.partitionLimit ?? 0;
+    if (!Number.isInteger(partitionLimit) || partitionLimit < 0 || partitionLimit > 100)
+        throw new RangeError("WebP partition limit must be an integer from 0 to 100");
+    // libwebp's quadratic budget for mode bits in partition 0 (not token partitions).
+    const maxI4HeaderBits = 256 * ((100 - partitionLimit) / 100) ** 2;
+    // All supported luma modes are DC, so each 4x4 mode has DC neighbors.
+    const i4HeaderBits = -16 * Math.log2(231 / 256);
     const filterStrength = options.filterStrength ?? 60;
     if (!Number.isInteger(filterStrength) || filterStrength < 0 || filterStrength > 100)
         throw new RangeError("WebP filter strength must be an integer from 0 to 100");
@@ -99,6 +107,11 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const uLevels = new Int16Array(4 * 16);
     const vLevels = new Int16Array(4 * 16);
     const y2Levels = new Int16Array(16);
+    const i4Block = new Uint8Array(BPS * 17);
+    const i4Levels = new Int16Array(16);
+    const i4Residual = new Int16Array(16);
+    const i4Quant = new Int16Array(256);
+    const i4Nzs = new Uint8Array(16);
     for (let my = 0; my < mbH; my++) {
         let leftNzY = 0;
         let leftNzU = 0;
@@ -149,20 +162,60 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
             reconstructY16(y2Levels, yLevels, yPred, Yrec, mbW * 16, mx, my);
             reconstructChroma(uLevels, uPred, Urec, mbW * 8, mx, my);
             reconstructChroma(vLevels, vPred, Vrec, mbW * 8, mx, my);
-            bw.writeBit(145, 1);
-            putI16Mode(bw, I16_DC_PRED);
+            let useI4 = false;
+            if (i4HeaderBits <= maxI4HeaderBits) {
+                i4Block.set(yBlock);
+                // VP8's unavailable 4x4 neighbors differ from 16x16 DC's 128.
+                if (my === 0) i4Block.fill(127, 1, 17);
+                if (mx === 0) for (let y = 1; y <= 16; y++) i4Block[y * BPS] = 129;
+                let distortion4 = 0, distortion16 = 0;
+                for (let by = 0; by < 4; by++) for (let bx = 0; bx < 4; bx++) {
+                    const at = (by * 4 + 1) * BPS + bx * 4 + 1;
+                    let sum = 4;
+                    for (let i = 0; i < 4; i++) sum += i4Block[at - BPS + i]! + i4Block[at + i * BPS - 1]!;
+                    const pred = sum >> 3;
+                    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+                        i4Residual[y * 4 + x] = yBlock[at + y * BPS + x]! - pred;
+                        i4Block[at + y * BPS + x] = pred;
+                    }
+                    fdct4x4Int16(i4Residual, 0, 4, i4Levels);
+                    const block = by * 4 + bx;
+                    i4Nzs[block] = quantizeBlock(i4Levels, 0, i4Quant, block * 16, y1Dc, y1Ac) ? 1 : 0;
+                    idct4x4Add(i4Levels, i4Block, BPS, at);
+                    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+                        const source = yBlock[at + y * BPS + x]!;
+                        distortion4 += (source - i4Block[at + y * BPS + x]!) ** 2;
+                        distortion16 += (source - Yrec[(my * 16 + by * 4 + y) * mbW * 16 + mx * 16 + bx * 4 + x]!) ** 2;
+                    }
+                }
+                // Compare reconstructed distortion and estimated coefficient bits.
+                const lambda = Math.max(1, y1Ac * y1Ac / 128);
+                useI4 = distortion4 + lambda * (coefficientCost(i4Quant) + i4HeaderBits)
+                    < distortion16 + lambda * (coefficientCost(yQuant) + coefficientCost(y2Quant));
+                if (useI4) {
+                    yQuant.set(i4Quant);
+                    yNzs.set(i4Nzs);
+                    for (let y = 0; y < 16; y++) Yrec.set(i4Block.subarray((y + 1) * BPS + 1, (y + 1) * BPS + 17), (my * 16 + y) * mbW * 16 + mx * 16);
+                }
+            }
+            bw.writeBit(145, useI4 ? 0 : 1);
+            if (useI4) {
+                for (let block = 0; block < 16; block++) bw.writeBit(231, 0);
+            } else putI16Mode(bw, I16_DC_PRED);
             putUVMode(bw, I16_DC_PRED);
             const ctxY2 = topNzDc[mx]! + leftNzDc;
-            putBlockCoeffs(tokens, probabilities, sampled, y2Quant, BLOCK_TYPE_Y2, ctxY2, 0, y2Nz);
-            const y2NzFlag = y2Nz ? 1 : 0;
-            topNzDc[mx]! = leftNzDc = y2NzFlag;
+            if (!useI4) {
+                putBlockCoeffs(tokens, probabilities, sampled, y2Quant, BLOCK_TYPE_Y2, ctxY2, 0, y2Nz);
+                const y2NzFlag = y2Nz ? 1 : 0;
+                topNzDc[mx]! = leftNzDc = y2NzFlag;
+            }
             for (let by = 0; by < 4; by++) {
                 let l = (leftNzY >>> by) & 1;
                 for (let bx = 0; bx < 4; bx++) {
                     const bIdx = by * 4 + bx;
                     const ctx = l + topNzY[mx * 4 + bx]!;
                     const blockNz = yNzs[bIdx]!;
-                    putBlockCoeffs(tokens, probabilities, sampled, yQuant, BLOCK_TYPE_Y_AFTER_Y2, ctx, bIdx * 16, !!blockNz, 1);
+                    putBlockCoeffs(tokens, probabilities, sampled, yQuant, useI4 ? 3 : BLOCK_TYPE_Y_AFTER_Y2, ctx, bIdx * 16, !!blockNz, useI4 ? 0 : 1);
                     l = blockNz;
                     topNzY[mx * 4 + bx]! = blockNz;
                 }
@@ -230,6 +283,11 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
         return optimized.length < out.length ? optimized : out;
     }
     return out;
+}
+function coefficientCost(levels: Int16Array): number {
+    let bits = 0;
+    for (const level of levels) if (level) bits += 2 + Math.log2(1 + Math.abs(level));
+    return bits;
 }
 function rgbToYuv420(rgba: Uint8Array, width: number, height: number, paddedW: number, paddedH: number, Y: Uint8Array, U: Uint8Array, V: Uint8Array, dithering: number): void {
     const random = dithering > 0 ? createDither(dithering) : undefined;

@@ -2113,7 +2113,7 @@ export class SharpInstance extends Duplex {
     return this;
   }
 
-  webp(options?: { readonly preprocessing?: number; readonly filterStrength?: number; readonly filterType?: 0 | 1; readonly filterSharpness?: number; readonly smartSubsample?: boolean; readonly alphaCompression?: 0 | 1; readonly alphaQuality?: number; readonly effort?: number; readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
+  webp(options?: { readonly preprocessing?: number; readonly partitionLimit?: number; readonly filterStrength?: number; readonly filterType?: 0 | 1; readonly filterSharpness?: number; readonly smartSubsample?: boolean; readonly alphaCompression?: 0 | 1; readonly alphaQuality?: number; readonly effort?: number; readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
     this.validateQuality(options?.quality);
     const anyOpts = options as Record<string, unknown> | undefined;
     for (const [k, label] of [
@@ -2155,6 +2155,7 @@ export class SharpInstance extends Duplex {
       ...(options?.alphaCompression === undefined ? {} : { alphaCompression: options.alphaCompression }),
       ...(options?.filterSharpness === undefined ? {} : { filterSharpness: options.filterSharpness }),
       ...(options?.filterType === undefined ? {} : { filterType: options.filterType }),
+      ...(options?.partitionLimit === undefined ? {} : { partitionLimit: options.partitionLimit }),
       ...(options?.filterStrength === undefined ? {} : { filterStrength: options.filterStrength }),
       ...(options?.preprocessing === undefined ? {} : { preprocessing: options?.preprocessing }),
       ...(options?.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),

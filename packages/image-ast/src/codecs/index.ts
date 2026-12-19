@@ -633,6 +633,7 @@ export function encodeImage(
         ...(options.alphaCompression === undefined ? {} : { alphaCompression: options.alphaCompression }),
         ...(options.filterSharpness === undefined ? {} : { filterSharpness: options.filterSharpness }),
         ...(options.filterType === undefined ? {} : { filterType: options.filterType }),
+        ...(options.partitionLimit === undefined ? {} : { partitionLimit: options.partitionLimit }),
         ...(options.filterStrength === undefined ? {} : { filterStrength: options.filterStrength }),
         ...(options.preprocessing === undefined ? {} : { preprocessing: options.preprocessing }),
         ...(options.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),

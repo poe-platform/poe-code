@@ -3621,7 +3621,7 @@ async function applyVideoFilterChain(
       }
       const parts = (size ?? (height === undefined ? width : undefined))?.toLowerCase().split("x");
       const validSize = parts?.length === 2 && parts.every(part => part.length > 0 && Array.from(part).every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(part)) && Number(part) > 0);
-      if (size !== undefined && !validSize) throw new Error("scale: invalid size");
+      if (parts !== undefined && !validSize) throw new Error("scale: invalid size");
       if (validSize) {
         wSpec = parts[0]!;
         hSpec = parts[1]!;

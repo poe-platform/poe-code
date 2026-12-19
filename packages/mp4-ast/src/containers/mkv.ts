@@ -8,6 +8,7 @@ import { rawAudioAsts } from "./raw-audio.js";
 import { demuxVorbisTrack } from "../vorbis.js";
 import { decodeH264Samples } from "../h264.js";
 import { h264FieldOrderSteps } from "../h264-field-order.js";
+import { vp9KeyframeInfo } from "../vp9.js";
 import { readVint, writeVintSize } from "./ebml.js";
 import {
   BinaryWriter,
@@ -754,6 +755,16 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       : info.codecId === "V_QUICKTIME" && info.codecPrivate && info.codecPrivate.length >= 21
         ? String.fromCharCode(...info.codecPrivate.subarray(4, 8))
       : info.codecTagString ?? "\0\0\0\0";
+    let pixFmt = type === "video" ? "yuv420p" : undefined;
+    if (codecName === "vp9") {
+      for (const sample of rawSamples) {
+        budget.checkCpu();
+        const info = vp9KeyframeInfo(sample.data);
+        if (!info) continue;
+        pixFmt = info.pixFmt;
+        break;
+      }
+    }
     const desc: MediaCodecDescription = {
       formatFourCC,
       codecTagString,
@@ -771,7 +782,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       ...(info.rawColourBytes ? parseMkvColour(info.rawColourBytes) : {}),
       rawMkvColourBytes: info.rawColourBytes,
       rawMkvProjectionBytes: info.rawProjectionBytes,
-      pixFmt: type === "video" ? "yuv420p" : undefined,
+      pixFmt,
       sampleRate,
       channels,
       bitsPerSample: info.bitDepth ?? 16,

@@ -19,6 +19,39 @@ export function vp9PictureInfo(bytes: Uint8Array): Pick<MediaProbeFrame,
     interlaced_frame: 0, top_field_first: 0 };
 }
 
+// Keyframes carry color_config(); inter frames inherit it from the reference state.
+export function vp9KeyframeInfo(bytes: Uint8Array): {
+  profile: number; bitDepth: number; pixFmt: string;
+} | undefined {
+  if (bytes.length < 5) return undefined;
+  const bits = new BitReader(bytes);
+  if (bits.readBits(2) !== 2) return undefined;
+  const profile = bits.readBit() | (bits.readBit() << 1);
+  if (profile === 3 && bits.readBit() !== 0) return undefined;
+  if (bits.readBit() !== 0 || bits.readBit() !== 0) return undefined;
+  bits.readBits(2); // show_frame, error_resilient_mode
+  if (bits.readBits(24) !== 0x498342) return undefined;
+  const bitDepth = profile < 2 ? 8 : 10 + bits.readBit() * 2;
+  const colorSpace = bits.readBits(3);
+  let format = "yuv420p";
+  if (colorSpace === 7) {
+    if (profile !== 1 && profile !== 3) return undefined;
+    if (bits.bitsRemaining < 1 || bits.readBit() !== 0) return undefined;
+    format = "gbrp";
+  } else {
+    if (bits.bitsRemaining < 1) return undefined;
+    bits.readBit(); // color_range
+    if (profile === 1 || profile === 3) {
+      if (bits.bitsRemaining < 3) return undefined;
+      const subsamplingX = bits.readBit(), subsamplingY = bits.readBit();
+      if (bits.readBit() !== 0) return undefined;
+      format = subsamplingX ? subsamplingY ? "yuv420p" : "yuv422p"
+        : subsamplingY ? "yuv440p" : "yuv444p";
+    }
+  }
+  return { profile, bitDepth, pixFmt: `${format}${bitDepth === 8 ? "" : `${bitDepth}le`}` };
+}
+
 // VP9 levels by maximum luma sample rate and picture size, as used by FFmpeg.
 const levels = [
   [10, 829440, 36864], [11, 2764800, 73728],
@@ -37,16 +70,10 @@ export function vp9CodecString(track: MediaTrack): string {
   if (profile === undefined || bitDepth === undefined) {
     // WebM has no vpcC; the keyframe's uncompressed header carries these fields.
     for (const sample of track.samples) {
-      if (!sample.isKeyframe || sample.data.length < 5) continue;
-      const bits = new BitReader(sample.data);
-      if (bits.readBits(2) !== 2) continue;
-      const frameProfile = bits.readBit() | (bits.readBit() << 1);
-      if (frameProfile === 3 && bits.readBit() !== 0) continue;
-      if (bits.readBit() !== 0 || bits.readBit() !== 0) continue; // show_existing_frame, frame_type
-      bits.readBits(2); // show_frame, error_resilient_mode
-      if (bits.readBits(24) !== 0x498342) continue;
-      profile = frameProfile;
-      bitDepth = profile < 2 ? 8 : 10 + bits.readBit() * 2;
+      if (!sample.isKeyframe) continue;
+      const info = vp9KeyframeInfo(sample.data);
+      if (!info) continue;
+      ({ profile, bitDepth } = info);
       break;
     }
   }

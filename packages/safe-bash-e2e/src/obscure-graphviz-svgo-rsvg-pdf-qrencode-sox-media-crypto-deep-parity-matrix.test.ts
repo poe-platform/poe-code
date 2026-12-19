@@ -242,8 +242,8 @@ NEATO
           "2",
           "150",
           "32",
-          "Samples read:      300",
-          "Maximum amplitude: 0.501187",
+          "Samples read:               300",
+          "Maximum amplitude:     0.501187",
           "rc_nyq=1 rc_ovr=1",
           "",
         ].join("\n"),
@@ -672,8 +672,8 @@ DOT
         [
           "200",
           "0.100000",
-          "Num samples 200",
-          "Length s    0.100000",
+          "Num samples      200",
+          "Length s       0.100",
           "",
         ].join("\n"),
       );

@@ -115,9 +115,9 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
       metadata.colorTransfer = COLOR_TRANSFERS[reader.readU16BE()];
       metadata.colorSpace = H264_COLOR_SPACES[reader.readU16BE()];
       metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
-      if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)
-        metadata.pixFmt = ({ yuv420p: 'yuvj420p', yuv422p: 'yuvj422p', yuv444p: 'yuvj444p' } as Record<string, string>)[metadata.pixFmt] ?? metadata.pixFmt;
     }
+    if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)
+      metadata.pixFmt = ({ yuv420p: 'yuvj420p', yuv422p: 'yuvj422p', yuv444p: 'yuvj444p' } as Record<string, string>)[metadata.pixFmt] ?? metadata.pixFmt;
   } else if (state.kind === 'audio') {
     if (format === 'mp4a' && metadata.codecName === 'mp4a') { metadata.codecName = 'aac'; metadata.profile ??= 'LC'; }
     else {

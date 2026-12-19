@@ -72,7 +72,7 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
       const group = groups[namespace]!;
       resources.admit("decoded", value.length * 2);
       resources.admit("retained", value.length * 8 + 256);
-      const display = tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value;
+      const display = tag === "CreateDate" || tag === "ModifyDate" || tag === "MetadataDate" ? normalizeXmpDate(value) : value;
       xmp.push({ name: tag, rawName: tag, value: display, raw: new TextEncoder().encode(display), chunkType: "iTXt", index: xmp.length, instance: 0, offset: 0, group, ...(listValues && listValues.length > 1 ? { listValues } : {}) });
       if (namespace === dc && name === "rights") xmp.push({ ...xmp[xmp.length - 1]!, name: "Copyright" + suffix, rawName: "Copyright" + suffix, index: xmp.length });
     }

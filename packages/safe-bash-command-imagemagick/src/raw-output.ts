@@ -1,3 +1,4 @@
+import { encodeDpxImageSteps, encodeDpxFromStorage } from "./dpx-output.js";
 import { mpcHeader, mpcPixels, mpcStoredPixels } from "./mpc.js";
 import { encodeImage as encodeRaster, encodeStoredImage as encodeStoredRaster, type ImageFormat as RasterFormat, type OutputEncodeOptions as RasterOptions, type RgbaImage, type StoredRgbaImage, type ImageByteStorage, type OutputInfo } from "@poe-code/image-ast/portable";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -18,7 +19,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -71,6 +72,11 @@ function pgxEncoding(image: Pick<RgbaImage, "width" | "height" | "bitsPerSample"
     return { header, encoding: { format: "gray", netpbmDepth: depth, endian } as const };
 }
 
+export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "dpx") return { data: yield* encodeDpxImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    return encodeImage(image, options);
+}
+
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
@@ -103,6 +109,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data, format: "raw", channels: 4 };
     }
     const format = options.format;
+    if (format === "dpx") {
+        const steps = encodeDpxImageSteps(image, options);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    }
     if (format === "pgx") {
         const { header, encoding } = pgxEncoding(image, options);
         const pixels = encodeRawPixels(image, encoding, [0]);
@@ -335,6 +347,11 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
             const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
             for await (const chunk of encodeSgiFromStorage(frame, storage, signal)) { size += chunk.length; yield chunk; }
         }
+        return { format: "raw", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
+    }
+    if (options.format === "dpx") {
+        let size = 0;
+        for await (const chunk of encodeDpxFromStorage(image, storage, signal, options)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
     }
     if (options.format === "dcx") {

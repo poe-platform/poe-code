@@ -123,7 +123,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const custom = await names.get(await literal("docProps/custom.xml"));
     documentBlocks.docxCustomProperties = custom;
     if (custom) documentBlocks.documentCustomProperties = await retainDocxCustomProperties(storage, custom, context);
-    if (custom && documentBlocks.preserveTextCase) {
+    if (custom) {
       customProperties = new SpanMap(storage, signal);
       for await (const property of docxCustomProperties(storage, custom, context)) {
         const key = await retain(property.name);
@@ -471,8 +471,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
-  const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<import("./docx-body-fields.js").DocxDocumentField | undefined> => {
-    if (!documentBlocks?.preserveTextCase || property === undefined || !customProperties) return;
+  const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<Extract<import("./docx-body-fields.js").DocxDocumentField, {name: "user-defined"}> | undefined> => {
+    if (property === undefined || !customProperties) return;
     const record = await customProperties.get(await literal(property));
     if (!record) return;
     const {type, value} = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {type: string; value?: SofficeSnapshot};
@@ -524,7 +524,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
-          const custom = await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+          const custom = documentBlocks?.preserveTextCase ? await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))) : undefined;
           if (custom) {
             const previous = simpleDocument;
             simpleDocument = custom;
@@ -599,7 +599,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document;
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "separate" && fields.customProperty) {
+        if (type === "separate" && fields.customProperty && documentBlocks?.preserveTextCase) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
           if (custom) { fields.document = custom; fields.suppress = false; }
@@ -1307,6 +1307,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let hyperlinkEnd = -1;
               let style: DocxStoryStyle = {};
               let fontFamily: DocxFontFamily | undefined;
+              const marker = async (content: DocxStoryContent<SofficeSnapshot>, type: string | undefined, style?: DocxStoryStyle, fixed = false) => {
+                const property = type === "separate" ? content.customProperty : undefined;
+                const custom = property && await customField(property.property, 0, property.fixed);
+                content.marker(type, style, fixed, custom);
+                const part = content.parts.at(-1);
+                if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
+                // Story caches are page-bounded; compare against the shared retained
+                // property without loading an unbounded metadata value into memory.
+                const cache = new TextEncoder().encode(part.text), value = part.custom.value;
+                part.custom.fixed = !value || cache.length !== value.size;
+                for (let offset = 0; !part.custom.fixed && offset < cache.length; offset += 16384) {
+                  signal.throwIfAborted();
+                  const bytes = await storage.read(value!.position + offset, Math.min(16384, cache.length - offset));
+                  part.custom.fixed = !bytes.every((byte, index) => byte === cache[offset + index]);
+                }
+              };
               let root = false;
               for (let index = 0; index < story.count; index++) {
                 signal.throwIfAborted();
@@ -1316,7 +1332,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (token.kind === "end-name") {
                   const name = await story.name(token.range);
                   if (name === "r") style = {};
-                  if (name === "fldSimple") content.marker("end");
+                  if (name === "fldSimple") await marker(content, "end");
                   if (name === "p") content.endLine();
                   table.close(name);
                   continue;
@@ -1446,10 +1462,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                     }
                     if (name === "fldSimple") {
-                      content.marker("begin", style);
+                      await marker(content, "begin", style, ["1", "true", "on"].includes(await value(story, element, "fldLock") ?? ""));
                       content.instruction(await value(story, element, "instr") ?? "");
-                      content.marker("separate");
-                      if (element.open === element.end) content.marker("end");
+                      await marker(content, "separate");
+                      if (element.open === element.end) await marker(content, "end");
                       index = element.open;
                       break;
                     }
@@ -1503,7 +1519,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         else if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily, style.emphasis)};
                       }
                       if (name === "fldChar") {
-                        content.marker(await value(story, element, "fldCharType"), painted);
+                        await marker(content, await value(story, element, "fldCharType"), painted, ["1", "true", "on"].includes(await value(story, element, "fldLock") ?? ""));
                         index = element.end; break;
                       }
                       if (name === "noBreakHyphen" || name === "softHyphen") {

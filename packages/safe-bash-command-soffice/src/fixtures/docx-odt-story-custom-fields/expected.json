@@ -1,0 +1,636 @@
+[
+  {
+    "name": "text-header-simple",
+    "story": "header",
+    "inputSHA256": "ee94ecdb32fa1e0fe7efcae08ca39705cdd5d23ecf608e95f7fe7fac6e691e9d",
+    "odtSHA256": "04b91995a58f0f33b875b353e945f8c1f5e8e608ca0a9faf4467602ae49ca3ff",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name"
+    },
+    "cache": "Ada Lovelace",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: Ada Lovelace End.\n\n\nBody page one.",
+      "Decision: Ada Lovelace End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "text-footer-complex",
+    "story": "footer",
+    "inputSHA256": "3da94bb787998cc57ce3a8eadbe7e761a5616255aff88a4bc8ebda9a88b1dc11",
+    "odtSHA256": "359f9ce7ded649e07ca1914caa2bf9de81728d608c9ca9070ea9d2a8a09322e8",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name"
+    },
+    "cache": "Ada Lovelace",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: Ada Lovelace End.",
+      "Body page two.\n\n\n\n\n\nDecision: Ada Lovelace End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "integer-header-simple",
+    "story": "header",
+    "inputSHA256": "ebe6ef0be186b2ef6e01c71e39149aceccee45824abd63ebd9945ff3d09faa1c",
+    "odtSHA256": "c2e74e8826dfc660c2be45fbf995ec8e4f02ff9470d2906a0d76c45b29cb6193",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ContractCount",
+      "text:fixed": "true"
+    },
+    "cache": "42",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: 42 End.\n\n\nBody page one.",
+      "Decision: 42 End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "integer-footer-complex",
+    "story": "footer",
+    "inputSHA256": "751a271de80e2ea775d6a739e6817424aa99e5986502bebe22723b40c0bfac14",
+    "odtSHA256": "16afffab0fc4dfd0946bb21749558a45251c9208895f6f67ceeb66fa5e12865d",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ContractCount",
+      "text:fixed": "true"
+    },
+    "cache": "42",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: 42 End.",
+      "Body page two.\n\n\n\n\n\nDecision: 42 End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "decimal-header-simple",
+    "story": "header",
+    "inputSHA256": "dd355b6c7a2bf1e93540fafe5ebb40c6ad7d2d9b9d255250da3257a15216a04c",
+    "odtSHA256": "ac93c57a47611ce98b8a2adc4699f4014e5a9c4cd29f867f46d64e493e6a1014",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "UnitPrice",
+      "text:fixed": "true"
+    },
+    "cache": "12.5",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: 12.5 End.\n\n\nBody page one.",
+      "Decision: 12.5 End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "decimal-footer-complex",
+    "story": "footer",
+    "inputSHA256": "8875c0c93bc23ba14607ada4af5bb0c879ac29d0978d216423aac3baf5448570",
+    "odtSHA256": "8f7f23bf3516ac617f24b5c9746cfca6aa35dd8b59d2cf4a690d09ffa05d8f55",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "UnitPrice",
+      "text:fixed": "true"
+    },
+    "cache": "12.5",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: 12.5 End.",
+      "Body page two.\n\n\n\n\n\nDecision: 12.5 End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "boolean-header-simple",
+    "story": "header",
+    "inputSHA256": "a008a03483343c05551871719407391cd8f12b8ca1d97e5d0a30509c023fcb66",
+    "odtSHA256": "b60130be672b73a63d40fdaf36fb60900bbf0de473803ce20b32cad9b409562b",
+    "attributes": {
+      "style:data-style-name": "N99",
+      "text:name": "Approved",
+      "text:fixed": "true"
+    },
+    "cache": "true",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: true End.\n\n\nBody page one.",
+      "Decision: true End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "boolean-footer-complex",
+    "story": "footer",
+    "inputSHA256": "ead9541e857519cff00d7f54bfdf536bf5a7e15e6cf85b213c2f50d7e920e25d",
+    "odtSHA256": "e50a9a5755621cb3188de0bfad1bfa3e5245a9a923f07d6962c01c1d5c580627",
+    "attributes": {
+      "style:data-style-name": "N99",
+      "text:name": "Approved",
+      "text:fixed": "true"
+    },
+    "cache": "true",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: true End.",
+      "Body page two.\n\n\n\n\n\nDecision: true End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "date-header-simple",
+    "story": "header",
+    "inputSHA256": "a9e983b4b65b4857770711de2ca75b3570550b79ee90aeb70393d3e883969d7e",
+    "odtSHA256": "649e8c7713fb060ae76cc0f5dbf7f7422e50e893fbf1102fed21413f35056bb2",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ReviewDate",
+      "text:fixed": "true"
+    },
+    "cache": "2024-05-17T09:30:00Z",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: 2024-05-17T09:30:00Z End.\n\n\nBody page one.",
+      "Decision: 2024-05-17T09:30:00Z End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "date-footer-complex",
+    "story": "footer",
+    "inputSHA256": "5595aa4e0cf39bc5a3c3cf54929cd038f26c2f96f45b0a3eec1f74196ca6e48a",
+    "odtSHA256": "d60113b6700b11f7c4cb3012db82cdd8e6c18e047ad45c5001dd5473f8541c30",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "ReviewDate",
+      "text:fixed": "true"
+    },
+    "cache": "2024-05-17T09:30:00Z",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: 2024-05-17T09:30:00Z End.",
+      "Body page two.\n\n\n\n\n\nDecision: 2024-05-17T09:30:00Z End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "stale-header-simple",
+    "story": "header",
+    "inputSHA256": "af47b0ce24b2c6c453a682857acff04cdf6933b8f489c1aa7f7d1b5be72f8045",
+    "odtSHA256": "612a1bec989b2a3c55e9d6b623256d97fbaeadfc872579e4cd1a49683b4787c0",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name",
+      "text:fixed": "true"
+    },
+    "cache": "Old value",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Decision: Old value End.\n\n\nBody page one.",
+      "Decision: Old value End.\n\n\nBody page two."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "stale-footer-complex",
+    "story": "footer",
+    "inputSHA256": "477e359faa356dc609d8ef79b59ce49ad946c200cb09a8cc98a377913e8764a4",
+    "odtSHA256": "083922ee5973ee83f0cc7fa422134d1c976d6b5485ca7bfdf28a38fab34ce9f4",
+    "attributes": {
+      "style:data-style-name": "N0",
+      "text:name": "Client Name",
+      "text:fixed": "true"
+    },
+    "cache": "Old value",
+    "properties": [
+      {
+        "attributes": {
+          "meta:name": "Approved",
+          "meta:value-type": "boolean"
+        },
+        "text": "true"
+      },
+      {
+        "attributes": {
+          "meta:name": "Client Name"
+        },
+        "text": "Ada Lovelace"
+      },
+      {
+        "attributes": {
+          "meta:name": "ContractCount",
+          "meta:value-type": "float"
+        },
+        "text": "42"
+      },
+      {
+        "attributes": {
+          "meta:name": "ReviewDate",
+          "meta:value-type": "date"
+        },
+        "text": "2024-05-17T09:30:00"
+      },
+      {
+        "attributes": {
+          "meta:name": "UnitPrice",
+          "meta:value-type": "float"
+        },
+        "text": "12.5"
+      }
+    ],
+    "pages": [
+      "Body page one.\n\n\n\n\n\nDecision: Old value End.",
+      "Body page two.\n\n\n\n\n\nDecision: Old value End."
+    ],
+    "txt": "﻿Body page one.\nBody page two.\n"
+  }
+]

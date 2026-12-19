@@ -592,7 +592,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(masters, `<text:span text:style-name="${name}">`);
           textProperties = properties;
         }
-        if (part.conditional) {
+        if (part.custom) {
+          dataStyles.add(part.custom.dataStyle);
+          const name = escape(part.custom.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+          await append(masters, `<text:user-defined text:name="${name}" style:data-style-name="${part.custom.dataStyle}"${part.custom.fixed ? ' text:fixed="true"' : ""}>${escape(part.text)}</text:user-defined>`);
+        } else if (part.conditional) {
           const {condition, whenTrue, whenFalse} = part.conditional;
           await append(masters, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">${escape(part.text)}</text:conditional-text>`);
         } else if (part.mergefield) {
@@ -1009,6 +1013,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);
+    if (dataStyles.has("N0")) yield encoder.encode('<number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>');
+    if (dataStyles.has("N99")) yield encoder.encode('<number:boolean-style style:name="N99"><number:boolean/></number:boolean-style>');
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);

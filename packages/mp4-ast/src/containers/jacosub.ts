@@ -24,7 +24,7 @@ function parseJacosub(bytes: Uint8Array): MediaDocument {
   let rate = 30;
   let shift = 0;
   let duration = 0;
-  const timescale = 1000;
+  const timescale = 100;
   const samples: MediaSample[] = [];
   for (const raw of decodeUtf8(bytes).split("\n")) {
     const line = raw.trim();
@@ -43,8 +43,8 @@ function parseJacosub(bytes: Uint8Array): MediaDocument {
     }
     const cue = readCue(line, rate);
     if (!cue) continue;
-    const pts = Math.round((cue.start + shift) * timescale / rate);
-    const end = Math.round((cue.end + shift) * timescale / rate);
+    const pts = Math.trunc((cue.start + shift) * timescale / rate);
+    const end = Math.trunc((cue.end + shift) * timescale / rate);
     const data = encodeUtf8(cue.text);
     samples.push({ pts, dts: pts, cts: 0, duration: end - pts,
       data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });

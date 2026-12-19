@@ -194,9 +194,20 @@ export function assAst(): MediaAstPlugin {
     detect(bytes) { return decodeAss(bytes.subarray(0, 4096)).trimStart().startsWith("[Script Info]"); },
     parse: parseAss, serialize: serializeAss,
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseAss(bytes), bytes.byteLength, options?.filename ?? "input.ass", {
-        ...options, formatName: "ass", formatLongName: "ASS (Advanced SubStation Alpha) subtitle"
-      });
+      const doc = parseAss(bytes, { decodeSubtitles: false });
+      // The editing API uses milliseconds; the ASS demuxer reports centiseconds.
+      const probeDoc = { ...doc, timescale: 100, duration: doc.duration / 10,
+        tracks: doc.tracks.map(track => ({ ...track, timescale: 100, duration: track.duration / 10,
+          samples: track.samples.map(sample => ({ ...sample,
+            pts: sample.pts / 10, dts: sample.dts / 10, duration: sample.duration / 10 })) })) };
+      const probeOptions = { ...options, formatName: "ass", formatLongName: "ASS (Advanced SubStation Alpha) subtitle" };
+      const probe = buildProbeResultFromDoc(probeDoc, bytes.byteLength, options?.filename ?? "input.ass", probeOptions);
+      return { ...probe,
+        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
+          [`${packet.pos}:${packet.size}`, doc.tracks[0]!.samples[index]!.data])),
+        frames: options?.showFrames ? buildProbeResultFromDoc(parseAss(bytes), bytes.byteLength,
+          options?.filename ?? "input.ass", { ...probeOptions, showPackets: false }).frames : undefined
+      };
     },
     concat: concatMp4, slice: sliceMp4
   };

@@ -991,12 +991,14 @@ class Lexer {
           else if (current === ":" && conditionals > 0) conditionals--;
           text(current, false);
           this.position++;
-        } else if (!conditionalPattern && !terminator && !this.braceReplay && !this.sourceValues && patternParentheses === 0 && this.position > assignmentSubscriptEnd) {
+        } else if (!conditionalPattern && (!terminator || terminator === "}") && !this.braceReplay && !this.sourceValues && patternParentheses === 0 && this.position > assignmentSubscriptEnd) {
           const runStart = this.position;
           this.position++;
           while (this.position < this.source.length) {
             const c = this.source.charCodeAt(this.position);
-            if (c <= 32 || c === 59 || c === 124 || c === 38 || c === 40 || c === 41 || c === 60 || c === 62 || c === 36 || c === 96 || c === 34 || c === 39 || c === 92 || c > 127) break;
+            // Shell separators are literal inside a brace-terminated operand.
+            if (c === 60 || c === 62 || c === 36 || c === 96 || c === 34 || c === 39 || c === 92 || c > 127
+              || (terminator ? c === 125 : c <= 32 || c === 59 || c === 124 || c === 38 || c === 40 || c === 41)) break;
             this.position++;
           }
           text(this.source.slice(runStart, this.position), false, false, runStart, this.position);

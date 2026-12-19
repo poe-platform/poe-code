@@ -8940,11 +8940,14 @@ function pngOutputColorType(value: string | undefined, format: ImageFormat, anal
 
 const singleImageOutputFormats = new Set<ImageFormat>(["cip", "rgf", "pict", "pcd", "dpx", "pgx", "vicar", "png", "jpeg", "bmp", "qoi", "tga", "pcx", "exr", "xbm", "xpm", "wbmp", "otb", "uil", "sixel", "xwd"]);
 
+const unavailableOutputFormats = new Set(["jxl"]);
+
 function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFormat?: string, analysis?: { warnings: string }): { format: ImageFormat; path: string; singleImage?: boolean; tiffBig?: boolean; gifVersion?: "87a"; bmpFormat?: "bmp2" | "bmp3" | "dib"; pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" } {
   const prefixMatch = /^([a-zA-Z0-9]+):(.*)$/.exec(spec);
   if (prefixMatch) {
     const prefix = prefixMatch[1]!.toLowerCase();
     const rest = prefixMatch[2]!;
+    if (unavailableOutputFormats.has(prefix)) throw new Error(`no encode delegate for this image format '${prefix.toUpperCase()}'`);
     // RGB565 is read-only: native retains the full filename and writes PGM.
     if (prefix === "rgb565") {
       if (analysis) analysis.warnings += "magick: no encode delegate for this image format `RGB565' @ warning/constitute.c/WriteImage/1473.\n";
@@ -8958,6 +8961,7 @@ function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFor
   const dotIdx = spec.lastIndexOf(".");
   if (dotIdx > spec.lastIndexOf("/") + 1) {
     const ext = spec.slice(dotIdx + 1).toLowerCase();
+    if (unavailableOutputFormats.has(ext)) throw new Error(`no encode delegate for this image format '${ext.toUpperCase()}'`);
     const fmt = extToImageFormat(ext);
     if (fmt) return { ...inferOutputFormat(`${ext}:${spec}`, fallback), path: spec };
   }

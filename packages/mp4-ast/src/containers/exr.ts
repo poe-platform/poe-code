@@ -9,15 +9,30 @@ export function decodeExr(bytes: Uint8Array, options?: ParseMediaOptions) {
   const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
   // FFmpeg's EXR decoder approximates the header float with av_d2q(value, 255).
   let sarWidth = 0, sarHeight = 1;
-  if (pixelAspectRatio !== undefined && pixelAspectRatio > 0 && pixelAspectRatio <= 510) {
-    let error = pixelAspectRatio;
-    for (let denominator = 1; denominator <= 255; denominator++) {
-      const numerator = Math.min(255, Math.round(pixelAspectRatio * denominator));
-      const distance = Math.abs(pixelAspectRatio - numerator / denominator);
-      if (distance < error) {
-        sarWidth = numerator; sarHeight = denominator; error = distance;
-        if (distance === 0) break;
+  if (pixelAspectRatio !== undefined && pixelAspectRatio > 0 && pixelAspectRatio <= 0x7fffffff + 3) {
+    for (const max of [255, 0x7fffffff]) {
+      let numerator = pixelAspectRatio, denominator = 1;
+      let previousWidth = 0, previousHeight = 1, width = 1, height = 0;
+      while (denominator) {
+        let quotient = Math.floor(numerator / denominator);
+        const remainder = numerator - denominator * quotient;
+        const nextWidth = quotient * width + previousWidth;
+        const nextHeight = quotient * height + previousHeight;
+        if (nextWidth > max || nextHeight > max) {
+          if (width) quotient = Math.floor((max - previousWidth) / width);
+          if (height) quotient = Math.min(quotient, Math.floor((max - previousHeight) / height));
+          if (denominator * (2 * quotient * height + previousHeight) > numerator * height) {
+            width = quotient * width + previousWidth;
+            height = quotient * height + previousHeight;
+          }
+          break;
+        }
+        previousWidth = width; previousHeight = height;
+        width = nextWidth; height = nextHeight;
+        numerator = denominator; denominator = remainder;
       }
+      sarWidth = width; sarHeight = height;
+      if (sarWidth && sarHeight) break;
     }
   }
   // ff_set_sar rejects ratios that collapse either display dimension below one pixel.

@@ -70,3 +70,23 @@ test("bundled PNG Orientation extraction respects input, work and retained-byte 
     assert.deepEqual(await readFuseFile(fs, "/image.png"), bytes);
   }
 });
+
+test("bundled exiftool writes PNG Orientation directly and in command substitution", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", png(1, false));
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  for (const command of [
+    "exiftool -n -Orientation=8 -overwrite_original /image.png",
+    'result=$(exiftool -n -Orientation=3 -overwrite_original /image.png); exiftool -p "$result" /image.png',
+  ]) {
+    const result = await shell.exec(command);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "    1 image files updated\n");
+    assert.equal(result.stderr, "");
+  }
+  const read = await shell.exec("exiftool -j -n -Orientation -ImageWidth -ImageHeight -Title /image.png");
+  assert.equal(read.exitCode, 0, read.stderr);
+  assert.deepEqual(JSON.parse(read.stdout), [{ SourceFile: "/image.png", Orientation: 3, ImageWidth: 1, ImageHeight: 1, Title: "Neighbor" }]);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+});

@@ -418,6 +418,7 @@ pub(super) fn output(
     depth: u8,
     msb: bool,
     template: Option<&str>,
+    (scene, count): (usize, usize),
     limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
     if format == "info" {
@@ -427,7 +428,24 @@ pub(super) fn output(
                 let mut text = String::new();
                 let mut rest = template;
                 while !rest.is_empty() {
-                    if let Some(next) = rest.strip_prefix("%r") {
+                    let expansion = match rest.as_bytes() {
+                        [b'%', b'w', ..] => Some(image.width.to_string()),
+                        [b'%', b'h', ..] => Some(image.height.to_string()),
+                        [b'%', b'n', ..] => Some(count.to_string()),
+                        [b'%', b's', ..] => Some(scene.to_string()),
+                        [b'%' | b'\\', b'%', ..] => Some("%".into()),
+                        [b'\\', b'n', ..] => Some("\n".into()),
+                        [b'\\', b'r', ..] => Some("\r".into()),
+                        [b'\\', b't', ..] => Some("\t".into()),
+                        [b'\\', c @ (b'\\' | b'N' | b'R' | b'T'), ..] => {
+                            Some(char::from(*c).to_string())
+                        }
+                        _ => None,
+                    };
+                    if let Some(value) = expansion {
+                        text.push_str(&value);
+                        rest = &rest[2..];
+                    } else if let Some(next) = rest.strip_prefix("%r") {
                         text.push_str(
                             if image.quantum.as_ref().is_some_and(|q| q.palette.is_some()) {
                                 "PseudoClass sRGB"

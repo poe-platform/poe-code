@@ -14715,8 +14715,8 @@ fn cmd_magick(
             }
             if info || matches!(dest.0, "rgb" | "rgba") && !(split && images.frames.len() > 1) {
                 let mut output = Vec::new();
-                for scene in &images.frames {
-                    match magick_clahe::output(&scene.image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, limit.saturating_sub(output.len())) {
+                for (index, scene) in images.frames.iter().enumerate() {
+                    match magick_clahe::output(&scene.image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, (index, images.frames.len()), limit.saturating_sub(output.len())) {
                         Ok(bytes) => output.extend(bytes),
                         Err(e) => return Some(fail(e)),
                     }
@@ -14820,7 +14820,7 @@ fn cmd_magick(
             );
         }
         if info || matches!(dest.0, "rgb" | "rgba") {
-            return Some(match magick_clahe::output(&image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, budget.limits.max_input_bytes) {
+            return Some(match magick_clahe::output(&image, dest.0, output_depth.unwrap_or(8), output_msb, info_format, (0, 1), budget.limits.max_input_bytes) {
                 Ok(bytes) => png_pixels::Raster::publish_bytes(&bytes, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs, budget),
                 Err(e) => fail(e),
             });

@@ -109,7 +109,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
 
   return {
     index: idx,
-    id: adts || matroska || containerFormat === "webvtt" ? undefined : `0x${track.id.toString(16)}`,
+    id: adts || matroska || containerFormat === "webvtt" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,
     codec_name: codecName || undefined,
     mime_codec_string: desc?.mimeCodecString,
     codec_long_name: codecLongName || undefined,

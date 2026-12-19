@@ -212,7 +212,9 @@ class JobRegistry implements JobState {
       this.#placeReady(record, index);
     }
     record.complete(record.outcome);
-    this.#notify();
+    // Failed jobs remain owned so finish/close can propagate their errors.
+    if (record.disowned && record.outcome.kind === "status") this.#forget(record);
+    else this.#notify();
   }
 
   #before(first: JobRecord, second: JobRecord): boolean {
@@ -323,7 +325,8 @@ class JobRegistry implements JobState {
       record.disowned = true;
       record.saved = true;
     }
-    this.#notify();
+    if (record.disowned && record.outcome?.kind === "status") this.#forget(record);
+    else this.#notify();
     return true;
   }
 

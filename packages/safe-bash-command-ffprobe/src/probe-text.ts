@@ -144,18 +144,22 @@ export function escapeIni(text: string): string {
   return escaped;
 }
 
-export function* iniSection(row: Record<string, unknown>, path: string, nested = false): Generator<ProbeOutputPart> {
-  yield `${nested ? "" : "\n"}[${path}]\n`;
+export function* iniSection(row: Record<string, unknown>, path: string, separate = true): Generator<ProbeOutputPart> {
+  yield `${separate ? "\n" : ""}[${path}]\n`;
+  let hasItems = false;
   for (const [key, value] of Object.entries(row)) {
     if (value === undefined) continue;
     if (value && typeof value === "object" && !isProbeText(value)) continue;
     yield escapeIni(key) + "=";
     yield isProbeText(value) ? { text: value, mode: "ini" } : escapeIni(String(value));
     yield "\n";
+    hasItems = true;
   }
   for (const [key, value] of Object.entries(row)) {
-    if (value && typeof value === "object" && !isProbeText(value))
-      yield* iniSection(value as Record<string, unknown>, `${path}.${key}`, true);
+    if (value && typeof value === "object" && !isProbeText(value)) {
+      yield* iniSection(value as Record<string, unknown>, `${path}.${key}`, hasItems);
+      hasItems = true;
+    }
   }
 }
 

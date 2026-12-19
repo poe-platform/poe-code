@@ -839,7 +839,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (name === "pixel_format" && Array.isArray(fields.components)) {
         const { components, ...descriptor } = fields;
         yield* iniSection(descriptor, parentPath + path);
-        for (const [i, component] of components.entries()) yield* iniSection(component, `${parentPath}${path}.components.component.${i}`);
+        for (const [i, component] of components.entries()) yield* iniSection(component, `${parentPath}${path}.${hierarchical ? "components." : ""}component.${i}`);
       } else yield* iniSection(fields, parentPath + path);
       if (Array.isArray(members)) for (const [i, member] of members.entries()) yield* render(member, "stream", i, path + ".");
     } else if (fmt === "csv" || fmt === "compact") {

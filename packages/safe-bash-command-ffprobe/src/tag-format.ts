@@ -139,12 +139,14 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
     if (format === "ini") {
       const path = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams."}stream.${streamIndex++}` : section;
       yield `\n[${path}]\n`;
+      let hasFields = false;
       for (const [key, value] of Object.entries(row)) {
         if (typeof value === "object") continue;
         yield escapeIni(key) + "=" + escapeIni(String(value)) + "\n";
+        hasFields = true;
       }
       if (row.tags) {
-        yield `[${path}.tags]\n`;
+        yield `${hasFields ? "\n" : ""}[${path}.tags]\n`;
         for await (const field of tagFields(section, row.tags as Record<string, string>)) {
           for await (const part of parts(field.key)) yield escapeIni(part);
           yield "=";

@@ -6678,13 +6678,29 @@ export class Runtime {
         }
         const path = pathOf(state, target);
         const options = { signal: this.commandSignal };
+        const append = redirect.operator === ">>" || redirect.operator === "&>>";
+        const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+        const directory = (redirect.operator === "<" || append) && cwd?.path === state.cwd && target !== "" && target !== "." && target !== ".." && !target.includes("/")
+          && shellValueByteLength(path) <= (this.sourceFs.pathLimits?.maxPathBytes ?? Infinity)
+          && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)
+          ? cwd : undefined;
         if (redirect.operator === "<" || redirect.operator === "<>") {
-          const resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
-          const resourceFs = resource.fs;
+          let resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
+          let resourceFs = resource.fs;
           let retained = false;
           try {
           const readwrite = redirect.operator === "<>";
-          const resolved = readwrite ? undefined : await resolveFusePath(resourceFs, path, options);
+          let resolved: ResolvedFusePath | undefined;
+          if (!readwrite) {
+            try { resolved = await resolveFusePath(resourceFs, directory ? target : path, options); }
+            catch (error) {
+              if (error !== relativeRedirectSymlink) throw error;
+              await resource.release();
+              resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+              resourceFs = resource.fs;
+              resolved = await resolveFusePath(resourceFs, path, options);
+            }
+          }
           try {
           if (resolved) await interruptible(resourceFs.access(resolved.ino, ACCESS_MODES.R_OK, options), this.signal);
           const stat = resolved?.attr;
@@ -6752,12 +6768,6 @@ export class Runtime {
           await resolved?.forget();
           } finally { if (!retained) await resource.release(); }
         } else {
-          const append = redirect.operator === ">>" || redirect.operator === "&>>";
-          const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
-          const directory = append && cwd?.path === state.cwd && target !== "" && target !== "." && target !== ".." && !target.includes("/")
-            && shellValueByteLength(path) <= (this.sourceFs.pathLimits?.maxPathBytes ?? Infinity)
-            && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)
-            ? cwd : undefined;
           const outputPath = directory ? target : path;
           const resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
           const resourceFs = resource.fs;

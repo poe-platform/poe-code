@@ -7,7 +7,7 @@ let runtime: X264EncoderRuntime | undefined;
 /** Encode planar YUV pictures with x264 presets, yielding Annex-B packets in decode order. */
 export function* encodeH264Preset(
   frames: Iterable<{ y: Uint8Array; u: Uint8Array; v: Uint8Array; pts: number; keyframe: boolean }>,
-  width: number, height: number, timescale: number, frameDuration: number, preset: string, maxBFrames = -1, qp = -1, bitrate = 0, zeroLatency: boolean | string = false, crf = 23, pixelFormat = "yuv420p"
+  width: number, height: number, timescale: number, frameDuration: number, preset: string, maxBFrames = -1, qp = -1, bitrate = 0, zeroLatency: boolean | string = false, crf = 23, pixelFormat = "yuv420p", refs = -1, level?: string
 ): Generator<{ data: Uint8Array; pts: number; dts: number; keyframe: boolean }> {
   if (!h264Presets.some(name => name === preset)) throw new Error(`invalid preset '${preset}'`);
   const formats = ["yuv420p", "yuv422p", "yuv444p", "yuv420p10le", "yuv422p10le", "yuv444p10le"];
@@ -25,6 +25,12 @@ export function* encodeH264Preset(
   if (!Number.isSafeInteger(bitrate) || bitrate < 0 || bitrate > 2147483647) throw new Error("Invalid H.264 bitrate");
   if (!Number.isInteger(qp) || qp < -1 || qp > 51) throw new Error("H.264 quantizer must be between -1 and 51");
   if (!Number.isFinite(crf) || crf < 0 || crf > 51) throw new Error("H.264 CRF must be between 0 and 51");
+  if (!Number.isInteger(refs) || refs < -1 || refs > 2147483647) throw new Error("Invalid H.264 reference count");
+  const numericLevel = Number(level);
+  const levelIdc = level === undefined ? -1 : level === "1b" ? 9 : numericLevel < 7 ? numericLevel * 10 : numericLevel;
+  if (level !== undefined && ![9, 10, 11, 12, 13, 20, 21, 22, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62].includes(levelIdc)) {
+    throw new Error(`invalid H.264 level '${level}'`);
+  }
   const module = runtime ??= createX264EncoderRuntime({ printErr() {}, locateFile: () => "embedded-x264-encoder" });
   let encoder = 0;
   let input = 0;
@@ -38,7 +44,7 @@ export function* encodeH264Preset(
     if (!input) throw new Error("H.264 encoder allocation failed");
     module.HEAPU8.set(new TextEncoder().encode(preset + "\0"), input);
     module.HEAPU8.set(tuneBytes, input + 32);
-    encoder = module._preset_encoder_create(width, height, timescale, frameDuration, input, maxBFrames, qp, bitrate, input + 32, crf, format % 3, format < 3 ? 8 : 10);
+    encoder = module._preset_encoder_create(width, height, timescale, frameDuration, input, maxBFrames, qp, bitrate, input + 32, crf, format % 3, format < 3 ? 8 : 10, refs, levelIdc);
     if (!encoder) throw new Error("Unable to initialize H.264 preset encoder");
     let sent = 0, received = 0, previousPts = -Infinity;
     for (const frame of frames) {

@@ -24,11 +24,12 @@ void preset_encoder_free(Encoder *state) {
     free(state);
 }
 
-Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, const char *tune, double crf, int chroma, int bit_depth) {
+Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, const char *tune, double crf, int chroma, int bit_depth, int refs, int level) {
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || ((width | height) & 1) || timescale <= 0 || frame_duration <= 0) return NULL;
     if (chroma < 0 || chroma > 2 || (bit_depth != 8 && bit_depth != 10)) return NULL;
     x264_param_t options;
     if (x264_param_default_preset(&options, preset, *tune ? tune : NULL)) return NULL;
+    options.i_level_idc = level;
     options.i_width = width;
     options.i_height = height;
     options.i_csp = chroma == 0 ? X264_CSP_I420 : chroma == 1 ? X264_CSP_I422 : X264_CSP_I444;
@@ -56,6 +57,7 @@ Encoder *preset_encoder_create(int width, int height, int timescale, int frame_d
         if (options.rc.i_bitrate < 1) options.rc.i_bitrate = 1;
     }
     if (bframes >= 0) options.i_bframe = bframes > 16 ? 16 : bframes;
+    if (refs >= 0) options.i_frame_reference = refs;
     Encoder *state = calloc(1, sizeof(Encoder));
     if (!state) return NULL;
     state->encoder = x264_encoder_open(&options);

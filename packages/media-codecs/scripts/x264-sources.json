@@ -1,5 +1,5 @@
 {
-  "toolchain": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 4.0.13 (2659582941bef14008476903f48941909db1b196)",
+  "toolchain": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 4.0.13-git (2659582941bef14008476903f48941909db1b196)",
   "source": "https://github.com/mirror/x264/tree/c24e06c2e184345ceb33eb20a15d1024d9fd3497",
   "inputs": [
     {
@@ -14,8 +14,8 @@
     },
     {
       "path": "scripts/x264-encoder.c",
-      "bytes": 3813,
-      "sha256": "340a26591d11d772a37407f949342df61a8a4ba55557dee6b09cbbc5af12532c"
+      "bytes": 3920,
+      "sha256": "442d719e96a9b0557789301142b97296ede15312735239bf0b7c0dba518f5ad0"
     },
     {
       "path": "scripts/build-x264.mjs",
@@ -24,13 +24,13 @@
     },
     {
       "path": "vendor/x264-encoder.d.ts",
-      "bytes": 647,
-      "sha256": "096f1b64c0a79c1a66196059b07535158e9b60151ffd9d040512ccfc690e52b5"
+      "bytes": 676,
+      "sha256": "7e1b77a86d4c3cf0da8968b5b39a2a983842aea512dce849d11e4e8d0bfa97c4"
     }
   ],
   "artifact": {
     "path": "vendor/x264-encoder.js",
-    "bytes": 2472217,
-    "sha256": "8a96d471fe024c432fe38c79a1549a1f41f57f67937a27633e0cb9fd92fd6d7b"
+    "bytes": 2472109,
+    "sha256": "bec51ce7f0846bf540a759ece190dfa8fee84d05b71ed49268efa79a5077a25f"
   }
 }

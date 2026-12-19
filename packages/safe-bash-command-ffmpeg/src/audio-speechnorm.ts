@@ -13,6 +13,7 @@ export async function normalizeSpeech(
   const names = Object.keys(options) as (keyof typeof options)[];
   const aliases: Record<string, keyof typeof options> = { p: "peak", e: "expansion", c: "compression", t: "threshold", r: "raise", f: "fall" };
   let enable: string | undefined;
+  let link = false;
   let invert = false;
   let selected: string[] | undefined;
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
@@ -28,6 +29,10 @@ export async function normalizeSpeech(
       continue;
     }
     const value = (separator < 0 ? option : option.slice(separator + 1)).trim();
+    if (key === "link" || key === "l") {
+      link = parseFilterBoolean(value, "speechnorm: invalid link");
+      continue;
+    }
     if (key === "channels" || key === "h") {
       selected = value === "all" ? undefined : parseAudioChannelLayout(value);
       if (selected?.some(name => !Object.hasOwn(audioSpeakerMasks, name))) throw new Error("speechnorm: invalid channels");
@@ -42,8 +47,9 @@ export async function normalizeSpeech(
     }
     options[name] = number;
   }
-  budget.allocateMemory(channels.reduce((sum, channel) => sum + channel.length * 8, 0));
+  budget.allocateMemory(channels.reduce((sum, channel) => sum + channel.length * (link ? 12 : 8), 0));
   const output = channels.map(channel => new Float64Array(channel.length));
+  const periodEnds = link ? channels.map(channel => new Uint32Array(channel.length)) : undefined;
   // Native keeps gain state in double precision, but applies it in the negotiated sample format.
   const round = sampleFormat === "dblp" ? (value: number) => value : Math.fround;
   // Native enable evaluation follows the latest frame consumed for lookahead.
@@ -80,7 +86,13 @@ export async function normalizeSpeech(
         const appliedGain = round(gain);
         for (let i = start; i < end; i++) {
           if (i % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          output[c]![i] = channelEnabled ? round(round(channel[i]!) * appliedGain) : channel[i]!;
+          if (periodEnds) {
+            // Reuse the output storage for double-precision gains until linking.
+            output[c]![i] = gain;
+            periodEnds[c]![i] = end;
+          } else {
+            output[c]![i] = channelEnabled ? round(round(channel[i]!) * appliedGain) : channel[i]!;
+          }
         }
         if (readyFrames && requiredSamples) {
           // Native availability excludes the first unconsumed period, while
@@ -99,6 +111,35 @@ export async function normalizeSpeech(
         if (signChange) peak = Number.MIN_VALUE;
       }
       if (end < channel.length) peak = Math.max(peak, Math.abs(round(channel[end]!)));
+    }
+  }
+  if (periodEnds) {
+    let previousGain = 1;
+    for (const frame of frames) {
+      for (let start = frame.start; start < frame.end;) {
+        let end = frame.end;
+        for (const ends of periodEnds) end = Math.min(end, ends[start]!);
+        let gain = round(options.expansion);
+        for (const [c, gains] of output.entries()) {
+          if (selected && !selected.includes(channelNames[c] ?? "")) continue;
+          // A segment cannot cross a channel's period boundary. When it ends
+          // exactly there, include the next period's gain in the common minimum.
+          let minimum = gains[start]!;
+          if (periodEnds[c]![start] === end && end < gains.length) minimum = Math.min(minimum, gains[end]!);
+          gain = round(Math.min(gain, minimum));
+        }
+        for (const [c, channel] of channels.entries()) {
+          const channelEnabled = !selected || selected.includes(channelNames[c] ?? "");
+          for (let i = start; i < end; i++) {
+            if (i % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            const mix = round((i - start) / round(end - start));
+            const interpolated = round(previousGain + round(round(gain - previousGain) * mix));
+            output[c]![i] = channelEnabled ? round(round(channel[i]!) * interpolated) : channel[i]!;
+          }
+        }
+        previousGain = gain;
+        start = end;
+      }
     }
   }
   if (enable !== undefined && readyFrames) {

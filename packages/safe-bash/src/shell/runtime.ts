@@ -2104,7 +2104,7 @@ class CdLookup {
   private spent = 0;
   private probes = 0;
 
-  constructor(private readonly signal: AbortSignal, private readonly limits: ResolvedShellLimits) {}
+  constructor(private readonly signal: AbortSignal, private readonly limits: ResolvedShellLimits, private readonly paths: PathLookup) {}
 
   async charge(amount: number): Promise<void> {
     this.signal.throwIfAborted();
@@ -2150,7 +2150,7 @@ class CdLookup {
     if (search) components.push({ start, end: value.length, bytes: bytes - startBytes });
     return { bytes, components };
   }
-  async find(fs: FuseFileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean): Promise<{ path: string; physicalPath: string; entry: ResolvedFusePath; print?: string }> {
+  async find(fs: FuseFileSystem, cwd: string, target: string, cdpath: string | undefined, physical: boolean, exhaustedRevision?: number): Promise<{ path: string; physicalPath: string; entry: ResolvedFusePath; print?: string }> {
     const targetBytes = (await this.scan(target)).bytes;
     const absolute = target.startsWith("/");
     const cwdBytes = absolute ? 0 : (await this.scan(cwd)).bytes;
@@ -2259,6 +2259,8 @@ class CdLookup {
     let failed = false;
     try {
       for (const component of search?.components ?? []) {
+        // Absolute entries cannot change with cwd; reuse only this search's stable misses.
+        if (cdpath![component.start] === "/" && exhaustedRevision !== undefined && exhaustedRevision === this.paths.revision) continue;
         try {
           return await probe(cdpath!.slice(component.start, component.end), component.bytes);
         } catch (error) {
@@ -9536,7 +9538,7 @@ export class Runtime {
   private async changeDirectory(context: CommandContext & IO, state: State, args: readonly string[], diagnose?: (error: unknown, diagnostic: string) => void, stackHooks?: { name: string; onCwdPublished(): void; emit(text: string): Promise<void> }, assignments?: Map<string, SavedVariable>): Promise<number> {
     const name = stackHooks?.name ?? "cd";
     this.signal.throwIfAborted();
-    const lookup = new CdLookup(this.signal, this.budget.limits);
+    const lookup = new CdLookup(this.signal, this.budget.limits, this.budget.pathLookup);
     let offset = 0;
     let physical = !!state.physical;
     if (!stackHooks) for (; offset < args.length; offset++) {
@@ -9622,11 +9624,12 @@ export class Runtime {
       }
       const cwd = physical ? state.cwd : state.logicalCwd ?? state.cwd;
       try {
+        const revision = this.budget.pathLookup.revision;
         try {
           selected = await lookup.find(this.fs, cwd, target, state.variables.CDPATH, physical);
         } catch (error) {
           if (!(error instanceof FsError) || error.code !== "ENOENT" || cwd === state.cwd || target.startsWith("/")) throw error;
-          selected = await lookup.find(this.fs, state.cwd, target, state.variables.CDPATH, true);
+          selected = await lookup.find(this.fs, state.cwd, target, state.variables.CDPATH, true, revision);
         }
       } catch (error) {
         this.signal.throwIfAborted();

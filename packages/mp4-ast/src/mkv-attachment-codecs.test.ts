@@ -24,7 +24,8 @@ it("uses case-sensitive MIME prefixes for attachment codecs without inspecting p
   for (const stream of probe.streams) {
     assert.equal(stream.codec_type, "attachment");
     assert.equal(stream.extradata_size, 1);
-    assert.equal(stream.codecData?.buffer, bytes.buffer);
+    assert.ok(stream.codecData instanceof Uint8Array);
+    assert.equal(stream.codecData.buffer, bytes.buffer);
   }
   assert.deepEqual(probe.packets, []);
   assert.deepEqual(probe.frames, []);

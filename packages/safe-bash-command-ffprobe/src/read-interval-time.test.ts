@@ -65,3 +65,32 @@ it.each(["1:60%+1", "0:00:60%+1", "0.5:00%+1"])(
     } finally { open.mockRestore(); await fs.destroy(); }
   }
 );
+
+// Recorded FFmpeg n7.0.2 boundaries for 3x2 RGB24 packets at 5 fps.
+it.each([
+  ["%0.4000009", [0, 1]], ["%400.0009ms", [0, 1]],
+  ["%400000.9us", [0, 1]], ["%0.4000004", [0, 1]],
+  ["0.2%+0.2000009", [1]], ["%0.4000010", [0, 1, 2]],
+  ["0.2%+0.2000010", [1, 2]]
+])("truncates interval %s before applying the exclusive packet cutoff", async (interval, pts) => {
+  const fs = createMemoryFuseFileSystem();
+  let stdout = "", stderr = "";
+  try {
+    await writeFuseFile(fs, "/in.raw", new Uint8Array(18 * 10));
+    const result = await createFfprobeCommand().execute({
+      command: "ffprobe", ...createCommandArguments([
+        "-v", "error", "-f", "rawvideo", "-video_size", "3x2", "-pixel_format", "rgb24",
+        "-framerate", "5", "-read_intervals", interval,
+        "-show_entries", "packet=pts,dts,duration,pos,size", "-of", "json", "/in.raw"
+      ]),
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() {} },
+      stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+    });
+    expect(result.exitCode, stderr).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({ packets: pts.map(pts => ({
+      pts, dts: pts, duration: 1, pos: String(pts * 18), size: "18"
+    })) });
+  } finally { await fs.destroy(); }
+});

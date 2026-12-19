@@ -7168,7 +7168,8 @@ async function applyVideoFilterChain(
         frameDuration = current[0]?.durationSeconds ?? duration;
         frameRateScale = duration / frameDuration;
       }
-      endTimeSeconds = end + (start + Math.max(0, stop)) * duration;
+      // With no tail, native tpad forwards upstream EOF after consuming its start padding.
+      endTimeSeconds = stop === 0 ? end : end + (start + Math.max(0, stop)) * duration;
     } else if (name === "loop") {
       const values = { loop: 0, size: 0, start: 0, time: Infinity };
       const options = argStr ? argStr.split(":") : [];

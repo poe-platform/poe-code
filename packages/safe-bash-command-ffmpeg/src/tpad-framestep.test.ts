@@ -7,6 +7,12 @@ import { createFfmpegCommand } from "./index.js";
 // Native FFmpeg: padding uses the filtered rate, while retained frames keep their durations.
 for (const graph of [false, true]) {
   for (const [filter, ids, times, durations] of [
+    // FFmpeg 7.0.2 forwards upstream EOF after start-only padding, despite shifted frame PTS.
+    ["tpad=start=2:stop=0:start_mode=clone:stop_mode=clone,tpad=stop=2:stop_mode=clone,select='gte(pts,5)',setpts=N", [4, 4], [0, .25], [0, 0]],
+    ["tpad=start=0:stop=0:start_mode=clone:stop_mode=clone,tpad=stop=2:stop_mode=clone,select='gte(pts,5)',setpts=N", [4], [0], [0]],
+    ["tpad=start=2:stop=1:start_mode=clone:stop_mode=clone,tpad=stop=2:stop_mode=clone,select='gte(pts,5)',setpts=N", [4, 4, 4, 4], [0, .25, .5, .75], [0, 0, 0, 0]],
+    ["select='lt(n,3)',tpad=start=2:start_mode=clone,tpad=stop=2:stop_mode=clone,select='gte(pts,5)',setpts=N", [3], [0], [0]],
+    ["framestep=2,tpad=start=2:start_mode=clone,tpad=stop=2:stop_mode=clone,select='gte(pts,5)',setpts=N", [3, 3], [0, .25], [0, 0]],
     ["select=0,tpad=start=1:stop=2:color=red", [76, 76, 76], [0, 1.25, 1.5], [.25, .25, .25]],
     ["select=0,tpad=stop=2", [0, 0], [1, 1.25], [.25, .25]],
     ["select=0,tpad=stop=2:stop_mode=clone", [], [], []],

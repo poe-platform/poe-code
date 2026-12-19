@@ -6784,15 +6784,16 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async f => {
         if (!f.interlaced || Boolean(f.topFieldFirst) === topFieldFirst) return f;
         const native = f.native;
-        const planar = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
-          [4, 5, 13, 14, 49, 68].includes(native.format);
-        const source = planar ? native.pixels : f.data;
-        budget.allocateMemory(source.byteLength + (planar ? f.data.byteLength : 0) + 128);
+        const preserveNative = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
+          [4, 5, 13, 14, 29, 30, 34, 35, 49, 68].includes(native.format);
+        const source = preserveNative ? native.pixels : f.data;
+        budget.allocateMemory(source.byteLength + (preserveNative ? f.data.byteLength : 0) + 128);
         const pixels = new Uint8Array(source.byteLength);
-        const sampleBytes = planar && [49, 68].includes(native.format) ? 2 : 1;
+        const sampleBytes = preserveNative ? [34, 35].includes(native.format) ? 6 : [29, 30, 49, 68].includes(native.format) ? 2 : 1 : 4;
+        const planeCount = preserveNative && ![29, 30, 34, 35].includes(native.format) ? 3 : 1;
         let offset = 0;
-        for (let plane = 0; plane < (planar ? 3 : 1); plane++) {
-          const stride = planar ? Math.ceil(f.width / (plane > 0 && [4, 13].includes(native.format) ? 2 : 1)) * sampleBytes : f.width * 4;
+        for (let plane = 0; plane < planeCount; plane++) {
+          const stride = Math.ceil(f.width / (preserveNative && plane > 0 && [4, 13].includes(native.format) ? 2 : 1)) * sampleBytes;
           for (let row = 0; row < f.height; row++) {
             if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
             // Replicate the nearest row of the same field at the exposed edge.
@@ -6805,7 +6806,7 @@ async function applyVideoFilterChain(
           offset += stride * f.height;
         }
         const output = { ...f, topFieldFirst };
-        if (planar) {
+        if (preserveNative) {
           output.native = { ...native, pixels };
           output.data = scaleVideoPicture(output, f.width, f.height)!;
           output.native = { ...output.native, rgba: output.data };

@@ -1,0 +1,22 @@
+--- a/libavfilter/f_select.c
++++ b/libavfilter/f_select.c
+@@ -445,8 +445,10 @@
+         if (ret < 0)
+             return ret;
+         select_frame(ctx, in);
+-        if (select->select && !ff_outlink_get_status(ctx->outputs[select->select_out]))
++        if (select->select && !ff_outlink_get_status(ctx->outputs[select->select_out])) {
++            ff_filter_set_ready(ctx, 100);
+             return ff_filter_frame(ctx->outputs[select->select_out], in);
++        }
+         av_frame_free(&in);
+     };
+ 
+@@ -504,6 +506,7 @@
+     .p.flags       = AVFILTER_FLAG_DYNAMIC_OUTPUTS,
+     .init        = aselect_init,
+     .uninit      = uninit,
++    .activate    = activate,
+     .priv_size   = sizeof(SelectContext),
+     FILTER_INPUTS(avfilter_af_aselect_inputs),
+ };

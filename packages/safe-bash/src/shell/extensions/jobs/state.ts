@@ -87,6 +87,8 @@ class JobRegistry implements JobState {
   #pendingRetirement = false;
   readonly #records = new Map<JobHandle, JobRecord>();
   readonly #jobs = new Map<number, JobRecord>();
+  readonly #occupied = new Map<number, JobRecord>();
+  #highestOccupied = 0;
   readonly #ready: JobRecord[] = [];
   readonly #listeners = new Set<() => void>();
   readonly #owner: AbortSignal | undefined;
@@ -112,8 +114,7 @@ class JobRegistry implements JobState {
     if (!this.#accepting) throw new Error("job state is closed to admission");
     if (typeof prepare !== "function") throw new TypeError("job preparation must be a function");
     if (this.#records.size >= this.limits.maxJobs) throw new Error("job limit exceeded: maxJobs");
-    const occupied = [...this.#records.values()].filter(record => record.state === "preparing" || record.listed && !this.#canRetire(record));
-    const jobId = Math.max(0, ...occupied.map(record => record.handle.jobId)) + 1;
+    const jobId = this.#highestOccupied + 1;
     if (!Number.isSafeInteger(jobId)) throw new Error("job ID exhausted");
     let complete!: (outcome: JobOutcome) => void;
     const completion = new Promise<JobOutcome>(resolve => { complete = resolve; });
@@ -124,6 +125,8 @@ class JobRegistry implements JobState {
       listed: false, notified: false, saved: false, disowned: false, nohup: false, state: "preparing",
     };
     this.#records.set(handle, record);
+    this.#occupied.set(jobId, record);
+    this.#highestOccupied = jobId;
     this.#notify();
     const context: JobTaskContext = Object.freeze({
       signal: record.controller.signal,
@@ -166,6 +169,7 @@ class JobRegistry implements JobState {
     let failure: { reason: unknown } | undefined;
     if (!record.controller.signal.aborted) {
       record.state = "running";
+      if (!record.listed) this.#releaseId(record);
       this.#notify();
       try {
         result = await run();
@@ -201,6 +205,7 @@ class JobRegistry implements JobState {
     else outcome = { kind: "status", status: result };
     record.outcome = Object.freeze(outcome);
     record.state = "done";
+    if (!record.listed) this.#releaseId(record);
     if (!record.saved && !record.notified) {
       const index = this.#ready.length;
       this.#ready.push(record);
@@ -247,9 +252,18 @@ class JobRegistry implements JobState {
     record.readyIndex = -1;
   }
 
+  #releaseId(record: JobRecord): void {
+    const jobId = record.handle.jobId;
+    // Saved and unlisted handles can outlive reuse of their job number.
+    if (this.#occupied.get(jobId) !== record) return;
+    this.#occupied.delete(jobId);
+    while (this.#highestOccupied > 0 && !this.#occupied.has(this.#highestOccupied)) this.#highestOccupied--;
+  }
+
   #unlist(record: JobRecord): void {
     if (record.listed) this.listingVersion++;
     record.listed = false;
+    if (record.state !== "preparing") this.#releaseId(record);
     if (this.#jobs.get(record.handle.jobId) === record) this.#jobs.delete(record.handle.jobId);
   }
 
@@ -400,7 +414,10 @@ class JobRegistry implements JobState {
         signal?.throwIfAborted();
         if (!record.saved) this.retireNotified();
         record.notified = true;
-        if (this.#canRetire(record)) this.#pendingRetirement = true;
+        if (this.#canRetire(record)) {
+          this.#pendingRetirement = true;
+          this.#releaseId(record);
+        }
         this.#removeReady(record);
         if ("handle" in target) this.#unlist(record);
         outcome = record.outcome!;

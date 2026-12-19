@@ -4,22 +4,35 @@ use crate::ExecutionBudget;
 use super::*;
 
 #[test]
-fn in2csv_xlsx_skipping_at_eof_retains_headers() {
+fn in2csv_xlsx_skipping_at_eof_has_no_columns() {
     let fs = crate::MemoryVfs::new().fuse();
-    write_operand(&fs, &ExecutionBudget::default(), "/input.xlsx", include_bytes!("../../../tests/fixtures/skip-rows.xlsx"), FuseCreateFlag::Write).unwrap();
+    let bytes = include_bytes!("../../../tests/fixtures/skip-rows.xlsx");
+    write_operand(&fs, &ExecutionBudget::default(), "/input.xlsx", bytes, FuseCreateFlag::Write).unwrap();
     for skip in ["3", "999"] {
         for no_header in [false, true] {
-            let mut args = vec!["--skip-lines", skip];
-            if no_header { args.push("--no-header-row"); }
-            args.push("/input.xlsx");
-            let args = args.into_iter().map(String::from).collect::<Vec<_>>();
-            let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &ExecutionBudget::default()).unwrap();
-            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "a,b\n", ""));
+            for no_inference in [false, true] {
+                let mut args = vec!["--skip-lines", skip];
+                if no_header { args.push("--no-header-row"); }
+                if no_inference { args.push("--no-inference"); }
+                args.push("/input.xlsx");
+                let args = args.into_iter().map(String::from).collect::<Vec<_>>();
+                let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &ExecutionBudget::default()).unwrap();
+                assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "\n", ""), "{args:?}");
+            }
         }
     }
-    let args = ["--sheet", "Empty", "/input.xlsx"].map(String::from);
-    let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &ExecutionBudget::default()).unwrap();
-    assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "\n", ""));
+    for (options, expected) in [
+        (vec!["--sheet", "Values", "--skip-lines", "999", "--linenumbers", "--add-bom"], "\u{feff}line_number\n"),
+        (vec!["--sheet", "Empty"], "\n"),
+        (vec!["--skip-lines", "0"], "Left,Right\nA,B\nC,D\n"),
+        (vec!["--skip-lines", "1"], "A,B\nC,D\n"),
+        (vec!["--skip-lines", "1", "--no-header-row"], "a,b\nA,B\nC,D\n"),
+    ] {
+        let args = options.into_iter().chain(["/input.xlsx"]).map(String::from).collect::<Vec<_>>();
+        let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &ExecutionBudget::default()).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, expected, ""), "{args:?}");
+    }
+    assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/input.xlsx").unwrap(), bytes);
 }
 
 #[test]

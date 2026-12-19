@@ -80,3 +80,16 @@ test("bundled exiftool rejects Description edits without changing ImageDescripti
   assert.equal(read.exitCode, 0, read.stderr);
   assert.deepEqual(JSON.parse(read.stdout), [{ SourceFile: "/photo.jpg", ImageDescription: "Original" }]);
 });
+
+test("bundled exiftool displays half-second exposures as decimal seconds", async t => {
+  // Big-endian EXIF ExposureTime = 1/2, independent of the metadata writer.
+  const bytes = Buffer.from("ffd8ffe1003c4578696600004d4d002a00000008000187690004000000010000001a000000000001829a0005000000010000002c000000000000000100000002ffd9", "hex");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.jpg", bytes);
+  const shell = new Shell({ fs }).use(exiftoolCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("exiftool -s3 -ExposureTime /photo.jpg && exiftool -s3 -ExposureTime# /photo.jpg");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "0.5\n0.5\n");
+});

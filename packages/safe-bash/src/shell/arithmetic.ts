@@ -29,6 +29,8 @@ class ArithmeticConstantError extends ShellSyntaxError {
 }
 
 const preparedArithmeticCache = new Map<string, { program: ArithmeticProgram; units: number; depth: number }>();
+const preparedArithmeticSources: string[] = [];
+let preparedArithmeticReplacement = 1;
 const variableArithmeticCache = new Map<string, { tree: Arithmetic; units: number; depth: number }>();
 
 let lastParsedSyntaxDepth = 0;
@@ -81,13 +83,7 @@ export function prepareArithmetic(source: string, budget = new ParseBudget()): A
     const tree = parseArithmetic(source, 0, budget);
     const units = budget.admittedUnits - startUnits;
     const program: ArithmeticProgram = { source, tree, hasSubscript: lastParsedHasSubscript, hasMutation: lastParsedHasMutation };
-    if (source.length <= 256) {
-      if (preparedArithmeticCache.size >= 64) {
-        const oldest = preparedArithmeticCache.keys().next().value;
-        if (oldest !== undefined) preparedArithmeticCache.delete(oldest);
-      }
-      preparedArithmeticCache.set(source, { program, units, depth: lastParsedSyntaxDepth });
-    }
+    cachePreparedArithmetic(program, units, lastParsedSyntaxDepth);
     return program;
   }
   catch (error) {
@@ -95,15 +91,25 @@ export function prepareArithmetic(source: string, budget = new ParseBudget()): A
     budget.admit();
     const units = budget.admittedUnits - startUnits;
     const program: ArithmeticProgram = lastParsedCompleted ? { source, error, completed: lastParsedCompleted } : { source, error };
-    if (source.length <= 256) {
-      if (preparedArithmeticCache.size >= 64) {
-        const oldest = preparedArithmeticCache.keys().next().value;
-        if (oldest !== undefined) preparedArithmeticCache.delete(oldest);
-      }
-      preparedArithmeticCache.set(source, { program, units, depth: lastParsedSyntaxDepth });
-    }
+    cachePreparedArithmetic(program, units, lastParsedSyntaxDepth);
     return program;
   }
+}
+
+function cachePreparedArithmetic(program: ArithmeticProgram, units: number, depth: number): void {
+  const source = program.source;
+  if (source.length > 256) return;
+  let slot = preparedArithmeticSources.length;
+  if (slot === 64) {
+    // Xorshift replacement avoids FIFO's all-miss cycles without pinning stale entries.
+    preparedArithmeticReplacement ^= preparedArithmeticReplacement << 13;
+    preparedArithmeticReplacement ^= preparedArithmeticReplacement >>> 17;
+    preparedArithmeticReplacement ^= preparedArithmeticReplacement << 5;
+    slot = (preparedArithmeticReplacement >>> 0) % 64;
+    preparedArithmeticCache.delete(preparedArithmeticSources[slot]!);
+  }
+  preparedArithmeticSources[slot] = source;
+  preparedArithmeticCache.set(source, { program, units, depth });
 }
 
 export const precedence: Record<string, number> = {

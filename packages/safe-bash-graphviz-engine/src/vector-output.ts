@@ -302,7 +302,7 @@ export function imageMap(graph: GraphLayout, format: string): string {
   const href = graph.attributes.href ?? graph.attributes.URL ?? graph.attributes.url;
   if (href && !client)
     lines.push(
-      `default ${[...href].map((c) => (c.codePointAt(0)! <= 32 ? encodeURIComponent(c) : c)).join("")}`
+      `default ${[...href].map((c) => (c.codePointAt(0)! <= 32 ? encodeURIComponent(c) : c)).join("")}${format === "ismap" ? ` ${name.split("\n").join(" ").split("\r").join(" ")}` : ""}`
     );
   else
     add(graph.attributes, graph.attributes.id || "graph0", name, "rect", [

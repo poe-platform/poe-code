@@ -1617,7 +1617,8 @@ export class ShellInput implements ByteSource, CommandInput {
           if (outcome.reason === "timeout") { buffer.length = committedLength; break; }
           units++;
           if (units === count) { terminated = true; outcome.reason = "count"; }
-          if (units % 1024 === 0) await yieldTurn(this.signal);
+          // Consumed bytes also bound visible units; share the checkpoint with skipped-byte paths.
+          if (consumed - checkpoint >= 1024) { checkpoint = consumed; await yieldTurn(this.signal); }
         }
         this.signal.throwIfAborted();
         deadline?.close();

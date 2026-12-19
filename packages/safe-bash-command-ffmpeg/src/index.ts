@@ -5928,6 +5928,9 @@ async function applyVideoFilterChain(
         for await (const frame of trimmed) current.push(frame);
       }
     } else if (name === "drawtext") {
+      if (named.fontfile !== undefined) {
+        throw new Error("drawtext: fontfile is not supported; only the built-in bitmap font is available");
+      }
       const startNumber = parseFilterExpression(named.start_number ?? "0", "drawtext start_number", {});
       if (!Number.isInteger(startNumber) || startNumber < 0 || startNumber > 2147483647) {
         throw new Error("drawtext: start_number must be an integer from 0 to 2147483647");

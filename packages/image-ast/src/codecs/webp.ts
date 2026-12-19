@@ -1,3 +1,4 @@
+import { nearLosslessPixels } from "./webp-near-lossless.js";
 import { losslessAnalysis, losslessTokens } from "./webp-lossless.js";
 import { decode as decodeLossyWebp } from "@stacksjs/ts-webp";
 import { assembleLossyWebp, encodeLossyWebp } from "./webp-lossy.js";
@@ -27,6 +28,7 @@ export function createWebpEncoder(
     readonly effort?: number;
     readonly lossless?: boolean;
     readonly webpExact?: boolean;
+    readonly webpNearLossless?: number;
     readonly alphaCompression?: 0 | 1;
     readonly alphaQuality?: number;
   readonly filterSharpness?: number;
@@ -242,7 +244,7 @@ export function encodeWebpImage(
   img: RgbaImage,
   options?: Parameters<typeof createWebpEncoder>[2]
 ): Uint8Array {
-  const data = img.data16 ? Uint8Array.from(img.data16, value => Math.round(value / 257)) : img.data;
+  let data = img.data16 ? Uint8Array.from(img.data16, value => Math.round(value / 257)) : img.data;
   if (options?.lossless === false) {
     const height = options.pageHeight ?? img.pageHeight ?? img.height;
     if (!Number.isInteger(height) || height <= 0 || height > 16383 || img.height % height !== 0 || !Number.isInteger(img.width) || img.width <= 0 || img.width > 16383)
@@ -267,6 +269,21 @@ export function encodeWebpImage(
   if (!Number.isInteger(img.width) || img.width <= 0 || img.width > 16384)
     throw new RangeError("Invalid WebP dimensions");
   const frameLength = img.width * height * 4;
+  if (options?.webpNearLossless !== undefined) {
+    const processed = new Uint8Array(data.length);
+    for (let frame = 0; frame < img.height / height; frame++) {
+      const steps = nearLosslessPixels(img.width, height, options.webpNearLossless, options.effort, options.webpExact);
+      let next = steps.next(), at = frame * frameLength;
+      while (!next.done) {
+        if ("data" in next.value) { processed.set(next.value.data, at); at += next.value.data.length; next = steps.next(); }
+        else {
+          const start = frame * frameLength + next.value.position;
+          next = steps.next(data.subarray(start, start + next.value.length));
+        }
+      }
+    }
+    data = processed;
+  }
   const analyze = (frame: number) => {
     const analysis = losslessAnalysis(img.width, options?.effort ?? 4, options?.webpExact !== false);
     for (let at = 0; at < frameLength; at += 2044)

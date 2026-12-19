@@ -641,6 +641,7 @@ export function encodeImage(
         ...(options.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),
         ...(options.alphaQuality === undefined ? {} : { alphaQuality: options.alphaQuality }),
         ...(options.webpExact === undefined ? {} : { webpExact: options.webpExact }),
+        ...(options.webpNearLossless === undefined ? {} : { webpNearLossless: options.webpNearLossless }),
         ...(options.pageHeight === undefined ? {} : { pageHeight: options.pageHeight }),
         ...(options.delay === undefined ? {} : { delay: options.delay }),
         ...(options.loop === undefined ? {} : { loop: options.loop }),

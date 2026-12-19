@@ -631,6 +631,7 @@ export interface OutputEncodeOptions {
   readonly effort?: number;
   readonly lossless?: boolean;
   readonly webpExact?: boolean;
+  readonly webpNearLossless?: number;diff --git a/packages/image-ast/src/codecs/index.ts b/packages/image-ast/src/codecs/index.ts
   readonly alphaCompression?: 0 | 1;
   readonly alphaQuality?: number;
   readonly filterSharpness?: number;

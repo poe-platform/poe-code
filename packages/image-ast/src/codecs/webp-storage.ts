@@ -1,3 +1,4 @@
+import { nearLosslessPixels } from "./webp-near-lossless.js";
 import { losslessAnalysis } from "./webp-lossless.js";
 import { assembleLossyWebp, encodeLossyWebp } from "./webp-lossy.js";
 import type { StoredRgbaImage, ImageByteStorage } from "./png-storage.js";
@@ -80,14 +81,23 @@ export async function* encodeWebpFromStorage(
   if (!Number.isInteger(height) || height <= 0 || height > 16384 || image.height % height !== 0)
     throw new RangeError("Invalid WebP page height");
   const frameLength = image.width * height * 4;
+  async function* framePixels(frame: number) {
+    const steps = nearLosslessPixels(image.width, height, options?.webpNearLossless, options?.effort, options?.webpExact);
+    let next = steps.next(), work = 0;
+    while (!next.done) {
+      signal.throwIfAborted();
+      if (++work % 16 === 0) await defaultRuntime.yieldTurn(signal);
+      if ("data" in next.value) { yield next.value.data; next = steps.next(); }
+      else {
+        const bytes = await read(frame * frameLength + next.value.position, next.value.length);
+        signal.throwIfAborted();
+        next = steps.next(bytes);
+      }
+    }
+  }
   const analyze = async (frame: number) => {
     const analysis = losslessAnalysis(image.width, options?.effort ?? 4, options?.webpExact !== false);
-    for (let at = 0; at < frameLength; at += 2044) {
-      const bytes = await read(frame * frameLength + at, Math.min(2044, frameLength - at));
-      signal.throwIfAborted();
-      analysis.pixels(bytes);
-      if (at % (2044 * 16) === 0) await defaultRuntime.yieldTurn(signal);
-    }
+    for await (const bytes of framePixels(frame)) analysis.pixels(bytes);
     return analysis.finish();
   };
   const first = await analyze(0), pages = image.height / height;
@@ -104,12 +114,7 @@ export async function* encodeWebpFromStorage(
     const encoder = animation ? animation.frame(delay, analysis) : createWebpEncoder(image, hasAlpha, options, analysis);
     signal.throwIfAborted();
     yield encoder.header;
-    for (let at = 0; at < frameLength; at += 2044) {
-      const bytes = await read(frame * frameLength + at, Math.min(2044, frameLength - at));
-      signal.throwIfAborted();
-      yield encoder.pixels(bytes);
-      if (at % (2044 * 16) === 0) await defaultRuntime.yieldTurn(signal);
-    }
+    for await (const bytes of framePixels(frame)) yield encoder.pixels(bytes);
     signal.throwIfAborted();
     yield encoder.finish();
   }

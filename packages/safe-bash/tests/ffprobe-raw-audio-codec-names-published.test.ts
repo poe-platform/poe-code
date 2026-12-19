@@ -50,6 +50,11 @@ for (const [format, width, longName] of [
       const stream = report.streams[0];
       assert.equal(stream.codec_name, `pcm_${format}`);
       assert.equal(stream.codec_long_name, longName);
+      const rawPrecision: Partial<Record<string, string>> = {
+        s24le: "24", s24be: "24", u24le: "24", u24be: "24",
+        s32le: "32", s32be: "32", u32le: "32", u32be: "32"
+      };
+      assert.equal(stream.bits_per_raw_sample, rawPrecision[format]);
       assert.equal(stream.time_base, "1/44100");
       assert.equal(stream.duration_ts, 4113);
       assert.equal(stream.nb_read_packets, "2");

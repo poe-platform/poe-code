@@ -149,7 +149,16 @@ export function rawAudioAsts(): MediaAstPlugin[] {
     detect: () => false,
     parse(bytes, options) { return parseRawAudio(bytes, format, options); },
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseRawAudio(bytes, format, options), bytes.length, options.filename, { ...options, formatName: format, formatLongName });
+      const result = buildProbeResultFromDoc(parseRawAudio(bytes, format, options), bytes.length, options.filename, { ...options, formatName: format, formatLongName });
+      // Buffered pipe bytes do not provide a seekable size for duration estimation.
+      return { ...result,
+        format: options.seekable === false
+          ? { ...result.format, size: undefined, duration: undefined, bit_rate: result.streams[0]!.bit_rate }
+          : result.format,
+        streams: result.streams.map(stream => ({ ...stream,
+          ...(options.seekable === false ? { duration_ts: undefined, duration: undefined } : {}),
+          bits_per_raw_sample: stream.sample_fmt === "s32" ? String(stream.bits_per_sample) : undefined
+        })) };
     },
     serialize(doc, options = {}) {
       const track = doc.tracks.find(t => t.type === "audio");

@@ -11,7 +11,7 @@ it.each([["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to 
     const options = { create: { width: 8192, height: 33, channels: 4 as const, background: "red" } };
     const input = format === "heif" ? legacyHeifFixture(decodeImage(undefined, options), { format }) : await sharp(options).toFormat(format).toBuffer();
     const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../", import.meta.url)), sourcefile: "sips-worker.ts", contents: `
- import {runSipsCli,runIdentifyCli} from 'safe-bash-command-sips';
+ import {runSipsCli,runIdentifyCli} from './packages/safe-bash-command-sips/src/index.ts';
  import {FsError} from '@poe-code/safe-fs/contracts';
  export default {async fetch(request,env){
   const {size}=await request.json();let handles=0,closed=0,sourceClosed=0,writes=0,maxAllocation=0;

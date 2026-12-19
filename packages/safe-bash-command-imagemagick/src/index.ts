@@ -89,7 +89,7 @@ import { extendEdgePixelSteps } from "./extend-edge-kernel.js";
 import { bilevelPixelSteps } from "./bilevel-kernel.js";
 import { autoTonalMetaPixelSteps } from "./auto-tonal-meta.js";
 import { histogramPixelSteps } from "./histogram-kernel.js";
-import { fillLabPixels, convertHuePixels, prepareHueOutput, formatHuePixel, hueTextPixel, type HueMetadata } from "./colorspace-hue.js";
+import { illuminantWhitePoints, fillLabPixels, convertHuePixels, prepareHueOutput, formatHuePixel, hueTextPixel, type HueMetadata } from "./colorspace-hue.js";
 import { enhancePixelSteps } from "./enhance-kernel.js";
 import { adaptiveEdgePixelSteps, adaptivePixelSteps } from "./adaptive-kernel.js";
 import { sharpenPixelSteps } from "./sharpen-kernel.js";
@@ -688,6 +688,7 @@ function parseDelayOption(value: string, current: number): ReturnType<typeof par
 }
 
 interface MagickState {
+  illuminant?: string;
   resources: MagickResourceLimits;
   monitor?: boolean;
   blackPointCompensation?: boolean;
@@ -9290,6 +9291,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             if (state.page !== undefined) image = { ...image, virtualCanvas: state.page };
             if (state.densityGeometry !== undefined) image = applyMagickDensity(image, state.densityGeometry);
             if (state.chromaticity !== undefined) image = { ...image, chromaticity: { ...image.chromaticity, ...state.chromaticity } };
+            if (state.illuminant !== undefined) image = { ...image, illuminant: state.illuminant };
             if (state.optionProperties?.intent !== undefined) image = { ...image, renderingIntent: state.optionProperties.intent };
             if (state.delay !== undefined) {
                 const delay = state.delay.value;
@@ -9343,6 +9345,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
             if (state.units !== undefined) im = applyMagickUnits(im, state.units);
             if (state.densityGeometry !== undefined) im = applyMagickDensity(im, state.densityGeometry);
             if (state.chromaticity !== undefined) im = { ...im, chromaticity: { ...im.chromaticity, ...state.chromaticity } };
+            if (state.illuminant !== undefined) im = { ...im, illuminant: state.illuminant };
             if (state.optionProperties?.intent !== undefined) im = { ...im, renderingIntent: state.optionProperties.intent };
             for (const key of ["comment", "label", "caption"] as const) {
                 const value = state[key];
@@ -10961,8 +10964,10 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         const linearSpace = space === "scrgb" ? "scRGB" : "RGB";
         if (space === "scrgb") space = "rgb";
         evaluate = separationType || imageType === "optimize" || imageType === "bilevel" || (paletteType && !bilevelAlpha) || imageType === undefined && (token === "-grayscale" || ["cmyk", "prophoto", "adobe98", "displayp3", "log", "rgb", "srgb", "gray", "grey", "lineargray", "rec709luma", "rec601luma", "hsl", "lab", "cielab", "luv", "oklch", "lch", "lchab", "lchuv", "oklab", "ohta", "yuv", "yiq", "ydbdr", "ycbcr", "rec601ycbcr"].includes(space));
+        const illuminant = state.illuminant;
         const luminance = space === "lineargray" || space === "rec601luminance" || space === "rec709luminance";
         apply = function* (image) {
+            if (illuminant !== undefined) image = { ...image, illuminant };
             if (token === "-colorspace" && (space === "gray" || space === "grey")
                 && (image.space === "b-w" || image.space === "grey16") && image.gamma !== 1
                 && image[magickInput]?.imageType) return image;
@@ -14220,6 +14225,14 @@ function parseMagickVirtualPixel(value: string): MagickState["virtualPixel"] {
 function applyMagickReadSetting(tokens: readonly string[], state: MagickState, start: number): number | undefined {
     let i = start;
     const t = tokens[i];
+    if (t === "-illuminant" || t === "+illuminant") {
+        const value = tokens[++i];
+        if (value === undefined) throw new Error(`missing an argument for option '${t}'`);
+        const illuminant = t === "+illuminant" || value.toLowerCase() === "undefined" ? "d65" : value.toLowerCase();
+        if (!Object.hasOwn(illuminantWhitePoints, illuminant)) throw new Error(`unrecognized illuminant type '-illuminant' '${value}'`);
+        state.illuminant = illuminant;
+        return i;
+    }
     if (t === "+affine") { delete state.affine; return i; }
     if (t === "-affine") {
         const fields = (tokens[++i] ?? "").trim().split(",").flatMap(part => part.trim().split(" ").filter(Boolean));
@@ -15321,6 +15334,12 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         const analysisOperation = setting === undefined && !pixelOperation ? parseMagickAnalysisOperation(tokens, state, i) : undefined;
         if (setting !== undefined) {
             i = setting;
+            if (t === "-illuminant" || t === "+illuminant") {
+                stack = yield* mapMagickImagesSteps(stack, function* (image) {
+                    yield;
+                    return { ...image, illuminant: state.illuminant! };
+                });
+            }
             if (t === "-intent" || t === "+intent") {
                 stack = yield* mapMagickImagesSteps(stack, function* (image) {
                     yield;
@@ -19188,6 +19207,10 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         const setting = operandsOnly ? undefined : applyMagickReadSetting(tokens, state, i);
         if (setting !== undefined) {
             i = setting;
+            if (token === "-illuminant" || token === "+illuminant") {
+                const illuminant = state.illuminant!;
+                steps.push(async image => image ? { ...image, illuminant } : undefined);
+            }
             if (token === "-intent" || token === "+intent") {
                 const renderingIntent = state.optionProperties!.intent!;
                 steps.push(async image => image ? { ...image, renderingIntent } : undefined);
@@ -23021,12 +23044,13 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
      if (!saved) throw new Error(`unable to open image '${token}'`);
      for (const index of selectedInputPages(pageSpec, saved.length, readOptions.onInvalidIndex)) {
          await yieldTurn(signal);
-         let savedImage = (await saved.get(index))!;
+         let savedImage: StoredRgbaImage = (await saved.get(index))!;
          if (state.inputType !== undefined) savedImage = setMagickType(savedImage as StoredMagickImage, state.inputType);
          if (state.compression !== undefined) savedImage = { ...savedImage, [magickInput]: { ...savedImage[magickInput], compression: state.compression } };
          if (state.page !== undefined) savedImage = { ...savedImage, virtualCanvas: state.page };
          if (state.densityGeometry !== undefined) savedImage = applyMagickDensity(savedImage, state.densityGeometry);
          if (state.chromaticity !== undefined) savedImage = { ...savedImage, chromaticity: { ...savedImage.chromaticity, ...state.chromaticity } };
+         if (state.illuminant !== undefined) savedImage = { ...savedImage, illuminant: state.illuminant };
          if (state.optionProperties?.intent !== undefined) savedImage = { ...savedImage, renderingIntent: state.optionProperties.intent };
          for (const key of ["comment", "label", "caption"] as const) {
              const value = state[key];
@@ -23309,6 +23333,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   if(state.units!==undefined)image=applyMagickUnits(image,state.units);
   if(state.densityGeometry!==undefined)image=applyMagickDensity(image,state.densityGeometry);
   if (state.chromaticity !== undefined) image = { ...image, chromaticity: { ...image.chromaticity, ...state.chromaticity } };
+  if (state.illuminant !== undefined) image = { ...image, illuminant: state.illuminant };
   if (state.optionProperties?.intent !== undefined) image = { ...image, renderingIntent: state.optionProperties.intent };
  for (const key of ["comment", "label", "caption"] as const) {
   const value = state[key];

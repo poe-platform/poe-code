@@ -5,7 +5,16 @@ import { formatMetricNum } from "./compare-kernel.js";
 // Native YCCMap is a float ramp rounded to six decimals, then stored as float.
 const yccMap = Float32Array.from({ length: 1389 }, (_, index) => Math.round(Math.fround(index / 1388) * 1e6) / 1e6);
 
+// CIE 1931 reference whites used by ImageMagick's Lab and Luv conversions.
+export const illuminantWhitePoints: Readonly<Record<string, readonly [number, number]>> = {
+    a: [1.09850, 0.35585], b: [0.99072, 0.85223], c: [0.98074, 1.18232],
+    d50: [0.96422, 0.82521], d55: [0.95682, 0.92149], d65: [0.95047, 1.08883],
+    d75: [0.94972, 1.22638], e: [1, 1], f2: [0.99186, 0.67393],
+    f7: [0.95041, 1.08747], f11: [1.00962, 0.64350],
+};
+
 export interface HueMetadata {
+    illuminant?: string;
     magickColorspace?: "sRGB" | "HCL" | "HCLp" | "HSI" | "HSL" | "HSB" | "HSV" | "HWB" | "DisplayP3" | "XYZ" | "CAT02LMS" | "LMS" | "xyY" | "ProPhoto" | "Jzazbz" | "CIELab" | "YPbPr" | "YCbCr" | "Rec601YCbCr" | "YCC" | "Rec709YCbCr" | "Log" | "Adobe98" | "OHTA" | "CMY" | "YUV" | "YIQ" | "YDbDr" | "Luv" | "LCH" | "LCHab" | "LCHuv" | "Oklab" | "Oklch" | "RGB" | "scRGB" | "Gray";
     // Preserve native HDRI precision for expressions; codecs use the integer planes.
     hueSamples?: Float64Array;
@@ -32,6 +41,8 @@ export function* fillLabPixels(image: RgbaImage & HueMetadata, samples: readonly
 export function* convertHuePixels(image: RgbaImage & HueMetadata, target: "HCL" | "HCLp" | "HSI" | "HSL" | "HSB" | "HSV" | "HWB" | "DisplayP3" | "XYZ" | "CAT02LMS" | "LMS" | "xyY" | "ProPhoto" | "Jzazbz" | "CIELab" | "YPbPr" | "YCbCr" | "Rec601YCbCr" | "YCC" | "Rec709YCbCr" | "Log" | "Adobe98" | "OHTA" | "CMY" | "YUV" | "YIQ" | "YDbDr" | "Luv" | "LCH" | "LCHab" | "LCHuv" | "Oklch" | "Oklab" | "sRGB"): Generator<void, RgbaImage & HueMetadata, void> {
     if (image.magickColorspace === target) return image;
     if (target === "CIELab" || target === "XYZ" || target === "HSL") image = { ...image, isPalette: false };
+    const illuminant = (image.properties?.["artifact:color:illuminant"] ?? image.illuminant ?? "d65").toLowerCase();
+    const [whiteX, whiteZ] = illuminantWhitePoints[illuminant] ?? illuminantWhitePoints.d65!;
     const rec601 = target === "Rec601YCbCr" || image.magickColorspace === "Rec601YCbCr";
     const ohta = target === "OHTA" || image.magickColorspace === "OHTA";
     const toHue = target !== "sRGB", hsb = toHue ? target === "HSB" || target === "HSV" : image.magickColorspace === "HSB" || image.magickColorspace === "HSV";
@@ -220,15 +231,15 @@ export function* convertHuePixels(image: RgbaImage & HueMetadata, target: "HCL" 
                 [r, g, b] = [reciprocal * r, reciprocal * g, g];
             } else if (target === "CIELab" || target === "LCH" || target === "LCHab") {
                 const f = (value: number) => value > 216 / 24389 ? Math.cbrt(value) : (24389 / 27 * value + 16) / 116;
-                const x = f(r / 0.95047), y = f(g), z = f(b / 1.08883);
+                const x = f(r / whiteX), y = f(g), z = f(b / whiteZ);
                 [r, g, b] = [(116 * y - 16) / 100, 500 * (x - y) / 255 + 0.5, 200 * (y - z) / 255 + 0.5];
             } else if (target === "Luv" || target === "LCHuv") {
                 const lightness = g > 216 / 24389 ? 116 * Math.cbrt(g) - 16 : 24389 / 27 * g;
                 const denominator = r + 15 * g + 3 * b;
                 const u = denominator === 0 ? 0 : 4 * r / denominator;
                 const v = denominator === 0 ? 0 : 9 * g / denominator;
-                const white = 0.95047 + 15 + 3 * 1.08883;
-                [r, g, b] = [lightness / 100, (13 * lightness * (u - 4 * 0.95047 / white) + 134) / 354,
+                const white = whiteX + 15 + 3 * whiteZ;
+                [r, g, b] = [lightness / 100, (13 * lightness * (u - 4 * whiteX / white) + 134) / 354,
                     (13 * lightness * (v - 9 / white) + 140) / 262];
             }
             if (lch) {
@@ -285,10 +296,10 @@ export function* convertHuePixels(image: RgbaImage & HueMetadata, target: "HCL" 
             } else if (image.magickColorspace === "CIELab" || image.magickColorspace === "LCH" || image.magickColorspace === "LCHab") {
                 const y = (r * 100 + 16) / 116, x = (g - 0.5) * 255 / 500 + y, z = y - (b - 0.5) * 255 / 200;
                 const inverse = (value: number) => value > 6 / 29 ? value ** 3 : (value - 16 / 116) * 108 / 841;
-                [r, g, b] = [0.95047 * inverse(x), inverse(y), 1.08883 * inverse(z)];
+                [r, g, b] = [whiteX * inverse(x), inverse(y), whiteZ * inverse(z)];
             } else if (image.magickColorspace === "Luv" || image.magickColorspace === "LCHuv") {
-                const lightness = r * 100, white = 0.95047 + 15 + 3 * 1.08883;
-                const u = lightness === 0 ? 0 : (g * 354 - 134) / (13 * lightness) + 4 * 0.95047 / white;
+                const lightness = r * 100, white = whiteX + 15 + 3 * whiteZ;
+                const u = lightness === 0 ? 0 : (g * 354 - 134) / (13 * lightness) + 4 * whiteX / white;
                 const v = lightness === 0 ? 0 : (b * 262 - 140) / (13 * lightness) + 9 / white;
                 const y = lightness > 8 ? ((lightness + 16) / 116) ** 3 : lightness * 27 / 24389;
                 [r, g, b] = v === 0 ? [0, y, 0] : [9 * y * u / (4 * v), y, y * (12 - 3 * u - 20 * v) / (4 * v)];

@@ -40,6 +40,8 @@ The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `id
 
 `-integral` computes inclusive summed-area pixels in linear time, preserving floating-point sums above the export range. Select channels with `-channel`; alpha is unchanged by default. Use floating-point output or divide the sums before integer export.
 
+`-illuminant D50` selects the reference white for later Lab/Luv and LCH conversions; D65 is the default. A, B, C, D50, D55, D65, D75, E, F2, F7, and F11 are supported. Direct sRGB/XYZ conversions do not change with this setting. `+illuminant ignored` resets to D65 (the reset consumes one operand, matching ImageMagick). Unknown illuminants are rejected before conversion.
+
 `-affine sx,rx,ry,sy,tx,ty` sets the matrix for subsequent `-draw` and `-transform` operations. `-transform` resamples onto a best-fit canvas; `+affine` resets the matrix to identity.
 
 The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implemented. The X11 tools `display`, `animate`, and `import` are also not registered; the sandbox does not expose a display server or screen capture. For raw RGB output, use `magick /input.png -depth 8 rgb:/pixels.dat`.

@@ -41,6 +41,7 @@ Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local 
 Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+Lossy WebP accepts `lowMemory: true` to retain only two reconstruction rows and skip probability fitting. This reduces scratch memory and encoding work while preserving decoded pixels, at the cost of larger files. The default is `false`; lossless encoding is unchanged.
 Lossy WebP accepts `preprocessing: 2` for deterministic color-conversion dithering (default 0); bit 4 selects sharp YUV conversion, which takes precedence over dithering.
 Lossy WebP accepts `filterStrength` (0–100, default 60); use 0 to disable deblocking.
 Lossy WebP accepts `filterType`: 0 selects simple luma filtering; 1 (the default) selects normal luma and chroma filtering.

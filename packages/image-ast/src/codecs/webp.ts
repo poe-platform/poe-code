@@ -35,6 +35,7 @@ export function createWebpEncoder(
   readonly segments?: number;
   readonly filterStrength?: number;
   readonly preprocessing?: number;
+  readonly lowMemory?: boolean;
   readonly smartSubsample?: boolean;
     readonly synthesizeExif?: boolean;
     readonly density?: number;
@@ -249,7 +250,7 @@ export function encodeWebpImage(
     const frames: Uint8Array[] = [], delays: number[] = [];
     const frameLength = img.width * height * 4;
     for (let frame = 0; frame < img.height / height; frame++) {
-      frames.push(encodeLossyWebp({ width: img.width, height, data: data.subarray(frame * frameLength, (frame + 1) * frameLength) }, { filterSharpness: options.filterSharpness ?? 0, filterType: options.filterType ?? 1, partitionLimit: options.partitionLimit ?? 0, segments: options.segments ?? 4, filterStrength: options.filterStrength ?? 60, preprocessing: options.preprocessing ?? 0, smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
+      frames.push(encodeLossyWebp({ width: img.width, height, data: data.subarray(frame * frameLength, (frame + 1) * frameLength) }, { filterSharpness: options.filterSharpness ?? 0, filterType: options.filterType ?? 1, partitionLimit: options.partitionLimit ?? 0, segments: options.segments ?? 4, filterStrength: options.filterStrength ?? 60, preprocessing: options.preprocessing ?? 0, lowMemory: options.lowMemory ?? false, smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
       delays.push(typeof options.delay === "number" ? options.delay : (options.delay ?? img.delay)?.[frame] ?? 0);
     }
     return assembleLossyWebp(img, frames, height, delays, options);

@@ -637,6 +637,7 @@ export function encodeImage(
         ...(options.segments === undefined ? {} : { segments: options.segments }),
         ...(options.filterStrength === undefined ? {} : { filterStrength: options.filterStrength }),
         ...(options.preprocessing === undefined ? {} : { preprocessing: options.preprocessing }),
+        ...(options.lowMemory === undefined ? {} : { lowMemory: options.lowMemory }),
         ...(options.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),
         ...(options.alphaQuality === undefined ? {} : { alphaQuality: options.alphaQuality }),
         ...(options.webpExact === undefined ? {} : { webpExact: options.webpExact }),

@@ -2113,12 +2113,13 @@ export class SharpInstance extends Duplex {
     return this;
   }
 
-  webp(options?: { readonly preprocessing?: number; readonly partitionLimit?: number; readonly segments?: number; readonly filterStrength?: number; readonly filterType?: 0 | 1; readonly filterSharpness?: number; readonly smartSubsample?: boolean; readonly alphaCompression?: 0 | 1; readonly alphaQuality?: number; readonly effort?: number; readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
+  webp(options?: { readonly preprocessing?: number; readonly partitionLimit?: number; readonly segments?: number; readonly filterStrength?: number; readonly filterType?: 0 | 1; readonly filterSharpness?: number; readonly lowMemory?: boolean; readonly smartSubsample?: boolean; readonly alphaCompression?: 0 | 1; readonly alphaQuality?: number; readonly effort?: number; readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
     this.validateQuality(options?.quality);
     const anyOpts = options as Record<string, unknown> | undefined;
     for (const [k, label] of [
       ["lossless", "webpLossless"],
       ["nearLossless", "webpNearLossless"],
+      ["lowMemory", "webpLowMemory"],
       ["smartSubsample", "webpSmartSubsample"],
       ["smartDeblock", "webpSmartDeblock"],
       ["minSize", "webpMinSize"],
@@ -2159,6 +2160,7 @@ export class SharpInstance extends Duplex {
       ...(options?.segments === undefined ? {} : { segments: options.segments }),
       ...(options?.filterStrength === undefined ? {} : { filterStrength: options.filterStrength }),
       ...(options?.preprocessing === undefined ? {} : { preprocessing: options?.preprocessing }),
+      ...(options?.lowMemory === undefined ? {} : { lowMemory: options.lowMemory }),
       ...(options?.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),
       ...(options?.alphaQuality === undefined ? {} : { alphaQuality: options.alphaQuality }),
       ...(options?.effort === undefined ? {} : { effort: options.effort }),

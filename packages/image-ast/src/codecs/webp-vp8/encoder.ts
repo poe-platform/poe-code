@@ -21,6 +21,7 @@ export interface VP8EncodeOptions {
     filterType?: 0 | 1;
     partitionLimit?: number;
     filterStrength?: number;
+    lowMemory?: boolean;
     smartSubsample?: boolean;
     dithering?: number;
 }
@@ -58,7 +59,8 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     if (!Number.isInteger(effort) || effort < 0 || effort > 6)
         throw new RangeError("WebP effort must be an integer from 0 to 6");
     // Method 0 uses standard probabilities; methods 1–6 fit progressively more macroblocks.
-    const counts = effort > 0 ? new Uint32Array(DEFAULT_COEF_PROBS.length * 2) : undefined;
+    // Low-memory mode trades probability fitting for one pass and no second output.
+    const counts = effort > 0 && !options.lowMemory ? new Uint32Array(DEFAULT_COEF_PROBS.length * 2) : undefined;
     const mbW = (width + 15) >> 4;
     const mbH = (height + 15) >> 4;
     const ySize = mbW * 16 * mbH * 16;
@@ -68,9 +70,11 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const V = new Uint8Array(uvSize);
     if (options.smartSubsample) sharpRgbToYuv420(data, width, height, mbW * 16, mbH * 16, Y, U, V);
     else rgbToYuv420(data, width, height, mbW * 16, mbH * 16, Y, U, V, options.dithering ?? 0);
-    const Yrec = new Uint8Array(ySize);
-    const Urec = new Uint8Array(uvSize);
-    const Vrec = new Uint8Array(uvSize);
+    // Prediction only needs the current macroblock row and the preceding row.
+    const reconstructionRows = options.lowMemory ? Math.min(2, mbH) : mbH;
+    const Yrec = new Uint8Array(mbW * 256 * reconstructionRows);
+    const Urec = new Uint8Array(mbW * 64 * reconstructionRows);
+    const Vrec = new Uint8Array(mbW * 64 * reconstructionRows);
     const bw = new BoolEncoder(Math.max(1024, mbW * mbH * 8));
     const tokens = new BoolEncoder(Math.max(1024, mbW * mbH * 32));
     const fixed = Math.min(63, Math.round(baseQ * filterStrength / 120));
@@ -224,7 +228,7 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
                     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
                         const source = yBlock[at + y * BPS + x]!;
                         distortion4 += (source - i4Block[at + y * BPS + x]!) ** 2;
-                        distortion16 += (source - Yrec[(my * 16 + by * 4 + y) * mbW * 16 + mx * 16 + bx * 4 + x]!) ** 2;
+                        distortion16 += (source - Yrec[((my * 16 + by * 4 + y) * mbW * 16 + mx * 16 + bx * 4 + x) % Yrec.length]!) ** 2;
                     }
                 }
                 // Compare reconstructed distortion and estimated coefficient bits.
@@ -234,7 +238,7 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
                 if (useI4) {
                     yQuant.set(i4Quant);
                     yNzs.set(i4Nzs);
-                    for (let y = 0; y < 16; y++) Yrec.set(i4Block.subarray((y + 1) * BPS + 1, (y + 1) * BPS + 17), (my * 16 + y) * mbW * 16 + mx * 16);
+                    for (let y = 0; y < 16; y++) Yrec.set(i4Block.subarray((y + 1) * BPS + 1, (y + 1) * BPS + 17), ((my * 16 + y) * mbW * 16 + mx * 16) % Yrec.length);
                 }
             }
             bw.writeBit(145, useI4 ? 0 : 1);
@@ -377,13 +381,13 @@ function gatherY16(Y: Uint8Array, Yr: Uint8Array, stride: number, mx: number, my
         const sx = mx * 16 + x;
         const sy = my * 16 - 1;
         dst[(0) * BPS + (x + 1)]! = (sx >= 0 && sy >= 0)
-            ? Yr[sy * stride + sx]! : 0x80;
+            ? Yr[(sy * stride + sx) % Yr.length]! : 0x80;
     }
     for (let y = 0; y < 16; y++) {
         const sx = mx * 16 - 1;
         const sy = my * 16 + y;
         dst[(y + 1) * BPS]! = (sx >= 0)
-            ? Yr[sy * stride + sx]! : 0x80;
+            ? Yr[(sy * stride + sx) % Yr.length]! : 0x80;
         for (let x = 0; x < 16; x++) {
             dst[(y + 1) * BPS + (x + 1)]! = Y[(my * 16 + y) * stride + (mx * 16 + x)]!;
         }
@@ -394,13 +398,13 @@ function gatherUV(C: Uint8Array, Cr: Uint8Array, stride: number, mx: number, my:
         const sx = mx * 8 + x;
         const sy = my * 8 - 1;
         dst[(0) * BPS + (x + 1)]! = (sx >= 0 && sy >= 0)
-            ? Cr[sy * stride + sx]! : 0x80;
+            ? Cr[(sy * stride + sx) % Cr.length]! : 0x80;
     }
     for (let y = 0; y < 8; y++) {
         const sx = mx * 8 - 1;
         const sy = my * 8 + y;
         dst[(y + 1) * BPS]! = (sx >= 0)
-            ? Cr[sy * stride + sx]! : 0x80;
+            ? Cr[(sy * stride + sx) % Cr.length]! : 0x80;
         for (let x = 0; x < 8; x++) {
             dst[(y + 1) * BPS + (x + 1)]! = C[(my * 8 + y) * stride + (mx * 8 + x)]!;
         }
@@ -419,7 +423,7 @@ function reconstructY16(y2Levels: Int16Array, yLevels: Int16Array, pred: number,
         }
     }
     for (let y = 0; y < 16; y++) {
-        const row = (my * 16 + y) * stride + mx * 16;
+        const row = ((my * 16 + y) * stride + mx * 16) % Yr.length;
         for (let x = 0; x < 16; x++)
             Yr[row + x]! = patch[y * 16 + x]!;
     }
@@ -432,7 +436,7 @@ function reconstructChroma(levels: Int16Array, pred: number, Cr: Uint8Array, str
         idct4x4Add(sub as unknown as Int16Array, patch, 8, (i >> 1) * 4 * 8 + (i & 1) * 4);
     }
     for (let y = 0; y < 8; y++) {
-        const row = (my * 8 + y) * stride + mx * 8;
+        const row = ((my * 8 + y) * stride + mx * 8) % Cr.length;
         for (let x = 0; x < 8; x++)
             Cr[row + x]! = patch[y * 8 + x]!;
     }

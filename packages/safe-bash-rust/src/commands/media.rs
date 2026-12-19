@@ -25095,7 +25095,7 @@ mod media_unit_tests {
         let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
         chunk.extend_from_slice(b"iTXt");
         chunk.extend_from_slice(data);
-        chunk.extend_from_slice(&[0; 4]);
+        chunk.extend_from_slice(&crc32(&chunk[4..], 0).to_be_bytes());
         png.splice(33..33, chunk);
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/tag.png", &png, &Default::default())).unwrap();
         let run = || {

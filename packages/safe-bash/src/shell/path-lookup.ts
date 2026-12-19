@@ -9,6 +9,7 @@ const maxCacheBytes = 64 * 1024;
 
 export class PathLookup {
   readonly #entries = new Map<string, boolean>();
+  #directory: { fs: FuseFileSystem; path: string } | undefined;
   #bytes = 0;
   #pending = 0;
   #generation = 0;
@@ -18,6 +19,7 @@ export class PathLookup {
   }
 
   invalidateSync(): void {
+    this.#directory = undefined;
     if (this.#entries.size > 0) {
       this.#entries.clear();
       this.#bytes = 0;
@@ -26,6 +28,7 @@ export class PathLookup {
   }
 
   beginSuspension(): void {
+    this.#directory = undefined;
     if (this.#entries.size > 0) {
       this.#entries.clear();
       this.#bytes = 0;
@@ -68,6 +71,19 @@ export class PathLookup {
       this.#entries.set(path, file);
       this.#bytes += bytes;
     }
+  }
+
+  async isDirectory(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {
+    signal.throwIfAborted();
+    const revision = this.revision;
+    if (revision !== undefined && this.#directory?.fs === fs && this.#directory.path === path) return true;
+    const directory = (await statFusePath(fs, path, { signal })).type === "directory";
+    signal.throwIfAborted();
+    // Child startup repeatedly validates OLDPWD. Retain only the last successful
+    // walk, and never publish a result across mutation or opaque execution.
+    if (directory && revision !== undefined && revision === this.revision
+      && shellValueByteLength(path) + 64 <= maxCacheBytes) this.#directory = { fs, path };
+    return directory;
   }
 
   async isFile(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {

@@ -8178,7 +8178,7 @@ export class Runtime {
     const exported = new Set(Object.keys(variables));
     if (variables.OLDPWD !== undefined) {
       try {
-        if (!variables.OLDPWD || (await interruptible(statFusePath(this.fs, pathOf(state, variables.OLDPWD), { signal: this.signal }), this.signal)).type !== "directory") delete variables.OLDPWD;
+        if (!variables.OLDPWD || !await interruptible(this.budget.pathLookup.isDirectory(this.fs, pathOf(state, variables.OLDPWD), this.signal), this.signal)) delete variables.OLDPWD;
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof FsError)) throw error;

@@ -44,6 +44,44 @@ test('virtual language composition and scripts preserve output and aggregate mod
   await fs.destroy();
 });
 
+test('hosted secondary English uses the bundled model within the aggregate byte limit', async () => {
+  const fs = createMemoryFuseFileSystem();
+  for (const maxModelBytes of [2 * english.length, 2 * english.length - 1]) {
+    let stdout = '', stderr = '';
+    const result = await createTesseractCommand({ models: { deu: english }, limits: { maxModelBytes } }).execute({
+      command: 'tesseract', args: ['stdin', 'stdout', '-l', 'deu+eng'], fs, cwd: '/', env: {},
+      signal: new AbortController().signal, stdin: toByteSource(image),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    if (maxModelBytes === 2 * english.length) {
+      assert.equal(result.exitCode, 0, stderr);
+      assert.match(stdout, /HELLO WORLD/);
+    } else {
+      assert.equal(result.exitCode, 1);
+      assert.match(stderr, /model byte/);
+      assert.equal(stdout, '');
+    }
+  }
+  await fs.destroy();
+});
+
+test('an explicit model directory must supply secondary English', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/models');
+  await writeFuseFile(fs, '/models/deu.traineddata', english);
+  let stderr = '';
+  const result = await createTesseractCommand({ models: { get eng() { assert.fail('explicit directories must not use host models'); return english; } } }).execute({
+    command: 'tesseract', args: ['stdin', 'stdout', '-l', 'deu+eng', '--tessdata-dir', '/models'], fs, cwd: '/', env: {},
+    signal: new AbortController().signal, stdin: toByteSource(image),
+    stdout: { async write() { assert.fail('missing model must not produce output'); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 1, stderr);
+  assert.ok(stderr.length > 0);
+  await fs.destroy();
+});
+
 test('layout-only output goes to stderr without recognized text or output files', async () => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/models/script", { recursive: true });

@@ -134,6 +134,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
           const path = request.tessdataDir === undefined ? undefined : resolvePath(context.cwd, request.tessdataDir, `${language}.traineddata`);
           const data = path ? await readInput(path, maxModelBytes - modelBytes) : options.models?.[language];
+          if (data === undefined && !path && (language === 'eng' || language === 'osd')) continue;
           if (!data) throw new Error(`Missing OCR sublanguage '${language}'`);
           modelBytes += data.length;
           if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');

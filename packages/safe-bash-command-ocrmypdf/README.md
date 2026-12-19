@@ -83,10 +83,12 @@ Repeat `--tesseract-config /config` to read virtual files containing character
 whitelist/blacklist or interword-spacing settings; configuration is limited to
 64 KiB in total. Host-file/debug parameters remain unsupported.
 
-Models that request another script load only that referenced model from `models`
-or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide
-both Latin and Cyrillic models. Their combined bytes share `maxModelBytes`;
-a missing or invalid secondary model fails the command.
+Models that request another script load that referenced model from `models`
+or the same virtual `--tessdata-dir` directory. Without an explicit directory,
+missing `eng` and `osd` models use the bundled data. An explicit directory must
+contain every referenced model. For Azerbaijani or Uzbek, provide both Latin and
+Cyrillic models. All model bytes, including bundled models, share `maxModelBytes`;
+other missing models or invalid supplied models fail the command.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
 

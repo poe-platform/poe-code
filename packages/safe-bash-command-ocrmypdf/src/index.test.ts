@@ -113,6 +113,51 @@ test('secondary models stay in the explicitly selected virtual directory', async
   await fs.destroy();
 });
 
+test('hosted secondary English is available to PDF OCR and counts toward the model limit', async () => {
+  const english = await readFile(new URL('../../tesseract-rust/assets/eng.traineddata', import.meta.url));
+  const input = await readFile(new URL('../../tesseract-rust/tests/fixtures/scanned.pdf', import.meta.url));
+  for (const maxModelBytes of [2 * english.length, 2 * english.length - 1]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/scan.pdf', input);
+    let stderr = '';
+    const result = await createOcrmypdfCommand({ models: { deu: english }, limits: { maxModelBytes } }).execute({
+      command: 'ocrmypdf', args: ['-l', 'deu+eng', '--output-type', 'pdf', '/scan.pdf', '/result.pdf', '--sidecar', '/result.txt'],
+      fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write() { assert.fail('output should go to files'); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    if (maxModelBytes === 2 * english.length) {
+      assert.equal(result.exitCode, 0, stderr);
+      assert.match(new TextDecoder().decode(await readFuseFile(fs, '/result.txt')), /HELLO WORLD/);
+      assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/result.pdf')).subarray(0, 5)), '%PDF-');
+    } else {
+      assert.equal(result.exitCode, 15, stderr);
+      assert.match(stderr, /model byte/);
+      await assert.rejects(statFusePath(fs, '/result.pdf'));
+      await assert.rejects(statFusePath(fs, '/result.txt'));
+    }
+    assert.deepEqual(await readFuseFile(fs, '/scan.pdf'), new Uint8Array(input));
+    await fs.destroy();
+  }
+});
+
+test('an explicit model directory must supply secondary English for PDF OCR', async () => {
+  const english = await readFile(new URL('../../tesseract-rust/assets/eng.traineddata', import.meta.url));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/deu.traineddata', english);
+  await writeFuseFile(fs, '/scan.pdf', await readFile(new URL('../../tesseract-rust/tests/fixtures/scanned.pdf', import.meta.url)));
+  let stderr = '';
+  const result = await createOcrmypdfCommand({ models: { get eng() { assert.fail('explicit directories must not use host models'); return english; } } }).execute({
+    command: 'ocrmypdf', args: ['--tessdata-dir', '/', '-l', 'deu+eng', '/scan.pdf', '/result.pdf'],
+    fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+    stdout: { async write() { assert.fail('missing model must not produce output'); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 3, stderr);
+  await assert.rejects(statFusePath(fs, '/result.pdf'));
+  await fs.destroy();
+});
+
 test('PNG input with image DPI writes a searchable PDF and sidecar', async () => {
   const fs = createMemoryFuseFileSystem();
   const input = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));

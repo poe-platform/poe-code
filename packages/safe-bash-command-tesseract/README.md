@@ -50,10 +50,12 @@ text pages are separated by form feeds, and TSV/hOCR retain page numbering.
 Missing or invalid images fail without writing a partial result. Supported
 codecs are PNG, JPEG, TIFF, PNM, BMP and WebP; GIF/JPEG2000 are not enabled.
 
-Models that request another script load only that referenced model from `models`
-or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide
-both Latin and Cyrillic models. Their combined bytes share `maxModelBytes`;
-a missing or invalid secondary model fails the command.
+Models that request another script load that referenced model from `models`
+or the same virtual `--tessdata-dir` directory. Without an explicit directory,
+missing `eng` and `osd` models use the bundled data. An explicit directory must
+contain every referenced model. For Azerbaijani or Uzbek, provide both Latin and
+Cyrillic models. All model bytes, including bundled models, share `maxModelBytes`;
+other missing models or invalid supplied models fail the command.
 
 Config names include `txt`, `tsv`, `hocr`, `pdf`, `alto`, `page`, `makebox`,
 `lstmbox`, `wordstrbox`, `unlv`, and `get.images`. Custom config files are read

@@ -2379,6 +2379,7 @@ export function image2Ast(): MediaAstPlugin {
     supportedAudioCodecs: [],
     detect(bytes, filename) {
       if (apngAst().detect(bytes)) return false;
+      if (bytes.byteLength >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
       if (isExrBytes(bytes) || isPngSignature(bytes) || isJpegSignature(bytes) || isWebpSignature(bytes) || isPpmSignature(bytes) || isPbmSignature(bytes) || isPamSignature(bytes) || isQoiSignature(bytes)) {
         return true;
       }

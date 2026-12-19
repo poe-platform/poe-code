@@ -383,7 +383,7 @@ describe("obscure read, mapfile, callback context, pipe descriptor, and diagnost
   test("15. mapfile callback function retains sourced scriptName and line number for runtime and nested syntax errors", async () => {
     const h = await SafeBashE2EHarness.create({
       files: {
-        "/dev/fd/3": [
+        "/helper": [
           "cb_run() {",
           "  missing_callback_command;",
           "}",
@@ -396,7 +396,7 @@ describe("obscure read, mapfile, callback context, pipe descriptor, and diagnost
     });
     const r = await h.exec(
       [
-        ". /dev/fd/3",
+        ". /dev/fd/3 3< /helper",
         'mapfile -tn1 -c1 -C cb_run a <<< "one" 2>e_run',
         'mapfile -tn1 -c1 -C cb_clip a <<< $\'one\\ntwo\' 2>e_clip',
         'printf "a=<%s>;b=<%s>\\n" "${a[*]}" "${b[*]}"',

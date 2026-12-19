@@ -17,7 +17,9 @@ export async function cutSubAudio(
     const number = Number(value);
     const [min, max] = ranges[key];
     if (!value || !Number.isFinite(number) || number < min! || number > max!) throw new Error(`asubcut: invalid ${key}`);
-    options[key] = key === "order" ? Math.round(number) : number;
+    // Integer AVOptions validate the range before rounding ties to even.
+    options[key] = key === "order"
+      ? (number % 1 === 0.5 ? 2 * Math.round(number / 2) : Math.round(number)) : number;
   }
   signal?.throwIfAborted();
   budget.allocateMemory(channels.reduce((sum, channel) => sum + channel.length * 8, 0));

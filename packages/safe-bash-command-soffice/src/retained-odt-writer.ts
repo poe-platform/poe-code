@@ -76,6 +76,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await spans.add({position: await storage.append(bytes), size: bytes.length}); offset = end;
     }
   };
+  const declareSequence = async (sequence: string) => {
+    const name = encoder.encode(sequence), key = {position: await storage.append(name), size: name.length};
+    if (!await sequences.get(key)) {
+      await sequences.set(key, key);
+      await append(sequenceDeclarations, `<text:sequence-decl text:display-outline-level="0" text:name="${escape(sequence)}"/>`);
+    }
+  };
+  function* storySequences(parts: DocxStories<SofficeSnapshot>["header"]): Generator<string> {
+    for (const part of parts) {
+      if ("text" in part && part.sequence) yield part.sequence;
+      else if ("row" in part) for (const cell of part.row) yield* storySequences(cell.parts);
+    }
+  }
   async function* read(span: SofficeSnapshot) {
     for (let offset = 0; offset < span.size; offset += 16384) {
       signal.throwIfAborted();
@@ -413,11 +426,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             const name = escape(documentField.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
             await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
           } else if (documentField?.name === "sequence") {
-            const name = encoder.encode(documentField.sequence), key = {position: await storage.append(name), size: name.length};
-            if (!await sequences.get(key)) {
-              await sequences.set(key, key);
-              await append(sequenceDeclarations, `<text:sequence-decl text:display-outline-level="0" text:name="${escape(documentField.sequence)}"/>`);
-            }
+            await declareSequence(documentField.sequence);
             await append(output, `<text:sequence text:name="${escape(documentField.sequence)}" text:formula="ooow:${escape(documentField.sequence)}+1" style:num-format="1">`);
           } else if (documentField?.name === "conditional-text") {
             const {condition, whenTrue, whenFalse} = documentField.conditional;
@@ -588,6 +597,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(masters, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">${escape(part.text)}</text:conditional-text>`);
         } else if (part.mergefield) {
           await append(masters, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(part.mergefield)}">${escape(part.text)}</text:database-display>`);
+        } else if (part.sequence) {
+          await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(part.sequence)}+1" style:num-format="1">${escape(part.text)}</text:sequence>`);
         } else await append(masters, text(part.text));
       }
       else if ("field" in part) {
@@ -770,7 +781,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!selected) continue;
           if (kind === "footer" ? footerPresent : selected.headerPresent || selected.header.length) {
             hasStories = true;
-            await append(masters, `<style:${kind}${suffix}>`); await story(selected[kind]); await append(masters, `</style:${kind}${suffix}>`);
+            await append(masters, `<style:${kind}${suffix}>`);
+            // Story parts are already page-bounded; declare their counters before
+            // paragraphs, including fields retained inside story table cells.
+            const names = new Set(storySequences(selected[kind]));
+            if (names.size) {
+              await append(masters, "<text:sequence-decls>");
+              for (const name of names) {
+                await declareSequence(name);
+                await append(masters, `<text:sequence-decl text:display-outline-level="0" text:name="${escape(name)}"/>`);
+              }
+              await append(masters, "</text:sequence-decls>");
+            }
+            await story(selected[kind]); await append(masters, `</style:${kind}${suffix}>`);
           } else await append(masters, `<style:${kind}${suffix} style:display="false"/>`);
         }
       }

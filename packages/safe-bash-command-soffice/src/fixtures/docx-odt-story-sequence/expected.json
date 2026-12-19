@@ -1,0 +1,66 @@
+[
+  {
+    "name": "base-header-simple",
+    "story": "header",
+    "inputSHA256": "281adc6336121679b1a1513df96270a504e2a47253a029f4f35171fb50bf99ad",
+    "odtSHA256": "964db5588631f77a7dce2dd067ee25ab3dbd4a8314629eb5328f6b61bc770e20",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ],
+    "declarations": [
+      "Figure",
+      "Table"
+    ],
+    "storyText": "Caption 1: 77 End.Caption 2: 88 End.Caption 3: 99 End.",
+    "txt": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "base-footer-complex",
+    "story": "footer",
+    "inputSHA256": "dfaefe85075174b0ec7599efaa9e8bb63ea9b72f35a5349e2ef13bfd0af72fac",
+    "odtSHA256": "759f9602f90d2f55446f3d7a5fcf62eb151b774acd2b2f453c1b1264073a9fc5",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ],
+    "declarations": [
+      "Figure",
+      "Table"
+    ],
+    "storyText": "Caption 1: 77 End.Caption 2: 88 End.Caption 3: 99 End.",
+    "txt": "\ufeffBody page one.\nBody page two.\n"
+  }
+]

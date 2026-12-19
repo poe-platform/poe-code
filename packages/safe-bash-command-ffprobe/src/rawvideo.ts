@@ -1,5 +1,11 @@
 import type { MediaBudgetTracker, MediaProbeRecords, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
 
+const videoRateAliases = new Map([
+  ["pal", "25/1"], ["qpal", "25/1"], ["spal", "25/1"],
+  ["ntsc", "30000/1001"], ["qntsc", "30000/1001"], ["sntsc", "30000/1001"],
+  ["film", "24/1"], ["ntsc-film", "24000/1001"]
+]);
+
 /** Headerless raw packets do not require pixel decoding. A short tail is only a packet. */
 export function probeRawVideo(bytes: Uint8Array, filename: string, size: string | undefined, pixelFormat: string | undefined, frameRate: string | undefined, budget: MediaBudgetTracker): MediaProbeRecords {
   const dimensions = size?.split("x").map(Number) ?? [];
@@ -11,7 +17,7 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
   const frameBytes = pixelFormat === "rgb24" ? width * height * 3
     : width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
-  const rate = (frameRate ?? "25").split("/").map(Number);
+  const rate = (videoRateAliases.get(frameRate ?? "") ?? frameRate ?? "25").split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0 || !Number.isFinite(numerator / denominator))
     throw new Error("rawvideo input requires a positive integer or fraction for -framerate");

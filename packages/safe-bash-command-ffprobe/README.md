@@ -57,7 +57,7 @@ MP4 frame reports describe container samples in presentation order without decod
 
 `-show_program_version`, `-show_library_versions`, and `-show_versions` provide structured build identity without an input file. The compatibility identity is `7.1-safe-bash`; the native-library list is empty because this runtime uses portable AST readers. `-show_pixel_formats` describes the raw-video layouts accepted by this command (`yuv420p` and `rgb24`). These reports support the same writers and `-show_entries` field selection as media reports.
 
-Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images.
+Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images. `-framerate` accepts positive integer or fractional rates and the FFmpeg aliases `pal`, `qpal`, `spal` (25 fps), `ntsc`, `qntsc`, `sntsc` (30000/1001 fps), `film` (24 fps), and `ntsc-film` (24000/1001 fps).
 
 Image inputs default to 25 fps. Use `-framerate 30000/1001` to set stream and packet/frame timing for a literal image, a numbered sequence, or `-f image2pipe` input on stdin.
 

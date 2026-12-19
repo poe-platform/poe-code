@@ -16759,12 +16759,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         // their ticks and round rescaled PTS before downstream filters see it.
                         if (audioTimeBase === 1 / origRate) audioTimeBase = undefined;
                         if (audioTimeBase !== undefined) {
+                          const inputSamplesPerTick = audioTimeBase * origRate;
                           const samplesPerTick = audioTimeBase * rate;
                           for (const frame of audioTimestamps) {
                             if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                            const input = frame.exactTimestamp?.timeBase === audioTimeBase ? frame.exactTimestamp.pts
+                              : Number.isFinite(frame.pts) ? BigInt(Math.sign(frame.pts) * Math.round(Math.abs(frame.pts) / inputSamplesPerTick)) : undefined;
                             delete frame.exactPts;
                             delete frame.exactTimestamp;
-                            frame.pts = Math.sign(frame.pts) * Math.round(Math.abs(frame.pts) / samplesPerTick) * samplesPerTick;
+                            if (input === undefined) continue;
+                            // Rescale integer link ticks, so exact halves round away from zero.
+                            const magnitude = input < 0n ? -input : input;
+                            const ticks = (magnitude * BigInt(origRate) + BigInt(rate) / 2n) / BigInt(rate);
+                            const pts = input < 0n ? -ticks : ticks;
+                            frame.pts = ticks > 9223372036854775807n ? NaN : Number(pts) * samplesPerTick;
                           }
                         }
                         // Reinterpret the same PCM at the new rate, including subsequent filters.

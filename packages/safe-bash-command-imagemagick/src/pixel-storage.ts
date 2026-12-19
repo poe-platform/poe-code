@@ -1,5 +1,5 @@
 import type { MagickResourceLimits } from "./resource-limits.js";
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { yieldTurn, runYieldCheckpoint } from "safe-bash-contracts/yield";
 import { PagedStorage, type PagedStorageCache, type PagedStorageContext } from "@poe-code/safe-fs/storage";
 
 /** Read-only pixel planes keep their source samples instead of copying whole rasters. */
@@ -18,6 +18,7 @@ export class PixelStorage extends PagedStorage {
     }
 
     override allocate(length: number): number {
+        runYieldCheckpoint(this.callerSignal);
         this.resources?.checkStorage(this.allocatedBytes + length);
         const position = super.allocate(length);
         this.allocatedBytes += length;
@@ -42,6 +43,7 @@ export class PixelStorage extends PagedStorage {
 
     override async read(position: number, length: number): Promise<Uint8Array> {
         this.readSignal.throwIfAborted();
+        runYieldCheckpoint(this.callerSignal);
         this.resources?.checkTime();
         const plane = this.planeAt(position);
         if (!plane || position + length <= plane.start) return super.read(position, length);
@@ -55,6 +57,7 @@ export class PixelStorage extends PagedStorage {
     }
 
     override async write(position: number, bytes: Uint8Array): Promise<void> {
+        runYieldCheckpoint(this.callerSignal);
         this.resources?.checkTime();
         const plane = this.planeAt(position);
         if (plane && position + bytes.length > plane.start) throw new Error("Derived pixel planes are read-only");

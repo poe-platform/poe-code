@@ -162,7 +162,7 @@ import {withIdentifyFiles,identifyDisplayMetadata,type IdentifyFileInput,type Id
 export type {IdentifyFileInput} from "./identify-file.js";
 import { FsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
-import { yieldTurn, drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
+import { yieldTurn, registerYieldCheckpoint, runYieldCheckpoint, drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
@@ -26877,7 +26877,18 @@ async function executeVfsMagickTool(
   maxInputBytes: number
 ): Promise<{ exitCode: number }> {
   const invocation = createOutputOperation(context, { write: async () => {} });
+  registerYieldCheckpoint(invocation.signal, () => {
+    try {
+      runYieldCheckpoint(context.signal);
+      context.checkBudget?.();
+    } catch (error) {
+      // Abort this invocation so image-error handlers cannot turn an owner refusal into diagnostics.
+      void invocation.abort(error).catch(() => {});
+      throw error;
+    }
+  });
   try {
+    runYieldCheckpoint(invocation.signal);
     const carrier = getCommandArguments(context);
     const argv = [...carrier.args];
     const budget = new InputByteBudget(maxInputBytes);

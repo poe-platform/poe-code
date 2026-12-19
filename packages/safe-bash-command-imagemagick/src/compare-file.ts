@@ -14,7 +14,7 @@ import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { yieldTurn, runYieldCheckpoint } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
 export interface CompareFileInput extends ImageFileInput {
@@ -52,16 +52,23 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
     } return { ...metadata, position }; };
     const budgetedFs = new Proxy(fs, { get(target, key) {
             if (key === "publish" && target.publish)
-                return async (parent: Parameters<NonNullable<FuseFileSystem["publish"]>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<FuseFileSystem["publish"]>>[3]) => target.publish!(parent, name, (async function* () { for await (const chunk of source) {
-                    await writeFileOutput(context, chunk, async () => {});
-                    yield chunk;
-                } })(), options);
+                return async (parent: Parameters<NonNullable<FuseFileSystem["publish"]>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<FuseFileSystem["publish"]>>[3]) => {
+                    runYieldCheckpoint(signal);
+                    return target.publish!(parent, name, (async function* () { for await (const chunk of source) {
+                        runYieldCheckpoint(signal);
+                        await writeFileOutput(context, chunk, async () => {});
+                        yield chunk;
+                    }
+                    runYieldCheckpoint(signal);
+                    })(), options);
+                };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
     try {
         const result = await withImageInputs(input, stdinBytes, signal, async (read) => {
         const publishImage = async (image: StoredRgbaImage, path: string, encoding: OutputEncodeOptions, snapshot?: NonNullable<import("@poe-code/image-ast/portable").StoredImageFileInput["encoded"]>, retire = true): Promise<Uint8Array | undefined> => {
+                runYieldCheckpoint(signal);
                 if (encoding.format === "mpc" && path === "-") throw new Error("MPC output requires a filename for its pixel cache");
                 encoding = { ...encoding, outputFilename: path };
                 if (encoding.format === "pam") encoding = { ...encoding, netpbmDepth: encoding.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
@@ -115,6 +122,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                         return;
                     }
                     for await (const chunk of encoded) {
+                        runYieldCheckpoint(signal);
                         if (stdout)
                             await writeBytes(stdout, chunk, signal);
                         else {

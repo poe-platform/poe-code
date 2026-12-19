@@ -89,6 +89,13 @@ for (const [tag, change] of changes) {
       }
       encoded = { type: 7, count: data.length, bytes: data };
     } else {
+      if (!change.numeric && [0x0132, 0x9003, 0x9004].includes(tag)
+        && value.length >= 19 && [":", "-"].includes(value[4]!) && value[7] === value[4]
+        && [" ", "T"].includes(value[10]!) && value[13] === ":" && value[16] === ":"
+        && [0,1,2,3,5,6,8,9,11,12,14,15,17,18].every(index => value[index]! >= "0" && value[index]! <= "9")) {
+        // EXIF InverseDateTime($val, 0) stores wall time without fractions or timezone.
+        value = value.slice(0, 4) + ":" + value.slice(5, 7) + ":" + value.slice(8, 10) + " " + value.slice(11, 19);
+      }
       if (tag === 0x8298 && !change.numeric) {
         // PrintConvInv uses the first line break as the photographer/editor boundary.
         const newline = value.indexOf("\n"), carriage = value.indexOf("\r");

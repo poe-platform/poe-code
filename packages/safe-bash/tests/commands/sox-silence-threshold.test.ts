@@ -10,6 +10,7 @@ import { decodePcm, encodeWav } from "../../src/audio-ast.js";
 // At 1000 Hz, mono reaches 327 at frame 19; equal stereo reaches it at 20
 // because both channels are compared before either updates the RMS window.
 const threshold = "0.9979248046875%";
+const precisionThreshold = "0.222930908203125%";
 const fixtures = [
     { name: "mono", levels: [327], threshold, start: 19, stop: 72 },
     { name: "equal stereo", levels: [327, 327], threshold, start: 20, stop: 72 },
@@ -24,7 +25,16 @@ const fixtures = [
 ];
 
 for (const bitsPerSample of [16, 32] as const) {
-    for (const fixture of fixtures) {
+    // The first mono RMS is 73.119... PCM16 units: masking leaves 73,
+    // below this 73.05-unit threshold. PCM32 retains the fractional bits.
+    for (const fixture of [...fixtures,
+        { name: "mono input precision", levels: [327], threshold: precisionThreshold,
+            start: bitsPerSample === 16 ? 1 : 0, stop: 72 },
+        { name: "left-only input precision", levels: [327, 0], threshold: precisionThreshold,
+            start: bitsPerSample === 16 ? 2 : 1, stop: 72 },
+        { name: "right-only input precision", levels: [0, 327], threshold: precisionThreshold,
+            start: bitsPerSample === 16 ? 2 : 1, stop: 72 }
+    ]) {
         test(`published SoX silence threshold: PCM${bitsPerSample}, ${fixture.name}`, async () => {
             const fs = createMemoryFuseFileSystem();
             const input = encodeWav({ sampleRate: 1000,
@@ -34,7 +44,8 @@ for (const bitsPerSample of [16, 32] as const) {
                 await writeFuseFile(fs, "/in.wav", input);
                 for (const mode of ["start", "stop"]) {
                     // Exercise chunked stdin on the reported boundary; controls share the file route.
-                    for (const stdin of fixture.threshold === threshold ? [false, true] : [false]) {
+                    for (const stdin of fixture.threshold === threshold || fixture.threshold === precisionThreshold
+                        ? [false, true] : [false]) {
                         const errors: Uint8Array[] = [];
                         const result = await createSoxCommand().execute({
                             command: "sox", cwd: "/", env: {}, fs,

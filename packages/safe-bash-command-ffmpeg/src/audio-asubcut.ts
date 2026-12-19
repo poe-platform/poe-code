@@ -1,11 +1,13 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterExpressionSteps } from "./filter-expression.js";
 
 export async function cutSubAudio(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number, filter: string,
   codec: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<Float64Array[]> {
-  const options = { cutoff: 20, order: 10, level: 1 };
+  const defaults = { cutoff: 20, order: 10, level: 1 };
+  const options = { ...defaults };
   const ranges = { cutoff: [2, 200], order: [3, 20], level: [0, 1] };
   const names = Object.keys(options) as (keyof typeof options)[];
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
@@ -14,8 +16,26 @@ export async function cutSubAudio(
     const key = separator < 0 ? names[index] : option.slice(0, separator).trim() as keyof typeof options;
     if (!key || !Object.hasOwn(options, key)) throw new Error(`asubcut: unsupported option ${key}`);
     const value = (separator < 0 ? option : option.slice(separator + 1)).trim();
-    const number = Number(value);
     const [min, max] = ranges[key];
+    signal?.throwIfAborted();
+    budget.allocateMemory(value.length * 2);
+    let number: number;
+    const work = parseFilterExpressionSteps(value, "asubcut", {
+      min: min!, max: max!, default: defaults[key], none: 0, all: -1
+    });
+    try {
+      let step = work.next();
+      while (!step.done) {
+        await yieldTurn(signal);
+        signal?.throwIfAborted();
+        budget.checkCpu();
+        step = work.next();
+      }
+      number = step.value;
+    } finally {
+      work.return(0);
+      budget.releaseMemory(value.length * 2);
+    }
     if (!value || !Number.isFinite(number) || number < min! || number > max!) throw new Error(`asubcut: invalid ${key}`);
     // Integer AVOptions validate the range before rounding ties to even.
     options[key] = key === "order"

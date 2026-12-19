@@ -5799,7 +5799,7 @@ function* applyMagickSolarizeSteps(img: RgbaImage, thresh: number, channels: Mag
             channels: img.channels === 4 ? 3 : img.channels === 2 ? 1 : img.channels };
     // Native solarize promotes grayscale even when the threshold changes no samples.
     if (img.space === "b-w" || img.space === "grey16")
-        img = { ...img, space: "srgb", channels: img.hasAlpha ? 4 : 3 };
+        img = { ...img, space: "srgb", magickColorspace: "sRGB", channels: img.hasAlpha ? 4 : 3 };
     let cooperativeWork = 0;
     const cmyk = img.space === "cmyk";
     if (cmyk) img = yield* convertCmykPixels(img);
@@ -8868,7 +8868,7 @@ function* appendStackImagesSteps(stack: RgbaImage[], vertical: boolean, state: M
             canvas.metaChannels.push(yield* createSolidRgbaImageSteps(totalW, totalH, { r: 0, g: 0, b: 0, a: 255 }));
     }
     const gray = stack.every(image => (image.space === "b-w" || image.space === "grey16") && (image.gamma === 1) === (first.gamma === 1)) && background.r === background.g && background.g === background.b;
-    return { ...canvas, ...(first.orientation !== undefined ? { orientation: first.orientation } : {}), ...(gray ? { space: first.space, gamma: first.gamma } : {}), ...(first.magickColorspace !== undefined && stack.every(image => image.magickColorspace === first.magickColorspace) ? { magickColorspace: first.magickColorspace } : {}), channels: cmyk ? 4 : gray ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3, delay: [first.delay?.[first[magickInput]?.sceneIdx ?? 0] ?? 0], ...(first.disposal !== undefined ? { disposal: first.disposal } : {}), ...(first.icc ? { icc: first.icc } : {}), ...(first.exif ? { exif: first.exif } : {}), ...(first.gamma !== undefined ? { gamma: first.gamma } : {}), hasAlpha, ...(first.properties ? { properties: first.properties } : {}), density: first.density, ...(first.resolution ? { resolution: first.resolution } : {}), virtualCanvas: first.virtualCanvas ?? { width: first.width, height: first.height, x: 0, y: 0 } };
+    return { ...canvas, ...(first.orientation !== undefined ? { orientation: first.orientation } : {}), ...(gray ? { space: first.space, gamma: first.gamma } : {}), ...(first.magickColorspace !== undefined && sameColorspace && (gray || first.space !== "b-w" && first.space !== "grey16") ? { magickColorspace: first.magickColorspace } : {}), channels: cmyk ? 4 : gray ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3, delay: [first.delay?.[first[magickInput]?.sceneIdx ?? 0] ?? 0], ...(first.disposal !== undefined ? { disposal: first.disposal } : {}), ...(first.icc ? { icc: first.icc } : {}), ...(first.exif ? { exif: first.exif } : {}), ...(first.gamma !== undefined ? { gamma: first.gamma } : {}), hasAlpha, ...(first.properties ? { properties: first.properties } : {}), density: first.density, ...(first.resolution ? { resolution: first.resolution } : {}), virtualCanvas: first.virtualCanvas ?? { width: first.width, height: first.height, x: 0, y: 0 } };
 }
 
 function expandFilenameProperties(spec: string, properties: ImageMetadata["properties"], optionProperties?: Record<string, string>): string {
@@ -20413,6 +20413,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const first = (await stack.get(0))!;
                     gray &&= background.r === background.g && background.g === background.b;
                     result = { ...result, ...(gray ? { space: first.space, gamma: first.gamma } : {}), channels: cmyk && !nonCmyk ? 4 : gray ? result.hasAlpha ? 2 : 1 : result.hasAlpha ? 4 : 3 };
+                    if (!gray && (first.space === "b-w" || first.space === "grey16")) delete result.magickColorspace;
                 }
                 if (!append) {
                     const first: StoredRgbaImage = (await stack.get(0))!, scene = first[magickInput]?.sceneIdx ?? 0;

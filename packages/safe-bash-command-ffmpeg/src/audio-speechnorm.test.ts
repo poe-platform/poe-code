@@ -40,7 +40,7 @@ for (const [filter, length, scales, indices, expected] of [
 });
 
 
-for (const filter of ["speechnorm=p=-1", "speechnorm=p=1.1", "speechnorm=p=NaN", "speechnorm=p=", "speechnorm=e=0", "speechnorm=e=51", "speechnorm=c=0", "speechnorm=c=51", "speechnorm=t=-1", "speechnorm=r=1.1", "speechnorm=f=-1", "speechnorm=l=1"]) {
+for (const filter of ["speechnorm=p=-1", "speechnorm=p=1.1", "speechnorm=p=NaN", "speechnorm=p=", "speechnorm=e=0", "speechnorm=e=51", "speechnorm=c=0", "speechnorm=c=51", "speechnorm=t=-1", "speechnorm=r=1.1", "speechnorm=f=-1", "speechnorm=unknown=1"]) {
   it(`${filter} fails without replacing output`, async () => {
     const fs = Volume.fromJSON({ "/out.wav": "keep" });
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array([0.25])] }));

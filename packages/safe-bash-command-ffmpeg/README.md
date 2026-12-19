@@ -36,7 +36,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`speechnorm=channels=FL` normalizes only the front-left speaker and preserves the other channels. `h` is an alias for `channels`; speaker names follow the current input layout, and `all` selects every channel.
+`speechnorm=channels=FL` normalizes only the front-left speaker and preserves the other channels. `h` is an alias for `channels`; speaker names follow the current input layout, and `all` selects every channel. Add `invert=1` (or `i=1`) to expand periods at or below `threshold` and compress those above it, while retaining the `peak` cap. Add `link=1` (or `l=1`) to apply a shared gain across selected channels, with lookahead and smooth gain transitions.
 
 `lut` preserves native 8-bit planar YUV and YUVA samples. Default tables clip luma to 16–235 and chroma to 16–240 for limited-range input, while alpha keeps its full 0–255 range. Use `a` or `c3` to transform alpha, for example `lut=a=negval`.
 

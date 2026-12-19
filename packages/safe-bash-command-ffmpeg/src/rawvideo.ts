@@ -36,7 +36,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   // AVPixelFormat IDs from the bundled FFmpeg; float gray uses limited-range luma.
   const floatFormat = pixelFormat === "grayf32le" ? 183 : pixelFormat === "gbrpf32le" ? 175
     : pixelFormat === "gbrapf32le" ? 177 : undefined;
-  if (floatFormat === undefined && !rgb16 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
+  if (floatFormat === undefined && !rgb16 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "bgr24" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
   const ySize = width * height;
   const chromaSize = (yuv16 && pixelFormat !== "yuv420p16le") || pixelFormat === "yuv444p" || pixelFormat === "yuva444p" ? ySize : Math.ceil(width / 2) * (pixelFormat === "yuv422p" || packed422 ? height : Math.ceil(height / 2));
   const frameBytes = floatFormat !== undefined ? ySize * (floatFormat === 183 ? 4 : floatFormat === 175 ? 12 : 16) : packed422 ? chromaSize * 4 : rgb16 ? ySize * (rgb16Format === 104 || rgb16Format === 105 ? 8 : 6) : pixelFormat === "bgra" || pixelFormat === "rgba" || pixelFormat === "gbrap" ? ySize * 4 : yuv ? (ySize * (yuva ? 2 : 1) + chromaSize * 2) * (yuv10 || yuv16 ? 2 : 1) : ySize * (gray ? 1 : gray16 || pixelFormat === "ya8" ? 2 : 3);
@@ -122,11 +122,12 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
         rgba[pixel * 4 + 3] = pixelFormat === "gbrap" ? data[ySize * 3 + pixel]! : 255;
         continue;
       }
-      if (pixelFormat === "bgra") {
-        rgba[pixel * 4] = data[pixel * 4 + 2]!;
-        rgba[pixel * 4 + 1] = data[pixel * 4 + 1]!;
-        rgba[pixel * 4 + 2] = data[pixel * 4]!;
-        rgba[pixel * 4 + 3] = data[pixel * 4 + 3]!;
+      if (pixelFormat === "bgra" || pixelFormat === "bgr24") {
+        const stride = pixelFormat === "bgra" ? 4 : 3;
+        rgba[pixel * 4] = data[pixel * stride + 2]!;
+        rgba[pixel * 4 + 1] = data[pixel * stride + 1]!;
+        rgba[pixel * 4 + 2] = data[pixel * stride]!;
+        rgba[pixel * 4 + 3] = pixelFormat === "bgra" ? data[pixel * stride + 3]! : 255;
         continue;
       }
       if (view) {

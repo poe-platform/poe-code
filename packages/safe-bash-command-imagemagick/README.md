@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+With `-define webp:lossless=true`, explicit `-quality` below 100 applies native near-lossless preprocessing while keeping VP8L output. Quality 100 keeps samples exact.
+
 Lossy WebP supports `-define webp:low-memory=true` to reduce encoder scratch memory and work, at the cost of larger files. Decoded pixels are preserved; `+define webp:low-memory` restores the default strategy.
 
 Lossy WebP supports `-define webp:segments=1..4` for spatial quantization. Use 1 for a single quantizer; `+define webp:segments` restores the default of 4.

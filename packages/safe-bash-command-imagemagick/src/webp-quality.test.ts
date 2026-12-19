@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
@@ -31,13 +32,18 @@ for (const retained of [false, true]) {
         expect(chunks).toContain(lossless ? "VP8L" : "VP8 ");
         const decoded = decodeImage(output);
         expect(decoded).toMatchObject({ width: 64, height: 48 });
-        expect(decoded.data.filter((_, i) => i % 4 === 3)).toEqual(data.filter((_, i) => i % 4 === 3));
-        if (lossless) expect(decoded.data.filter((_, i) => data[(i - i % 4) + 3] !== 0)).toEqual(data.filter((_, i) => data[(i - i % 4) + 3] !== 0));
-        else expect(decoded.data).not.toEqual(data);
+        if (lossless && quality < 100) {
+          // Native cwebp 1.3.2 at q=20/near_lossless=20; hidden RGB cleared.
+          expect(createHash("sha256").update(decoded.data).digest("hex")).toBe("d26d15ae4f918ef412b761f1fb2c50c74cf0978b0c9bed81ee85041fb26fafbd");
+        } else {
+          expect(decoded.data.filter((_, i) => i % 4 === 3)).toEqual(data.filter((_, i) => i % 4 === 3));
+          if (lossless) expect(decoded.data.filter((_, i) => data[(i - i % 4) + 3] !== 0)).toEqual(data.filter((_, i) => data[(i - i % 4) + 3] !== 0));
+          else expect(decoded.data).not.toEqual(data);
+        }
         outputs.push(output);
       }
       expect(outputs[0]).not.toEqual(outputs[1]);
-      expect(outputs[2]).toEqual(outputs[4]);
+      expect(outputs[2]).not.toEqual(outputs[4]);
     });
   }
 }

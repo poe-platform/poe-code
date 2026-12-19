@@ -18,7 +18,7 @@ const gray10Dither = [
   [56, 8, 52, 4, 59, 11, 55, 7]
 ];
 
-export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true): MediaDocument {
+export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true, decodeFrames = Infinity): MediaDocument {
   const dimensions = size?.split("x").map(Number) ?? [];
   const [width = 0, height = 0] = dimensions;
   if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
@@ -62,7 +62,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
     samples.push({ data, offset: index * frameBytes, size: data.length, dts: index, pts: index, cts: 0,
       duration: 1, isKeyframe: true, sampleDescriptionIndex: 1 });
     // Stream copy retains the final short packet; decoding only emits complete frames.
-    if (!decode || data.length !== frameBytes) continue;
+    if (!decode || index >= decodeFrames || data.length !== frameBytes) continue;
     budget.recordFrame(width, height);
     budget.allocateMemory(width * height * 4);
     if (semiplanar) {

@@ -13515,7 +13515,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
 
               if (explicitFormat === "rawvideo") {
-                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy");
+                // Only direct passthrough has one decoded input frame per requested output frame.
+                // Filters, seeks, timing changes and other mappings may need later frames.
+                const decodeFrames = input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
+                  outputFormat === "rawvideo" && maps.length === 1 && maps[0] === "0:v" &&
+                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined &&
+                  outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
+                  input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
+                  input.endSeconds === undefined && input.durationSeconds === undefined &&
+                  !input.streamLoop && !input.imageLoop && !input.timestampOffset &&
+                  input.timestampScales.length === 0 && encoderTimeBaseOptions.length === 0 &&
+                  frameLimits.every(([specifier]) => specifier === "v" || specifier === "") &&
+                  videoSyncOptions.every(([specifier]) => specifier === "" || specifier === "v" || specifier === "v:0" || specifier === "0") &&
+                  ["passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
+                  ? maxVideoFrames : undefined;
+                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy", decodeFrames);
                 // Retain only the readonly source; each output owns its filter state.
                 // Its decoded pixels remain charged to this execution's memory budget.
                 if (rawInput) rawInput[rawMode] = doc;

@@ -5,7 +5,7 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 
 | Commands | Uses |
 | --- | --- |
-| `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, text and subtitles |
+| `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
 ```ts
@@ -18,6 +18,10 @@ shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Use `-c:v libx264 -profile:v baseline` (or `-c:v h264`) for Constrained
 Baseline video without B frames, or `-profile:v high` for High profile. Profiles
 apply to the next output; invalid encoder settings preserve existing output files.
+
+Use `-c:v libwebp_anim -lossless 1` for animated WebP with exact color and alpha,
+or `-c:v libwebp -lossless 1` for a still image. WebP encoding is lossy by default;
+`-loop 2` sets the animation loop count.
 
 Packed `bgra64le`, `bgra64be`, `rgba64le`, and `rgba64be` raw video retain every
 16-bit color and alpha sample when copying, passing through `null`, or changing

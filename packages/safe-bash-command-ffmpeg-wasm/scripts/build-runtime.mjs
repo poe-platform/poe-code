@@ -26,6 +26,7 @@ for (const [name, flags] of [
   ['lame-3.100', ['--disable-frontend', '--disable-decoder', '--disable-asm']],
   ['libogg-1.3.5', []],
   ['libvorbis-1.3.7', ['--with-ogg=' + prefix]],
+  ['libwebp-1.6.0', ['--disable-threading', '--disable-sse4.1', '--disable-sse2', '--disable-neon', '--enable-libwebpmux']],
   ['opus-1.5.2', ['--disable-intrinsics', '--disable-rtcd', '--disable-extra-programs', '--disable-doc', '--disable-dred', '--disable-osce']],
 ]) {
   const directory = join(root, name);
@@ -111,7 +112,7 @@ run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranl
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
-  '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-zlib',
+  '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
   '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
   '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
   '--extra-ldflags=' + link.join(' '), '--progs-suffix=.js', '--disable-stripping'], directory);
@@ -123,7 +124,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
 const notices = await Promise.all(['ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
-  'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
+  'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING']
   .map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));

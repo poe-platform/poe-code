@@ -33,7 +33,7 @@ import { writeProbeOutput } from "./probe-output.js";
 import { openProbeStream, sniffMediaStream, withStagedProbeSource } from "./stream-input.js";
 import { isNetworkInput, resolveInputPath, resolvePath } from "./input-path.js";
 export { resolvePath } from "./input-path.js";
-import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, formatAudioProbe } from "./probe.js";
+import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, formatAudioProbe, mp3HeaderBitrate } from "./probe.js";
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
@@ -1223,7 +1223,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     retain(initialTags.close);
     let checkpoints = 0, hasReplayGain = false;
     try {
-      const audio = initialTags instanceof FlacTags
+      const audio: Parameters<AudioProbeReady>[0] = initialTags instanceof FlacTags
         ? await probeFlacSource(source, { signal: context.signal, onComment: async span => {
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
@@ -1234,6 +1234,11 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
         : await probeWavSource(source, { signal: context.signal, onTag: async span => {
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } });
+      if (plugin.formatName === "mp3" && Array.isArray(result.streams)) {
+        const bitrate = mp3HeaderBitrate(audio.nodes?.find(node => node.type === "MPEG")?.fields, audio.streams[0]!.sampleRate);
+        if (bitrate !== undefined) result = { ...result,
+          streams: result.streams.map(stream => stream.codec_name === "mp3" ? { ...stream, bit_rate: String(Math.round(bitrate)) } : stream) };
+      }
       if (hasReplayGain && Array.isArray(result.streams)) result = { ...result,
         streams: result.streams.map(stream => ({ ...stream,
           side_data_list: [...stream.side_data_list ?? [], { side_data_type: "Replay Gain" }] })) };

@@ -118,6 +118,13 @@ export function probe(data: Uint8Array, args: readonly string[]): string {
   return formatAudioProbe(parseAudio(data, { maxAtomDepth: 64 }), data.length, parsed);
 }
 
+export function mp3HeaderBitrate(fields: Record<string, unknown> | undefined, sampleRate: number): number | undefined {
+  const vbr = fields?.vbr as { type?: string; bytes?: number } | undefined;
+  if (vbr?.type === "Info") return Number(fields?.bitrate);
+  const encodedSamples = Number(fields?.encodedSamples);
+  return vbr?.bytes && encodedSamples ? (vbr.bytes * 8 * sampleRate) / encodedSamples : undefined;
+}
+
 export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size: number, parsed: ReturnType<typeof parseArguments>, retainedTags = false) {
   const formatLongName = formatLongNames[audio.format];
   if (formatLongName === undefined) throw new Error("Unsupported audio probe container");
@@ -164,14 +171,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
     : undefined;
   const startTime = startPts === undefined ? undefined
     : (startPts / (audio.format === "mp3" ? mp3TimeBase : audio.streams[0]!.sampleRate)).toFixed(6);
-  const vbr = firstFrame?.fields?.vbr as { type?: string; bytes?: number } | undefined;
-  const encodedSamples = Number(firstFrame?.fields?.encodedSamples);
-  const mp3Bitrate =
-    vbr?.type === "Info"
-      ? Number(firstFrame?.fields?.bitrate)
-      : vbr?.bytes && encodedSamples
-      ? (vbr.bytes * 8 * audio.streams[0]!.sampleRate) / encodedSamples
-      : audio.streams[0]!.bitrate;
+  const mp3Bitrate = mp3HeaderBitrate(firstFrame?.fields, audio.streams[0]!.sampleRate) ?? audio.streams[0]!.bitrate;
   const formatTags = audio.format === "ogg" ? {} : audio.format === "flac" ? flacFormatTags(audio.nodes) : { ...audio.tags };
   const brands = audio.nodes.find((node) => node.type === "ftyp")?.fields;
   if (brands)

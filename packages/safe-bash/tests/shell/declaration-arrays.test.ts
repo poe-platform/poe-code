@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
-import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
+import { createGrepCommands } from "../../src/commands/grep/index.js";
 import { setup } from "./helpers.js";
 
 for (const [source, expected] of [
@@ -56,7 +56,8 @@ for (const listing of ["readonly", "readonly -p"]) {
 }
 
 test("readonly array listing preserves pipeline status alongside a readonly scalar", async context => {
-  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
+  const { shell, commands } = setup({ cwd: "/work" });
+  for (const command of [...basicCommands(), ...createGrepCommands()]) commands.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec('ra=(1 2); readonly ra; readonly r=1; readonly -p | grep -c \' r\'; echo "rc=${PIPESTATUS[0]}"');
   assert.equal(result.stdout, "2\nrc=0\n");

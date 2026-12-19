@@ -10752,7 +10752,18 @@ export class Runtime {
           let status = 0;
           const selected = command === "readonly" ? state.readonlyVariables : state.exported;
           if (attributeListing) allocation.reserve((selected?.size ?? 0) * 32, selected?.size ?? 0);
-          const names = attributeListing ? [...selected ?? []] : declarationArgs.length ? declarationArgs : command === "local" ? [...locals!.keys()] : [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
+          let names: string[];
+          if (attributeListing) names = [...selected ?? []];
+          else if (declarationArgs.length) names = declarationArgs;
+          else if (indexedLocal) {
+            names = [];
+            for (const [name, { binding }] of arrayStore(state)?.bindings ?? []) {
+              if (enabled.has("a") && binding.associative || enabled.has("A") && !binding.associative) continue;
+              if (command === "local" && !locals!.has(name)) continue;
+              names.push(name);
+            }
+          } else if (command === "local") names = [...locals!.keys()];
+          else names = [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
           const filters = [...enabled].filter(flag => "inrxlu".includes(flag));
           for (const name of declarationArgs.length ? names : names.sort()) {
             this.signal.throwIfAborted();

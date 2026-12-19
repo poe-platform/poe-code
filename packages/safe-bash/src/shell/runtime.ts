@@ -1805,7 +1805,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
 }
 // Both parent and children must detach before writing a shared table. Entries
 // are immutable so detaching only copies the Map, not every command record.
-const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
+export const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
 function writableCommandHash(state: State): NonNullable<State["hashedCommands"]> {
   const table = (stateMonitor(state)?.raw ?? state).hashedCommands;
   if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);

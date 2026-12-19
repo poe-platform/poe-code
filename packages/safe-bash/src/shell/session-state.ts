@@ -12,7 +12,7 @@ import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
 import { cloneScalarVariables } from "./scalar-variables.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
-import { writableFunctions, type Budget, type State } from "./runtime.js";
+import { sharedCommandHashes, writableFunctions, type Budget, type State } from "./runtime.js";
 import type {
   ShellSessionArraySnapshot,
   ShellSessionOptionsSnapshot,
@@ -68,6 +68,12 @@ function deferArrayRestore(binding: IndexedBinding, snapshot: ShellSessionArrayS
   }
 }
 
+const cachedCommandHashSnapshots = new WeakMap<ShellSessionState, {
+  commands: NonNullable<State["hashedCommands"]>;
+  get: PropertyDescriptor["get"];
+}>();
+// Captured tables are copy-on-write, so their measured size stays valid.
+const cachedCommandHashBytes = new WeakMap<NonNullable<State["hashedCommands"]>, number>();
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, Command>>();
 const cachedScalarSnapshots = new WeakMap<ShellSessionState, {
   variables: Record<string, string>;
@@ -215,8 +221,24 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     vi: Boolean(state.vi),
   };
 
+  let sharedCommands = (monitor?.raw ?? state).hashedCommands;
+  if (sharedCommands) sharedCommandHashes.add(sharedCommands);
+  let hashedCommands: ShellSessionState["hashedCommands"] = sharedCommands ? undefined : {};
   const snapshot: ShellSessionState = {
-    hashedCommands: Object.fromEntries([...state.hashedCommands ?? []].map(([name, entry]) => [name, { ...entry }])),
+    get hashedCommands() {
+      // Public reads own editable records; internal turns retain the Map.
+      if (sharedCommands) {
+        hashedCommands = Object.fromEntries([...sharedCommands].map(([name, entry]) => [name, { ...entry }]));
+        sharedCommands = undefined;
+        cachedCommandHashSnapshots.delete(snapshot);
+      }
+      return hashedCommands;
+    },
+    set hashedCommands(value: ShellSessionState["hashedCommands"]) {
+      hashedCommands = value;
+      sharedCommands = undefined;
+      cachedCommandHashSnapshots.delete(snapshot);
+    },
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
@@ -263,6 +285,10 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     options,
     status: exitCode,
   };
+  if (sharedCommands) cachedCommandHashSnapshots.set(snapshot, {
+    commands: sharedCommands,
+    get: Object.getOwnPropertyDescriptor(snapshot, "hashedCommands")!.get,
+  });
   cachedFunctionAsts.set(snapshot, astMap);
   if (sharedVariables) cachedScalarSnapshots.set(snapshot, {
     variables: sharedVariables,
@@ -390,14 +416,33 @@ export async function restoreShellSessionState(
   }
   state.variables.PWD = resolvedCwd;
 
-  if (snapshot.hashedCommands && !Object.hasOwn(explicitOptions.env ?? {}, "PATH")) {
-    let bytes = 0;
-    state.hashedCommands = new Map();
-    for (const [name, entry] of Object.entries(snapshot.hashedCommands)) {
+  if (!Object.hasOwn(explicitOptions.env ?? {}, "PATH")) {
+    const cached = cachedCommandHashSnapshots.get(snapshot);
+    if (cached && Object.getOwnPropertyDescriptor(snapshot, "hashedCommands")?.get === cached.get) {
       budget.signal.throwIfAborted();
-      bytes += shellValueByteLength(name) + shellValueByteLength(entry.path);
-      if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
-      state.hashedCommands.set(name, { ...entry });
+      if (budget.limits.maxExpansionBytes !== Infinity) {
+        let bytes = cachedCommandHashBytes.get(cached.commands);
+        if (bytes === undefined) {
+          bytes = 0;
+          for (const [name, entry] of cached.commands) {
+            budget.signal.throwIfAborted();
+            bytes += shellValueByteLength(name) + shellValueByteLength(entry.path);
+            if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+          }
+          cachedCommandHashBytes.set(cached.commands, bytes);
+        }
+        if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+      }
+      state.hashedCommands = cached.commands;
+    } else if (snapshot.hashedCommands) {
+      let bytes = 0;
+      state.hashedCommands = new Map();
+      for (const [name, entry] of Object.entries(snapshot.hashedCommands)) {
+        budget.signal.throwIfAborted();
+        bytes += shellValueByteLength(name) + shellValueByteLength(entry.path);
+        if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+        state.hashedCommands.set(name, { ...entry });
+      }
     }
   }
 

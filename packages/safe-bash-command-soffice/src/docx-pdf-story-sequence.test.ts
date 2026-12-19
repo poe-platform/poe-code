@@ -12,6 +12,7 @@ import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type:
 import sharedHeaders from "./fixtures/docx-pdf-shared-header-sequence/pdf.json" with {type: "json"};
 import sharedFooters from "./fixtures/docx-pdf-shared-footer-sequence/pdf.json" with {type: "json"};
 import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
+import formats from "./fixtures/docx-odt-sequence-format/pdf.json" with {type: "json"};
 import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -20,12 +21,15 @@ const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
 // fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation.
+// ROMAN/roman/ALPHABETIC on one Figure counter renders I/ii/C. Explanatory
+// LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: FIELD_SEQ in
+// DomainMapper_Impl.cxx and SwSetExpField::SetValue in expfld.cxx.
 // Shared footer names continue 1/1/2 as 3/2/4 on both pages; renaming only
 // footer masters leaves independent 1/1/2 counters. Header ordering follows the
 // end of the first body paragraph: a leading plain paragraph or two body fields
 // in that paragraph changes the shared stream. No live oracle in tests.
-for (const reference of [...references, ...sharedFooters, ...sharedHeaders, ...[...restarts, ...repeats].filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("body-") ? "docx-pdf-shared-header-sequence" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
+for (const reference of [...references, ...sharedFooters, ...sharedHeaders, ...[...restarts, ...repeats, ...formats].filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("roman-") ? "docx-odt-sequence-format" : reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("body-") ? "docx-pdf-shared-header-sequence" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -47,7 +51,7 @@ for (const reference of [...references, ...sharedFooters, ...sharedHeaders, ...[
     }
     for (const [index, origins] of reference.origins.entries()) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
-      const starts = glyphs.filter(glyph => glyph.unicode === "C");
+      const starts = glyphs.filter(glyph => glyph.unicode === "C" && (!reference.name.startsWith("roman-") || Math.abs(glyph.matrix[4] - 90.1) < 0.051));
       assert.equal(starts.length, origins.length);
       for (const [line, origin] of origins.entries()) {
         // Inline caption starts retain the existing 0.06pt run-advance rounding;
@@ -85,8 +89,8 @@ for (const reference of [...references, ...sharedFooters, ...sharedHeaders, ...[
 
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
-function field(name: string, complex: boolean, cache = "77") {
-  const instruction = `SEQ ${name} \\* ARABIC`, style = '<w:b/><w:color w:val="008000"/>';
+function field(name: string, complex: boolean, cache = "77", format = "ARABIC") {
+  const instruction = `SEQ ${name} \\* ${format}`, style = '<w:b/><w:color w:val="008000"/>';
   const cached = run(cache.slice(0, 1), style) + run(cache.slice(1), style);
   return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 8))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(8))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cached}<w:r><w:rPr>${style}</w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
     : `<w:fldSimple w:instr="${escape(instruction)}">${cached}</w:fldSimple>`;
@@ -173,7 +177,7 @@ for (const complex of [false, true]) it(`continues arbitrary body names through 
   assert.deepEqual(painted(1), painted(0));
 });
 
-for (const fixture of ["docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex"])
+for (const fixture of ["docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex", "docx-odt-sequence-format/roman-footer-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps story sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
@@ -219,9 +223,9 @@ it(`keeps story sequence PDF output atomic and releases scratch storage (${fixtu
 
 it("uses retained sequence values for tab measurement without mutating editable caches", () => {
   const parts: DocxStoryPart<never>[] = [{alignment: "left", tabStops: [{position: 120, alignment: "right"}]},
-    {text: "Before\t"}, {text: "77 stale", sequence: "Figure", sequenceValue: 12, bold: true}, {text: " End\n"}];
+    {text: "Before\t"}, {text: "77 stale", sequence: "Figure", sequenceValue: 12, numberFormat: "i", bold: true}, {text: " End\n"}];
   const saved = structuredClone(parts);
-  const control: DocxStoryPart<never>[] = [parts[0]!, parts[1]!, {field: "PAGE", bold: true}, parts[3]!];
+  const control: DocxStoryPart<never>[] = [parts[0]!, parts[1]!, {field: "PAGE", numberFormat: "roman", bold: true}, parts[3]!];
   const actual = renderDocxStory(parts, 160, 792, 12, 12);
   assert.deepEqual(actual, renderDocxStory(control, 160, 792, 12, 12));
   assert.deepEqual(actual, renderDocxStory(parts, 160, 792, 13, 13));
@@ -237,11 +241,32 @@ it("rejects an unsafe sequence restart without replacing existing PDF output", a
   assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
 });
 
-for (const name of ["roman-header-simple", "roman-footer-complex"]) it(`keeps ODT sequence number-format support out of direct PDF: ${name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-format/${name}.docx`, import.meta.url)));
+for (const complex of [false, true]) it(`formats each repeated story occurrence on the same counter (${complex})`, async () => {
+  const header = `<w:p>${field("Figure \\r 7", complex, "77", "ROMAN")}${run(" ")}${field("Figure \\c", complex, "88", "roman")}${run(" ")}${field("Figure", complex, "99", "ALPHABETIC")}${run(" ")}${field("Figure", complex)}</w:p>`;
+  const pdf = await convert(document(header));
+  for (let index = 0; index < 2; index++) assert.ok(pdf.getPage(index).extractText().includes("VII vii H 9"));
+});
+
+it("bounds expanded Roman story labels without replacing existing output", async () => {
+  const input = document(`<w:p>${field("Figure \\r 17000000", false, "77", "ROMAN")}</w:p>`);
   const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
   assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("Unsupported DOCX header/footer field instruction"), result.stderr);
+  assert.ok(result.stderr.includes("Roman list number exceeds supported range"), result.stderr);
   assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
+});
+
+it("keeps numeric shared footer state after formatted body occurrences", async () => {
+  const source = new Uint8Array(readFileSync(new URL("./fixtures/docx-pdf-shared-footer-sequence/body-footer-same.docx", import.meta.url)));
+  const entries = readZipArchiveEntries(source), body = decode(entries.get("word/document.xml"));
+  const formatted = body.replaceAll("\\* ARABIC", "\\* ROMAN");
+  assert.notEqual(formatted, body);
+  entries.set("word/document.xml", encode(formatted));
+  const pdf = await convert(createStoredZipArchive(Object.fromEntries(entries)));
+  for (let index = 0; index < 2; index++) {
+    const text = pdf.getPage(index).extractText();
+    for (const caption of ["Caption 1: 3 End.", "Caption 2: 2 End.", "Caption 3: 4 End."]) assert.ok(text.includes(caption), text);
+  }
+  const first = pdf.getPage(0).extractText();
+  for (const caption of ["Caption 1: I End.", "Caption 2: I End.", "Caption 3: II End."]) assert.ok(first.includes(caption), first);
 });

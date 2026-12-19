@@ -9,15 +9,19 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli} from "./ind
 import references from "./fixtures/docx-odt-sequence-field/pdf.json" with {type: "json"};
 import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
+import formats from "./fixtures/docx-odt-sequence-format/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
-// fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation. No live oracle in tests.
-for (const reference of [...references, ...[...restarts, ...repeats].filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
+// fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation.
+// ROMAN/roman/ALPHABETIC on one Figure counter renders I/ii/C. Explanatory
+// LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: FIELD_SEQ in
+// DomainMapper_Impl.cxx and SwSetExpField::SetValue in expfld.cxx. No live oracle in tests.
+for (const reference of [...references, ...[...restarts, ...repeats, ...formats].filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("roman-") ? "docx-odt-sequence-format" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -35,11 +39,17 @@ for (const reference of [...references, ...[...restarts, ...repeats].filter(refe
     assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), reference.pages);
     for (const [index, origins] of reference.origins.entries()) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
-      const starts = glyphs.filter(glyph => glyph.unicode === (index ? "B" : "C"));
+      const starts = glyphs.filter(glyph => glyph.unicode === (index ? "B" : "C") && Math.abs(glyph.matrix[4] - 90.1) < 0.051);
       assert.equal(starts.length, origins.length);
       for (const [line, origin] of origins.entries()) {
         assert.ok(Math.abs(starts[line]!.matrix[4] - origin[0]!) < 0.051);
         assert.ok(Math.abs(page.height - starts[line]!.baselineY - origin[1]!) < 0.051);
+      }
+      const endPositions = formats.find(format => format.name === reference.name)?.ends[index];
+      if (endPositions) {
+        const ends = glyphs.filter(glyph => glyph.unicode === "E");
+        assert.equal(ends.length, endPositions.length);
+        for (const [line, x] of endPositions.entries()) assert.ok(Math.abs(ends[line]!.matrix[4] - x) < 0.051);
       }
       assert.ok(glyphs.every(glyph => glyph.fontSize === 12));
     }
@@ -95,18 +105,26 @@ it("retains many independent names and field occurrences across counter digit bo
 });
 
 for (const complex of [false, true]) it(`keeps unsupported switches opaque without advancing the supported counter (${complex})`, async () => {
-  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\r 12 \\* roman', 'SEQ Figure \\* ARABIC'];
+  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* Roman', 'SEQ Figure \\r 12 \\* ROMAN \\s 1', 'SEQ Figure \\* ARABIC'];
   const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), complex) + run(" ")).join("")}</w:p>`));
   assert.equal(pdf.getPage(0).extractText().trim(), "1 7 7 Cache Cache 8");
 });
 
+// Format changes alter only presentation, including repeats and explicit restarts.
+for (const complex of [false, true]) it(`shares one counter across format case, repeats and restarts (${complex})`, async () => {
+  const instructions = ['SEQ Figure \\r 7 \\* ROMAN', 'SEQ Figure \\c \\* roman', 'SEQ Figure \\* ALPHABETIC', 'SEQ Figure \\r 12 \\* roman', 'SEQ Figure \\* ALPHABETIC', 'SEQ Figure \\c \\* alphabetic', 'SEQ Figure \\* ARABIC'];
+  const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("77", "<w:b/>") + run(" stale"), complex) + run(" ")).join("")}</w:p>`));
+  assert.equal(pdf.getPage(0).extractText().trim(), "VII vii H xii M m 14");
+});
+
+for (const fixture of ["docx-odt-sequence-repeat/repeat-body-complex", "docx-odt-sequence-format/roman-body-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps sequence PDF output atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-repeat/repeat-body-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -149,5 +167,14 @@ it("rejects an unsafe sequence restart without replacing existing PDF output", a
   const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("Unsupported DOCX sequence value"), result.stderr);
+  assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
+});
+
+it("bounds expanded Roman body labels without replacing existing output", async () => {
+  const input = document(`<w:p>${field('SEQ Figure \\r 17000000 \\* ROMAN', run("77"), false)}</w:p>`);
+  const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Roman list number exceeds supported range"), result.stderr);
   assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
 });

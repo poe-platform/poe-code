@@ -16374,12 +16374,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSyste
                         .into(),
                         "space" => match meta.cs.as_str() {
                             "CMYK" => "CMYK",
-                            "Gray"
-                                if !(matches!(meta.fmt.as_str(), "PNG" | "TIFF")
-                                    && depth == 16) =>
-                            {
-                                "Gray"
-                            }
+                            "Gray" => "Gray",
                             _ => "RGB",
                         }
                         .into(),
@@ -25312,6 +25307,58 @@ mod media_unit_tests {
             r.stdout,
             "gray.bin|pixelWidth: 3|pixelHeight: 2|format: pgm|space: Gray|bitsPerSample: 16|samplesPerPixel: 1|\n"
         );
+    }
+
+    #[test]
+    fn sips_reports_gray_and_rgb_independently_of_sample_depth() {
+        let fs = MemoryVfs::new().fuse();
+        for depth in [16, 8] {
+            for channels in [1, 3] {
+                let space = if channels == 1 { "Gray" } else { "RGB" };
+                let samples = [0x12, 0x34, 0x56].repeat(channels * depth / 8);
+                let mut scanline = vec![0];
+                scanline.extend_from_slice(&samples);
+                let mut png = pixel_png_scanlines(
+                    3, 1, channels * depth / 8, PngEncoding::Unspecified, scanline,
+                );
+                // The two-byte PNG helper emits gray+alpha; use a single 16-bit sample.
+                if channels == 1 && depth == 16 {
+                    png[24..26].copy_from_slice(&[16, 0]);
+                    let crc = crc32(&png[12..29], 0);
+                    png[29..33].copy_from_slice(&crc.to_be_bytes());
+                }
+                let tiff = tiff::encode_strip(
+                    &samples, [3, 1], [72., 72.], space,
+                    channels as u32, depth as u32, 1, 1 << 20,
+                ).unwrap();
+                for (format, bytes) in [("png", png), ("tiff", tiff)] {
+                    let name = format!("/{space}{depth}.{format}");
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(
+                        &fs, name.as_bytes(), &bytes, &Default::default(),
+                    )).unwrap();
+                    for property in ["space", "all"] {
+                        let result = cmd_media_doc(
+                            "sips", &media_args(&["-g", property, &name]), "", "/",
+                            &fs, &crate::ExecutionBudget::default(),
+                        );
+                        assert_eq!(result.exit_code, 0, "{name}: {}", result.stderr);
+                        assert_eq!(result.stderr, "");
+                        if property == "space" {
+                            assert_eq!(result.stdout, format!("{name}\n  space: {space}\n"));
+                        } else {
+                            for line in [
+                                format!("  space: {space}"),
+                                format!("  bitsPerSample: {depth}"),
+                                format!("  samplesPerPixel: {channels}"),
+                            ] {
+                                assert!(result.stdout.lines().any(|value| value == line),
+                                    "{name}: missing {line} in {}", result.stdout);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -14172,6 +14172,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const xstack = filterComplex.includes("xstack");
                 const framepack = filterComplex.includes("framepack");
                 let vertical = filterComplex.includes("vstack");
+                let frameSequence = false;
                 const filter = videoConcat ? "concat" : xstack ? "xstack" : framepack ? "framepack" : vertical ? "vstack" : "hstack";
                 let remaining = filterComplex.slice(filterComplex.indexOf(filter));
                 const downstream: string[] = [];
@@ -14250,10 +14251,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (framepack) {
                   const option = options[0]?.trim() ?? "";
                   const layout = (option.startsWith("format=") ? option.slice(7) : option) || "sbs";
-                  if (options.length !== 1 || !["sbs", "tab", "3", "4"].includes(layout)) {
-                    throw new Error("framepack: supported formats are sbs and tab");
+                  if (options.length !== 1 || !["sbs", "tab", "frameseq", "3", "4"].includes(layout)) {
+                    throw new Error("framepack: supported formats are sbs, tab and frameseq");
                   }
                   vertical = layout === "tab" || layout === "4";
+                  frameSequence = layout === "frameseq";
                 }
                 const inputOption = options.find(option => option.trim().startsWith("inputs="))
                   ?.split("=")[1]?.trim() ?? (options[0]?.includes("=") ? undefined : options[0]?.trim() || undefined);
@@ -14453,6 +14455,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         Math.abs(frame.durationSeconds - first.durationSeconds) > 1e-6)) {
                       throw new Error("framepack: inputs must have matching dimensions and frame rates");
                     }
+                    if (frameSequence) {
+                      for (const [view, frame] of frames.entries()) {
+                        budget.recordFrame(frame.width, frame.height);
+                        stacked.push({ ...frame,
+                          ptsSeconds: first.ptsSeconds + view * first.durationSeconds / 2,
+                          durationSeconds: first.durationSeconds / 2 });
+                      }
+                      continue;
+                    }
                     const duration = Math.min(endTime, Number.isFinite(nextTimestamp) ? nextTimestamp
                       : Math.max(...frames.map(frame => frame.ptsSeconds + frame.durationSeconds))) - timestamp;
                     let placements: { x: number; y: number }[];
@@ -14548,12 +14559,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             width: stacked[0]?.width ?? t.width,
                             height: stacked[0]?.height ?? t.height,
                             samples: [],
-                            ...(framepack ? { codecDescriptions: [{ ...t.codecDescriptions[0]!, stereoMode: vertical ? 3 : 1 }] } : {}),
+                            ...(framepack && !frameSequence ? { codecDescriptions: [{ ...t.codecDescriptions[0]!, stereoMode: vertical ? 3 : 1 }] } : {}),
                             decodedVideoFrames: stacked
                           }
                         : t
                     )
                   };
+                  if (frameSequence) {
+                    workingDoc = rescaleVideoTracks(workingDoc, inputTracks[0]!.timescale * 2, budget);
+                  }
                   if (!framepack) {
                     // Framesync reports EOF at the final synchronized PTS, independent of frame duration.
                     videoEndTimeSeconds = stacked.at(-1)?.ptsSeconds;

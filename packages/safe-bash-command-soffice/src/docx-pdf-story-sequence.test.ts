@@ -9,9 +9,10 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type: "json"};
+import sharedHeaders from "./fixtures/docx-pdf-shared-header-sequence/pdf.json" with {type: "json"};
 import sharedFooters from "./fixtures/docx-pdf-shared-footer-sequence/pdf.json" with {type: "json"};
-import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
+import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -20,9 +21,11 @@ const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
 // fields (explicit ARABIC increment/restart/repeat controls) while TXT retains their stale presentation.
 // Shared footer names continue 1/1/2 as 3/2/4 on both pages; renaming only
-// footer masters leaves independent 1/1/2 counters. No live oracle in tests.
-for (const reference of [...references, ...sharedFooters, ...[...restarts, ...repeats].filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
+// footer masters leaves independent 1/1/2 counters. Header ordering follows the
+// end of the first body paragraph: a leading plain paragraph or two body fields
+// in that paragraph changes the shared stream. No live oracle in tests.
+for (const reference of [...references, ...sharedFooters, ...sharedHeaders, ...[...restarts, ...repeats].filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("body-") ? "docx-pdf-shared-header-sequence" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -39,7 +42,7 @@ for (const reference of [...references, ...sharedFooters, ...[...restarts, ...re
     assert.equal(pdf.pageCount, reference.pages.length);
     for (const [index, expected] of reference.pages.entries()) {
       const actual = pdf.getPage(index).extractText().trim().split("\n").filter(Boolean), lines = expected.split("\n").filter(Boolean);
-      if (reference.name.startsWith("body-footer-")) assert.deepEqual(actual, lines);
+      if (reference.name.startsWith("body-")) assert.deepEqual(actual, lines);
       else assert.deepEqual(actual.sort(), lines.sort());
     }
     for (const [index, origins] of reference.origins.entries()) {
@@ -47,7 +50,10 @@ for (const reference of [...references, ...sharedFooters, ...[...restarts, ...re
       const starts = glyphs.filter(glyph => glyph.unicode === "C");
       assert.equal(starts.length, origins.length);
       for (const [line, origin] of origins.entries()) {
-        assert.ok(Math.abs(starts[line]!.matrix[4] - origin[0]!) < 0.051);
+        // Inline caption starts retain the existing 0.06pt run-advance rounding;
+        // paragraph origins still match within one twip.
+        const inline = line > 0 && origins[line - 1]![1] === origin[1];
+        assert.ok(Math.abs(starts[line]!.matrix[4] - origin[0]!) < (inline ? 0.061 : 0.051));
         assert.ok(Math.abs(page.height - starts[line]!.baselineY - origin[1]!) < 0.051);
       }
       const ends = glyphs.filter(glyph => glyph.unicode === "E");
@@ -58,8 +64,10 @@ for (const reference of [...references, ...sharedFooters, ...[...restarts, ...re
     const files = new Map([["/source.docx", input]]);
     const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
     assert.equal(txt.exitCode, 0, txt.stderr);
-    assert.deepEqual(files.get("/source.txt"), encode(reference.name.startsWith("body-footer-") ? "\ufeffCaption 1: 77 End.\nCaption 2: 88 End.\nCaption 3: 99 End.\nBody page two.\n" : "\ufeffBody page one.\nBody page two.\n"));
-    if (reference.name.startsWith("body-footer-")) {
+    const bodyCache = reference.name === "body-header-twofirst" ? "Caption 1: 77 End. | Caption 2: 88 End.\nCaption 3: 99 End.\n"
+      : `${reference.name === "body-header-prefix" ? "Lead.\n" : ""}Caption 1: 77 End.\nCaption 2: 88 End.\nCaption 3: 99 End.\n`;
+    assert.deepEqual(files.get("/source.txt"), encode(`\ufeff${reference.name.startsWith("body-") ? bodyCache : "Body page one.\n"}Body page two.\n`));
+    if (reference.name.startsWith("body-")) {
       const odt = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
       assert.equal(odt.exitCode, 0, odt.stderr);
       const entries = readZipArchiveEntries(files.get("/source.odt")!);
@@ -69,7 +77,7 @@ for (const reference of [...references, ...sharedFooters, ...[...restarts, ...re
       }
       for (const part of ["content.xml", "styles.xml"]) {
         const sequences = [...fields(parseXml(decode(entries.get(part)), {retainContent: true}))];
-        assert.deepEqual(sequences.map(node => node.content.map(part => part.kind === "text" ? part.text : "").join("")), ["77", "88", "99"]);
+        assert.deepEqual(sequences.map(node => node.content.map(part => part.kind === "text" ? part.text : "").join("")), part === "styles.xml" && reference.name === "body-both-same" ? ["77", "88", "99", "77", "88", "99"] : ["77", "88", "99"]);
       }
     }
   } finally {await fs.destroy();}
@@ -83,10 +91,10 @@ function field(name: string, complex: boolean, cache = "77") {
   return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 8))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(8))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cached}<w:r><w:rPr>${style}</w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
     : `<w:fldSimple w:instr="${escape(instruction)}">${cached}</w:fldSimple>`;
 }
-function document(header: string, body = run("Body"), width = 6000) {
+function document(header: string, body = run("Body"), width = 6000, repeatedReference = false) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${body}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="h"/><w:pgSz w:w="${width}" w:h="12000"/><w:pgMar w:left="400" w:right="400" w:top="3000" w:bottom="400" w:header="400"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${body}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second")}</w:p><w:sectPr>${repeatedReference ? '<w:headerReference w:type="first" r:id="h"/><w:titlePg/>' : ""}<w:headerReference w:type="default" r:id="h"/><w:pgSz w:w="${width}" w:h="12000"/><w:pgMar w:left="400" w:right="400" w:top="3000" w:bottom="400" w:header="400"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="h" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header.xml"/></Relationships>'),
     "word/header.xml": encode(`<w:hdr ${ns}>${header}</w:hdr>`)
   });
@@ -129,6 +137,22 @@ for (const complex of [false, true]) it(`replaces split story caches before wrap
   assert.deepEqual(evaluated.color, {r: 0, g: 128 / 255, b: 0});
   assert.ok(first.filter(glyph => glyph.unicode === "a").every(glyph => glyph.fontName.includes("Italic")));
 });
+// Reduced anchor controls use arbitrary names, restarts, table probes and a
+// first/default reference to one authored header, with both field encodings.
+for (const complex of [false, true]) for (const lead of [false, true])
+it(`shares named header counters at the body paragraph end (${complex}, lead ${lead})`, async () => {
+  const cell = (name: string) => `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${field(name, complex)}</w:p></w:tc>`;
+  const header = `<w:p>${run("Start ")}${field("Chapter_42", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Ledger_9")}${cell("Chapter_42 \\r -3")}</w:tr></w:tbl><w:p>${field("Chapter_42", complex)}${run(" End")}</w:p>`;
+  const body = `${lead ? run("Lead") + "</w:p><w:p>" : ""}${field("Chapter_42 \\r 9", complex)}${run(" ")}${field("Ledger_9", complex)}</w:p><w:p>${run("Later ")}${field("Chapter_42", complex)}`;
+  const pdf = await convert(document(header, body, 6000, true));
+  assert.ok(pdf.getPage(0).extractText().includes(lead ? "9 2" : "9 1"));
+  assert.ok(pdf.getPage(0).extractText().includes(lead ? "Later 10" : "Later -1"));
+  const painted = (index: number) => pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450)
+    .map(({unicode, fontName, fontSize, matrix, color}) => ({unicode, fontName, fontSize, matrix, color}));
+  assert.equal(painted(0).map(glyph => glyph.unicode).join("").replaceAll(" ", ""), lead ? "Start11-3-2End" : "Start102-3-2End");
+  assert.deepEqual(painted(1), painted(0));
+});
+
 // One authored footer may be referenced by both first/default pages. Table
 // measurement and repeated references must reuse the same occurrence values.
 for (const complex of [false, true]) it(`continues arbitrary body names through footer tables and reuses authored occurrences (${complex})`, async () => {
@@ -149,9 +173,9 @@ for (const complex of [false, true]) it(`continues arbitrary body names through 
   assert.deepEqual(painted(1), painted(0));
 });
 
-for (const fixture of ["docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex"])
+for (const fixture of ["docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps footer sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
+it(`keeps story sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
@@ -163,7 +187,7 @@ it(`keeps footer sequence PDF output atomic and releases scratch storage (${fixt
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).startsWith("word/parity-footer.xml:")) {
+    if (decode(bytes).startsWith(`word/parity-${fixture.includes("header") ? "header" : "footer"}.xml:`)) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

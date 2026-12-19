@@ -1034,6 +1034,9 @@ export class LocalVariables extends Map<string, SavedVariable> {
   }
 }
 
+// Only prefixed calls participate in local inheritance; empty callers add no lookups.
+const functionPrefixFrames = new WeakMap<State["locals"], State["locals"]>();
+
 const savedLocalBindings = new WeakMap<State["locals"], {
   revision: number;
   top: Map<string, SavedVariable> | undefined;
@@ -1831,6 +1834,10 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
         : undefined, locals: hasLocals
         ? raw.locals.map((scope) => new LocalVariables([...scope].map(([name, saved]) => [name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) }])))
         : [], }, );
+  const prefixes = hasLocals ? functionPrefixFrames.get(raw.locals) : undefined;
+  if (prefixes?.length) {
+    functionPrefixFrames.set(cloned.locals, prefixes.map(frame => cloned.locals[raw.locals.indexOf(frame)]!));
+  }
   if (raw.exportedFunctions) cloned.exportedFunctions = new Set(raw.exportedFunctions);
   if (raw.readonlyVariables) cloned.readonlyVariables = new Set(raw.readonlyVariables);
   if (raw.readonlyFunctions) cloned.readonlyFunctions = new Set(raw.readonlyFunctions);
@@ -7751,6 +7758,10 @@ export class Runtime {
               if (hasAssignments) {
                 for (const saved of assignments.values()) saved.functionPrefix = true;
                 stack.push(assignments);
+                const frames = (monitor?.raw ?? state).locals;
+                const prefixes = functionPrefixFrames.get(frames);
+                if (prefixes) prefixes.push(assignments);
+                else functionPrefixFrames.set(frames, [assignments]);
               }
               stack.push(preparedLocals);
               state.localSetOptions = undefined;
@@ -7875,7 +7886,10 @@ export class Runtime {
               state.localSetOptions = callerSetOptions;
               localRestorations.delete(localFrame);
               state.locals.pop();
-              if (hasAssignments) state.locals.pop();
+              if (hasAssignments) {
+                state.locals.pop();
+                functionPrefixFrames.get((stateMonitor(state)?.raw ?? state).locals)!.pop();
+              }
               const rawState = stateMonitor(state)?.raw ?? state;
               rawState.functionNames?.shift();
               rawState.sourceNames?.shift();
@@ -11057,7 +11071,7 @@ export class Runtime {
           await this.diagnostic(context, `${command}: ${name}[${indexed.index.source ?? indexed.index.decimal}]: reference variable cannot be an array`); status = 1; continue;
         }
         const clearLocal = localDeclaration && !locals!.has(name) && !inheritLocal && !assignments.has(name)
-          && !state.locals.some(frame => frame.get(name)?.functionPrefix);
+          && !functionPrefixFrames.get((stateMonitor(state)?.raw ?? state).locals)?.some(frame => frame.get(name)?.functionPrefix);
         const reference = namerefDeclaration && assignedText !== undefined && append
           ? (clearLocal ? "" : state.variables[name] ?? "") + assignedText
           : assignedText ?? state.variables[name];
@@ -11068,7 +11082,7 @@ export class Runtime {
           const original = declarationValues[declarationOffset + declarationIndex]!;
           return typeof original === "string" ? assignedText! : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(shellValueByteLength(arg.slice(0, valueOffset!))), context[valueScope]);};
         // A new local may shadow a caller's readonly local, but never a readonly global.
-        const callerLocal = localDeclaration && !locals!.has(name) && state.locals.some(frame => frame.has(name));
+        const callerLocal = state.readonlyVariables?.has(name) && localDeclaration && !locals!.has(name) && state.locals.some(frame => frame.has(name));
         const shadowReadonly = callerLocal && !inheritLocal;
         if (state.readonlyVariables?.has(name) && (assignedText !== undefined || localDeclaration)
           && !shadowReadonly && !(callerLocal && assignedText === undefined)) {

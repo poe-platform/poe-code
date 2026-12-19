@@ -41,6 +41,42 @@ test('ordinary filesystem mutations preserve bytes, flags and callback completio
   assert.equal(result.output, 'abcdef');
 });
 
+test('invalid write encodings preserve TypeError codes without opening the destination', async () => {
+  const result = await run(`
+    const fs=require('node:fs');
+    fs.writeFileSync('/output','KEEP');
+    for(const write of [
+      ()=>fs.writeFileSync('/output','abc','bogus-encoding'),
+      ()=>fs.writeFileSync('/output','abc',{encoding:'bogus-encoding'}),
+      ()=>fs.writeFile('/output','abc','bogus-encoding',()=>{throw new Error('unexpected callback');}),
+      ()=>fs.promises.writeFile('/output','abc','bogus-encoding'),
+      ()=>fs.writeFileSync('/missing','abc','bogus-encoding'),
+    ]){
+      try{await write();throw new Error('accepted invalid encoding');}
+      catch(error){console.log(error instanceof TypeError,error.name,error.code);}
+    }
+    console.log(fs.existsSync('/missing'));
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'true TypeError ERR_INVALID_ARG_VALUE\n'.repeat(5) + 'false\n');
+  assert.equal(result.output, 'KEEP');
+});
+
+test('file writes preserve supported encoding bytes', async () => {
+  const result = await run(`
+    const fs=require('node:fs');
+    for(const [encoding,text] of [
+      ['utf8','café 😀'],['utf16le','café 😀'],['latin1','café'],['ascii','ABC'],
+      ['base64','AP+AQQ=='],['base64url','AP-AQQ'],['hex','00ff8041'],
+    ]){
+      fs.writeFileSync('/output',text,{encoding});
+      console.log(fs.readFileSync('/output').toString('hex'));
+    }
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '636166c3a920f09f9880\n630061006600e90020003dd800de\n636166e9\n414243\n' + '00ff8041\n'.repeat(3));
+});
+
 test('promise file handles share descriptor positions, support positional IO and close ownership', async () => {
   const result = await run(`
     const fs=require('fs'),h=await fs.promises.open('/output','w+');

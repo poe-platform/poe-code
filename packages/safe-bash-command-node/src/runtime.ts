@@ -79,7 +79,7 @@ const call = (op, ...args) => {
   return result.value;
 };
 const encoding = value => {
-  if (value != null && !Buffer.isEncoding(value)) throw new TypeError('Unknown encoding: ' + value);
+  if (value != null && !Buffer.isEncoding(value)) throw Object.assign(new TypeError('Unknown encoding: ' + value), {code:'ERR_INVALID_ARG_VALUE'});
   return value;
 };
 const __safeBashBuffer = {

@@ -25,7 +25,7 @@ it.each([
   vi.mocked(encodeWav).mockClear();
   const stdout = vi.fn(async (_bytes: Uint8Array) => {});
   const stderr: Uint8Array[] = [];
-  const result = await createSoxCommand({ limits: { maxOutputBytes: 1 } }).execute({
+  const result = await createSoxCommand({ limits: { maxOutputBytes: new TextEncoder().encode(expected).length } }).execute({
     args: ["in.wav", output, "stat"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),

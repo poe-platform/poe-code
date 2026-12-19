@@ -8687,13 +8687,21 @@ const subtitleCharencModeNames = new Map([
 ]);
 
 function sliceInputMedia(doc: MediaDocument, options: SliceMediaOptions, copySubtitles: boolean): MediaDocument {
-  if (copySubtitles || !doc.tracks.some(track => track.type === "subtitle")) return sliceMp4(doc, options);
+  if (!options.copyAudio) doc = { ...doc, tracks: doc.tracks.map(track =>
+    !track.decodedAudio && track.codecDescriptions[0]?.codecName === "mp3"
+      ? { ...track, decodedAudio: decodeMp3Track(track) } : track) };
   const tracks = doc.tracks.map(track => sliceMp4({ ...doc, tracks: [track] },
     // Input recording limits do not stop subtitle decoding. Keep input seeking
     // while applying the limit to other tracks and copied subtitles.
-    track.type === "subtitle"
+    track.type === "subtitle" && !copySubtitles
       ? { ...options, endSeconds: undefined, durationSeconds: undefined }
-      : options).tracks[0]!);
+      : options).tracks[0]!).map(track => {
+        if (!track.decodedAudio || track.codecDescriptions[0]?.codecName !== "mp3") return track;
+        // Input cuts already removed the encoder delay and padding from PCM and
+        // clipped packet durations. Do not subtract that metadata again in filters.
+        return { ...track, samples: track.samples.map(sample =>
+          ({ ...sample, skipSamples: 0, discardPadding: 0 })) };
+      });
   const durationSeconds = tracks.reduce((duration, track) =>
     Math.max(duration, track.duration / Math.max(1, track.timescale)), 0);
   return { ...doc, tracks, durationSeconds, duration: Math.round(durationSeconds * (doc.timescale || 1000)) };
@@ -15417,7 +15425,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (track.type === "video" && vfFilters.length > 0) return uncutTracks[index]!;
                 if (track.type !== "audio") return track;
                 const ordinal = audioOrdinal++;
-                return (audioCodec !== "copy" && uncutTracks[index]!.decodedAudio) ||
+                return (audioCodec !== "copy" && (uncutTracks[index]!.decodedAudio ||
+                  uncutTracks[index]!.codecDescriptions[0]?.codecName === "mp3")) ||
                   afFilters.some(filter => filter.ordinal === undefined || filter.ordinal === ordinal)
                   ? uncutTracks[index]! : track;
               }) };
@@ -15698,9 +15707,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     t = graph.outputs[0]!.track;
                     filter = { ...filter, expression: graph.outputs[0]!.expression };
                   }
-                  const outputCut = index !== undefined && (filter !== undefined || t.decodedAudio !== undefined) &&
+                  const outputCut = index !== undefined && (filter !== undefined || t.decodedAudio !== undefined ||
+                    t.codecDescriptions[0]?.codecName === "mp3") &&
                     (outputSs !== undefined || outputTo !== undefined || outputDuration !== undefined);
-                  if (autoConversionFilters && audioRate === undefined && audioChannels === undefined && rematrixVolume === 1 && !filter && !outputCut && maxAudioFrames === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms") return t;
+                  // MP3 checksum frames must reflect gapless decoded samples even without a filter.
+                  if (autoConversionFilters && audioRate === undefined && audioChannels === undefined && rematrixVolume === 1 && !filter && !outputCut && maxAudioFrames === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms" && !(frameChecksumOutput && t.codecDescriptions[0]?.codecName === "mp3")) return t;
                   const doc = index === undefined ? loadedDocs.find(doc => doc.tracks.includes(t)) ?? loadedDocs[0]! : workingDoc;
                   const audio = t.decodedAudio ?? (t.codecDescriptions[0]?.codecName === "aac"
                     ? decodeAacTrack(doc, t) : t.codecDescriptions[0]?.codecName === "mp3"
@@ -22130,7 +22141,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
             }
 
-            if ((!autoConversionFilters || audioRateOptions.length > 0 || audioChannelOptions.length > 0 || rematrixVolume !== 1 || afFilters.length > 0 || maxAudioFrames !== undefined || outputSs !== undefined || outputTo !== undefined || outputDuration !== undefined || (audioCodec === "adpcm_ima_wav" || audioCodec === "adpcm_ms")) && audioCodec !== "copy") {
+            if ((!autoConversionFilters || frameChecksumOutput || audioRateOptions.length > 0 || audioChannelOptions.length > 0 || rematrixVolume !== 1 || afFilters.length > 0 || maxAudioFrames !== undefined || outputSs !== undefined || outputTo !== undefined || outputDuration !== undefined || (audioCodec === "adpcm_ima_wav" || audioCodec === "adpcm_ms")) && audioCodec !== "copy") {
               workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks,
                 (track, index) => filterAudio(track, undefined, index), context.signal) };
             }

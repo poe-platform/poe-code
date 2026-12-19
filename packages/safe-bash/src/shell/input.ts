@@ -1526,19 +1526,27 @@ export class ShellInput implements ByteSource, CommandInput {
         let terminated = count === 0;
         const outcome: { reason: ReadLine["reason"] } = { reason: terminated ? "count" : "eof" };
         let fastRawBytes: Uint8Array | undefined;
-        if (!terminated && raw && count === undefined && !exact && !deadline && this._cursor.remainder && this._cursor.remainder.length > 0) {
-          const rem = this._cursor.remainder;
-          const delimIdx = rem.indexOf(delimiter);
+        if (!terminated && raw && count === undefined && !exact && !deadline) {
+          if (this._cursor.remainder) {
+            chunk = this._cursor.remainder;
+            this._cursor.remainder = undefined;
+          } else {
+            const result = await this._cursor.take(this.signal);
+            if (!result.done) chunk = result.value;
+          }
+          const delimIdx = chunk.indexOf(delimiter);
           if (delimIdx !== -1 && delimIdx <= this.budget.limits.maxOutputBytes) {
             let hasNul = false;
             for (let i = 0; i < delimIdx; i++) {
-              if (rem[i] === 0) { hasNul = true; break; }
+              if (chunk[i] === 0) { hasNul = true; break; }
             }
             if (!hasNul) {
               this._cursor.position += delimIdx + 1;
-              this._cursor.remainder = delimIdx + 1 < rem.length ? rem.subarray(delimIdx + 1) : undefined;
+              offset = delimIdx + 1;
               scope.reserve(delimIdx + 64, 1);
-              fastRawBytes = rem.subarray(0, delimIdx);
+              // Fields can be requested after the source reuses its chunk.
+              const bytes = chunk.subarray(0, delimIdx);
+              fastRawBytes = this._cursor.ownsChunks ? bytes : new Uint8Array(bytes);
               terminated = true;
               outcome.reason = "delimiter";
             }

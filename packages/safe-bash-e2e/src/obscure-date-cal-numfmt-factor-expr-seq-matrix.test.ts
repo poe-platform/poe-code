@@ -105,13 +105,13 @@ TZ=UTC-2 date -d "@1700000000" "+%F %T %z %:z %::z"`
     );
   });
 
-  it("05. cal single-month grid padding, -M Monday-first, -j Julian day-of-year, and -m / -d month selection", async () => {
+  it("05. cal single-month grid padding, -M Monday-first, -j Julian day-of-year, and --month / -d month selection", async () => {
     const h = await SafeBashE2EHarness.create();
 
     const r = await h.exec(
       `cal 2 2024 | sed 's/ /./g'
 cal -M 2 2024 | sed 's/ /./g'
-cal -j -m feb 2024 | sed 's/ /./g'
+cal -j --month=feb 2024 | sed 's/ /./g'
 cal -d 2025-11 | head -n 2 | sed 's/ /./g'`
     );
 
@@ -211,9 +211,9 @@ cal 5 9 1752 2>/dev/null; echo "sep1752_skip_rc=$?"`
         "......................",
         "......September.1752.........",
         ".Su..Mo..Tu..We..Th..Fr..Sa..",
-        "........245.246.247.248.249..",
-        "250.251.252.253.254.255.256..",
-        "257.258.259.260.261.262.263..",
+        "........245.246.258.259.260..",
+        "261.262.263.264.265.266.267..",
+        "268.269.270.271.272.273.274..",
         ".............................",
         ".............................",
         ".............................",

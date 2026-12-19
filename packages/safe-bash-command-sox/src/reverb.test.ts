@@ -24,7 +24,7 @@ async function run(
   onTestFinished(() => fs.destroy());
   const input = encodeWav(
     { sampleRate: 8000, channels },
-    { bitsPerSample: 16 }
+    { bitsPerSample: 32 }
   );
   const previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/in.wav", input);
@@ -33,7 +33,7 @@ async function run(
   vi.mocked(reverbAudio).mockClear();
   const stderr: Uint8Array[] = [];
   const execution = Promise.resolve(createSoxCommand({ limits }).execute({
-    args: ["in.wav", "-b", "32", "out.wav", ...args],
+    args: ["in.wav", "-b", "32", "-c", String(channels.length), "out.wav", ...args],
     cwd: "/",
     env: {},
     fs,
@@ -134,4 +134,76 @@ it("cancels reverb between bounded processing blocks without writing", async () 
     [new Float64Array(1025)], controller.signal)).rejects.toBe(reason);
   expect(calls).toBeLessThan(20000);
   expect(encodeWav).not.toHaveBeenCalled();
+});
+
+// SoX 14.4.2 sox.h SOX_SAMPLE_TO_FLOAT_32BIT rounds signed PCM32 to
+// multiples of 128 before either dry or wet processing; ties round upward.
+const lowBits = [65, -65, 64, 63, -64, -63];
+const quantized = [128, -128, 128, 0, 0, 0];
+
+it.each([1, 2])("quantizes dry PCM32 input independently for %i channels", async (count) => {
+  const channels = Array.from({ length: count }, (_, c) =>
+    Float64Array.from(c ? [...lowBits].reverse() : lowBits, value => value / 2 ** 31));
+  const result = await run(["reverb", "50", "50", "0", "0", "1"], {}, channels);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000,
+    channels: Array.from({ length: count }, (_, c) =>
+      Float64Array.from(c ? [...quantized].reverse() : quantized, value => value / 2 ** 31)) });
+});
+
+it.each([
+  { count: 1, depth: "0", delay: "0", wet: false },
+  { count: 1, depth: "0", delay: "1", wet: true },
+  { count: 2, depth: "0", delay: "1", wet: false },
+  { count: 2, depth: "100", delay: "0", wet: true }
+])("matches aligned impulses through the full response: %j", async ({ count, depth, delay, wet }) => {
+  const planes = (samples: number[]) => Array.from({ length: count }, (_, c) => {
+    const channel = new Float64Array(512);
+    samples.forEach((sample, i) => { channel[[0, 255, 51, 102, 153, 204][i]! + c * 7] = sample / 2 ** 31; });
+    return channel;
+  });
+  const args = ["reverb", ...(wet ? ["-w"] : []), "50", "50", "0", depth, delay, "0"];
+  const actual = await run(args, {}, planes(lowBits));
+  const aligned = await run(args, {}, planes(quantized));
+  expect(actual.exitCode, actual.stderr).toBe(0);
+  expect(aligned.exitCode, aligned.stderr).toBe(0);
+  expect(actual.bytes).toEqual(aligned.bytes);
+  const pcm = decodePcm(actual.bytes);
+  expect(pcm.sampleRate).toBe(8000);
+  expect(pcm.channels).toHaveLength(count);
+  for (const channel of pcm.channels) expect(channel).toHaveLength(512);
+  if (wet) {
+    // The shortest comb is 20 frames at 8 kHz and room scale zero.
+    const firstEcho = 20 + Number(delay) * 8;
+    expect(Array.from(pcm.channels[0]!.slice(0, firstEcho))).toEqual(Array(firstEcho).fill(0));
+    expect(pcm.channels[0]![firstEcho]).toBeGreaterThan(0);
+  }
+});
+
+it("preserves low PCM32 bits for neighboring effects", async () => {
+  const channels = [Float64Array.from(lowBits, value => value / 2 ** 31)];
+  const result = await run(["trim", "0", "6s"], {}, channels);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels });
+});
+
+it("converts full-scale input without wrapping its sign", () => {
+  const pcm = { sampleRate: 8000,
+    channels: [Float64Array.from([2147483647, 2147483583, -2147483648, -2147483584],
+      value => value / 2 ** 31)] };
+  const output = reverbAudio(pcm, ["50", "50", "0", "0"], () => {}, () => {});
+  expect(output.channels[0]).toEqual(Float64Array.of(1, 1 - 2 ** -24, -1, -1 + 2 ** -24));
+});
+
+it("cancels input conversion between bounded blocks before allocating output", () => {
+  const pcm = { sampleRate: 8000, channels: [new Float64Array(1025).fill(65 / 2 ** 31)] };
+  const output = vi.spyOn(globalThis, "Float64Array");
+  const controller = new AbortController();
+  const reason = new Error("cancel input conversion");
+  const charge = () => {
+    if (pcm.channels[0]![0] === 128 / 2 ** 31) controller.abort(reason);
+  };
+  expect(() => reverbAudio(pcm, [], () => {}, charge, controller.signal)).toThrow(reason);
+  expect(output).not.toHaveBeenCalled();
+  expect(pcm.channels[0]![1024]).toBe(65 / 2 ** 31);
 });

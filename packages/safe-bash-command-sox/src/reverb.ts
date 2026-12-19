@@ -48,9 +48,17 @@ export function reverbAudio(
   // per bank together. Predelay reads the retained input without a new buffer.
   const state = (filterSamples + 8 * (depth ? 2 : 1)) * pcm.channels.length;
   check(length * (pcm.channels.length + outputs) + state, 1);
-  charge(length * (pcm.channels.length * (depth ? 2 : 1) * 12 + outputs) + state);
+  charge(length * (pcm.channels.length * ((depth ? 2 : 1) * 12 + 1) + outputs) + state);
   signal?.throwIfAborted();
   charge(0);
+  // SoX 14.4.2 SOX_SAMPLE_TO_FLOAT_32BIT rounds signed PCM32 to a
+  // 128-unit grid. Quantize the retained input once for both dry and wet paths.
+  for (const channel of pcm.channels) {
+    for (let i = 0; i < length; i++) {
+      if (i % 256 === 0) { signal?.throwIfAborted(); charge(0); }
+      channel[i] = Math.floor((Math.trunc(channel[i]! * 2 ** 31) + 64) / 128) / 2 ** 24;
+    }
+  }
   const feedback = Math.fround(
     1 - Math.exp(Math.log(0.7) + (reverberance / 100) * (Math.log(0.02) - Math.log(0.7)))
   );
@@ -69,7 +77,7 @@ export function reverbAudio(
       const target = output[depth ? side : c]!;
       for (let i = 0; i < length; i++) {
         if (i % 256 === 0) { signal?.throwIfAborted(); charge(0); }
-        const input = Math.fround(pcm.channels[c]![i - delayFrames] ?? 0);
+        const input = pcm.channels[c]![i - delayFrames] ?? 0;
         let wet = 0;
         for (let j = 7; j >= 0; j--) {
           const filter = filters[j]!,

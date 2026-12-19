@@ -223,7 +223,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
           await budget.step(signature.length);
           const { mime } = classify(signature, false);
           conclusive = ["image/png", "application/pdf", "image/gif", "image/jpeg", "image/tiff", "image/webp", "image/bmp",
-            "image/x-portable-bitmap", "image/x-portable-greymap", "image/x-portable-pixmap"].includes(mime);
+            "image/x-portable-bitmap", "image/x-portable-greymap", "image/x-portable-pixmap", "image/vnd.adobe.photoshop"].includes(mime);
         }
       }
       if (!conclusive && retained.length) {

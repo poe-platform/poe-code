@@ -5461,24 +5461,45 @@ async function applyVideoFilterChain(
         return { ...frame, data };
       }, signal);
     } else if (name === "hue") {
-      if (positional.length !== 1 || Object.keys(named).length !== 1 || named.s === undefined ||
-          parseFilterExpression(named.s, "hue saturation", {}) !== 0) {
-        throw new Error("hue: only s=0 desaturation is supported");
+      for (const option of (argStr ? positional : [])) {
+        const separator = option.indexOf("=");
+        const key = separator < 0 ? undefined : option.slice(0, separator).trim();
+        if (key !== "s" && key !== "b") throw new Error(`hue: unsupported option ${option}`);
       }
-      current = await mapWork(current, async f => {
+      const saturation = parseFilterExpression(named.s ?? "1", "hue saturation", {});
+      if (saturation !== 0 && saturation !== 1) {
+        throw new Error("hue: only s=0 desaturation or s=1 unchanged chroma is supported");
+      }
+      current = await mapWork(current, async (f, n) => {
         const source = f.native;
         if (!source || source.rgba !== f.data || source.width !== f.width || source.height !== f.height ||
             ![0, 4, 5, 12, 13, 14].includes(source.format)) {
-          throw new Error("hue: s=0 requires 8-bit planar YUV input");
+          throw new Error("hue: requires 8-bit planar YUV input");
         }
+        const brightness = Math.max(-10, Math.min(10, Math.fround(parseFilterExpression(
+          named.b ?? "0", "hue brightness", { n, t: f.ptsSeconds }
+        ))));
         budget.allocateMemory(source.pixels.byteLength + f.data.byteLength);
         const pixels = source.pixels.slice();
-        // Preserve Y exactly, including values outside the nominal video range.
-        for (let offset = f.width * f.height; offset < pixels.length; offset += 65536) {
-          await yieldTurn(signal);
-          signal?.throwIfAborted();
-          budget.checkCpu();
-          pixels.fill(128, offset, Math.min(offset + 65536, pixels.length));
+        const lumaSize = f.width * f.height;
+        if (brightness !== 0) {
+          for (let offset = 0; offset < lumaSize; offset++) {
+            if (offset % 65536 === 0) {
+              await yieldTurn(signal);
+              signal?.throwIfAborted();
+              budget.checkCpu();
+            }
+            // FFmpeg stores brightness as float, then truncates Y + b * 25.5.
+            pixels[offset] = Math.max(0, Math.min(255, Math.trunc(pixels[offset]! + brightness * 25.5)));
+          }
+        }
+        if (saturation === 0) {
+          for (let offset = lumaSize; offset < pixels.length; offset += 65536) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+            pixels.fill(128, offset, Math.min(offset + 65536, pixels.length));
+          }
         }
         const native = { ...source, pixels };
         const data = scaleVideoPicture({ ...f, native }, f.width, f.height)!;

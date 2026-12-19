@@ -62,10 +62,18 @@ it("refreshes RGB pixels after changing retained chroma", async () => {
   }
 });
 
-for (const filter of ["hue", "hue=s=1", "hue=s=0:h=90", "hue=s=0:unknown=1", "hue=0"]) {
+for (const filter of ["hue=s=2", "hue=s=0:h=90", "hue=s=0:unknown=1", "hue=0"]) {
   it(`rejects unsupported hue options without emitting output: ${filter}`, async () => {
     const result = await run("101a242e3842", "yuv420p", filter);
     assert.notEqual(result.exitCode, 0);
     assert.equal(result.output.length, 0);
+  });
+}
+
+for (const filter of ["hue", "hue=s=1", "hue=s=1:b=0"]) {
+  it(`preserves the default hue settings: ${filter}`, async () => {
+    const result = await run("101a242e3842", "yuv420p", filter);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.output.toString("hex"), "101a242e3842");
   });
 }

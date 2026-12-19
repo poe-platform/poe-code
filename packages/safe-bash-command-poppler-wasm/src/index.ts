@@ -1,4 +1,4 @@
-import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type PopplerLimits = MediaWasmLimits;
@@ -10,8 +10,8 @@ const names = ["pdftotext", "pdftoppm", "pdftocairo", "pdfinfo", "pdfunite", "pd
 let runtime: Promise<MediaWasmRuntime> | undefined;
 
 /** Load trusted upstream assets before sealing host filesystem access. */
-export function preloadPopplerWasm(directory = new URL('./runtime/', import.meta.url)): Promise<MediaWasmRuntime> {
-  return runtime ??= loadMediaAssets(directory, 'poppler').then(assets => Object.assign(assets, { threaded: false }));
+export function preloadPopplerWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<MediaWasmRuntime> {
+  return runtime ??= loadMediaAssets(directory, 'poppler', readWasm).then(assets => Object.assign(assets, { threaded: false }));
 }
 
 export function createPopplerCommand(name: typeof names[number] = 'pdftotext', options: PopplerCommandsOptions = {}): CommandDefinition {

@@ -1,4 +1,4 @@
-import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type FfmpegLimits = MediaWasmLimits;
@@ -9,9 +9,9 @@ export interface FfmpegCommandsOptions {
 let runtimes: Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> | undefined;
 
 /** Load trusted runtime assets before a host seals filesystem access. */
-export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url)): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
+export function preloadFfmpegWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<readonly [MediaWasmRuntime, MediaWasmRuntime]> {
   return runtimes ??= Promise.all(['ffmpeg', 'ffprobe'].map(async name =>
-    Object.assign(await loadMediaAssets(directory, name), { threaded: true })
+    Object.assign(await loadMediaAssets(directory, name, readWasm), { threaded: true })
   )) as Promise<[MediaWasmRuntime, MediaWasmRuntime]>;
 }
 

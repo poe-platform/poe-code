@@ -1,4 +1,5 @@
 import { resolveFusePath, statFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { interruptible } from "safe-bash-contracts/runtime-control";
 import type { FuseFileSystem } from "../contracts/index.js";
 import type { InvocationScope } from "./cleanup.js";
 import type { ShellLimits } from "./types.js";
@@ -9,6 +10,15 @@ const maxCacheBytes = 64 * 1024;
 
 export class PathLookup {
   readonly #entries = new Map<string, boolean>();
+  readonly #inflight = new Map<string, {
+    fs: FuseFileSystem;
+    generation: number;
+    controller: AbortController;
+    result: Promise<boolean>;
+    callers: number;
+  }>();
+  #inflightCount = 0;
+  #inflightBytes = 0;
   #directory: { fs: FuseFileSystem; path: string } | undefined;
   #bytes = 0;
   #pending = 0;
@@ -111,6 +121,39 @@ export class PathLookup {
     const generation = this.revision;
     const cached = generation === undefined ? undefined : this.#entries.get(path);
     if (cached !== undefined) return cached;
+    const bytes = shellValueByteLength(path) + 64;
+    let pending = this.#inflight.get(path);
+    if (generation === undefined) return this.probe(fs, path, signal, generation);
+    if (!pending || pending.fs !== fs || pending.generation !== generation) {
+      // Count retired generations until their walks settle, so invalidation
+      // cannot admit an unbounded set of shared probes.
+      if (this.#inflightCount >= maxCacheEntries || this.#inflightBytes + bytes > maxCacheBytes) {
+        return this.probe(fs, path, signal, generation);
+      }
+      const controller = new AbortController();
+      const entry = { fs, generation, controller, callers: 0,
+        result: this.probe(fs, path, controller.signal, generation).finally(() => {
+          if (this.#inflight.get(path) === entry) this.#inflight.delete(path);
+          this.#inflightCount--;
+          this.#inflightBytes -= bytes;
+        }),
+      };
+      this.#inflightCount++;
+      this.#inflightBytes += bytes;
+      this.#inflight.set(path, entry);
+      pending = entry;
+    }
+    pending.callers++;
+    try { return await interruptible(pending.result, signal); }
+    finally {
+      if (--pending.callers === 0 && signal.aborted) {
+        if (this.#inflight.get(path) === pending) this.#inflight.delete(path);
+        pending.controller.abort(signal.reason);
+      }
+    }
+  }
+
+  private async probe(fs: FuseFileSystem, path: string, signal: AbortSignal, generation: number | undefined): Promise<boolean> {
     let file: boolean;
     try {
       file = (await statFusePath(fs, path, { signal })).type === "file";

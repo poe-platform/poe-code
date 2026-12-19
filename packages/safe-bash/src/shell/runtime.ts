@@ -433,6 +433,7 @@ export class Budget {
   declare braceRanges: WeakMap<Word, CachedBraceRange | null> | undefined;
   declare braceProducts: Map<Word, CachedBraceProduct> | undefined;
   declare private _pathLookup: PathLookup | undefined;
+  private pathLookupFileSystems: WeakMap<FuseFileSystem, FuseFileSystem> | undefined;
   declare private _pathLookupSuspensions: number;
   declare readonly parsing: ParseBudget;
   declare private _values: ValueArena | undefined;
@@ -560,6 +561,20 @@ export class Budget {
       for (let i = 0; i < this._pathLookupSuspensions; i++) this._pathLookup.beginSuspension();
     }
     return this._pathLookup;
+  }
+  pathLookupFileSystem(source: FuseFileSystem): FuseFileSystem {
+    const fileSystems = this.pathLookupFileSystems ??= new WeakMap<FuseFileSystem, FuseFileSystem>();
+    let fs = fileSystems.get(source);
+    if (!fs) {
+      // Concurrent pipeline stages share metadata walks, but each stage still
+      // cancels its own wait. Own these references for the whole execution.
+      fs = scopeFuseFileSystem(source, this.chargeFs, toNativeAbortSignal(this.signal),
+        { maxPathComponents: this.limits.maxPathnameComponents });
+      const scoped = fs;
+      this.executionCleanup.register(() => scoped.destroy(), true);
+      fileSystems.set(source, fs);
+    }
+    return fs;
   }
   beginPathLookupSuspension(): void {
     this._pathLookupSuspensions++;
@@ -8634,7 +8649,7 @@ export class Runtime {
             await entry.forget();
           }
         } else {
-          if (!await interruptible(this.budget.pathLookup.isFile(this.fs, resolved, this.signal), this.signal)) continue;
+          if (!await interruptible(this.budget.pathLookup.isFile(this.budget.pathLookupFileSystem(this.sourceFs), resolved, this.signal), this.signal)) continue;
           fileExists = true;
           await interruptible(accessFusePath(this.fs, resolved, ACCESS_MODES.X_OK, options), this.signal);
         }
@@ -9408,7 +9423,7 @@ export class Runtime {
         for (const candidate of pathTargets(filename, pathList, this.budget.limits, this.signal, limit => this.budget.fail(limit))) {
           const path = pathOf(state, candidate);
           try {
-            if (!await interruptible(this.budget.pathLookup.isFile(this.fs, path, this.signal), this.signal)) continue;
+            if (!await interruptible(this.budget.pathLookup.isFile(this.budget.pathLookupFileSystem(this.sourceFs), path, this.signal), this.signal)) continue;
             selected = await resolveFusePath(this.fs, path, options);
             await this.fs.access(selected.ino, ACCESS_MODES.R_OK, options);
             target = candidate;

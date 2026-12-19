@@ -74,16 +74,12 @@ fn malformed_gif_rasters_and_descriptors_fail_instead_of_being_padded_or_clipped
     let mut outside = header(2, 1, 0);
     frame(&mut outside, (2, 1), (1, 0), &[1, 2], None, 0);
     outside.push(59);
-    let mut bad_transparency = header(1, 1, 0);
-    frame(&mut bad_transparency, (1, 1), (0, 0), &[1], Some(255), 0);
-    bad_transparency.push(59);
     for bytes in [
         one(2, 1, &[1]),
         one(1, 1, &[1, 2]),
         bad_minimum,
         bad_palette,
         outside,
-        bad_transparency,
         header(0, 1, 0),
     ] {
         assert!(
@@ -318,4 +314,66 @@ fn gif_budget_and_async_yields_are_enforced_inside_pixel_decoding() {
         gif::decode(&bytes, 1, 8192 * 4, |_, _| Err("visitor stopped")).unwrap_err(),
         "visitor stopped"
     );
+}
+
+#[test]
+fn gif_unused_transparent_index_does_not_require_a_palette_entry() {
+    for index in [4, 255] {
+        let mut bytes = header(1, 1, 0);
+        frame(&mut bytes, (1, 1), (0, 0), &[1], Some(index), 0);
+        bytes.push(59);
+        let image = gif::decode(&bytes, 1, 4, |_, _| Ok(())).unwrap();
+        assert_eq!(image.pixels, [[255, 0, 0, 255]]);
+        assert!(image.alpha);
+    }
+}
+
+#[test]
+fn gif_transparent_sentinels_match_recorded_frames_and_disposal() {
+    macro_rules! fixture {
+        ($name:literal) => {
+            (
+                $name,
+                include_bytes!(concat!("fixtures/gif/transparent-sentinel-", $name, ".gif"))
+                    .as_slice(),
+                include_bytes!(concat!(
+                    "fixtures/gif/transparent-sentinel-",
+                    $name,
+                    ".rgba"
+                ))
+                .as_slice(),
+            )
+        };
+    }
+    for (name, bytes, expected) in [
+        fixture!("global-disposal2"),
+        fixture!("global-disposal3"),
+        fixture!("local-disposal2"),
+        fixture!("local-disposal3"),
+    ] {
+        let mut frames = Vec::new();
+        let last = gif::decode(bytes, usize::MAX, 24, |pixels, alpha| {
+            assert!(alpha, "{name}");
+            frames.extend(pixels.iter().flatten().copied());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!((last.width, last.height), (3, 1), "{name}");
+        assert_eq!(frames, expected, "{name}");
+        assert_eq!(last.pixels.as_flattened(), &expected[24..], "{name}");
+        let first = gif::decode(bytes, 1, 12, |_, _| Ok(())).unwrap();
+        assert_eq!(first.pixels.as_flattened(), &expected[..12], "{name}");
+
+        // Index 4 is outside both palettes. It is valid only when transparent.
+        for control in [0, 1] {
+            let mut invalid = bytes.to_vec();
+            invalid[28] = (invalid[28] & !1) | control;
+            invalid[31] = 255; // A different sentinel cannot excuse raster index 4.
+            assert_eq!(
+                gif::decode(&invalid, 1, 12, |_, _| Ok(())).unwrap_err(),
+                "Invalid GIF palette index",
+                "{name}, transparency flag {control}"
+            );
+        }
+    }
 }

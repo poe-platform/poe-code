@@ -190,9 +190,6 @@ pub async fn decode_async(
                 if colors.is_empty() {
                     return Err("GIF frame has no color palette");
                 }
-                if let Some(index) = transparent {
-                    color(colors, index)?;
-                }
                 let minimum = byte(&mut input)?;
                 let n = iw
                     .checked_mul(ih)
@@ -233,9 +230,8 @@ pub async fn decode_async(
                 }
                 let (mut x, mut y, mut pass) = (0, 0, 0);
                 indices(&mut input, minimum, n, |index| {
-                    let rgba = color(colors, index)?;
                     if Some(index) != transparent {
-                        pixels[(y + top) * w + x + left] = rgba;
+                        pixels[(y + top) * w + x + left] = color(colors, index)?;
                     }
                     x += 1;
                     if x == iw {

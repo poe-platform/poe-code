@@ -16,6 +16,10 @@ delayedMp3.set([0x24, 0x02, 0x40], 69); // 576 samples of encoder delay and padd
 
 // Expected values independently checked with native ffprobe.
 const cases = [
+  { name: "aiff", bytes: Buffer.from("464f524d0000003841494646434f4d4d000000120001000000050010400bfa0000000000000053534e4400000012000000000000000000000000000000000000", "hex"), timeBase: "1/8000", start: 0, time: "0.000000" },
+  { name: "empty.aiff", bytes: Buffer.from("464f524d0000002e41494646434f4d4d000000120001000000000010400bfa0000000000000053534e44000000080000000000000000", "hex"), timeBase: "1/8000", start: 0, time: "0.000000" },
+  { name: "au", bytes: Buffer.from("2e736e64000000180000000c0000000400001f4000000001000001000002ffffff000000", "hex"), timeBase: "1/8000", start: 0, time: "0.000000" },
+  { name: "empty.au", bytes: Buffer.from("2e736e6400000018000000000000000400001f4000000001", "hex"), timeBase: "1/8000", start: 0, time: "0.000000" },
   { name: "flac", bytes: readFileSync(new URL("./fixtures/unknown-duration.flac", import.meta.url)), timeBase: "1/8000", start: 0, time: "0.000000" },
   { name: "mp3", bytes: readFileSync(new URL("./fixtures/stdin.mp3", import.meta.url)), timeBase: "1/14112000", start: 0, time: "0.000000" },
   { name: "delayed.mp3", bytes: delayedMp3, timeBase: "1/14112000", start: 353600, time: "0.025057" },

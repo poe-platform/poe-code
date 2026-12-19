@@ -558,7 +558,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     if (opts.prefix) obj = prefixRow(obj, sectionName, opts.byteBinaryPrefix, opts.unit);
     if (entryFilter.size === 0) return obj;
     const allowed = entryFilter.get(sectionName);
-    if (allowed === undefined && !entryFilter.has(`${sectionName}_side_data`) && !nestedSections.some(section => entryFilter.has(section))) return obj;
+    if (allowed === undefined && sectionName !== "frame" && sectionName !== "subtitle" &&
+        !entryFilter.has(`${sectionName}_side_data`) && !nestedSections.some(section => entryFilter.has(section))) return obj;
 
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) {
@@ -705,6 +706,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       record = { ...record };
       delete record.stream_index;
       delete record.pkt_dts;
+      section = "subtitle";
     }
     const prepared = filterObject(record, section, `${section}_tags`);
     // File-based images and reconstructed packets have no file position.

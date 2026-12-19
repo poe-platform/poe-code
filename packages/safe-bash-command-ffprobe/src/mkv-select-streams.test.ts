@@ -33,7 +33,8 @@ for (const route of ["file", "stdin", "sync"]) {
       } else {
         expect(records).toHaveLength(1);
         if (section === "packet") expect(records[0]).toEqual({ stream_index: 2, pts: 100 });
-        else expect(records[0]).toEqual({ pts: 100000 });
+        // Subtitle cues have a separate field list; frame-only projection is empty.
+        else expect(records[0]).toEqual({});
       }
     });
   }

@@ -2855,6 +2855,18 @@ export function getOrParseEvalUnit(source: string, unitLocale: boolean, parseBud
   evalSingleUnitCacheBytes += key.length * 2;
   return entry;
 }
+interface GlobIgnoreCache {
+  prepared?: {
+    value: string;
+    nocaseglob: boolean;
+    extglob: boolean;
+    bytes: boolean;
+    scope: ValueScope;
+    work: StringWork;
+    literals: Set<string>;
+    matchers: Awaited<ReturnType<typeof compilePattern>>[];
+  };
+}
 interface GlobDirectoryListing {
   path: string;
   entries?: Awaited<ReturnType<typeof readDirectory>>;
@@ -13196,7 +13208,7 @@ export class Runtime {
   }
   fastValueWord(_word: Word, _state: State, _io: IO, _split: boolean, _pattern: boolean, _hereDocument: boolean, _braces: boolean, _assignmentStart?: number, _overrideDiagnosticLine?: number): ShellValue | undefined { return undefined; }
   isPureArgWord(_word: Word, _rawState: State): boolean { return false; }
-  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing): Promise<ShellValue[]> {
+  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<ShellValue[]> {
     if (!conditionalPattern && !regexAppend && !skipFast && io.nameExpansionContext !== "case") {
       const fast = this.fastValueWord(word, state, io, split, pattern, hereDocument, braces, assignmentStart);
       if (fast !== undefined) return [fast];
@@ -13220,9 +13232,10 @@ export class Runtime {
         ? { entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope() } : undefined;
       const listing: GlobDirectoryListing | undefined = split && !state.noglob && word.parts.every(part => part.kind === "text")
         ? { path: "" } : undefined;
+      const ignore: GlobIgnoreCache = {};
       try {
       for await (const expanded of expandBraces(word, this.budget, this.signal)) {
-        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories ?? ownDirectories, listing);
+        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories ?? ownDirectories, listing, ignore);
         if (values.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
         for (const value of values) {
           const size = shellValueByteLength(value);
@@ -13234,6 +13247,7 @@ export class Runtime {
       }
       return fields;
       } finally {
+        ignore.prepared?.scope.close();
         listing?.entries?.[Symbol.dispose]();
         if (ownDirectories) {
           for (const entries of ownDirectories.entries.values()) entries?.[Symbol.dispose]();
@@ -13553,7 +13567,7 @@ export class Runtime {
           listing.path = path;
         }
       }
-      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories, listing) : [pattern ? fieldPattern : projection];
+      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories, listing, ignore) : [pattern ? fieldPattern : projection];
       for (const text of expanded) {
         if (result.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
         const value = !pattern && expanded.length === 1 && text === projection ? assembled : text;
@@ -13859,71 +13873,92 @@ export class Runtime {
     } finally { await binding.release(); }
     } finally { holding.release(); }
   }
-  private async filterGlobIgnore(found: string[], state: State, work: StringWork): Promise<void> {
+  private async filterGlobIgnore(found: string[], state: State, work: StringWork, cache?: GlobIgnoreCache): Promise<void> {
     const globIgnore = state.globIgnoreActive ? state.variables.GLOBIGNORE : undefined;
-    if (globIgnore && found.length > 0) {
-      const ignorePats: string[] = [];
-      let start = 0;
-      let brackets = 0;
-      let parentheses = 0;
-      for (let index = 0; index < globIgnore.length; index++) {
-        const pending = stringCheckpoint(work);
-        if (pending) await pending;
-        const character = globIgnore[index]!;
-        if (character === "\\") { index++; continue; }
-        if (character === "[") brackets++;
-        else if (character === "]" && brackets > 0) brackets--;
-        else if (brackets === 0) {
-          if (state.extglob && "?*+@!".includes(character) && globIgnore[index + 1] === "(") { parentheses++; index++; }
-          else if (character === "(" && parentheses > 0) parentheses++;
-          else if (character === ")" && parentheses > 0) parentheses--;
-          else if (character === ":" && parentheses === 0) {
-            if (index > start) ignorePats.push(globIgnore.slice(start, index));
-            start = index + 1;
-          }
-        }
-      }
-      if (start < globIgnore.length) ignorePats.push(globIgnore.slice(start));
-      if (ignorePats.length > 0) {
-        const scratch = this.budget.values.scope();
-        const allocation = work.allocation;
-        work.allocation = scratch;
+    if (!globIgnore || found.length === 0) return;
+    const bytes = byteLocale(state.variables);
+    const nocaseglob = !!state.nocaseglob;
+    const extglob = !!state.extglob;
+    let prepared = cache?.prepared;
+    if (prepared && (prepared.value !== globIgnore || prepared.nocaseglob !== nocaseglob || prepared.extglob !== extglob || prepared.bytes !== bytes)) {
+      prepared.scope.close();
+      delete cache!.prepared;
+      prepared = undefined;
+    }
+    const matcherWork: StringWork = prepared?.work ?? { ...work };
+    // Compiled matchers retain their work object; each alternative still uses
+    // its own work allowance and releases temporary matching allocations.
+    matcherWork.remaining = work.remaining;
+    matcherWork.steps = work.steps ?? 0;
+    const scratch = this.budget.values.scope();
+    try {
+      if (!prepared) {
+        const scope = this.budget.values.scope();
+        matcherWork.allocation = scope;
         try {
+          scope.reserveBytes(globIgnore.length * 2);
+          const ignorePats: string[] = [];
+          let start = 0;
+          let brackets = 0;
+          let parentheses = 0;
+          for (let index = 0; index < globIgnore.length; index++) {
+            const pending = stringCheckpoint(matcherWork);
+            if (pending) await pending;
+            const character = globIgnore[index]!;
+            if (character === "\\") { index++; continue; }
+            if (character === "[") brackets++;
+            else if (character === "]" && brackets > 0) brackets--;
+            else if (brackets === 0) {
+              if (extglob && "?*+@!".includes(character) && globIgnore[index + 1] === "(") { parentheses++; index++; }
+              else if (character === "(" && parentheses > 0) parentheses++;
+              else if (character === ")" && parentheses > 0) parentheses--;
+              else if (character === ":" && parentheses === 0) {
+                if (index > start) ignorePats.push(globIgnore.slice(start, index));
+                start = index + 1;
+              }
+            }
+          }
+          if (start < globIgnore.length) ignorePats.push(globIgnore.slice(start));
+          scope.reserveBytes(ignorePats.length * 32);
           const literals = new Set<string>();
           const matchers = [];
-          const bytes = byteLocale(state.variables);
           for (const pattern of ignorePats) {
-            const pending = stringCheckpoint(work, pattern.length + 1);
+            const pending = stringCheckpoint(matcherWork, pattern.length + 1);
             if (pending) await pending;
-            const text = await patternText(pattern, bytes, work);
+            const text = await patternText(pattern, bytes, matcherWork);
             // Escapes and pattern syntax keep the matcher's existing semantics.
-            if (!state.nocaseglob && !text.includes("\\") && !text.includes("*") && !text.includes("?") && !text.includes("[") && !(state.extglob && text.includes("("))) {
-              scratch.reserveBytes(64);
+            if (!nocaseglob && !text.includes("\\") && !text.includes("*") && !text.includes("?") && !text.includes("[") && !(extglob && text.includes("("))) {
+              scope.reserveBytes(64);
               literals.add(text);
             } else {
-              matchers.push(await compilePattern(text, work, !!state.nocaseglob, !!state.extglob, true));
+              matchers.push(await compilePattern(text, matcherWork, nocaseglob, extglob, true));
             }
           }
-          let writeIdx = 0;
-          for (let fi = 0; fi < found.length; fi++) {
-            const cand = found[fi]!;
-            const pending = stringCheckpoint(work, cand.length + 1);
-            if (pending) await pending;
-            const matchCandidate = await patternText(cand, bytes, work);
-            if (literals.has(matchCandidate)) continue;
-            let ignored = false;
-            for (let mi = 0; mi < matchers.length; mi++) {
-              if (await matchers[mi]!(matchCandidate)) { ignored = true; break; }
-            }
-            if (!ignored) found[writeIdx++] = cand;
-          }
-          found.length = writeIdx;
-        } finally {
-          if (allocation === undefined) delete work.allocation;
-          else work.allocation = allocation;
-          scratch.close();
-        }
+          prepared = { value: globIgnore, nocaseglob, extglob, bytes, scope, work: matcherWork, literals, matchers };
+          if (cache) cache.prepared = prepared;
+        } catch (error) { scope.close(); throw error; }
       }
+      matcherWork.allocation = scratch;
+      let writeIdx = 0;
+      for (let fi = 0; fi < found.length; fi++) {
+        const cand = found[fi]!;
+        const pending = stringCheckpoint(matcherWork, cand.length + 1);
+        if (pending) await pending;
+        const matchCandidate = await patternText(cand, bytes, matcherWork);
+        if (prepared.literals.has(matchCandidate)) continue;
+        let ignored = false;
+        for (const matches of prepared.matchers) {
+          if (await matches(matchCandidate)) { ignored = true; break; }
+        }
+        if (!ignored) found[writeIdx++] = cand;
+      }
+      found.length = writeIdx;
+    } finally {
+      work.remaining = matcherWork.remaining;
+      work.steps = matcherWork.steps ?? 0;
+      delete matcherWork.allocation;
+      scratch.close();
+      if (!cache) prepared?.scope.close();
     }
   }
   private async sortGlob(found: string[], state: State, work: StringWork, sizes?: Map<string, bigint>, cache?: GlobDirectoryCache): Promise<void> {
@@ -14009,7 +14044,7 @@ export class Runtime {
       finally { scratch.close(); }
     }
   }
-  private async recursiveGlob(value: string, pattern: string, state: State, cache?: GlobDirectoryCache): Promise<string[]> {
+  private async recursiveGlob(value: string, pattern: string, state: State, cache?: GlobDirectoryCache, ignore?: GlobIgnoreCache): Promise<string[]> {
     const failWalk = (message: string): never => {
       const error = new FsError("EFBIG", { syscall: "glob", message });
       this.budget.abort(error);
@@ -14238,7 +14273,7 @@ export class Runtime {
           found.push(candidate.path + slash);
         } catch (error) { if (!ignored(error)) throw error; }
       }
-      await this.filterGlobIgnore(found, state, work);
+      await this.filterGlobIgnore(found, state, work, ignore);
       await this.sortGlob(found, state, work, sizes, cache);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
       failed = false;
@@ -14251,7 +14286,7 @@ export class Runtime {
       } finally { scratch.close(); }
     }
   }
-  async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing): Promise<string[]> {
+  async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<string[]> {
     if (state.noglob) return [value];
     if (!(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(pattern) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(pattern))) return [value];
     if (state.globstar) {
@@ -14261,7 +14296,7 @@ export class Runtime {
         const pending = stringCheckpoint(work);
         if (pending) await pending;
         if (end !== pattern.length && pattern[end] !== "/") continue;
-        if (end - start === 2 && pattern[start] === "*" && pattern[start + 1] === "*") return this.recursiveGlob(value, pattern, state, directories);
+        if (end - start === 2 && pattern[start] === "*" && pattern[start + 1] === "*") return this.recursiveGlob(value, pattern, state, directories, ignore);
         start = end + 1;
       }
     }
@@ -14449,7 +14484,7 @@ export class Runtime {
     try {
       const found = wantDir ? candidates.map(candidate => candidate + "/") : candidates;
       // Exclude rendered paths before probing literal suffixes or symlink targets.
-      await this.filterGlobIgnore(found, state, work);
+      await this.filterGlobIgnore(found, state, work, ignore);
       const sortBySize = found.length > 1 && ["size", "+size", "-size"].includes(state.variables.GLOBSORT ?? "");
       let sizes: Map<string, bigint> | undefined;
       let writeIdx = 0;

@@ -6796,10 +6796,11 @@ function* resizeMaskedMagickImageSteps(img: RgbaImage, width: number, height: nu
             format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, regionMaskPixelSteps(img, img.region));
         img = { ...img, region: undefined, writeMask };
     }
-    const factor = thumbnail && img.writeMask ? Math.floor(Math.min(img.width / width, img.height / height)) : 0;
+    const factor = thumbnail ? Math.floor(Math.min(img.width / width, img.height / height)) : 0;
     if (factor >= 5) img = yield* applyMagickResizeSteps(img, `${4 * width}x${4 * height}!`, "nearest", false, true);
     if (factor >= 3) img = yield* applyMagickResizeSteps(img, `${2 * width}x${2 * height}!`, "box", false, false, false, settings, undefined, true, undefined, channels);
-    const horizontalFirst = width / img.width > height / img.height;
+    // ImageMagick includes the cost of column traversal when choosing pass order.
+    const horizontalFirst = width / img.width > 1.15 * (height / img.height);
     let resized = img;
     for (const horizontal of [horizontalFirst, !horizontalFirst]) {
         const w = horizontal ? width : resized.width, h = horizontal ? resized.height : height;
@@ -6834,7 +6835,7 @@ function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: Resize
         return yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels);
     }
     // Native resize stores float quantum samples between passes in its chosen axis order.
-    let resized: RgbaImage = !thumbnail && !sample && !scale && !point
+    let resized: RgbaImage = !sample && !scale && !point
         ? yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels)
         : !preserveSamples && !settings && !img.data16 && !scale && (kernel === "linear")
         ? yield* resizeImageSteps(img, { ...options, kernel })
@@ -6875,10 +6876,11 @@ async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: { 
             format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, backend, regionMaskPixelSteps(image, image.region), signal);
         image = { ...image, region: undefined, storedWriteMask };
     }
-    const factor = thumbnail && image.storedWriteMask ? Math.floor(Math.min(image.width / width, image.height / height)) : 0;
+    const factor = thumbnail ? Math.floor(Math.min(image.width / width, image.height / height)) : 0;
     if (factor >= 5) image = await resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${4 * width}x${4 * height}!`, "nearest"), signal, false, true);
     if (factor >= 3) image = await resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${2 * width}x${2 * height}!`, "box"), signal, false, false, false, settings, undefined, true, undefined, channels);
-    const horizontalFirst = width / image.width > height / image.height;
+    // Match ResizeImage's column traversal penalty, including near-equal ratios.
+    const horizontalFirst = width / image.width > 1.15 * (height / image.height);
     let resized = image;
     for (const horizontal of [horizontalFirst, !horizontalFirst]) {
         const w = horizontal ? width : resized.width, h = horizontal ? resized.height : height;
@@ -6910,7 +6912,7 @@ async function resizeStoredMagickImage(image: StoredRgbaImage, backend: { storag
         return resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels);
     }
     // Use the same bounded passes and intermediate HDRI storage as masked resize.
-    let resized: StoredRgbaImage = !thumbnail && !sample && !scale && !point
+    let resized: StoredRgbaImage = !sample && !scale && !point
         ? await resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels)
         : !preserveSamples && !settings && !image.storedData16 && !scale && (options.kernel === "linear")
         ? await transformStoredImage(image, backend.storage, { kind: "resize", ...options, kernel: options.kernel }, signal)

@@ -634,6 +634,7 @@ export function encodeImage(
         ...(options.filterSharpness === undefined ? {} : { filterSharpness: options.filterSharpness }),
         ...(options.filterType === undefined ? {} : { filterType: options.filterType }),
         ...(options.partitionLimit === undefined ? {} : { partitionLimit: options.partitionLimit }),
+        ...(options.segments === undefined ? {} : { segments: options.segments }),
         ...(options.filterStrength === undefined ? {} : { filterStrength: options.filterStrength }),
         ...(options.preprocessing === undefined ? {} : { preprocessing: options.preprocessing }),
         ...(options.smartSubsample === undefined ? {} : { smartSubsample: options.smartSubsample }),

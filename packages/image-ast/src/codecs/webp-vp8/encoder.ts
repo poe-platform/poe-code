@@ -16,6 +16,7 @@ const I16_DC_PRED = 0;
 export interface VP8EncodeOptions {
     quality?: number;
     effort?: number;
+    segments?: number;
     filterSharpness?: number;
     filterType?: 0 | 1;
     partitionLimit?: number;
@@ -32,6 +33,12 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const baseQ = options.quality ?? 60;
     if (baseQ < 0 || baseQ > 127)
         throw new Error('VP8: quality must be 0..127');
+    const segments = options.segments ?? 4;
+    if (!Number.isInteger(segments) || segments < 1 || segments > 4)
+        throw new RangeError("WebP segments must be an integer from 1 to 4");
+    // Smooth blocks need finer quantization; texture can tolerate coarser steps.
+    const quantizers = Array.from({ length: segments }, (_, i) =>
+        clampQi(Math.round(baseQ * (segments === 1 ? 1 : 0.75 + 0.5 * i / (segments - 1)))));
     const sharpness = options.filterSharpness ?? 0;
     if (!Number.isInteger(sharpness) || sharpness < 0 || sharpness > 7)
         throw new RangeError("WebP filter sharpness must be an integer from 0 to 7");
@@ -64,25 +71,35 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const Yrec = new Uint8Array(ySize);
     const Urec = new Uint8Array(uvSize);
     const Vrec = new Uint8Array(uvSize);
-    const y1Dc = DC_QUANT[clampQi(baseQ)]!;
-    const y1Ac = AC_QUANT[clampQi(baseQ)]!;
-    const y2Dc = DC_QUANT[clampQi(baseQ)]! * 2;
-    let y2Ac = (AC_QUANT[clampQi(baseQ)]! * 101581) >> 16;
-    if (y2Ac < 8)
-        y2Ac = 8;
-    const uvDc = DC_QUANT[clampQi(baseQ) > 117 ? 117 : clampQi(baseQ)]!;
-    const uvAc = AC_QUANT[clampQi(baseQ)]!;
     const bw = new BoolEncoder(Math.max(1024, mbW * mbH * 8));
     const tokens = new BoolEncoder(Math.max(1024, mbW * mbH * 32));
+    const fixed = Math.min(63, Math.round(baseQ * filterStrength / 120));
     bw.writeBitUniform(0);
     bw.writeBitUniform(0);
-    bw.writeBitUniform(0);
+    bw.writeBitUniform(segments > 1 ? 1 : 0);
+    if (segments > 1) {
+        bw.writeBitUniform(1); // update macroblock segment map
+        bw.writeBitUniform(1); // update segment features
+        bw.writeBitUniform(1); // absolute quantizer and filter levels
+        for (let i = 0; i < 4; i++) {
+            bw.writeBitUniform(i < segments ? 1 : 0);
+            if (i < segments) bw.writeSignedLiteral(quantizers[i]!, 7);
+        }
+        for (let i = 0; i < 4; i++) {
+            bw.writeBitUniform(i < segments ? 1 : 0);
+            if (i < segments) bw.writeSignedLiteral(fixed, 6);
+        }
+        for (let i = 0; i < 3; i++) {
+            bw.writeBitUniform(1);
+            bw.writeLiteral(128, 8);
+        }
+    }
     bw.writeBitUniform(filterType === 0 ? 1 : 0);
     // Simple filtering covers luma; normal filtering also covers chroma. Scale its
     // strength with quantization, leaving the finest quantizer unfiltered.
     // Intra prediction uses unfiltered reconstruction; filtering is applied
     // by the decoder after reconstruction, not to Yrec/Urec/Vrec here.
-    bw.writeLiteral(Math.min(63, Math.round(baseQ * filterStrength / 120)), 6);
+    bw.writeLiteral(fixed, 6);
     bw.writeLiteral(sharpness, 3);
     bw.writeBitUniform(0);
     bw.writeLiteral(0, 2);
@@ -120,6 +137,28 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
         for (let mx = 0; mx < mbW; mx++) {
             const sampled = counts && (my * mbW + mx) * 6 < mbW * mbH * effort ? counts : undefined;
             gatherY16(Y, Yrec, mbW * 16, mx, my, yBlock);
+            let segment = 0;
+            if (segments > 1) {
+                let sum = 0, squares = 0;
+                for (let y = 1; y <= 16; y++) for (let x = 1; x <= 16; x++) {
+                    const value = yBlock[y * BPS + x]!;
+                    sum += value;
+                    squares += value * value;
+                }
+                const deviation = Math.sqrt(Math.max(0, squares / 256 - (sum / 256) ** 2));
+                segment = Math.min(segments - 1, Math.floor(deviation * segments / 64));
+                bw.writeLiteral(segment, 2);
+            }
+            const q = quantizers[segment]!;
+            const y1Dc = DC_QUANT[clampQi(q)]!;
+            const y1Ac = AC_QUANT[clampQi(q)]!;
+            const y2Dc = DC_QUANT[clampQi(q)]! * 2;
+            let y2Ac = (AC_QUANT[clampQi(q)]! * 101581) >> 16;
+            if (y2Ac < 8)
+                y2Ac = 8;
+            const uvDc = DC_QUANT[clampQi(q) > 117 ? 117 : clampQi(q)]!;
+            const uvAc = AC_QUANT[clampQi(q)]!;
+
             gatherUV(U, Urec, mbW * 8, mx, my, uBlock);
             gatherUV(V, Vrec, mbW * 8, mx, my, vBlock);
             const yPred = dcPredict16(yBlock, mx, my);

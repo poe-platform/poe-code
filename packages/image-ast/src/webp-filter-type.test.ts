@@ -16,7 +16,7 @@ function blocks(alpha: boolean): RgbaImage {
 it.each([false, true])("selects simple and normal loop filtering with alpha=%s", async alpha => {
   const image = blocks(alpha), pixels: Buffer[] = [];
   for (const filterType of [0, 1] as const) {
-    const options = { format: "webp" as const, lossless: false, quality: 45, filterType };
+    const options = { format: "webp" as const, lossless: false, quality: 45, segments: 1, filterType };
     const encoded = encodeImage(image, options).data;
     const vp8 = parseRiff(encoded).find(chunk => chunk.fourCC === "VP8 ")!.data;
     // The first four equiprobable bits are color space, clamping, segmentation,

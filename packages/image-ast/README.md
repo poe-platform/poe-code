@@ -37,6 +37,7 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
+Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local image detail; 1 uses a single quantizer.
 Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.

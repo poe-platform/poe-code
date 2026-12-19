@@ -636,6 +636,7 @@ export interface OutputEncodeOptions {
   readonly filterSharpness?: number;
   readonly filterType?: 0 | 1;
   readonly partitionLimit?: number;
+  readonly segments?: number;
   readonly filterStrength?: number;
   readonly preprocessing?: number;
   readonly smartSubsample?: boolean;

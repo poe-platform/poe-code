@@ -38,7 +38,7 @@ function filterHeader(webp: Uint8Array) {
 it.each([false, true])("signals sharpness and changes block-edge pixels with alpha=%s", async alpha => {
   const image = blocks(alpha), pixels: Buffer[] = [], levels: number[] = [];
   for (const filterSharpness of [0, 7]) {
-    const options = { format: "webp" as const, lossless: false, quality: 45, filterSharpness };
+    const options = { format: "webp" as const, lossless: false, quality: 45, segments: 1, filterSharpness };
     const encoded = encodeImage(image, options).data;
     const header = filterHeader(encoded);
     expect(header.sharpness).toBe(filterSharpness);

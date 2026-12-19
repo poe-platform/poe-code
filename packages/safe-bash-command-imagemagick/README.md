@@ -34,6 +34,11 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+JPEG output automatically optimizes Huffman tables when the image fits the available
+memory budget. `-define jpeg:optimize-coding=false` selects standard tables;
+`true` requests optimization, and `+define jpeg:optimize-coding` restores automatic
+selection. Optimization preserves decoded pixels and does not apply to arithmetic coding.
+
 `montage -synchronize` requests the filesystem backend's synchronization guarantee
 for file output; `+synchronize` clears it. Unsupported requests fail before
 replacing the destination, and synchronization failures produce a nonzero exit

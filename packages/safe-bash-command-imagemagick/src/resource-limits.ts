@@ -27,6 +27,18 @@ export class MagickResourceLimits {
         if (name !== "thread" && name !== "map" && name !== "file") this.limits.set(name, amount);
     }
 
+    jpegOptimizeCoding(image: { width: number; height: number; space: string }): boolean {
+        this.checkTime();
+        const pixels = image.width * image.height;
+        const components = image.space === "b-w" || image.space === "grey16" ? 1 : image.space === "cmyk" ? 4 : 3;
+        const memory = Math.min(defaultStorageCacheBytes, this.limits.get("memory") ?? Infinity);
+        // Match ImageMagick's sample-storage admission. The same bounded image
+        // footprint also bounds the encoder's additional histogram pass.
+        const bytes = pixels * components;
+        const cached = pixels <= (this.limits.get("area") ?? Infinity) && pixels * 32 <= memory ? pixels * 32 : 0;
+        return Number.isSafeInteger(bytes) && bytes <= memory - cached;
+    }
+
     get active(): boolean { return this.limits.size > 0; }
 
     checkTime(): void {

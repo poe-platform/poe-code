@@ -50,7 +50,7 @@ const nativeAccepted: Record<string, string> = {
 for (const progressive of [false, true]) for (const arithmetic of [false, true]) {
   it(`reads recorded CMYK output expectations, progressive=${progressive}, arithmetic=${arithmetic}`, async () => {
     const files = new Map<string, Uint8Array>();
-    const result = await runConvertCli(["-size", "17x9", "xc:#5078a0", "-colorspace", "CMYK", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:arithmetic-coding=${arithmetic}`, "-define", "jpeg:restart-interval=2", "out.jpg"], files);
+    const result = await runConvertCli(["-size", "17x9", "xc:#5078a0", "-colorspace", "CMYK", "-define", "jpeg:optimize-coding=false", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:arithmetic-coding=${arithmetic}`, "-define", "jpeg:restart-interval=2", "out.jpg"], files);
     expect(result.exitCode, result.stderr).toBe(0);
     const input = files.get("out.jpg")!;
     expect(createHash("sha256").update(input).digest("hex")).toBe(nativeAccepted[`${progressive} ${arithmetic}`]);

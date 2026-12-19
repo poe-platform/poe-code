@@ -542,7 +542,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const sequence = documentBlocks?.preserveTextCase ? docxSequenceFormulaInstruction(instruction) : undefined;
+          const formula = docxSequenceFormulaInstruction(instruction);
+          const sequence = documentBlocks?.preserveTextCase || pdf && formula?.formula !== formula?.sequence ? formula : undefined;
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
             simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(sequence ?? {sequence: docxSequenceInstruction(instruction)!})};
@@ -602,7 +603,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document;
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "separate" && documentBlocks?.preserveTextCase && fields.sequenceFormula) fields.document = fields.sequenceFormula;
+        const sequence = fields.sequenceFormula;
+        if (type === "separate" && sequence && (documentBlocks?.preserveTextCase || pdf && sequence.formula !== sequence.sequence)) fields.document = sequence;
         if (type === "separate" && fields.customProperty && documentBlocks && !pdf) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
@@ -636,7 +638,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (sequenceValues && documentField?.name === "sequence") {
         if (evaluatedSequence === documentField.id) continue;
         evaluatedSequence = documentField.id;
-        span = await literal(String(await sequenceValues.get(BigInt(documentField.id))));
+        span = {position: Number(await sequenceValues.get(BigInt(documentField.id * 2))), size: Number(await sequenceValues.get(BigInt(documentField.id * 2 + 1)))};
       }
       else if (fieldEnd) span = {position: 0, size: 0};
       else if (pageField) {
@@ -1128,19 +1130,28 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
         if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
-        let sequence: string | undefined, id = run.first;
-        if (name === "fldSimple") sequence = docxSequenceInstruction(await fieldValue(await xml.attribute(run, "instr")));
+        let sequence: string | undefined, formula: string | undefined, id = run.first;
+        if (name === "fldSimple") {
+          const instruction = await fieldValue(await xml.attribute(run, "instr")), restart = docxSequenceFormulaInstruction(instruction);
+          sequence = restart?.sequence ?? docxSequenceInstruction(instruction);
+          formula = restart?.formula;
+        }
         else {
           const type = await fieldValue(await xml.attribute(run, "fldCharType"));
           fields.marker(type, run.first);
-          if (type !== "separate" || fields.document?.name !== "sequence") continue;
-          sequence = fields.document.sequence; id = fields.document.id;
+          const field = fields.sequenceFormula ?? fields.document;
+          if (type !== "separate" || field?.name !== "sequence") continue;
+          sequence = field.sequence; formula = field.formula; id = field.id;
         }
-        if (sequence === undefined) continue;
+        if (sequence === undefined || formula === sequence) continue;
         const key = await literal(sequence), previous = await counters.get(key);
-        const value = previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
-        await counters.set(key, await literal(String(value)));
-        await sequenceValues.set(BigInt(id), BigInt(value));
+        const value = formula !== undefined ? Number(formula) : previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
+        if (!Number.isSafeInteger(value)) throw new Error("Unsupported DOCX sequence value");
+        // Retain the display span, including a possible sign, in the unsigned index.
+        const display = await literal(String(value));
+        await counters.set(key, display);
+        await sequenceValues.set(BigInt(id * 2), BigInt(display.position));
+        await sequenceValues.set(BigInt(id * 2 + 1), BigInt(display.size));
       }
     }
     if (!documentBlocks && !markup && separator === "\n") {
@@ -1342,7 +1353,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const marker = async (content: DocxStoryContent<SofficeSnapshot>, type: string | undefined, style?: DocxStoryStyle, fixed = false) => {
                 const property = type === "separate" ? content.customProperty : undefined;
                 const custom = property && await customField(property.property, 0, property.fixed);
-                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase ? content.sequenceFormula : undefined);
+                const sequence = content.sequenceFormula;
+                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase || pdf && sequence?.formula !== sequence?.sequence ? sequence : undefined);
                 const part = content.parts.at(-1);
                 if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
                 // Story caches are page-bounded; compare against the shared retained
@@ -1605,9 +1617,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for (const part of parts) {
                   signal.throwIfAborted();
                   if ("row" in part) for (const cell of part.row) await evaluate(cell.parts);
-                  else if ("text" in part && part.sequence) {
+                  else if ("text" in part && part.sequence && part.formula !== part.sequence) {
                     const key = await literal(part.sequence), previous = await counters.get(key);
-                    part.sequenceValue = previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
+                    part.sequenceValue = part.formula !== undefined ? Number(part.formula) : previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
+                    if (!Number.isSafeInteger(part.sequenceValue)) throw new Error("Unsupported DOCX sequence value");
                     await counters.set(key, await literal(String(part.sequenceValue)));
                   }
                 }

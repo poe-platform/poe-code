@@ -8,15 +8,16 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli} from "./index.js";
 import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type: "json"};
+import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
-// fields (explicit ARABIC controls) while TXT retains their stale presentation. No live oracle in tests.
-for (const reference of references) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-sequence/${reference.name}.docx`, import.meta.url)));
+// fields (explicit ARABIC increment/restart controls) while TXT retains their stale presentation. No live oracle in tests.
+for (const reference of [...references, ...restarts.filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -82,24 +83,24 @@ async function convert(input: Uint8Array) {
 // interactions between separate stories or between a story and the body.
 for (const complex of [false, true]) it(`keeps story names independent of distinct body names and counts through table probes (${complex})`, async () => {
   const cell = (name: string) => `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${field(name, complex)}</w:p></w:tc>`;
-  const header = `<w:p>${run("Start ")}${field("Figure", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Table")}${cell("Figure")}</w:tr></w:tbl><w:p>${field("Figure", complex)}${run(" End")}</w:p>`;
+  const header = `<w:p>${run("Start ")}${field("Figure \\r 7", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Table")}${cell("Figure")}</w:tr></w:tbl><w:p>${field("Figure", complex)}${run(" End")}</w:p>`;
   const pdf = await convert(document(header, run("Body ") + field("BodyCaption", complex) + run(" ") + field("BodyCaption", complex)));
   for (let index = 0; index < 2; index++) {
     const text = pdf.getPage(index).extractText();
     assert.ok(text.includes(index ? "Second" : "Body 1 2"), text);
-    const values = pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450 && ["1", "2", "3"].includes(glyph.unicode)).map(glyph => glyph.unicode);
-    assert.deepEqual(values, ["1", "1", "2", "3"]);
+    const values = pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450 && ["1", "7", "8", "9"].includes(glyph.unicode)).map(glyph => glyph.unicode);
+    assert.deepEqual(values, ["7", "1", "8", "9"]);
   }
 });
 
 for (const complex of [false, true]) it(`replaces split story caches before wrapping and preserves their field formatting (${complex})`, async () => {
-  const header = `<w:p>${run("Before before ")}${field("Figure", complex, "77 stale")}${run(" after after after after after", "<w:i/>")}</w:p>`;
+  const header = `<w:p>${run("Before before ")}${field("Figure \\r 12", complex, "77 stale")}${run(" after after after after after", "<w:i/>")}</w:p>`;
   const pdf = await convert(document(header, undefined, 2600));
   const first = pdf.getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450);
   const repeated = pdf.getPage(1).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY > 450);
   const painted = (glyphs: typeof first) => glyphs.map(({unicode, fontName, fontSize, matrix, color}) => ({unicode, fontName, fontSize, matrix, color}));
   assert.deepEqual(painted(first), painted(repeated));
-  assert.equal(first.map(glyph => glyph.unicode).join("").replaceAll(" ", ""), "Beforebefore1afterafterafterafterafter");
+  assert.equal(first.map(glyph => glyph.unicode).join("").replaceAll(" ", ""), "Beforebefore12afterafterafterafterafter");
   assert.ok(new Set(first.map(glyph => glyph.baselineY)).size > 1, "story wraps");
   const evaluated = first.find(glyph => glyph.unicode === "1")!;
   assert.ok(evaluated.fontName.includes("Bold"), evaluated.fontName);
@@ -112,7 +113,7 @@ it(`keeps sequence story PDF output atomic and releases scratch storage (${mode}
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-sequence/base-footer-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-restart/restart-footer-complex.docx", import.meta.url)));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -158,4 +159,13 @@ it("uses retained sequence values for tab measurement without mutating editable 
   assert.deepEqual(actual, renderDocxStory(control, 160, 792, 12, 12));
   assert.deepEqual(actual, renderDocxStory(parts, 160, 792, 13, 13));
   assert.deepEqual(parts, saved);
+});
+
+it("rejects an unsafe sequence restart without replacing existing PDF output", async () => {
+  const input = document(`<w:p>${field("Figure \\r 9007199254740992", false)}</w:p>`);
+  const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Unsupported DOCX sequence value"), result.stderr);
+  assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
 });

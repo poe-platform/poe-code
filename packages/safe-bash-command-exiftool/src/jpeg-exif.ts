@@ -36,6 +36,9 @@ const enums: Readonly<Record<string, Readonly<Record<number, string>>>> = {
     0x5f: "Auto, Fired, Red-eye reduction, Return detected",
   },
 
+  SensitivityType: ["Unknown", "Standard Output Sensitivity", "Recommended Exposure Index", "ISO Speed",
+    "Standard Output Sensitivity and Recommended Exposure Index", "Standard Output Sensitivity and ISO Speed",
+    "Recommended Exposure Index and ISO Speed", "Standard Output Sensitivity, Recommended Exposure Index and ISO Speed"],
   ExposureProgram: ["Not Defined", "Manual", "Program AE", "Aperture-priority AE", "Shutter speed priority AE", "Creative (Slow speed)", "Action (High speed)", "Portrait", "Landscape", "Bulb"],
   ExposureMode: ["Auto", "Manual", "Auto bracket"], WhiteBalance: ["Auto", "Manual"],
   CustomRendered: ["Normal", "Custom"], SceneCaptureType: ["Standard", "Landscape", "Portrait", "Night"],
@@ -196,6 +199,9 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ThumbnailOffset") { thumbnailOffset = numbers[0] ?? 0; value = String(base + thumbnailOffset); }
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
       let printValue = enums[name]?.[Number(value)];
+      if (names === exifTags && enums[name] && printValue === undefined) {
+        printValue = `Unknown (${name === "Flash" ? "0x" + Number(value).toString(16) : value})`;
+      }
       if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];
       if (name === "ExposureTime" || name === "ShutterSpeedValue") {
         const seconds = Number(value);

@@ -23,7 +23,7 @@ export function outputPath(format: string, file: string, copy: number, resources
   const directory = file.slice(0, slash + 1);
   const name = file.slice(slash + 1);
   const dot = name.lastIndexOf(".");
-  const values: Readonly<Record<string, string>> = { d: directory, D: directory.slice(0, -1), f: dot < 0 ? name : name.slice(0, dot), F: name, e: dot < 0 ? "" : name.slice(dot + 1) };
+  const values: Readonly<Record<string, string>> = { d: directory, D: directory.slice(0, -1), f: dot < 0 ? name : name.slice(0, dot), F: name, e: dot < 0 ? "" : name.slice(dot + 1), E: dot < 0 ? "" : name.slice(dot) };
   let path = "", numbered = false;
   for (let index = 0; index < format.length; index++) {
     resources.admit("work", 1);

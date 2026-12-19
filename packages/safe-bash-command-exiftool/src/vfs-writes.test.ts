@@ -70,6 +70,9 @@ test("multi-file output creates directories and expands file, extension and copy
 });
 
 for (const [format, names] of [
+  ["%f%E", ["Rose.PNG", "Star.PNG"]],
+  ["%f%lE", ["Rose.png", "Star.png"]],
+  ["%f%e", ["RosePNG", "StarPNG"]],
   ["%F", ["Rose.PNG", "Star.PNG"]],
   ["%lF", ["rose.png", "star.png"]],
   ["%f", ["Rose", "Star"]],
@@ -93,24 +96,25 @@ for (const [format, names] of [
   assert.deepEqual(await readFuseFile(fs, "/out/keep.png"), existing);
 });
 
-test("full-basename output numbers collisions without replacing existing copies", async t => {
+for (const format of ["%F%-c", "%f%-c%E"]) test(`${format} numbers collisions without replacing existing copies`, async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   const original = fixture("source"), existing = fixture("existing");
   await writeFuseFile(fs, "/Rose.PNG", original);
   await mkdirFusePath(fs, "/out");
   await writeFuseFile(fs, "/out/Rose.PNG", existing);
-  const args = createExiftoolArguments({ files: ["Rose.PNG"], destination: "out/%F%-c" }, { signal }).args;
+  const args = createExiftoolArguments({ files: ["Rose.PNG"], destination: "out/" + format }, { signal }).args;
   const result = await invoke(fs, args);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["Rose.PNG", "Rose.PNG-1"]);
-  assert.deepEqual(await readFuseFile(fs, "/out/Rose.PNG-1"), original);
+  const destination = format === "%F%-c" ? "Rose.PNG-1" : "Rose-1.PNG";
+  assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["Rose.PNG", destination].sort());
+  assert.deepEqual(await readFuseFile(fs, "/out/" + destination), original);
   assert.deepEqual(await readFuseFile(fs, "/out/Rose.PNG"), existing);
   assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
 });
 
 test("full-basename formatting admits work and scratch before expansion", () => {
-  for (const format of ["%F", "%lF"]) {
+  for (const format of ["%F", "%lF", "%E", "%lE"]) {
     for (const limits of [{ maxWork: 1 }, { maxRetainedBytes: 1 }]) {
       assert.throws(() => outputPath(format, "Rose.PNG", 0, new Resources({ signal, ...limits })), /budget exceeded/);
     }
@@ -163,7 +167,7 @@ for (const separator of [":", "."]) test(`copy numbering with ${separator} inclu
   }
 });
 
-test("colon copy numbering preserves cancellation after a destination collision", async t => {
+for (const format of ["out/R%:3c.png", "out/R%:3c%lE"]) test(`${format} preserves cancellation after a destination collision`, async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   const original = fixture("original"), prior = fixture("prior");
   await writeFuseFile(fs, "/Rose.PNG", original);
@@ -177,7 +181,7 @@ test("colon copy numbering preserves cancellation after a destination collision"
     try { return await publish(...args); }
     catch (error) { controller.abort(reason); throw error; }
   };
-  await assert.rejects(invoke(fs, ["-o", "out/R%:3c.png", "Rose.PNG"], original, undefined, controller.signal), error => error === reason);
+  await assert.rejects(invoke(fs, ["-o", format, "Rose.PNG"], original, undefined, controller.signal), error => error === reason);
   assert.equal(attempts, 1);
   assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
   assert.deepEqual(await readFuseFile(fs, "/out/R000.png"), prior);
@@ -285,4 +289,15 @@ test("stdin to a directory uses the literal stdin filename and preserves binary 
   assert.equal(unchanged.exitCode, 0, unchanged.stderr);
   assert.equal(unchanged.stderr, "");
   assert.deepEqual(unchanged.stdout, original);
+});
+
+// ExifTool 13.59 FilenameSPrintf retains the dot before substring/case modifiers.
+for (const [file, format, expected] of [
+  ["Rose", "%f%E", "Rose"],
+  ["Rose.", "%f%E", "Rose."],
+  ["Rose.small.png", "%f%uE", "Rose.small.PNG"],
+  ["Rose.PNG", "%2E", ".P"],
+  ["Rose.PNG", "%.1E", "PNG"],
+] as const) test(`dotted extension ${format} expands ${file} to ${expected}`, () => {
+  assert.equal(outputPath(format, file, 0, new Resources({ signal })).path, expected);
 });

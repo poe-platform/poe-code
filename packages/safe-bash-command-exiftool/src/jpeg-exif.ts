@@ -5,12 +5,12 @@ import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags,
 export type AddJpegTag = (name: string, value: string, group: string, offset: number,
   details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
-const enums: Readonly<Record<string, readonly string[]>> = {
+const enums: Readonly<Record<string, Readonly<Record<number, string>>>> = {
   ExposureProgram: ["Not Defined", "Manual", "Program AE", "Aperture-priority AE", "Shutter speed priority AE", "Creative (Slow speed)", "Action (High speed)", "Portrait", "Landscape", "Bulb"],
   ExposureMode: ["Auto", "Manual", "Auto bracket"], WhiteBalance: ["Auto", "Manual"],
   CustomRendered: ["Normal", "Custom"], SceneCaptureType: ["Standard", "Landscape", "Portrait", "Night"],
   Contrast: ["Normal", "Low", "High"], Saturation: ["Normal", "Low", "High"], Sharpness: ["Normal", "Soft", "Hard"],
-  MeteringMode: ["Unknown", "Average", "Center-weighted average", "Spot", "Multi-spot", "Multi-segment", "Partial"],
+  MeteringMode: { 0: "Unknown", 1: "Average", 2: "Center-weighted average", 3: "Spot", 4: "Multi-spot", 5: "Multi-segment", 6: "Partial", 255: "Other" },
   GPSAltitudeRef: ["Above Sea Level", "Below Sea Level"], GPSDifferential: ["No Correction", "Differential Corrected"],
 };
 const interopIndexes: Readonly<Record<string, string>> = {

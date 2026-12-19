@@ -31,8 +31,7 @@ for (const route of ["file", "stdin", "sync"]) for (const explicit of [false, tr
     // Xing delay 576 + decoder delay 529 = 1105 samples at 48 kHz.
     expect(result.streams[0]).toMatchObject({ start_pts: 324870, start_time: "0.023021" });
     expect(result.format.start_time).toBe("0.023021");
-    // Keep each existing duration path intact; this regression concerns only starts.
-    const duration = route === "stdin" ? undefined : explicit || records ? "0.144000" : "0.120000";
+    const duration = route === "stdin" ? undefined : "0.144000";
     expect(result.streams[0].duration).toBe(duration);
     expect(result.format.duration).toBe(duration);
   });

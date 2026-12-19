@@ -137,7 +137,11 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
       audio.nodes.filter((node) => node.type === "OggS").map((node) => node.fields?.serial)
     )
   ];
+  const firstFrame = audio.nodes.find((node) => node.type === "MPEG");
+  const encodedSamples = firstFrame?.fields?.encodedSamples;
   const durations = audio.streams.map((stream, index) => {
+    if (stream.codec === "mp3" && typeof encodedSamples === "number")
+      return encodedSamples / stream.sampleRate;
     if (stream.codec !== "opus") return stream.duration;
     const final = audio.nodes
       .filter(
@@ -159,7 +163,6 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
       ? row
       : Object.fromEntries(Object.entries(row).filter(([key]) => fields.some(field => name.endsWith("_tags") ? field.toLowerCase() === key.toLowerCase() : field === key)));
   };
-  const firstFrame = audio.nodes.find((node) => node.type === "MPEG");
   // MP3 uses FFmpeg's common MPEG audio clock, including decoder delay when
   // an encoder delay is available from the Xing/LAME header.
   const mp3TimeBase = 14112000;

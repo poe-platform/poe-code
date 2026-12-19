@@ -38,6 +38,7 @@ try {
 | Encode an image                | Output-format methods such as `.png()`                 |
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+Palm inputs support uncompressed 1-, 2-, 4-, and 8-bit indexed bitmaps, with grayscale, explicit color tables, and the standard Palm palette.
 DDS inputs support DXT1 and uncompressed 32-bit RGB/RGBA, including padded rows.
 FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
 `BSCALE`/`BZERO`, and one to four axes. Select a grayscale plane with `{ page }`;

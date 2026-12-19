@@ -45,6 +45,16 @@ for (const retained of [false, true]) {
             expect(retained ? await readFuseFile(fs, "/out") : files.get("/out")).toEqual(pixels);
         } finally { await fs.destroy(); }
     });
+    it(`${retained ? "retained" : "buffered"}: restores D65 after a respected parenthesis scope`, async () => {
+        const args = ["-respect-parentheses", "(", "-illuminant", "D50", "xc:#458abc80", "-colorspace", "Lab", ")", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:/out"];
+        const files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem();
+        try {
+            const result = retained ? await runMagickCli(args, { filesystem: fs, cwd: "/" }) : runMagickCliSync(args, files);
+            expect(result.exitCode).toBe(0);
+            expect(Buffer.from(retained ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe("0000944bdb828080");
+        } finally { await fs.destroy(); }
+    });
     it.each(cases)(`${retained ? "retained" : "buffered"}: $name`, async ({ options, hex }) => {
         const argv = ["xc:#458abc80", ...options, "-set", "colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:/out"];
         const files = new Map<string, Uint8Array>();

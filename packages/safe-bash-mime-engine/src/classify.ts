@@ -109,6 +109,17 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       const kind = ["bitmap", "greymap", "pixmap"][bytes[1]! - 52]!;
       yield result(`Netpbm image data, rawbits, ${kind}`, `image/x-portable-${kind}`);
     }
+    if (matches(bytes, [80, 55, 10])) {
+      // file(1) searches for PAM dimensions in a bounded header, never in pixels.
+      const header = ascii(bytes, 3, 256);
+      const width = header.indexOf("WIDTH");
+      if (width >= 0) {
+        const height = header.indexOf("HEIGHT");
+        const dimensions = header.slice(width + 6).split("\n", 1)[0]!.trimEnd()
+          + (height < 0 ? "" : ` x ${header.slice(height + 7).split("\n", 1)[0]!.trimEnd()}`);
+        yield result(`Netpbm PAM image file, size = ${dimensions}`, "image/x-portable-arbitrarymap");
+      }
+    }
     if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");

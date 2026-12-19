@@ -84,7 +84,9 @@ export function tempoAudio(
     // Work was admitted above; zero-cost checkpoints also observe cancellation
     // inside correlation searches, whose windows may dwarf the input clip.
     if (reads++ % 1024 === 0) charge(0);
-    return Math.fround(pcm.channels[c]![at] ?? 0);
+    // SOX_SAMPLE_TO_FLOAT_32BIT rounds signed PCM32 to a 128-unit grid.
+    // Arithmetic avoids int32 wrapping when positive full scale rounds to 1.
+    return Math.floor((Math.trunc((pcm.channels[c]![at] ?? 0) * 2 ** 31) + 64) / 128) / 2 ** 24;
   };
   let previous = 0;
   for (let block = 0; block < count; block++) {
@@ -127,13 +129,16 @@ export function tempoAudio(
     for (let c = 0; c < output.length; c++) {
       for (let i = 0; i < hop && block * hop + i < length; i++) {
         const fade = Math.fround(Math.fround(1 / overlap) * i);
-        output[c]![block * hop + i] =
+        const value =
           block > 0 && i < overlap
             ? Math.fround(
                 Math.fround(sample(c, previous + hop + i) * Math.fround(1 - fade)) +
                   Math.fround(sample(c, start + i) * fade)
               )
             : sample(c, start + i);
+        // SOX_FLOAT_32BIT_TO_SAMPLE truncates only after float32 overlap.
+        output[c]![block * hop + i] =
+          Math.max(-(2 ** 31), Math.min(2 ** 31 - 1, Math.trunc(value * 2 ** 31))) / 2 ** 31;
       }
     }
     previous = start;

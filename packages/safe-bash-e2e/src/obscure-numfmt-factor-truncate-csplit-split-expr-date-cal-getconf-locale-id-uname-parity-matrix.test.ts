@@ -321,7 +321,7 @@ describe("obscure numfmt/factor/truncate/csplit/split/expr/date/cal/getconf/loca
     assert.equal(help.exitCode, 0);
     assert.equal(
       help.stdout,
-      "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS]] [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n",
+      "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS] | -v[+|-]NAME] [+FORMAT]\nBSD input: date -j -f INPUT_FORMAT INPUT [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin; -j makes short -f an input format.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n",
     );
 
     const ver = await h.exec("date --version");

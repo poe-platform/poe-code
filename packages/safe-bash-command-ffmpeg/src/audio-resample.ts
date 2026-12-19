@@ -220,7 +220,8 @@ export async function convertAudioSampleFormat(
       const lower = Math.floor(sample);
       const quantized = truncate ? lower : sample - lower === 0.5
         ? lower + Math.abs(lower % 2) : Math.round(sample);
-      output[c]![i] = Math.max(-scale, Math.min(scale - 1, quantized)) / scale;
+      // Integer PCM has no signed zero, even when floating-point rounding produces -0.
+      output[c]![i] = quantized === 0 ? 0 : Math.max(-scale, Math.min(scale - 1, quantized)) / scale;
     }
   }
   return output;

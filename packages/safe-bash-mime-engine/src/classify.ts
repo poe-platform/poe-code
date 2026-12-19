@@ -197,7 +197,21 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     }
     if (matches(bytes, [0xff, 0x4f, 0xff, 0x51])) yield result("JPEG 2000 codestream", "image/x-jp2-codestream");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
-    if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");
+    if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) {
+      let description = "RIFF (little-endian) data, Web/P image";
+      if (matches(bytes, [0x9d, 0x01, 0x2a], 23)) {
+        description += ", VP8 encoding";
+        if (bytes.length >= 28) description += `, ${view.getUint16(26, true) & 0x3fff}`;
+        if (bytes.length >= 30) description += `x${view.getUint16(28, true) & 0x3fff}, Scaling:`;
+        if (bytes.length >= 28) {
+          // FILE5_45 uses the width bits for both scaling labels and color/clamping.
+          if ((bytes[27]! & 0xc0) === 0) description += " [none]x[none]";
+          description += bytes[27]! & 0x80 ? ", bad color specification" : ", YUV color";
+          description += bytes[27]! & 0x40 ? ", no clamping required" : ", decoders should clamp";
+        }
+      }
+      yield result(description, "image/webp");
+    }
     if (ascii(bytes, 0, 4) === ".snd") {
       let description = "Sun/NeXT audio data:";
       const encodings: Record<number, string> = { 1: "8-bit ISDN mu-law", 2: "8-bit linear PCM [REF-PCM]",

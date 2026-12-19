@@ -451,6 +451,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: DocxNoteLabel) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
   let sequenceValues: IntegerTable | undefined;
+  let sequenceCounters: SpanMap | undefined;
+  let footerSequenceValues: SpanMap | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
     let value = range && range.length > 256 ? "\0" : "";
     if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
@@ -1128,7 +1130,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // Evaluate in body source order, before table probes or repeated measurement.
       // Both named counters and occurrence values stay in bounded caller storage.
       sequenceValues = new IntegerTable(storage);
-      const counters = new SpanMap(storage, signal), fields = new DocxBodyFields();
+      const counters = sequenceCounters = new SpanMap(storage, signal), fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
         if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
@@ -1615,16 +1617,30 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (pdf) {
               // Evaluate each authored story once, before layout probes and repeated
               // page painting. Keep the editable cache separate from its PDF value.
-              const counters = new SpanMap(storage, signal);
+              // Footer sequences continue the body's named state. Header ordering
+              // depends on its body anchor and remains separate here.
+              const counters = kind === "footer" ? sequenceCounters! : new SpanMap(storage, signal);
+              const occurrences = kind === "footer" ? footerSequenceValues ??= new SpanMap(storage, signal) : undefined;
+              let sequenceIndex = 0;
               const evaluate = async (parts: DocxStories<SofficeSnapshot>["header"]): Promise<void> => {
                 for (const part of parts) {
                   signal.throwIfAborted();
                   if ("row" in part) for (const cell of part.row) await evaluate(cell.parts);
                   else if ("text" in part && part.sequence && part.formula !== part.sequence) {
+                    // A part reused by page variants/sections is still one authored
+                    // set of fields, even though its story content is parsed again.
+                    const occurrence = occurrences ? await literal(`${path}:${sequenceIndex++}`) : undefined;
+                    const assigned = occurrence && await occurrences!.get(occurrence);
+                    if (assigned) {
+                      part.sequenceValue = Number(new TextDecoder().decode(await storage.read(assigned.position, assigned.size)));
+                      continue;
+                    }
                     const key = await literal(part.sequence), previous = await counters.get(key);
                     part.sequenceValue = part.formula !== undefined ? Number(part.formula) : previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
                     if (!Number.isSafeInteger(part.sequenceValue)) throw new Error("Unsupported DOCX sequence value");
-                    await counters.set(key, await literal(String(part.sequenceValue)));
+                    const display = await literal(String(part.sequenceValue));
+                    await counters.set(key, display);
+                    if (occurrence) await occurrences!.set(occurrence, display);
                   }
                 }
               };

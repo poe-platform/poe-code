@@ -3,11 +3,13 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import references from "./fixtures/docx-odt-story-sequence/pdf.json" with {type: "json"};
+import sharedFooters from "./fixtures/docx-pdf-shared-footer-sequence/pdf.json" with {type: "json"};
 import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -15,9 +17,11 @@ const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: PDF evaluates independent named SEQ
-// fields (explicit ARABIC increment/restart controls) while TXT retains their stale presentation. No live oracle in tests.
-for (const reference of [...references, ...restarts.filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
+// fields (explicit ARABIC increment/restart controls) while TXT retains their stale presentation.
+// Shared footer names continue 1/1/2 as 3/2/4 on both pages; renaming only
+// footer masters leaves independent 1/1/2 counters. No live oracle in tests.
+for (const reference of [...references, ...sharedFooters, ...restarts.filter(reference => reference.story !== "body")]) it(`evaluates named story SEQ fields once across repeated PDF pages: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.name.startsWith("body-footer-") ? "docx-pdf-shared-footer-sequence" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-story-sequence"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -32,7 +36,11 @@ for (const reference of [...references, ...restarts.filter(reference => referenc
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/source.pdf"));
     assert.equal(pdf.pageCount, reference.pages.length);
-    for (const [index, expected] of reference.pages.entries()) assert.deepEqual(pdf.getPage(index).extractText().trim().split("\n").filter(Boolean).sort(), expected.split("\n").sort());
+    for (const [index, expected] of reference.pages.entries()) {
+      const actual = pdf.getPage(index).extractText().trim().split("\n").filter(Boolean), lines = expected.split("\n").filter(Boolean);
+      if (reference.name.startsWith("body-footer-")) assert.deepEqual(actual, lines);
+      else assert.deepEqual(actual.sort(), lines.sort());
+    }
     for (const [index, origins] of reference.origins.entries()) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
       const starts = glyphs.filter(glyph => glyph.unicode === "C");
@@ -49,7 +57,20 @@ for (const reference of [...references, ...restarts.filter(reference => referenc
     const files = new Map([["/source.docx", input]]);
     const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
     assert.equal(txt.exitCode, 0, txt.stderr);
-    assert.deepEqual(files.get("/source.txt"), encode("\ufeffBody page one.\nBody page two.\n"));
+    assert.deepEqual(files.get("/source.txt"), encode(reference.name.startsWith("body-footer-") ? "\ufeffCaption 1: 77 End.\nCaption 2: 88 End.\nCaption 3: 99 End.\nBody page two.\n" : "\ufeffBody page one.\nBody page two.\n"));
+    if (reference.name.startsWith("body-footer-")) {
+      const odt = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+      assert.equal(odt.exitCode, 0, odt.stderr);
+      const entries = readZipArchiveEntries(files.get("/source.odt")!);
+      function* fields(node: XmlElement): Generator<XmlElement> {
+        if (node.name === "text:sequence") yield node;
+        for (const child of node.children) yield* fields(child);
+      }
+      for (const part of ["content.xml", "styles.xml"]) {
+        const sequences = [...fields(parseXml(decode(entries.get(part)), {retainContent: true}))];
+        assert.deepEqual(sequences.map(node => node.content.map(part => part.kind === "text" ? part.text : "").join("")), ["77", "88", "99"]);
+      }
+    }
   } finally {await fs.destroy();}
 });
 
@@ -107,20 +128,40 @@ for (const complex of [false, true]) it(`replaces split story caches before wrap
   assert.deepEqual(evaluated.color, {r: 0, g: 128 / 255, b: 0});
   assert.ok(first.filter(glyph => glyph.unicode === "a").every(glyph => glyph.fontName.includes("Italic")));
 });
+// One authored footer may be referenced by both first/default pages. Table
+// measurement and repeated references must reuse the same occurrence values.
+for (const complex of [false, true]) it(`continues arbitrary body names through footer tables and reuses authored occurrences (${complex})`, async () => {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const body = ["Chapter_42 \\r 9", "Ledger_9", "Chapter_42"].map(name => field(name, complex) + run(" ")).join("");
+  const cell = (name: string) => `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr><w:p>${field(name, complex)}</w:p></w:tc>`;
+  const footer = `<w:p>${run("Start ")}${field("Chapter_42", complex)}</w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid><w:tr>${cell("Ledger_9")}${cell("Chapter_42")}</w:tr></w:tbl><w:p>${["Chapter_42 \\r -3", "Chapter_42", "Independent"].map(name => field(name, complex) + run(" ")).join("")}${run("End")}</w:p>`;
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${body}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second")}</w:p><w:sectPr><w:footerReference w:type="first" r:id="f"/><w:footerReference w:type="default" r:id="f"/><w:titlePg/><w:pgSz w:w="6000" w:h="12000"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="3000" w:footer="400"/></w:sectPr></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="f" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer.xml"/></Relationships>'),
+    "word/footer.xml": encode(`<w:ftr ${ns}>${footer}</w:ftr>`)
+  });
+  const pdf = await convert(input);
+  assert.ok(pdf.getPage(0).extractText().includes("9 1 10"));
+  const painted = (index: number) => pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY < 150)
+    .map(({unicode, fontName, fontSize, matrix, color}) => ({unicode, fontName, fontSize, matrix, color}));
+  assert.equal(painted(0).map(glyph => glyph.unicode).join("").replaceAll(" ", ""), "Start11212-3-21End");
+  assert.deepEqual(painted(1), painted(0));
+});
+
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps sequence story PDF output atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps shared footer sequence PDF output atomic and releases scratch storage (${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-restart/restart-footer-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-pdf-shared-footer-sequence/body-footer-same.docx", import.meta.url)));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes) === "Figure") {
+    if (decode(bytes).startsWith("word/parity-footer.xml:")) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

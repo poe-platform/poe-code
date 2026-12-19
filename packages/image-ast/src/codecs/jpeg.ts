@@ -1192,7 +1192,10 @@ export function createJpegEncoder(
                   ? Math.floor((-11059 * r - 21709 * g + 32768 * b + 32767) / 65536)
                   : Math.floor((32768 * r - 27439 * g - 5329 * b + 32767) / 65536);
             }
-            samples[y * 8 + x] = sum / (scaleX * scaleY);
+            // libjpeg h2v2 alternates rounding ties down/up across each row.
+            samples[y * 8 + x] = scaleX === 2 && scaleY === 2
+              ? Math.floor((sum + 1 + (x & 1)) / 4)
+              : sum / (scaleX * scaleY);
           }
           transform(samples, component === 0 ? lumaQ : chromaQ, zzOut);
           if (arithmeticEncoder) {

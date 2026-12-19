@@ -336,6 +336,89 @@ describe("loadTrace", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.for(["before counting", "during counting"])(
+    "cancels deferred counting %s without caching or notifying, and allows a retry",
+    async (when, { onTestFinished }) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setImmediate"] });
+      onTestFinished(() => vi.useRealTimers());
+      const volumeFs = await createFs({ "/traces/cancelled.jsonl": "contents" });
+      mocks.traceReaders.push(
+        createReader({
+          id: "claude",
+          read: vi.fn(async () =>
+            createTrace({
+              turns: [{ role: "tool", text: "x".repeat(2 * 1024 * 1024) }]
+            })
+          )
+        })
+      );
+      const reference = {
+        source: "claude" as const,
+        id: "cancelled",
+        path: "/traces/cancelled.jsonl"
+      };
+      const controller = new AbortController();
+      const onExactBreakdown = vi.fn();
+      const options = { fs: volumeFs, cacheDir: "/cache", deferExactTokens: true };
+      await loadTrace(reference, { ...options, signal: controller.signal, onExactBreakdown });
+      mocks.countTokens.mockClear();
+      if (when === "before counting") {
+        controller.abort();
+      } else {
+        mocks.countTokens.mockImplementationOnce((text: string) => {
+          setImmediate(() => controller.abort());
+          return text.length;
+        });
+      }
+
+      await vi.runAllTimersAsync();
+
+      expect(mocks.countTokens).toHaveBeenCalledTimes(when === "before counting" ? 0 : 1);
+      expect(onExactBreakdown).not.toHaveBeenCalled();
+      expect(Object.keys(await readTree(volumeFs, "/"))).toEqual(["/traces/cancelled.jsonl"]);
+
+      const retry = await loadTrace(reference, { ...options, onExactBreakdown });
+      expect(retry.breakdown.source).toBe("estimated");
+      await vi.runAllTimersAsync();
+      expect(onExactBreakdown).toHaveBeenCalledOnce();
+      const cached = await loadTrace(reference, options);
+      expect(cached.breakdown.source).toBe("exact");
+      expect(cached.breakdown.measuredTokens).toBe(2 * 1024 * 1024);
+    }
+  );
+
+  it("restarts deferred counting when a cancelled trace is immediately reopened", async ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => vi.useRealTimers());
+    const volumeFs = await createFs({ "/traces/reopened.jsonl": "contents" });
+    mocks.traceReaders.push(
+      createReader({
+        id: "claude",
+        read: vi.fn(async () => createTrace({ turns: [{ role: "human", text: "count me" }] }))
+      })
+    );
+    const reference = { source: "claude" as const, id: "reopened", path: "/traces/reopened.jsonl" };
+    const options = { fs: volumeFs, cacheDir: "/cache", deferExactTokens: true };
+    const controller = new AbortController();
+    const cancelledCallback = vi.fn();
+    const reopenedCallback = vi.fn();
+    await loadTrace(reference, {
+      ...options,
+      signal: controller.signal,
+      onExactBreakdown: cancelledCallback
+    });
+    controller.abort();
+    await loadTrace(reference, { ...options, onExactBreakdown: reopenedCallback });
+
+    await vi.runAllTimersAsync();
+
+    expect(cancelledCallback).not.toHaveBeenCalled();
+    expect(reopenedCallback).toHaveBeenCalledOnce();
+    expect((await loadTrace(reference, options)).breakdown.source).toBe("exact");
+  });
+
   it("does not cache a breakdown computed from an aborted load", async () => {
     const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(

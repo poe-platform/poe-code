@@ -81,13 +81,16 @@ export async function computeContextBreakdown(
   for (let index = 0; index < trace.turns.length; index += 1) {
     if (mode === "exact" && index > 0 && index % TURNS_PER_YIELD === 0) {
       await yieldToEventLoop();
-      if (options.signal?.aborted) {
-        break;
-      }
+    }
+    if (options.signal?.aborted) {
+      break;
     }
 
     const turn = trace.turns[index]!;
-    const tokens = estimate === undefined ? await countTokensYielding(turn.text) : estimate(turn.text);
+    const tokens =
+      estimate === undefined
+        ? await countTokensYielding(turn.text, options.signal)
+        : estimate(turn.text);
     const matcherIndex = MATCHERS.findIndex((matcher) => matcher.matches(turn));
     const matcher = MATCHERS[matcherIndex]!;
     const category = categories[matcherIndex]!;
@@ -154,7 +157,7 @@ function createTraceTokenEstimator(
 
 const COUNT_CHUNK_CHARS = 512 * 1024;
 
-async function countTokensYielding(text: string): Promise<number> {
+async function countTokensYielding(text: string, signal?: AbortSignal): Promise<number> {
   if (text.length <= COUNT_CHUNK_CHARS) {
     return countTokens(text);
   }
@@ -163,6 +166,9 @@ async function countTokensYielding(text: string): Promise<number> {
   for (let index = 0; index < text.length; index += COUNT_CHUNK_CHARS) {
     if (index > 0) {
       await yieldToEventLoop();
+    }
+    if (signal?.aborted) {
+      break;
     }
     total += countTokens(text.slice(index, index + COUNT_CHUNK_CHARS));
   }

@@ -163,4 +163,37 @@ describe("computeContextBreakdown", () => {
       source: "exact"
     });
   });
+
+  it("does not tokenize an already cancelled trace", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await computeContextBreakdown(
+      { source: "codex", id: "cancelled", turns: [{ role: "tool", text: "unused" }] },
+      { signal: controller.signal }
+    );
+
+    expect(mocks.countTokens).not.toHaveBeenCalled();
+  });
+
+  it("stops within a large turn when cancelled at an event-loop yield", async () => {
+    const controller = new AbortController();
+    const text = "x".repeat(2 * 1024 * 1024);
+    setImmediate(() => controller.abort());
+
+    await computeContextBreakdown(
+      {
+        source: "codex",
+        id: "cancelled",
+        turns: [
+          { role: "tool", text },
+          { role: "assistant", text: "unused" }
+        ]
+      },
+      { signal: controller.signal }
+    );
+
+    expect(mocks.countTokens).toHaveBeenCalledTimes(1);
+    expect(mocks.countTokens.mock.calls[0]![0].length).toBeLessThan(text.length);
+  });
 });

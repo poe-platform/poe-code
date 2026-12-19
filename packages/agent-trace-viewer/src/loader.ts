@@ -175,7 +175,7 @@ export async function loadTrace(
   };
 }
 
-const exactBreakdownsInFlight = new Map<string, Promise<void>>();
+const exactBreakdownsInFlight = new Map<string, AbortSignal | undefined>();
 const EXACT_BREAKDOWN_START_DELAY_MS = 1_000;
 
 async function loadBreakdown(
@@ -214,23 +214,27 @@ function scheduleExactBreakdown(
   cacheDir: string,
   options: LoadTraceOptions
 ): void {
-  if (exactBreakdownsInFlight.has(filePath)) {
+  if (exactBreakdownsInFlight.has(filePath) && !exactBreakdownsInFlight.get(filePath)?.aborted) {
     return;
   }
 
-  const task = (async () => {
+  void (async () => {
     await new Promise((resolve) => setTimeout(resolve, EXACT_BREAKDOWN_START_DELAY_MS));
-    const breakdown = await computeContextBreakdown(trace);
+    if (options.signal?.aborted) return;
+    const breakdown = await computeContextBreakdown(trace, { signal: options.signal });
+    if (options.signal?.aborted) return;
     await writeCachedBreakdown(options.fs, cacheDir, filePath, identity, breakdown);
-    options.onExactBreakdown?.(breakdown);
+    if (!options.signal?.aborted) options.onExactBreakdown?.(breakdown);
   })()
     .catch(() => {
       // Exact counting is best-effort in the background; the estimate stays visible.
     })
     .finally(() => {
-      exactBreakdownsInFlight.delete(filePath);
+      if (exactBreakdownsInFlight.get(filePath) === options.signal) {
+        exactBreakdownsInFlight.delete(filePath);
+      }
     });
-  exactBreakdownsInFlight.set(filePath, task);
+  exactBreakdownsInFlight.set(filePath, options.signal);
 }
 
 export async function loadSubagentSummaries(

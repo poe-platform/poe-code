@@ -23,6 +23,7 @@ const textChunks = Object.freeze(["tEXt", "zTXt", "iTXt"]);
 const writeChunks: Readonly<Record<string, readonly string[]>> = Object.freeze({
   Artist: textChunks, Title: textChunks, Author: textChunks, Description: textChunks, ImageDescription: textChunks, Software: textChunks,
   Comment: textChunks, Copyright: textChunks, ModifyDate: Object.freeze(["tIME"]),
+  Orientation: Object.freeze(["eXIf"]),
 });
 export const exiftoolRegistry = Object.freeze({
   version: 8,
@@ -41,7 +42,7 @@ export const exiftoolRegistry = Object.freeze({
     PCX: Object.freeze({ extensions: Object.freeze(["PCX"]), description: "PC Paintbrush image", reader: "header-dimensions" }),
     PDF: Object.freeze({ extensions: Object.freeze(["PDF"]), description: "Portable Document Format", reader: "selected-info-xmp", writer: "selected-info-xmp" }),
     PGM: Object.freeze({ extensions: Object.freeze(["PGM"]), description: "Portable graymap (binary)", reader: "netpbm-header-dimensions" }),
-    PNG: Object.freeze({ extensions: Object.freeze(["PNG"]), description: "Portable Network Graphics", reader: "header-density-gamma-chromaticities-srgb-background-text-time-exif-xmp-icc", writer: "selected-text-time" }),
+    PNG: Object.freeze({ extensions: Object.freeze(["PNG"]), description: "Portable Network Graphics", reader: "header-density-gamma-chromaticities-srgb-background-text-time-exif-xmp-icc", writer: "selected-text-time-exif-orientation" }),
     PPM: Object.freeze({ extensions: Object.freeze(["PPM"]), description: "Portable pixmap (binary)", reader: "netpbm-header-dimensions" }),
     PPTX: Object.freeze({ extensions: Object.freeze(["PPTX"]), description: "Office Open XML presentation", reader: "selected-zip-metadata" }),
     TIFF: Object.freeze({ extensions: Object.freeze(["TIF", "TIFF"]), description: "Tagged Image File Format", reader: "ifd0-exififd-selected-tags", writer: "append-selected-exif-tags" }),

@@ -1,5 +1,6 @@
 import { createByteCodec } from "@poe-code/compression";
 import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
+import { rewriteExif } from "./tiff.js";
 import { inspectXmp } from "./xmp.js";
 import { inspectIcc } from "./icc.js";
 import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";
@@ -412,7 +413,7 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
   // Command acquisition already admits input into shared resources.
   if (!(options instanceof Resources)) resources.admit("input", input.length);
   const all = assignments.length === 1 && assignments[0]!.name.toLowerCase() === "all" && assignments[0]!.operation === "set" && assignments[0]!.value === "";
-  const { chunks } = parse(input, resources, all);
+  const { chunks, tags } = parse(input, resources, all);
   resources.admit("retained", assignments.length * 128);
   resources.admit("work", assignments.length * (chunks.length + 1));
   if (all && chunks.some(chunk => !renderingChunks.includes(chunk.type) && !metadataChunks.includes(chunk.type))) throw new Error("PNG all deletion with unqualified chunks is not yet supported");
@@ -436,6 +437,22 @@ export function editPng(input: Uint8Array, assignments: readonly TagAssignment[]
   const replacements = new Map<string, (string | Uint8Array)[]>();
   const removed = new Set<Chunk>();
   for (const [name, ops] of operations) {
+    if (name === "Orientation") {
+      const existing = chunks.filter(chunk => chunk.type === "eXIf");
+      if (existing.length > 1) throw new Error("Multiple EXIF directories not yet supported for writes");
+      const before = tags.find(tag => tag.chunkType === "eXIf" && tag.group === "IFD0" && tag.name === name)?.value;
+      let value = before;
+      for (const op of ops) value = editScalar(value, { ...op, name });
+      if (value === before) continue;
+      const data = rewriteExif(existing[0]?.bytes.subarray(8, -4)
+        ?? new Uint8Array([73,73,42,0,8,0,0,0,0,0,0,0,0,0]),
+      new Map([[0x0112, { value: value ?? "" }]]), resources, false);
+      resources.admit("retained", data.length + 12);
+      resources.admit("work", data.length);
+      replacements.set(name, [pngChunk("eXIf", data, resources.limits.maxOutputBytes, resources.checkBudget)]);
+      for (const chunk of existing) removed.add(chunk);
+      continue;
+    }
     const existing = chunks.filter(chunk => chunk.tag?.name === name && exiftoolRegistry.writeChunks[name]?.includes(chunk.type));
     resources.admit("retained", (existing.length + 1) * 16);
     const values: (string | Uint8Array)[] = [];

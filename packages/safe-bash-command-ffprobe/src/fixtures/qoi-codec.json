@@ -1,0 +1,202 @@
+[
+  {
+    "name": "3/0/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020300fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "3/0/codec",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,codec_long_name",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020300fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "qoi",
+          "codec_long_name": "QOI (Quite OK Image)"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "3/1/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020301fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "3/1/codec",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,codec_long_name",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020301fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "qoi",
+          "codec_long_name": "QOI (Quite OK Image)"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "4/0/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020400ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "4/0/codec",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,codec_long_name",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020400ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "qoi",
+          "codec_long_name": "QOI (Quite OK Image)"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "4/1/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020401ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgba"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "4/1/codec",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,codec_long_name",
+      "-of",
+      "json",
+      "/in.qoi"
+    ],
+    "inputHex": "716f696600000004000000020401ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "qoi",
+          "codec_long_name": "QOI (Quite OK Image)"
+        }
+      ],
+      "stream_groups": []
+    }
+  }
+]

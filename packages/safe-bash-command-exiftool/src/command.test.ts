@@ -1114,7 +1114,7 @@ test("JPEG selected JSON reads JFIF density and unit codes", async () => {
     const bytes = new Uint8Array([255,216,255,224,0,16,74,70,73,70,0,1,1,unit,1,44,0,72,0,0,255,217]);
     await writeFuseFile(fs, "/source.jpg", bytes);
     for (const flags of [[], ["-n"], ["-ResolutionUnit#"]]) {
-      const result = await invoke(["-j", "-s", "-XResolution", "-YResolution", "-ResolutionUnit", ...flags, "source.jpg"], fs);
+      const result = await invoke(["-j", "-s", "-XResolution", "-YResolution", ...(flags.includes("-ResolutionUnit#") ? [] : ["-ResolutionUnit"]), ...flags, "source.jpg"], fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "source.jpg", XResolution: 300, YResolution: 72, ResolutionUnit: flags.length ? unit : description }]);
     }

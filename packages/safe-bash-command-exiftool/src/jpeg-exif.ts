@@ -129,7 +129,8 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           if (type === 5 || type === 10) {
             const numerator = type === 5 ? view.getUint32(p, little) : view.getInt32(p, little);
             const denominator = type === 5 ? view.getUint32(p + 4, little) : view.getInt32(p + 4, little);
-            number = denominator ? numerator / denominator : 0;
+            // ExifTool GetRational64u/GetRational64s retain 10 significant digits.
+            number = denominator ? Number((numerator / denominator).toPrecision(10)) : 0;
           } else if (type === 3) number = view.getUint16(p, little);
           else if (type === 8) number = view.getInt16(p, little);
           else if (type === 4 || type === 13) number = view.getUint32(p, little);

@@ -8,6 +8,8 @@ import { exiftoolRegistry } from "./registry.js";
 import { editScalar, isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
+  /** This selected occurrence bypasses print conversion (-Tag#). */
+  readonly numeric?: boolean;
   readonly id?: number;
   readonly binary?: boolean;
   readonly printValue?: string;

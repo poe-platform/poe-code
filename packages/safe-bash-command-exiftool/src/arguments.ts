@@ -27,7 +27,7 @@ export interface Invocation {
   tagIds?: "decimal" | "hex";
   sort?: boolean;
   fileOrder?: "FileName" | "-FileName";
-  numeric: boolean; readonly valueConvTags: string[]; readonly excludedTags: Set<string>;
+  numeric: boolean; readonly valueConvTags: number[]; readonly excludedTags: Set<string>;
   latin: boolean; long: boolean; json: boolean; csv: boolean; csvDelimiter: string; quoteScalars: boolean; duplicates: boolean; binary: boolean; missing: boolean;
   style: "description" | "short" | "compact" | "values"; overwrite: "backup" | "replace" | "in-place";
   escape: "html" | "xml" | undefined; escapeC: boolean;
@@ -178,7 +178,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const operation = name.endsWith("+") ? "add" : name.endsWith("-") ? "remove" : "set";
     if (operation !== "set") name = name.slice(0, -1);
     const numeric = name.endsWith("#");
-    if (numeric) { if (equals < 0) { valueConvSelector = true; result.valueConvTags.push(name.slice(0, -1).toLowerCase()); } name = name.slice(0, -1); }
+    if (numeric) { if (equals < 0) { valueConvSelector = true; result.valueConvTags.push(result.tags.length); } name = name.slice(0, -1); }
     const known = metadataTagName(name);
     if (equals >= 0) result.assignments.push({ name: known ?? name, operation, value: arg.slice(equals + 1), ...(numeric ? { numeric: true } : {}) });
     else if (selectorName(name)) (result.sources.at(-1)?.tags ?? result.tags).push(selectorName(name)!);

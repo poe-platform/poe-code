@@ -38,8 +38,8 @@ import { filterExtensions } from "./extension-filter.js";
 import { encodeJsonTagValue, renderPresentation, sortTags, tagDescription, textTagId, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
-function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number): MetadataTag[] {
-  resources.admit("work", tags.length + names.length);
+function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = []): MetadataTag[] {
+  resources.admit("work", tags.length + names.length * (valueConvTags.length + 1));
   resources.admit("retained", tags.length * 32);
   const requested = names.length ? names : [...new Set(tags.map(tag => tag.name))];
   const requestedExtent = requested.reduce((sum, name) => sum + name.length + 1, 0);
@@ -51,7 +51,8 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   const values: MetadataTag[] = [];
   const exclusions = [...excluded];
   resources.admit("work", exclusions.reduce((sum, name) => sum + name.length + 1, 0) * tags.length * requested.length);
-  for (const name of requested) {
+  for (const [index, name] of requested.entries()) {
+    const first = values.length;
     const matching = tags.filter(tag => matchesTag(name, tag, resources) && !exclusions.some(exclusion => matchesTag(exclusion, tag, resources)));
     resources.admit("work", matching.length);
     resources.admit("retained", matching.length * 128);
@@ -74,6 +75,10 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
       }
       if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0") chosen = instances.find(tag => tag.group === "IFD0") ?? chosen;
       values.push(chosen);
+    }
+    if (valueConvTags.includes(index)) {
+      resources.admit("retained", (values.length - first) * 512);
+      for (let i = first; i < values.length; i++) values[i] = { ...values[i]!, numeric: true };
     }
   }
   if (listItem !== undefined) {
@@ -142,7 +147,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
   resources.admit("work", tags.length * (invocation.valueConvTags.length + 1) * 64);
   resources.admit("retained", tags.length * 512);
   return tags.map(tag => {
-    if (!invocation.numeric && !invocation.binary && !invocation.valueConvTags.some(selector => matchesTag(selector, tag, resources))) {
+    if (!invocation.numeric && !invocation.binary && !tag.numeric) {
       if (tag.printValue !== undefined) tag = { ...tag, value: tag.printValue };
       else {
         const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
@@ -161,7 +166,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
       if (invocation.separator !== undefined) { joined.raw = new TextEncoder().encode(joined.value); delete joined.listValues; }
       tag = joined;
     }
-    if (invocation.dateFormat !== undefined && !invocation.numeric && !invocation.binary && !invocation.valueConvTags.some(selector => matchesTag(selector, tag, resources)) && (tag.name.includes("Date") || tag.name === "LastPrinted")) {
+    if (invocation.dateFormat !== undefined && !invocation.numeric && !invocation.binary && !tag.numeric && (tag.name.includes("Date") || tag.name === "LastPrinted")) {
       tag = { ...tag, value: formatDate(tag.value, invocation.dateFormat, resources) };
     }
     if (!invocation.escape || invocation.csv || invocation.xml || invocation.html) return tag;
@@ -514,7 +519,7 @@ Limits:
             continue;
           }
           read++;
-          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
+          const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
           sortTags(rawChosen, invocation, resources);
           const chosen = printConverted(rawChosen, invocation, resources);
           if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {
@@ -734,7 +739,7 @@ export function evalSyncExiftool(
       if (invocation.fast === 2 && !png) return undefined;
       const metadata = jpeg ? inspectJpeg(bytes, resources, invocation.composite).tags : png ? inspectPng(bytes, resources, invocation.composite, invocation.fast === 2).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = [...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata];
-      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem);
+      const rawChosen = selected(tags, invocation.tags, invocation.excludedTags, invocation.json ? invocation.groupFamily !== undefined : invocation.duplicates && !invocation.csv, resources, invocation.listItem, invocation.valueConvTags);
       sortTags(rawChosen, invocation, resources);
       const chosen = printConverted(rawChosen, invocation, resources);
       if (invocation.html || invocation.argFormat || invocation.xml || invocation.tab || invocation.tabular || invocation.template !== undefined) {

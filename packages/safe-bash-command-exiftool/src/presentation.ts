@@ -108,13 +108,13 @@ export function renderPresentation(file: string, tags: readonly MetadataTag[], i
     resources.admit("output", extent * 3);
     const lines = tags.map(tag => {
       const group = invocation.groupFamily === 1 ? tag.group + ":" : "";
-      const qualifier = invocation.valueConvTags.includes(tag.name.toLowerCase()) ? "#" : "";
+      const qualifier = tag.numeric ? "#" : "";
       return "-" + group + tag.name + qualifier + "=" + (invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, { ...resources.limits, signal: resources.signal })) + "\n";
     });
     if (invocation.missing) {
-      for (const name of invocation.tags) {
+      for (const [index, name] of invocation.tags.entries()) {
         if (invocation.excludedTags.has(name.toLowerCase()) || tags.some(tag => tag.name === name)) continue;
-        const qualifier = invocation.valueConvTags.includes(name.toLowerCase()) ? "#" : "";
+        const qualifier = invocation.valueConvTags.includes(index) ? "#" : "";
         lines.push("-" + name + qualifier + "=-\n");
       }
     }

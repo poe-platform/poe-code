@@ -47,7 +47,7 @@ for (const [code, label] of [[0, "Grayscale"], [2, "RGB"], [3, "Palette"], [4, "
     header[9] = code;
     bytes.set(pngChunk("IHDR", header), 8);
     for (const [args, value] of [[[], label], [["-n"], code], [["-ColorType#"], code]] as const) {
-      await check(bytes, "image.png", ["-j", "-ColorType", "-ImageWidth", ...args],
+      await check(bytes, "image.png", ["-j", ...(args[0] === "-ColorType#" ? ["-ColorType#"] : ["-ColorType"]), "-ImageWidth", ...(args[0] === "-ColorType#" ? [] : args)],
         '[{\n  "SourceFile": "image.png",\n  "ColorType": ' + JSON.stringify(value) + ',\n  "ImageWidth": 1\n}]\n');
     }
   });

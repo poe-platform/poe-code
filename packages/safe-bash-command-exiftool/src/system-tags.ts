@@ -12,7 +12,7 @@ export function systemTags(file: string, size: number, metadata: readonly Metada
     const slash = file.lastIndexOf("/");
     values.push(["FileName", file.slice(slash + 1), "System"], ["Directory", slash < 0 ? "." : file.slice(0, slash) || "/", "System"]);
   }
-  const numeric = invocation.numeric || invocation.binary || invocation.valueConvTags.includes("filesize");
+  const numeric = invocation.numeric || invocation.binary || invocation.valueConvTags.some(index => invocation.tags[index]?.toLowerCase() === "filesize");
   let formatted = String(size) + " bytes";
   if (size >= 2000) {
     const divisor = size < 2000000 ? 1000 : size < 2000000000 ? 1000000 : 1000000000;

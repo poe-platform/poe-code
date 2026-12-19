@@ -2785,6 +2785,7 @@ export function buildProbeResultFromDoc(
               : undefined,
             channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
             ...(["mp4", "mov", "sln", "wav", "w64", "flac", "ogg"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`
+              || (doc.containerFormat === "matroska" || doc.containerFormat === "webm") && desc?.codecName === "opus"
               ? { channel_layout: stream.channel_layout } : {})
           });
         }

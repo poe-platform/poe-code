@@ -765,6 +765,16 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         break;
       }
     }
+    // RFC 7845 mapping families 0 and 1 establish speaker positions; other
+    // families (including 255) must not acquire a layout from channel count.
+    const head = info.codecPrivate;
+    const opusChannels = head?.[9];
+    const opusMapping = head?.[18];
+    const opusLayout = codecName === "opus" && head && head.length >= 19 &&
+      decodeUtf8(head.subarray(0, 8)) === "OpusHead" && head[8]! <= 15 && channels !== undefined && opusChannels === channels &&
+      (opusMapping === 0 && channels <= 2 || opusMapping === 1 && head.length >= 21 + channels)
+      ? [undefined, "mono", "stereo", "3.0", "quad", "5.0", "5.1", "6.1", "7.1"][channels]
+      : undefined;
     const desc: MediaCodecDescription = {
       formatFourCC,
       codecTagString,
@@ -785,6 +795,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       pixFmt,
       sampleRate,
       channels,
+      ...(opusLayout ? { channelLayout: opusLayout } : {}),
       bitsPerSample: info.bitDepth ?? 16,
       avcC,
       h264Framing: avcC ? "avcc" : undefined,

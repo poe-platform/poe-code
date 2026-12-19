@@ -11,7 +11,7 @@ export function isExrBytes(bytes: Uint8Array): boolean {
     return bytes[0] === 0x76 && bytes[1] === 0x2f && bytes[2] === 0x31 && bytes[3] === 1;
 }
 
-export function* exrHeader(size: number): Reads<{ metadata: ImageMetadata & { magickColorspace?: "RGB" }; channels: Channel[]; compression: number; minY: number; offset: number }> {
+export function* exrHeader(size: number): Reads<{ metadata: ImageMetadata & { magickColorspace?: "RGB" }; channels: Channel[]; compression: number; pixelAspectRatio: number | undefined; minY: number; offset: number }> {
     let offset = 0;
     function* read(length: number): Reads<Uint8Array> {
         if (length < 0 || offset + length > size) throw new Error("Truncated EXR header");
@@ -31,18 +31,22 @@ export function* exrHeader(size: number): Reads<{ metadata: ImageMetadata & { ma
     const signature = yield* read(8), version = new DataView(signature.buffer, signature.byteOffset, 8).getUint32(4, true);
     if (!isExrBytes(signature) || (version & 255) !== 2 || (version & ~0x402) !== 0) throw new Error("Unsupported EXR layout (requires single-part scanlines)");
     let channels: Channel[] | undefined, compression: number | undefined, window: number[] | undefined;
+    let pixelAspectRatio: number | undefined;
     const seen = new Set<string>();
     for (;;) {
         const key = yield* name(); if (!key) break;
         if (seen.has(key)) throw new Error("Duplicate EXR attribute"); seen.add(key);
         const type = yield* name(), lengthBytes = yield* read(4), length = new DataView(lengthBytes.buffer, lengthBytes.byteOffset, 4).getUint32(0, true);
         if (offset + length > size) throw new Error("Truncated EXR attribute");
-        if (key !== "channels" && key !== "compression" && key !== "dataWindow") { offset += length; continue; }
+        if (key !== "channels" && key !== "compression" && key !== "dataWindow" && key !== "pixelAspectRatio") { offset += length; continue; }
         if (length > 65536) throw new Error("Invalid EXR attribute size");
         const bytes = yield* read(length), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         if (key === "compression") {
             if (type !== "compression" || length !== 1 || bytes[0]! > 4) throw new Error("Unsupported EXR compression");
             compression = bytes[0]!;
+        } else if (key === "pixelAspectRatio") {
+            if (type !== "float" || length !== 4) throw new Error("Invalid EXR pixel aspect ratio");
+            pixelAspectRatio = view.getFloat32(0, true);
         } else if (key === "dataWindow") {
             if (type !== "box2i" || length !== 16) throw new Error("Invalid EXR data window");
             window = Array.from({ length: 4 }, (_, i) => view.getInt32(i * 4, true));
@@ -69,7 +73,7 @@ export function* exrHeader(size: number): Reads<{ metadata: ImageMetadata & { ma
     const hasAlpha = channels.some(channel => channel.name === "A");
     // EXR RGB samples are linear; leave them unchanged until an explicit conversion.
     const metadata: ImageMetadata & { magickColorspace?: "RGB" } = { format: "exr", width, height, channels: rgb ? (hasAlpha ? 4 : 3) : (hasAlpha ? 2 : 1), space: rgb ? "srgb" : "b-w", ...(rgb ? { magickColorspace: "RGB", gamma: 1 } : {}), depth: "float", bitsPerSample: channels.some(channel => channel.type !== 1) ? 32 : 16, hasAlpha, density: 72, size };
-    return { metadata, channels, compression, minY: window[1]!, offset };
+    return { metadata, channels, compression, pixelAspectRatio, minY: window[1]!, offset };
 }
 
 export function readExrHeader(bytes: Uint8Array) {

@@ -12004,13 +12004,10 @@ export class Runtime {
     if (operator === "P") {
       const source = shellValueText(value);
       let text = "";
-      for (let index = 0; index < source.length; index++) {
-        const character = source[index]!;
-        if (character !== "\\" || index + 1 === source.length) {
-          text += character;
-          continue;
-        }
-        const escaped = source[++index]!;
+      let start = 0;
+      for (let index = source.indexOf("\\"); index !== -1 && index + 1 < source.length; index = source.indexOf("\\", start)) {
+        text += source.slice(start, index);
+        const escaped = source[index + 1]!;
         // Decode each prompt escape once. Keep dollar quoting for the
         // subsequent expansion parser so escaped substitutions stay literal.
         switch (escaped) {
@@ -12022,7 +12019,9 @@ export class Runtime {
           case "\\": text += "\\"; break;
           default: text += "\\" + escaped;
         }
+        start = index + 2;
       }
+      text = start === 0 ? source : text + source.slice(start);
       const word = parseArithmeticExpansion(text, this.budget.parsing, byteLocale(state.variables), state.depth + (io.parameterDepth ?? 0), io.diagnosticLine ?? 1, state.extensions?.syntax, !!state.extglob);
       const fields = await this.valueWord(word, state, this.parameterOperandIO(word, state, io), false, false, true);
       return concatShellValues(fields, io[valueScope]);

@@ -145,6 +145,12 @@ function extractVideoFramesFromDoc(doc: MediaDocument, maxFrames?: number): {
 
 // --- 1. YUV4MPEG2 (.y4m) ---
 
+const y4mPlanarFormats: Record<string, number> = {
+  "420p9": 60, "420p10": 62, "420p12": 123, "420p14": 125, "420p16": 45,
+  "422p9": 70, "422p10": 64, "422p12": 127, "422p14": 129, "422p16": 47,
+  "444p9": 66, "444p10": 68, "444p12": 131, "444p14": 133, "444p16": 49
+};
+
 export function isY4mSignature(bytes: Uint8Array): boolean {
   if (bytes.byteLength < 10) return false;
   return decodeUtf8(bytes.subarray(0, 10)) === "YUV4MPEG2 ";
@@ -178,18 +184,16 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   const tokens = headerLine.split(/\s+/);
   if (!tokens.some(token => token.startsWith("C"))) {
     const chroma = tokens.find(token => token.startsWith("XYSCSS="))?.slice(7);
-    if (chroma === "422" || chroma === "444") {
-      tokens.push(`C${chroma}`);
-    }
+    // Match high-depth prefixes first. FFmpeg omits legacy 422P10, so it falls back to 422.
+    const legacyFormat = [...Object.keys(y4mPlanarFormats).filter(name => name !== "422p10"), "422", "444"]
+      .find(name => chroma?.startsWith(name.toUpperCase()));
+    if (legacyFormat !== undefined) tokens.push(`C${legacyFormat}`);
   }
   for (const token of tokens) {
     if (token.startsWith("C") && ![
       "420", "420jpeg", "420mpeg2", "420paldv", "422", "444", "411", "444alpha", "mono",
-      "420p9", "420p10", "420p12", "420p14", "420p16",
-      "422p9", "422p10", "422p12", "422p14", "422p16",
-      "444p9", "444p10", "444p12", "444p14", "444p16",
       "mono9", "mono10", "mono12", "mono16"
-    ].includes(token.slice(1))) {
+    ].includes(token.slice(1)) && !Object.hasOwn(y4mPlanarFormats, token.slice(1))) {
       throw new Error("YUV4MPEG stream contains an unknown pixel format");
     }
     if (token.startsWith("W")) width = parseInt(token.slice(1), 10);
@@ -204,17 +208,21 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     else if (token === "Cmono") { pixFmt = "gray"; format = 8; }
     else if (token === "C422") { pixFmt = "yuv422p"; format = 4; }
     else if (token === "C444") { pixFmt = "yuv444p"; format = 5; }
-    else if (["C420p10", "C420p12", "C422p10", "C444p10", "C444p12", "C444p16"].includes(token)) {
+    else if (token.startsWith("C") && Object.hasOwn(y4mPlanarFormats, token.slice(1))) {
       pixFmt = `yuv${token.slice(1)}le`;
-      format = ({ C420p10: 62, C420p12: 123, C422p10: 64, C444p10: 68, C444p12: 131, C444p16: 49 } as Record<string, number>)[token]!;
+      format = y4mPlanarFormats[token.slice(1)]!;
       sampleBytes = 2;
     }
     else if (token === "XCOLORRANGE=FULL") colorRange = "pc";
     else if (token === "XCOLORRANGE=LIMITED") colorRange = "tv";
     else if (token.startsWith("F")) {
       const [n, d] = token.slice(1).split(":");
-      fpsNum = parseInt(n ?? "25", 10) || 25;
-      fpsDen = parseInt(d ?? "1", 10) || 1;
+      fpsNum = parseInt(n ?? "25", 10);
+      fpsDen = parseInt(d ?? "1", 10);
+      if (!(fpsNum > 0 && fpsDen > 0)) {
+        fpsNum = 25;
+        fpsDen = 1;
+      }
     } else if (token.startsWith("A")) {
       const [n, d] = token.slice(1).split(":");
       const numerator = Number(n);

@@ -274,7 +274,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           if (mode === 'frames') continue;
         }
         // Samples at the edit's end (including the terminal clear cue) are not packets.
-        if (type === 'subtitle' && result.value && sample.pts >= trackDuration) continue;
+        if (mode !== 'streams' && type === 'subtitle' && result.value && sample.pts >= trackDuration) continue;
         const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, audioMediaStart - rawSample.pts);
         if (mode === 'frames' && skipTicks) {
           sample.pts += skipTicks;

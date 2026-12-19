@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
-import { parseMp4, probeMp4, scanMp4Packets, serializeSubtitleDocument } from './index.js';
+import { parseMp4, probeMp4, probeMp4Source, scanMp4Packets, serializeSubtitleDocument } from './index.js';
 import oracle from './fixtures/subtitle-packets.json' with { type: 'json' };
 
 // PyAV/libavformat authored and independently demuxed these native tx3g files.
@@ -39,4 +39,16 @@ it('keeps styled subtitle decoding separate from packet probing', () => {
   const bytes = readFileSync(new URL('./fixtures/subtitle-style-zero.mp4', import.meta.url));
   assert.equal(new TextDecoder().decode(serializeSubtitleDocument(parseMp4(bytes), 'srt')),
     '1\n00:00:00,000 --> 00:00:00,500\nDraft <i>Café</i>\n\n');
+});
+
+for (const fixture of oracle) it(`retains encoded stream totals outside the packet edit: ${fixture.name}`, async () => {
+  const bytes = readFileSync(new URL(`./fixtures/subtitle-${fixture.name}.mp4`, import.meta.url));
+  const probe = await probeMp4Source({ size: bytes.length, async read(offset, length) {
+    return bytes.subarray(offset, offset + length);
+  } });
+  const streams = [];
+  for await (const stream of probe.streams) streams.push(stream);
+  const expected = probeMp4(bytes).streams[0]!;
+  assert.equal(streams[0]!.bit_rate, expected.bit_rate);
+  assert.equal(streams[0]!.nb_frames, expected.nb_frames);
 });

@@ -25,9 +25,9 @@ for (const { name, inputHex, formats } of fixtures) {
 
 it("enforces pixel, cumulative memory, frame and CPU limits for mixed DIB/PNG entries", () => {
   const bytes = Buffer.from(fixtures[1]!.inputHex, "hex");
-  for (const limits of [{ maxPixelsPerFrame: 63 }, { maxMemoryBytes: 319 }, { maxFrames: 1 }, { maxCpuMs: -1 }]) {
+  for (const limits of [{ maxPixelsPerFrame: 63 }, { maxMemoryBytes: 453 }, { maxFrames: 1 }, { maxCpuMs: -1 }]) {
     assert.throws(() => icoAst().parse(bytes, { budget: new MediaBudgetTracker(limits) }),
       { name: "MediaLimitExceededError", limitName: Object.keys(limits)[0] });
   }
-  assert.equal(icoAst().parse(bytes, { budget: new MediaBudgetTracker({ maxPixelsPerFrame: 64, maxMemoryBytes: 320, maxFrames: 2 }) }).tracks.length, 2);
+  assert.equal(icoAst().parse(bytes, { budget: new MediaBudgetTracker({ maxPixelsPerFrame: 64, maxMemoryBytes: 454, maxFrames: 2 }) }).tracks.length, 2);
 });

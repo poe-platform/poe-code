@@ -26,15 +26,32 @@ export function icoAst(): MediaAstPlugin {
         budget?.allocateMemory(width * height * 4);
         const image = decodeImage(bytes, { page });
         const entry = 6 + page * 16, offset = view.getUint32(entry + 12, true);
-        const packet = bytes.subarray(offset, offset + view.getUint32(entry + 8, true));
+        let packet = bytes.subarray(offset, offset + view.getUint32(entry + 8, true));
         const codecName = packet[0] === 137 ? "png" : "bmp";
         const pixFmt = codecName === "png" ? pngPixelFormat(packet) ?? "rgba"
           : view.getUint16(offset + 14, true) === 32 ? "bgra" : "rgba";
+        if (codecName === "bmp") {
+          budget?.allocateMemory(14 + packet.length);
+          const bitmap = new Uint8Array(14 + packet.length);
+          const header = new DataView(bitmap.buffer);
+          bitmap.set(packet, 14);
+          header.setUint16(0, 0x4d42, true);
+          header.setUint32(2, bitmap.length, true);
+          const bits = header.getUint16(28, true);
+          let colors = header.getUint32(46, true) || bytes[entry + 2]!;
+          if (bits <= 8 && colors === 0) {
+            colors = 1 << bits;
+            header.setUint32(46, colors, true);
+          }
+          header.setUint32(10, 54 + colors * 4, true);
+          header.setInt32(22, header.getInt32(22, true) / 2, true);
+          packet = bitmap;
+        }
         tracks.push({ id: page + 1, type: "video", handlerType: "vide", timescale: 25, duration: 1,
           language: "und", enabled: true, width, height,
           codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt }],
           samples: [{ data: packet, dts: 0, pts: 0, cts: 0, duration: 1, size: packet.length,
-            ...(codecName === "png" ? { offset } : {}),
+            offset: codecName === "png" ? offset : -1,
             isKeyframe: true, sampleDescriptionIndex: 1 }],
           decodedVideoFrames: [{ width, height, data: image.data, ptsSeconds: 0, durationSeconds: 0.04, keyframe: true }]
         });

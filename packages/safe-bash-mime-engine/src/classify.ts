@@ -137,6 +137,19 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       yield result(`${description} ${bytes[2] === 1 ? "RLE compressed" : "uncompressed"}`, "image/x-pcx");
     }
     if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
+    if (bytes.length >= 22 && ascii(bytes, 0, 4) === "8BPS" && [1, 2].includes(view.getUint16(4)) && view.getUint32(18) > 0) {
+      const channels = view.getUint16(12);
+      let description = `Adobe Photoshop Image${view.getUint16(4) === 2 ? " (PSB)" : ""}, ${view.getUint32(18)} x ${view.getUint32(14)}`;
+      if (bytes.length >= 26) {
+        const mode = view.getUint16(24);
+        const colors: Record<number, string> = { 0: "bitmap", 1: "grayscale", 2: "indexed", 3: "RGB", 4: "CMYK", 7: "multichannel", 8: "duotone", 9: "lab" };
+        if (colors[mode]) description += `, ${colors[mode]}`;
+        if (mode === 1 && channels === 2) description += " with alpha";
+        if (mode === 3 && channels === 4 || mode === 4 && channels === 5) description += "A";
+      }
+      if (bytes.length >= 24) description += `, ${channels > 1 ? `${channels}x ` : ""}${view.getUint16(22)}-bit channel${channels > 1 ? "s" : ""}`;
+      yield result(description, "image/vnd.adobe.photoshop");
+    }
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");
     if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) yield result("RIFF WAVE audio", "audio/x-wav");

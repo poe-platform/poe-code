@@ -149,6 +149,17 @@ export interface HereDocument {
 }
 
 const hereDocumentSyntax = new WeakMap<HereDocument, CapturedShellSyntax>();
+const parsedDocuments = new WeakMap<HereDocument, {
+  body: string;
+  depth: number;
+  byteSource: boolean | undefined;
+  line: number;
+  byteLocale: boolean;
+  syntax: CapturedShellSyntax;
+  extglob: boolean;
+  maxSyntaxDepth: number;
+  steps: { word: Word | undefined; units: number }[];
+}>();
 
 export class HereDocumentSyntaxError extends Error {
   constructor(readonly diagnostic: string) { super(diagnostic); }
@@ -2139,7 +2150,41 @@ export function hereDocumentWords(document: HereDocument, line: number, byteLoca
     }
     budget.admit(2);
     yield { offset: document.offset, parts: [{ kind: "text", value: document.body.slice(start), quoted: true, ...(document.byteSource ? { byteValue: shellValueFromBytes(latin1Bytes(document.body.slice(start))) } : {}) }] };
-  } else { budget.admit(); yield* new Lexer(budget, document.body, document.depth, warnings, line - 1, byteLocale, line, false, undefined, 0, false, values, document.byteSource, captured, undefined, extglob).documentWords(); }
+  } else {
+    const cached = parsedDocuments.get(document);
+    if (cached && cached.body === document.body && cached.depth === document.depth && cached.byteSource === document.byteSource
+      && cached.line === line && cached.byteLocale === byteLocale && cached.syntax === captured && cached.extglob === extglob
+      && cached.maxSyntaxDepth === budget.maxSyntaxDepth) {
+      for (const step of cached.steps) {
+        budget.admit(step.units);
+        if (step.word) yield step.word;
+      }
+      return;
+    }
+    const entry: NonNullable<typeof cached> = {
+      body: document.body, depth: document.depth, byteSource: document.byteSource,
+      line, byteLocale, syntax: captured, extglob, maxSyntaxDepth: budget.maxSyntaxDepth,
+      steps: [],
+    };
+    let reusable = true;
+    let before = budget.admittedUnits;
+    let warningStart = warnings.length;
+    budget.admit();
+    const words = new Lexer(budget, document.body, document.depth, warnings, line - 1, byteLocale, line, false, undefined, 0, false, values, document.byteSource, captured, undefined, extglob).documentWords();
+    while (true) {
+      const next = words.next();
+      if (warnings.length !== warningStart) reusable = false;
+      if (reusable) entry.steps.push({ word: next.done ? undefined : next.value, units: budget.admittedUnits - before });
+      if (next.done) break;
+      yield next.value;
+      // Evaluation between yields can parse more syntax and consume warnings.
+      before = budget.admittedUnits;
+      warningStart = warnings.length;
+    }
+    // Keep warning-producing documents on the lazy parser path: a parse limit
+    // may fail within a word after its warning has already been emitted.
+    if (reusable) parsedDocuments.set(document, entry);
+  }
   })();
 }
 

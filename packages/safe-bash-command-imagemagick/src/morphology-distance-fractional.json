@@ -1,0 +1,80 @@
+{
+  "oracle": "ImageMagick 7.1.2-35 Q16-HDRI; 16-bit MSB RGBA",
+  "fixtures": {
+    "minimal": "50370a574944544820320a48454947485420320a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520affffffff000000ffffffffffffffffff",
+    "corners": "50370a574944544820350a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a0000ffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffff",
+    "reversed": "50370a574944544820350a48454947485420330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520affff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000ffffffffffff"
+  },
+  "cases": [
+    {
+      "name": "minimal/fraction/0.5",
+      "fixture": "minimal",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,0.5",
+      "expected": "000100010001ffff000000000000ffff000100010001ffff000100010001ffff"
+    },
+    {
+      "name": "minimal/fraction/100",
+      "fixture": "minimal",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,100",
+      "expected": "006400640064ffff000000000000ffff00c800c800c8ffff006400640064ffff"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,100/RGB",
+      "fixture": "corners",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,100",
+      "expected": "00000258012cffff006401f400c8000000c801900064ffff012c012c00c8ffff019000c8012cffff006401f400c8ffff00c801900064ffff012c012c0000ffff019000c80064ffff01f4006400c8ffff00c80190012cffff012c012c00c8ffff019000c80064ffff01f4006400c8ffff02580000012cffff"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,100/A",
+      "fixture": "corners",
+      "channel": "A",
+      "kernel": "Manhattan:1,100",
+      "expected": "0000ffffffff0064ffffffffffff0000ffffffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffff000000c8ffffffffffff012cffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff012cffffffffffff0190ffff0000ffff01f4"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,0.5/RGB",
+      "fixture": "corners",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,0.5",
+      "expected": "000000030002ffff0001000300010000000100020001ffff000200020001ffff000200010002ffff000100030001ffff000100020001ffff000200020000ffff000200010001ffff000300010001ffff000100020002ffff000200020001ffff000200010001ffff000300010001ffff000300000002ffff"
+    },
+    {
+      "name": "distance/corners/Manhattan:1,0.5/A",
+      "fixture": "corners",
+      "channel": "A",
+      "kernel": "Manhattan:1,0.5",
+      "expected": "0000ffffffff0001ffffffffffff0000ffffffffffff0001ffffffffffff0001ffffffffffff0002ffffffffffff0001ffffffffffff0001ffffffff00000001ffffffffffff0002ffffffffffff0002ffffffffffff0002ffffffffffff0001ffffffffffff0002ffffffffffff0002ffff0000ffff0003"
+    },
+    {
+      "name": "distance/reversed/Manhattan:1,100/RGB",
+      "fixture": "reversed",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,100",
+      "expected": "02580000012cffff01f4006400c8ffff019000c80064ffff012c012c00c8ffff00c80190012cffff01f4006400c8ffff019000c80064ffff012c012c0000ffff00c801900064ffff006401f400c8ffff019000c8012cffff012c012c00c8ffff00c801900064ffff006401f400c8000000000258012cffff"
+    },
+    {
+      "name": "distance/reversed/Manhattan:1,100/A",
+      "fixture": "reversed",
+      "channel": "A",
+      "kernel": "Manhattan:1,100",
+      "expected": "ffff0000ffff01f4ffffffffffff0190ffffffffffff012cffffffffffff00c8ffffffffffff012cffffffffffff0190ffffffffffff012cffffffff000000c8ffffffffffff0064ffffffffffff00c8ffffffffffff012cffffffffffff00c8ffffffffffff0064ffffffffffff00000000ffffffff0064"
+    },
+    {
+      "name": "distance/reversed/Manhattan:1,0.5/RGB",
+      "fixture": "reversed",
+      "channel": "RGB",
+      "kernel": "Manhattan:1,0.5",
+      "expected": "000300000002ffff000300010001ffff000200010001ffff000200020001ffff000100020002ffff000300010001ffff000200010001ffff000200020000ffff000100020001ffff000100030001ffff000200010002ffff000200020001ffff000100020001ffff0001000300010000000000030002ffff"
+    },
+    {
+      "name": "distance/reversed/Manhattan:1,0.5/A",
+      "fixture": "reversed",
+      "channel": "A",
+      "kernel": "Manhattan:1,0.5",
+      "expected": "ffff0000ffff0003ffffffffffff0002ffffffffffff0002ffffffffffff0001ffffffffffff0002ffffffffffff0002ffffffffffff0002ffffffff00000001ffffffffffff0001ffffffffffff0001ffffffffffff0002ffffffffffff0001ffffffffffff0001ffffffffffff00000000ffffffff0001"
+    }
+  ]
+}

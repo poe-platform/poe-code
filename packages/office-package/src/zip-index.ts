@@ -42,12 +42,17 @@ export class ZipDirectoryIndex {
     this.remember(position, bytes);
   }
 
-  private async header(position: number): Promise<DataView> {
+  private async header(position: number, readOnlyBranch = false): Promise<DataView> {
     this.options.signal?.throwIfAborted();
     const cached = this.headers.get(position);
     if (cached) {
       this.headers.delete(position);
       this.headers.set(position, cached);
+      // Traversal never mutates branches; leaves and caller headers stay isolated.
+      if (readOnlyBranch) {
+        const view = new DataView(cached.buffer, cached.byteOffset, cached.byteLength);
+        if (view.getInt32(0, true) >= 0) return view;
+      }
       return new DataView(cached.slice().buffer);
     }
     const bytes = new Uint8Array(await this.storage.read(position, 32));
@@ -80,7 +85,7 @@ export class ZipDirectoryIndex {
     this.options.signal?.throwIfAborted();
     let position = this.root;
     while (position) {
-      const header = await this.header(position);
+      const header = await this.header(position, true);
       const bit = header.getFloat64(24, true);
       if (header.getInt32(0, true) < 0) return {position, header};
       position = header.getFloat64(this.bit(key, bit) ? 16 : 8, true);
@@ -126,7 +131,7 @@ export class ZipDirectoryIndex {
     if (!existing) {this.root = position; return;}
     let child = this.root, parent = 0, slot = 0;
     while (child) {
-      const node = await this.header(child);
+      const node = await this.header(child, true);
       const bit = node.getFloat64(24, true);
       if (node.getInt32(0, true) < 0 || bit >= different) break;
       parent = child;

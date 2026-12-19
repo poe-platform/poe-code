@@ -184,3 +184,92 @@ it("checks cancellation even when the header is cached", async () => {
   expect(read).not.toHaveBeenCalled();
   expect(write).toHaveBeenCalledTimes(1);
 });
+
+it("copies only returned leaves during cached branch traversal and keeps caller headers isolated", async () => {
+  const bytes = new Uint8Array(16384);
+  let end = 8;
+  const read = vi.fn(async (position: number, length: number) => bytes.subarray(position, position + length));
+  const index = new ZipDirectoryIndex({
+    allocate(length) {const position = end; end += length; return position;},
+    read,
+    async write(position, chunk) {bytes.set(chunk, position);}
+  });
+  const keys = ["", "a", "ab", "a\0", "é", "😀"];
+  for (const [value, key] of keys.entries()) await index.set(key, value);
+  read.mockClear();
+  const slice = vi.spyOn(Uint8Array.prototype, "slice");
+  let copies: number;
+  try {
+    for (const [value, key] of keys.entries()) expect(await index.get(key)).toBe(value);
+    copies = slice.mock.calls.length;
+  } finally {
+    slice.mockRestore();
+  }
+  expect(copies).toBe(keys.length);
+  expect(read.mock.calls.every(([, length]) => length !== 32)).toBe(true);
+
+  const root = index["root"];
+  const branch = await index["header"](root);
+  branch.setFloat64(8, 0, true);
+  branch.setFloat64(16, 0, true);
+  const leaves = await Promise.all([index["leaf"]("ab"), index["leaf"]("ab")]);
+  leaves[0]!.header.setFloat64(8, 999, true);
+  expect(leaves[1]!.header.getFloat64(8, true)).toBe(2);
+  expect(await index.get("ab")).toBe(2);
+  await index.set("ab", 42);
+  expect(await index.get("ab")).toBe(42);
+  expect(leaves[1]!.header.getFloat64(8, true)).toBe(2);
+});
+
+it("refreshes traversed branches without exceeding the cache bound or borrowing storage buffers", async () => {
+  const bytes = new Uint8Array(32768), response = new Uint8Array(4096);
+  let end = 8;
+  const read = vi.fn(async (position: number, length: number) => {
+    response.fill(255);
+    response.set(bytes.subarray(position, position + length), 7);
+    return response.subarray(7, 7 + length);
+  });
+  const index = new ZipDirectoryIndex({
+    allocate(length) {const position = end; end += length; return position;},
+    read,
+    async write(position, chunk) {bytes.set(chunk, position);}
+  });
+  for (let i = 0; i < 150; i++) await index.set(`prefix-${i}`, i);
+  const root = index["root"];
+  await index["header"](root);
+  for (const position of [...index["headers"].keys()]) if (position !== root) await index["header"](position);
+  expect(index["headers"].keys().next().value).toBe(root);
+  read.mockClear();
+  expect(await index.get("prefix-0")).toBe(0);
+  expect(read.mock.calls.some(([position]) => position === root)).toBe(false);
+  expect(index["headers"].has(root)).toBe(true);
+  for (let i = 0; i < 150; i++) {
+    expect(await index.get(`prefix-${i}`)).toBe(i);
+    expect(index["headers"].size).toBeLessThanOrEqual(128);
+  }
+  const leaf = (await index["leaf"]("prefix-0"))!;
+  index["headers"].clear();
+  const uncached = (await index["leaf"]("prefix-0"))!;
+  response.fill(255);
+  expect(uncached.header.getFloat64(8, true)).toBe(0);
+  uncached.header.setFloat64(8, 999, true);
+  expect((await index["header"](leaf.position)).getFloat64(8, true)).toBe(0);
+});
+
+it("checks cancellation between cached branch visits", async () => {
+  const bytes = new Uint8Array(1024), controller = new AbortController();
+  let end = 8;
+  const read = vi.fn(async (position: number, length: number) => bytes.subarray(position, position + length));
+  const index = new ZipDirectoryIndex({
+    allocate(length) {const position = end; end += length; return position;},
+    read,
+    async write(position, chunk) {bytes.set(chunk, position);}
+  }, {signal: controller.signal});
+  await index.set("a", 1);
+  await index.set("b", 2);
+  read.mockClear();
+  const pending = index.get("a");
+  controller.abort(new Error("stop traversal"));
+  await expect(pending).rejects.toThrow("stop traversal");
+  expect(read).not.toHaveBeenCalled();
+});

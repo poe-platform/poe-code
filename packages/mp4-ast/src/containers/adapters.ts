@@ -748,6 +748,8 @@ export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   } else if (options.decodeAudio !== false && bitsPerSample !== 0) {
     // Preserve precision for signed PCM32 and 64-bit samples.
     const SampleArray = bitsPerSample === 64 || (formatTag === 1 || formatTag === 0xfffe) && bitsPerSample === 32 ? Float64Array : Float32Array;
+    const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+    budget.allocateMemory(totalPcmSamples * channels * SampleArray.BYTES_PER_ELEMENT);
     const channelData = Array.from({ length: channels }, () => new SampleArray(totalPcmSamples));
     const integer64 = bitsPerSample === 64 && formatTag !== 3 ? new DataView(new ArrayBuffer(8)) : undefined;
     let frameStart = 0;

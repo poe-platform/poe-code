@@ -1,3 +1,4 @@
+import { graphvizColor } from "./colors.js";
 import { decoration } from "./decorate.js";
 import { graphOutputSize } from "./output-size.js";
 import { formatNumber as f } from "./numbers.js";
@@ -158,7 +159,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
   if (layout.attributes.bgcolor)
     append(
       hyperlink(
-        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(layout.attributes.bgcolor)}"/>`,
+        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor))}"/>`,
         layout.attributes
       )
     );

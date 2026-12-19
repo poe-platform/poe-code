@@ -43,7 +43,9 @@ a Graphviz executable, DOM, or network access. SVG optimization bundles the SVGO
 browser runtime, retains the 256-level XML nesting limit, and does not expand DTD entities. This private
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
-attributes or `layoutGraph` options to customize their appearance. Reopening a named
+attributes or `layoutGraph` options to customize their appearance. Graph background
+`bgcolor` names use Graphviz’s default X11 colors (for example, `green` is
+`#00ff00`); literal RGB values and transparent backgrounds are preserved. Reopening a named
 subgraph retains its defaults, attributes and combined node membership; anonymous
 subgraphs keep independent scopes. Comma-separated node lists retain ports and
 shared attributes: `a,b -> c,d` creates all four edges. Semicolons separate

@@ -20,6 +20,8 @@ shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
 color management, FreeType, and a fallback font. HEIC encoding uses 8-bit output.
+Use `-define heic:chroma=444` for full HEIC/AVIF color resolution, or
+`-define heic:chroma=420` for subsampled color.
 Ghostscript 10.08.1 renders PDF pages inside the same Wasm module, including page
 selection and density settings. Host executables are never launched.
 

@@ -54,10 +54,10 @@
     "sha256": "b92beb6b53c346db9a8fae968d686ab706240099cdd5aff87777362d668b0de7"
   },
   {
-    "directory": "kvazaar-2.3.1",
-    "url": "https://github.com/ultravideo/kvazaar/releases/download/v2.3.1/kvazaar-2.3.1.tar.xz",
-    "archive": "kvazaar-2.3.1.tar.xz",
-    "sha256": "ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd"
+    "directory": "kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73",
+    "url": "https://codeload.github.com/ultravideo/kvazaar/tar.gz/96aa3ed05a9a86b422d307b8618c91d12919bc73",
+    "archive": "kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73.tar.gz",
+    "sha256": "b460062a061eed28b4c5919ceef58fed7a3f12c7c80cf336ea4d6e23e3ae22ef"
   },
   {
     "directory": "libaom-3.12.1",

@@ -24,6 +24,8 @@ for (const [name, flags] of [
 }
 run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
   fileURLToPath(new URL('../../image-ast/scripts/heif/c-api-only.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', join(root, 'libheif-1.23.7'), '-p1', '-i',
+  fileURLToPath(new URL('../../image-ast/scripts/heif/kvazaar-chroma.patch', import.meta.url))]);
 for (const [name, flags] of [
   ['libxml2-2.15.4', ['-DLIBXML2_WITH_PYTHON=OFF', '-DLIBXML2_WITH_PROGRAMS=OFF', '-DLIBXML2_WITH_TESTS=OFF', '-DLIBXML2_WITH_ICONV=OFF', '-DLIBXML2_WITH_THREADS=OFF', '-DLIBXML2_WITH_HTTP=OFF']],
   ['libdeflate-1.25', ['-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF', '-DLIBDEFLATE_BUILD_TESTS=OFF']],
@@ -31,7 +33,7 @@ for (const [name, flags] of [
   ['openexr-3.5.5', ['-DBUILD_TESTING=OFF', '-DOPENEXR_BUILD_TOOLS=OFF', '-DOPENEXR_BUILD_EXAMPLES=OFF', '-DOPENEXR_ENABLE_THREADING=OFF', '-DOPENEXR_INSTALL_TOOLS=OFF', '-DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON']],
   ['tiff-4.7.1', ['-Dtiff-tools=OFF', '-Dtiff-tests=OFF', '-Dtiff-contrib=OFF', '-Dtiff-docs=OFF', '-Dlzma=OFF', '-Dzstd=OFF', '-Dwebp=OFF', '-Djbig=OFF', '-Dlerc=OFF', '-Dlibdeflate=OFF']],
   ['libde265-1.0.16', ['-DENABLE_SDL=OFF', '-DENABLE_DECODER=OFF', '-DENABLE_ENCODER=OFF']],
-  ['kvazaar-2.3.1', ['-DBUILD_TESTS=OFF', '-DCMAKE_C_FLAGS=-DKVZ_NO_SIMD', '-DCMAKE_HAVE_LIBC_PTHREAD=1', '-DLINUX=ON']],
+  ['kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73', ['-DBUILD_TESTS=OFF', '-DBUILD_KVAZAAR_BINARY=OFF', '-DKVZ_BIT_DEPTHS=8', '-DCMAKE_C_FLAGS=-DKVZ_NO_SIMD', '-DCMAKE_HAVE_LIBC_PTHREAD=1', '-DLINUX=ON']],
   ['libaom-3.12.1', ['-DAOM_TARGET_CPU=generic', '-DENABLE_DOCS=OFF', '-DENABLE_EXAMPLES=OFF', '-DENABLE_TESTS=OFF', '-DENABLE_TOOLS=OFF', '-DCONFIG_MULTITHREAD=0', '-DCONFIG_RUNTIME_CPU_DETECT=0', '-DCONFIG_WEBM_IO=0']],
   ['libheif-1.23.7', ['-DWITH_LIBDE265=ON', '-DWITH_KVAZAAR=ON', '-DWITH_AOM_DECODER=ON', '-DWITH_AOM_ENCODER=ON', '-DWITH_X265=OFF', '-DWITH_X264=OFF', '-DWITH_OpenH264_DECODER=OFF', '-DWITH_EXAMPLES=OFF', '-DWITH_GDK_PIXBUF=OFF', '-DWITH_LIBSHARPYUV=OFF', '-DENABLE_PLUGIN_LOADING=OFF', '-DENABLE_MULTITHREADING_SUPPORT=OFF', '-DENABLE_PARALLEL_TILE_DECODING=OFF', '-DENABLE_EXPERIMENTAL_MINI_FORMAT=ON', '-DBUILD_TESTING=OFF']],
 ]) {
@@ -108,7 +110,7 @@ const licenses = ['ImageMagick-7.1.2-38/LICENSE', 'ghostscript-10.08.1/LICENSE',
   'libxml2-2.15.4/Copyright', 'openexr-3.5.5/LICENSE.md', 'Imath-3.2.3/LICENSE.md', 'libdeflate-1.25/COPYING',
   'zlib-1.3.1/README', 'libpng-1.6.53/LICENSE', 'jpeg-9f/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'lcms2-2.17/LICENSE', 'libwebp-1.6.0/COPYING',
-  'tiff-4.7.1/LICENSE.md', 'libheif-1.23.7/COPYING', 'libde265-1.0.16/COPYING', 'kvazaar-2.3.1/LICENSE', 'libaom-3.12.1/LICENSE', 'libaom-3.12.1/PATENTS'];
+  'tiff-4.7.1/LICENSE.md', 'libheif-1.23.7/COPYING', 'libde265-1.0.16/COPYING', 'kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73/LICENSE', 'libaom-3.12.1/LICENSE', 'libaom-3.12.1/PATENTS'];
 const notices = await Promise.all(licenses.map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
 notices.push(await readFile(new URL('../../safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt', import.meta.url), 'utf8'));

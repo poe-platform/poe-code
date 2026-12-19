@@ -10778,11 +10778,17 @@ export class Runtime {
         if (enabled.has("f")) {
           let status = 0;
           if (!declarationArgs.length) {
-            for (const name of [...state.exportedFunctions ?? []].sort()) {
-              const body = state.functions.get(name);
-              if (!body) continue;
-              await writeText(stdout, functionDisplay(name, body));
-              await writeText(stdout, `declare -fx ${name}\n`);
+            const output = this.bufferedFileOutput(context);
+            try {
+              for (const name of [...state.exportedFunctions ?? []].sort()) {
+                this.signal.throwIfAborted();
+                const body = state.functions.get(name);
+                if (!body) continue;
+                await writeText(output ?? stdout, functionDisplay(name, body));
+                await writeText(output ?? stdout, `declare -fx ${name}\n`);
+              }
+            } finally {
+              if (!this.signal.aborted) await output?.flush();
             }
           }
           for (const name of declarationArgs) {
@@ -10856,25 +10862,30 @@ export class Runtime {
           }
         }
         if (functionReadonly) {
-          let status = 0;
-          const names = declarationArgs.length ? declarationArgs : [...state.readonlyFunctions ?? []].sort();
-          for (const name of names) {
-            this.signal.throwIfAborted();
-            const body = state.functions.get(name);
-            if (!body) {
-              await this.diagnostic(context, `readonly: ${name}: not a function`);
-              status = 1;
-              continue;
+          const output = !declarationArgs.length ? this.bufferedFileOutput(context) : undefined;
+          try {
+            let status = 0;
+            const names = declarationArgs.length ? declarationArgs : [...state.readonlyFunctions ?? []].sort();
+            for (const name of names) {
+              this.signal.throwIfAborted();
+              const body = state.functions.get(name);
+              if (!body) {
+                await this.diagnostic(context, `readonly: ${name}: not a function`);
+                status = 1;
+                continue;
+              }
+              if (!declarationArgs.length) {
+                await writeText(output ?? stdout, functionDisplay(name, body));
+                await writeText(output ?? stdout, `declare -fr ${name}\n`);
+              } else {
+                state.readonlyFunctions ??= new Set();
+                state.readonlyFunctions.add(name);
+              }
             }
-            if (!declarationArgs.length) {
-              await writeText(stdout, functionDisplay(name, body));
-              await writeText(stdout, `declare -fr ${name}\n`);
-            } else {
-              state.readonlyFunctions ??= new Set();
-              state.readonlyFunctions.add(name);
-            }
+            return status;
+          } finally {
+            if (!this.signal.aborted) await output?.flush();
           }
-          return status;
         }
       }
       const inheritLocal = enabled.has("I") || !!state.localvar_inherit;

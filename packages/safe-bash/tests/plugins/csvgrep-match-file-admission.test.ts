@@ -40,7 +40,7 @@ test("bundled csvgrep preserves match-file failures through command substitution
     { code: 0, out: "x\nb\n", err: "" });
   const invalid = await shell.exec("csvgrep -cmissing -r'(' /input");
   assert.deepEqual({ code: invalid.exitCode, out: invalid.stdout, err: invalid.stderr },
-    { code: 1, out: "", err: "error: Column missing does not exist\n" });
+    { code: 1, out: "", err: "error: ColumnIdentifierError: Column 'missing' is invalid. It is neither an integer nor a column name. Column names are: 'x'\n" });
   assert.deepEqual(await readFuseFile(fs, "/input"), input);
   assert.deepEqual(await readFuseFile(fs, "/matches"), matches);
 });

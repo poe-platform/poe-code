@@ -36,6 +36,6 @@ test("published csvgrep ranges filter redirected rows and reject invalid endpoin
   const invalid = await shell.exec("csvgrep -c 1:3 -m a /input");
   assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout, "");
-  assert.equal(invalid.stderr, "error: Column 3 does not exist\n");
+  assert.equal(invalid.stderr, "error: ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n");
   assert.deepEqual(await readFuseFile(fs, "/input"), input);
 });

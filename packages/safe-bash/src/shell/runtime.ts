@@ -9539,10 +9539,10 @@ export class Runtime {
       if (special) throw new FatalCommandFailure(diagnostic, 1);
       throw new CommandFailure(diagnostic, error instanceof CommandFailure ? error.status : 1);
     } finally { if (relativeSource) await relativeSource.release(); }
-    const positional = state.positional;
+    const monitor = stateMonitor(state);
+    const positional = (monitor?.raw ?? state).positional;
     const positionalOffset = state.positionalOffset ?? 0;
     const sourceDepth = state.sourceDepth ?? 0;
-    const monitor = stateMonitor(state);
     const restoration = monitor?.restoration(true);
     let savedPositionals: ValueStore | undefined;
     try {

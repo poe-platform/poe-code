@@ -89,11 +89,18 @@ for (const [tag, change] of changes) {
       if (exifPrintConversions[name] && !change.numeric) {
         value = Object.entries(exifPrintConversions[name]).find(([, label]) => label.toLowerCase() === value.toLowerCase())?.[0] ?? value;
       }
-      const number = Number(value);
-      if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error(name + " must be an integer from 0 to 65535");
-      const data = new Uint8Array(2);
-      new DataView(data.buffer).setUint16(0, number, base.little);
-      encoded = { type: 3, count: 1, bytes: data };
+      if (tag === 0x8827 && !change.numeric) value = value.replaceAll(",", "");
+      const values = tag === 0x8827
+        ? value.replaceAll("\t", " ").replaceAll("\r", " ").replaceAll("\n", " ").trim().split(" ").filter(Boolean)
+        : [value];
+      if (!values.length) throw new Error(name + " must contain at least one integer");
+      const data = new Uint8Array(values.length * 2), view = new DataView(data.buffer);
+      for (const [index, value] of values.entries()) {
+        const number = Number(value);
+        if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error(name + " must be an integer from 0 to 65535");
+        view.setUint16(index * 2, number, base.little);
+      }
+      encoded = { type: 3, count: values.length, bytes: data };
     } else if ([0x011a, 0x011b, 0x829a, 0x829d, 0x920a, 0xa432].includes(tag)) {
       const lens = tag === 0xa432;
       const values = lens ? lensInfoValues(value, change.numeric === true) : [value];

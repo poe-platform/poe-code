@@ -2787,6 +2787,14 @@ export class Runtime {
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
   private readonly conditionalCollation: ConditionalCollationCache = {};
+  private readonly parameterSubscripts = new WeakMap<WordPart, {
+    index: LiteralIndex;
+    byteLocale: boolean;
+    depth: number;
+    syntax: NonNullable<State["extensions"]>["syntax"] | undefined;
+    extglob: boolean;
+    unitsCharged: number;
+  }>();
   private tracePrefix: {
     source: string;
     byteLocale: boolean;
@@ -11655,7 +11663,26 @@ export class Runtime {
       }
     } finally { allocation.close(); holding?.release(); }
   }
+  private parameterSubscript(part: WordPart, source: string, state: State): LiteralIndex {
+    const locale = byteLocale(state.variables);
+    const syntax = state.extensions?.syntax;
+    const extglob = !!state.extglob;
+    const cached = this.parameterSubscripts.get(part);
+    if (cached && cached.index.source === source && cached.byteLocale === locale && cached.depth === state.depth
+      && cached.syntax === syntax && cached.extglob === extglob) {
+      this.budget.parsing.admit(cached.unitsCharged);
+      return cached.index;
+    }
+    const before = this.budget.parsing.admittedUnits;
+    const index = stringIndex(source, this.budget.parsing,
+      parseArraySubscript(source, this.budget.parsing, locale, state.depth, false, syntax, extglob));
+    // Retain only the last syntax at each expansion site, never its evaluated index.
+    this.parameterSubscripts.set(part, { index, byteLocale: locale, depth: state.depth, syntax, extglob,
+      unitsCharged: this.budget.parsing.admittedUnits - before });
+    return index;
+  }
   private async resolveParameter<T extends WordPart>(part: T, state: State, io: IO): Promise<T> {
+    const original = part;
     if (part.kind === "variable" && part.indirect && state.variableAttributes?.get(part.name)?.includes("n")) {
       // Bash transforms an element nameref's value, but keeps its name for bare/default expansions.
       if (!(part.substring || part.transform || memberPatternOperators.includes(part.operator ?? "")) ||
@@ -11676,7 +11703,7 @@ export class Runtime {
         if (target.subscript === "@" || target.subscript === "*") {
           setArraySelector(resolved, { kind: "members", separator: target.subscript });
         } else {
-          setArraySelector(resolved, { kind: "element", index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)) });
+          setArraySelector(resolved, { kind: "element", index: this.parameterSubscript(original, target.subscript, state) });
         }
         part = resolved;
       } else if (/^(?:[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|[?@*#$!_-])$/u.test(name)) {
@@ -11700,7 +11727,7 @@ export class Runtime {
           Object.assign(resolved, { [scalarNamerefTransform]: true });
         }
       } else if (!selector && target.subscript !== undefined) {
-        setArraySelector(resolved, { kind: "element", index: stringIndex(target.subscript, this.budget.parsing, parseArraySubscript(target.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)) });
+        setArraySelector(resolved, { kind: "element", index: this.parameterSubscript(original, target.subscript, state) });
       }
       part = resolved;
     }

@@ -17,7 +17,7 @@ const attribute = (element: XmlElement, name: string) =>
   element.attributes.find((value) => value.name === name)?.value ?? "";
 
 /** The SVG renderer emits only absolute M/L/C/Z paths. Keep its exact curves. */
-function pathOperations(
+export function pathOperations(
   path: string,
   height: number,
   filled = false,

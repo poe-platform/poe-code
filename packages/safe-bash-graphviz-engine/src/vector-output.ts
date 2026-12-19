@@ -8,6 +8,7 @@ import {
 import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import { Color } from "@kurkle/color";
 import { drawing } from "./structured-output.js";
+import { edgeMapPolygons } from "./edge-map.js";
 
 const f = (value: number) => String(Math.round(value * 1000) / 1000);
 const xml = (value: string) =>
@@ -266,23 +267,29 @@ export function imageMap(graph: GraphLayout, format: string): string {
         edge
       );
     }
-    for (let i = 1; i < edge.points.length; i++) {
-      const start = edge.points[i - 1]!,
-        end = edge.points[i]!;
+    const attributes: Attributes = {
+      ...a,
+      href: a.edgehref ?? a.edgeURL ?? a.href ?? a.URL ?? "",
+      target: a.edgetarget ?? a.target ?? "",
+      tooltip: a.edgetooltip ?? a.tooltip ?? a.label ?? ""
+    };
+    if (!attributes.href && !attributes.tooltip) continue;
+    const regions = rectangles
+      ? edge.points.slice(1).map((end, i) => {
+          const start = edge.points[i]!;
+          return [
+            [Math.min(start.x, end.x) - 3, Math.min(start.y, end.y) - 3],
+            [Math.max(start.x, end.x) + 3, Math.max(start.y, end.y) + 3]
+          ];
+        })
+      : edgeMapPolygons(edge.path);
+    for (const points of regions) {
       add(
-        {
-          ...a,
-          href: a.edgehref ?? a.edgeURL ?? a.href ?? a.URL ?? "",
-          target: a.edgetarget ?? a.target ?? "",
-          tooltip: a.edgetooltip ?? a.tooltip ?? a.label ?? ""
-        },
+        attributes,
         id,
         edge.attributes.label ?? `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`,
-        "rect",
-        [
-          [Math.min(start.x, end.x) - 3, Math.min(start.y, end.y) - 3],
-          [Math.max(start.x, end.x) + 3, Math.max(start.y, end.y) + 3]
-        ],
+        rectangles ? "rect" : "poly",
+        points,
         undefined,
         edge
       );

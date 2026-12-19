@@ -163,8 +163,8 @@ for (const [filter, exitCode] of [
   ["surround=chl_in=FR+FL", 1],
   ["surround=chl_in=FC+LFE", 1],
   ["surround=chl_in=0x4", 1],
-  ["surround=chl_out=quad(side)", 1],
-  ["surround=chl_out=0x603", 1],
+  ["surround=chl_out=TFL+TFR", 1],
+  ["surround=chl_out=fl+fr", 1],
   ["surround=chl_out=invalid", 1],
   ["surround=win_size=0", 222],
   ["surround=win_size=65537", 222],
@@ -175,7 +175,6 @@ for (const [filter, exitCode] of [
   ["surround=win_size=bad", 234],
   ["surround=win_size=", 234],
   ["surround=lfe=bad", 1],
-  ["surround=chl_out=mono", 1],
   ["surround=unknown=1", 8]
 ] as const) {
   it(`${filter} fails without replacing output`, async () => {

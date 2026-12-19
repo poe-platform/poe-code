@@ -21,7 +21,7 @@ export async function surroundAudio(
   let focus = 0, angle = 90;
   let outputLayout = parseAudioChannelLayout("5.1");
   const inputLevels = [1, 1];
-  const outputLevels = { fl_out: 1, fr_out: 1, fc_out: 1, lfe_out: 1, bl_out: 1, br_out: 1, sl_out: 1, sr_out: 1 };
+  const outputLevels = { fl_out: 1, fr_out: 1, fc_out: 1, lfe_out: 1, bl_out: 1, br_out: 1, sl_out: 1, sr_out: 1, bc_out: 1 };
   const spread = {
     flx: 0.5, frx: 0.5, fcx: 0.5, blx: 0.5, brx: 0.5, slx: 0.5, srx: 0.5, bcx: 0.5,
     fly: 0.5, fry: 0.5, fcy: 0.5, bly: 0.5, bry: 0.5, sly: 0.5, sry: 0.5, bcy: 0.5,
@@ -30,8 +30,9 @@ export async function surroundAudio(
   const setOption = (key: string | undefined, value: string) => {
     if (key === "chl_out") {
       const layout = parseAudioChannelLayout(value);
-      if (!["FL+FR", "FL+FR+BL+BR", "FL+FR+FC+LFE+BL+BR", "FL+FR+FC+LFE+SL+SR", "FL+FR+FC+LFE+BL+BR+SL+SR"].includes(layout.join("+"))) {
-        throw new Error("surround: supported output layouts are stereo, quad, 5.1, 5.1(side), and 7.1");
+      if (layout.some(speaker => !Object.hasOwn(audioSpeakerMasks, speaker)
+        || !Object.hasOwn(outputLevels, `${speaker.toLowerCase()}_out`))) {
+        throw new Error("surround: unsupported output speaker");
       }
       outputLayout = layout;
     } else if (key === "chl_in") {
@@ -43,7 +44,7 @@ export async function surroundAudio(
       }
       // FFmpeg 7.0.2 overwrites these global levels with per-channel defaults.
     } else if (key !== undefined && (Object.hasOwn(outputLevels, key)
-      || ["fl_in", "fr_in", "fc_in", "sl_in", "sr_in", "bl_in", "br_in", "bc_in", "lfe_in", "bc_out"].includes(key))) {
+      || ["fl_in", "fr_in", "fc_in", "sl_in", "sr_in", "bl_in", "br_in", "bc_in", "lfe_in"].includes(key))) {
       const number = parseFilterExpression(value, "surround", { min: 0, max: 10, default: 1 });
       if (!Number.isFinite(number) || number < 0 || number > 10) {
         throw new RangeError(`surround: ${key} must be between 0 and 10`);
@@ -202,7 +203,7 @@ export async function surroundAudio(
     }
     for (let c = 0; c < outputChannels; c++) {
       const speaker = outputLayout[c]!;
-      const centerSpeaker = speaker === "FC" || speaker === "LFE";
+      const centerSpeaker = speaker === "FC" || speaker === "LFE" || speaker === "BC";
       const leftSpeaker = speaker === "FL" || speaker === "BL" || speaker === "SL";
       for (let n = 0; n <= size / 2; n++) {
         const lr = f(real[0]![n]!), li = f(imaginary[0]![n]!);
@@ -244,6 +245,7 @@ export async function surroundAudio(
         const front = f(f(y + 1) * 0.5);
         const horizontal = centerSpeaker ? f(1 - Math.abs(x)) : f(0.5 * f((leftSpeaker ? x : -x) + 1));
         const vertical = speaker === "LFE" || speaker === "SL" || speaker === "SR" ? f(1 - Math.abs(y))
+          : speaker === "BC" ? f(f(1 - y) * 0.5)
           : speaker === "BL" || speaker === "BR" ? f(1 - front) : front;
         let factor = f(f(Math.pow(horizontal, spreadX[c]!)) * f(Math.pow(vertical, spreadY[c]!)));
         if (smoothingLength) {

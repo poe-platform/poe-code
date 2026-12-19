@@ -6,6 +6,7 @@ export const setOptionFlags = {
   u: "nounset", v: "verbose", x: "xtrace", B: "braceexpand", C: "noclobber",
   H: "histexpand", P: "physical",
 } as const;
+const setOptionFlagEntries = Object.entries(setOptionFlags);
 
 const setOptionDefaults = {
   allexport: false, braceexpand: true, emacs: false, errexit: false, hashall: true,
@@ -23,6 +24,14 @@ const shoptOptionDefaults = {
 };
 
 type OptionName = keyof typeof setOptionDefaults | keyof typeof shoptOptionDefaults;
+
+export function shellOptionFlags(state: State): string {
+  let flags = "";
+  for (const [flag, name] of setOptionFlagEntries) {
+    if (setOptionDefaults[name] ? state[name] !== false : state[name]) flags += flag;
+  }
+  return flags;
+}
 
 export function shellOptionEnabled(state: State, name: string, setNamespace: boolean): boolean {
   const extension = (setNamespace ? state.extensions?.options : state.extensions?.shoptOptions)?.get(name);

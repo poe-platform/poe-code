@@ -83,7 +83,7 @@ import type { ArrayAssignment } from "./arrays/syntax.js";
 import { ArrayFailure, ArrayOwner, exactSum } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding, textToken, valueToken } from "./arrays/bindings.js";
 import { dynamicVariableNames, readDynamicVariable, writeDynamicVariable, type DynamicVariableState } from "./dynamic-variables.js";
-import { setOptionFlags, shellOptionEnabled, shellOptions } from "./options.js";
+import { setOptionFlags, shellOptionEnabled, shellOptionFlags, shellOptions } from "./options.js";
 import { collectMapfile, mapfileOptions, MapfileUsageError } from "./mapfile.js";
 import { mapfileHelp } from "./mapfile-help.js";
 import { arrayStore, ensureStateMonitor, guestArrays, monitorSymbol, requireArrays, snapshotState, stateMonitor, trackState, trySnapshotStateSync } from "./arrays/state.js";
@@ -13017,7 +13017,7 @@ export class Runtime {
     let value = namerefName ? state.variables[part.name] === undefined ? undefined : this.referenceName(state, part.name)
       : part.specialParameter ? specialValue === undefined ? undefined : shellValueText(specialValue)
       : part.name === "?" ? String(state.status)
-      : part.name === "-" ? Object.entries(setOptionFlags).filter(([, name]) => name === "braceexpand" || name === "hashall" ? state[name] !== false : state[name]).map(([flag]) => flag).join("")
+      : part.name === "-" ? shellOptionFlags(state)
       : part.name === "#" ? String(state.positional.length - (state.positionalOffset ?? 0))
       : part.name === "@" || part.name === "*" ? part.operator === "+" ? state.positional.length > (state.positionalOffset ?? 0) ? "set" : undefined : shellValueText(positionalValue!)
       : /^0+$/u.test(part.name) ? state.arg0 ?? "virtual-bash"

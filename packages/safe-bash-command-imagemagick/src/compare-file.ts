@@ -1,6 +1,6 @@
 import { identifyDisplayMetadata } from "./identify-file.js";
 import { PixelStorage } from "./pixel-storage.js";
-import {resolveFusePublicationTarget,statFusePath} from "@poe-code/safe-fs/runtime-core";
+import {resolveFusePublicationTarget,statFusePath,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mpc.js";
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
@@ -22,6 +22,7 @@ export interface CompareFileInput extends ImageFileInput {
     readonly registerCleanup?: CommandContext["registerCleanup"];
 }
 export interface CompareFileSession {
+    synchronize: boolean;
     readonly storage: PixelStorage;
     readonly read: ImageInputReader;
     load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null, ping?: boolean): Promise<StoredRgbaImage | undefined>;
@@ -65,7 +66,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 encoding = { ...encoding, outputFilename: path };
                 if (encoding.format === "pam") encoding = { ...encoding, netpbmDepth: encoding.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
                 try {
-                if ((path !== "-" || snapshot) && encoding.format !== "sgi" && encoding.format !== "svg" && encoding.format !== "map" && encoding.format !== "farbfeld" && encoding.format !== "isobrl" && encoding.format !== "isobrl6" && encoding.format !== "brf" && encoding.format !== "mono" && encoding.format !== "pal" && encoding.format !== "yuv" && encoding.format !== "mpc" && encoding.format !== "h") {
+                if (!session.synchronize && (path !== "-" || snapshot) && encoding.format !== "sgi" && encoding.format !== "svg" && encoding.format !== "map" && encoding.format !== "farbfeld" && encoding.format !== "isobrl" && encoding.format !== "isobrl6" && encoding.format !== "brf" && encoding.format !== "mono" && encoding.format !== "pal" && encoding.format !== "yuv" && encoding.format !== "mpc" && encoding.format !== "h") {
                     const output = resolvePath(cwd, path), info = await tryImageFile({ image, storage, ...(snapshot ? { encoded: snapshot } : {}), async close() { if (retire) { await storage.close(); await read.close(); } } }, output, { filesystem: budgetedFs, workingDirectory: cwd, signal }, { ...encoding, synthesizeExif: false, format: isRawCoder(encoding.format) ? "raw" : encoding.format });
                     if (info)
                         return;
@@ -80,6 +81,16 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 try {
                     if (path !== "-" || snapshot) {
                         const output = resolvePath(cwd, path);
+                        if (session.synchronize) {
+                            await writeFuseFile(fs, output, (async function* () {
+                                for await (const chunk of encoded) {
+                                    await writeFileOutput(context, chunk, async () => {});
+                                    yield chunk;
+                                }
+                                if (retire) { await storage.close(); await read.close(); }
+                            })(), { signal, flush: true });
+                            return;
+                        }
                         if (!budgetedFs.publish) throw new FsError("ENOTSUP", { path });
                         const original = await resolveFusePublicationTarget(fs, output, { ...io, followFinal: false });
                         const preserveIdentity = original.entry?.attr.type === "symlink";
@@ -181,7 +192,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             for await (const [path, snapshot] of snapshots) await publishImage(snapshot.image, path, snapshot.encoding, snapshot.encoded, ++index === snapshots.size);
             snapshots.clear();
         };
-        return run({ storage, retain, read,
+        const session: CompareFileSession = { synchronize: false, storage, retain, read,
             async load(path, options, visit, source, ping) {
                 if (source === null) return;
                 let entered = false, completed = false;
@@ -303,7 +314,8 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 await publishPending();
                 return bytes;
             }
-        });
+        };
+        return run(session);
         });
         failed = false;
         return result;

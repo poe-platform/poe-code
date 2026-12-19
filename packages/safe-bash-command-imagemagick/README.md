@@ -34,6 +34,12 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`montage -synchronize` requests the filesystem backend's synchronization guarantee
+for file output; `+synchronize` clears it. Unsupported requests fail before
+replacing the destination, and synchronization failures produce a nonzero exit
+status. Memory filesystems synchronize their in-memory state.
+
+
 `magick -debug Coder -log '%d: %e' /input.png /output.png` writes local image
 read/write events to stderr, preserving binary stdout. `-debug None` and `+debug`
 disable later events. Debug selection and formatting follow argument order;

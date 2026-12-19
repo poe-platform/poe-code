@@ -24604,6 +24604,7 @@ interface MontageInput {
     transforms: MontageArguments["transforms"][number];
 }
 interface MontageArguments {
+    synchronize: boolean;
     inputErrors: string;
     warnings: string;
     regardWarnings: boolean;
@@ -24614,6 +24615,7 @@ interface MontageArguments {
 }
 function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path: string) => Generator<Step, number, void>, fileTargets: (path: string) => Generator<Step | void, string[], void>, readProfile: (path: string) => Generator<Step | void, Uint8Array | undefined, void>): Generator<void | Step, MontageArguments | ImageMagickCliResult, void> {
     let cooperativeWork = 63;
+    let synchronize = false;
     let warnings = "";
     let inputErrors = "";
     let stdinConsumed = false;
@@ -24694,7 +24696,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             state.adjoin = t === "-adjoin";
         }
         else if (t === "-synchronize" || t === "+synchronize") {
-            // Writes already complete before returning; the virtual filesystem has no disk flush setting.
+            synchronize = t === "-synchronize";
         }
         else if (t === "-verbose" || t === "+verbose") state.verbose = t === "-verbose";
         else if (t === "-support") {
@@ -25451,7 +25453,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` };
     }
     if (groups.length) return { exitCode: 1, stdout: "", stderr: "montage: unbalanced parenthesis\n" };
-    return { inputErrors, warnings, regardWarnings, shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture };
+    return { synchronize, inputErrors, warnings, regardWarnings, shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture };
 }
 function montageProgress(phase: "mogrify" | "tile", path: string, index: number, count: number): string {
     const percent = Math.floor(100 * index / Math.max(1, count - 1)).toString().padStart(2, "0");
@@ -26140,6 +26142,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
         return bytes;
     }), signal);
     if ("exitCode" in parsed) return parsed;
+    backend.synchronize = parsed.synchronize;
     const { shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture } = parsed;
     try {
     const font = title !== undefined || labels.some(Boolean)

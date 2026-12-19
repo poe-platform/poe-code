@@ -1,4 +1,4 @@
-import { type MediaVideoFrame, type MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { scaleVideoPicture, type MediaVideoFrame, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 // CGA ROM hexadecimal glyphs, eight bitmap rows per character (0–9, A–F).
@@ -22,32 +22,58 @@ const hexGlyphs = [
 ];
 
 export async function datascopeFrame(
-  frame: MediaVideoFrame, width: number, height: number,
+  frame: MediaVideoFrame, width: number, height: number, color: boolean,
   budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame> {
   budget.recordFrame(width, height);
-  budget.allocateMemory(width * height * 4);
-  const data = new Uint8Array(width * height * 4);
+  const source = frame.native;
+  const yuv = source?.format === 5 && source.rgba === frame.data &&
+    source.width === frame.width && source.height === frame.height ? source : undefined;
+  const size = width * height;
+  budget.allocateMemory(size * (yuv ? 7 : 4));
+  const data = new Uint8Array(yuv ? 0 : size * 4);
+  const pixels = yuv ? new Uint8Array(size * 3) : undefined;
   for (let pixel = 0; pixel < width * height; pixel++) {
     if (pixel % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-    data[pixel * 4 + 3] = 255;
+    if (pixels) {
+      pixels[pixel] = 16;
+      pixels[size + pixel] = pixels[size * 2 + pixel] = 128;
+    } else data[pixel * 4 + 3] = 255;
   }
-  // Each source RGB pixel occupies a 20×36 cell with three two-digit readouts.
+  // Each source pixel occupies a 20×36 cell with three two-digit readouts.
   for (let y = 0; y < Math.min(frame.height, Math.floor(height / 36)); y++) {
     for (let x = 0; x < Math.min(frame.width, Math.floor(width / 20)); x++) {
       if (x % 64 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      const inputOffset = y * frame.width + x;
+      const values = yuv
+        ? [yuv.pixels[inputOffset]!, yuv.pixels[frame.width * frame.height + inputOffset]!,
+          yuv.pixels[frame.width * frame.height * 2 + inputOffset]!]
+        : frame.data.subarray(inputOffset * 4, inputOffset * 4 + 3);
       for (let channel = 0; channel < 3; channel++) {
-        const value = frame.data[(y * frame.width + x) * 4 + channel]!;
+        const value = values[channel]!;
         for (let digit = 0; digit < 2; digit++) {
           const glyph = hexGlyphs[(value >> (digit === 0 ? 4 : 0)) & 15]!;
           for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
             if (!(glyph[row]! & (128 >> col))) continue;
-            const offset = ((y * 36 + channel * 10 + 2 + row) * width + x * 20 + 2 + digit * 8 + col) * 4;
-            data[offset] = data[offset + 1] = data[offset + 2] = 255;
+            const offset = (y * 36 + channel * 10 + 2 + row) * width + x * 20 + 2 + digit * 8 + col;
+            if (pixels) {
+              pixels[offset] = color ? values[0]! : 235;
+              pixels[size + offset] = color ? values[1]! : 128;
+              pixels[size * 2 + offset] = color ? values[2]! : 128;
+            } else {
+              data[offset * 4] = color ? values[0]! : 255;
+              data[offset * 4 + 1] = color ? values[1]! : 255;
+              data[offset * 4 + 2] = color ? values[2]! : 255;
+            }
           }
         }
       }
     }
+  }
+  if (yuv && pixels) {
+    const native = { ...yuv, width, height, pixels };
+    const rgba = scaleVideoPicture({ ...frame, width, height, native }, width, height)!;
+    return { ...frame, width, height, data: rgba, native: { ...native, rgba } };
   }
   const { native: ignoredNative, ...rest } = frame;
   return { ...rest, width, height, data };

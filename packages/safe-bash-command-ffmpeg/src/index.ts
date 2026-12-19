@@ -3809,15 +3809,18 @@ async function applyVideoFilterChain(
       const size = visualizationOptions("ciescope", argStr).size!;
       current = await mapWork(current, f => ciescopeFrame(f, size, budget, signal, argStr), signal);
     } else if (name === "datascope") {
-      if (positional.length > 1 || Object.keys(named).some(key => key !== "size" && key !== "s")) {
-        throw new Error("datascope: only size (s) is supported");
+      const sizes = positional.filter(value => !value.includes("="));
+      if (sizes.length > 1 || Object.keys(named).some(key => key !== "size" && key !== "s" && key !== "mode")) {
+        throw new Error("datascope: only size (s) and mode are supported");
       }
-      const size = named.size ?? named.s ?? (argStr || "1280x720");
+      const mode = named.mode ?? "mono";
+      if (!["mono", "0", "color", "1"].includes(mode)) throw new Error("datascope: unsupported mode");
+      const size = named.size ?? named.s ?? (sizes[0] || "1280x720");
       const dimensions = (size === "hd720" ? "1280x720" : size).split("x");
       const [width, height] = dimensions.map(Number);
       if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
           width! <= 0 || height! <= 0) throw new Error("datascope: invalid output size");
-      current = await mapWork(current, f => datascopeFrame(f, width!, height!, budget, signal), signal);
+      current = await mapWork(current, f => datascopeFrame(f, width!, height!, mode === "color" || mode === "1", budget, signal), signal);
     } else if (name === "vectorscope") {
       current = await mapWork(current, createVectorscope(argStr, budget, signal), signal);
     } else if (name === "deband") {

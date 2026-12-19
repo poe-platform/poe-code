@@ -59,7 +59,7 @@ it("datascope defaults to 1280x720 and retains frame cadence", async () => {
 for (const [filter, limits, error] of [
   ["datascope=size=0x240", undefined, "datascope:"],
   ["datascope=size=320xno", undefined, "datascope:"],
-  ["datascope=mode=color", undefined, "datascope:"],
+  ["datascope=mode=invalid", undefined, "datascope:"],
   ["datascope=320x240:unknown=1", undefined, "datascope:"],
   ["datascope=320x240", { maxPixelsPerFrame: 1024 }, "maxPixelsPerFrame"],
   ["datascope=320x240", { maxMemoryBytes: 100000 }, "maxMemoryBytes"]

@@ -16,6 +16,7 @@ flowchart LR
 | Reshape without resampling | `magick /six-pixels.png -reshape 2x3 /reshaped.png` (same pixel count) |
 | Rasterize a PDF CropBox   | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
 | Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
+| Apply an affine matrix    | `magick /input.png -affine 2,0,0,2,0,0 -transform /scaled.png`           |
 | Inspect dimensions        | `identify /input.png`                                                  |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 
@@ -34,6 +35,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `identify`, and `compare`. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. HEIC, HEIF and AVIF support compressed input and output, including alpha and ICC profiles, within a 16-megapixel codec limit. Bundled LittleCMS converts ICC profiles, including RGB under transparent pixels; `magick -list configure` reports `lcms`. It does not launch native ImageMagick or arbitrary delegates.
+
+`-affine sx,rx,ry,sy,tx,ty` sets the matrix for subsequent `-draw` and `-transform` operations. `-transform` resamples onto a best-fit canvas; `+affine` resets the matrix to identity.
 
 The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implemented. The X11 tools `display`, `animate`, and `import` are also not registered; the sandbox does not expose a display server or screen capture. For raw RGB output, use `magick /input.png -depth 8 rgb:/pixels.dat`.
 

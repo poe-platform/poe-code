@@ -692,6 +692,7 @@ interface MagickState {
   respectParentheses?: boolean;
   extract?: string;
   distortScale?: string;
+  affine?: [number, number, number, number, number, number];
   gradientBoundingBox?: MagickGeometry;
   gradientDirection?: string;
   gradientAngle?: number;
@@ -5527,7 +5528,9 @@ function scaleMagickWarpPlan<T extends WarpPlan>(plan: T, image: Pick<RgbaImage,
 }
 
 function parseMagickWarpOperation(tokens: readonly string[], state: MagickState, start: number, analysis: { warnings: string }) {
-    const token = tokens[start]!;
+    // AffineTransformImage uses the same best-fit projection and resampling.
+    const transform = tokens[start] === "-transform";
+    const token = transform ? "+distort" : tokens[start]!;
     if (token === "-interpolative-resize") {
         const geometry = tokens[start + 1] ?? "", interpolation = state.interpolation;
         validateMagickTransformGeometry(geometry, token);
@@ -5583,7 +5586,8 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
     const optionViewport = state.optionProperties?.["distort:viewport"];
     const scale = distort && state.distortScale !== undefined ? Math.abs(Number.parseFloat(state.distortScale)) : undefined;
     if (scale !== undefined && (!Number.isFinite(scale) || scale < 0.1)) throw new Error("invalid argument for option distort:scale");
-    const spec = tokens[++i] ?? (distort ? "SRT" : token === "-wave" ? "5x50" : token === "-shear" ? "0x0" : "0"), args = distort ? tokens[++i] ?? "0" : "0";
+    const spec = transform ? "AffineProjection" : tokens[++i] ?? (distort ? "SRT" : token === "-wave" ? "5x50" : token === "-shear" ? "0x0" : "0"),
+        args = transform ? (state.affine ?? [1, 0, 0, 1, 0, 0]).join(",") : distort ? tokens[++i] ?? "0" : "0";
     if (["-wave", "-swirl", "-implode", "-spread"].includes(token) && !spec.includes("%")) validateMagickTransformGeometry(spec, token);
     const interpolation = state.interpolation ?? "bilinear";
     const background = state.background, backgroundExplicit = state.backgroundExplicit, virtualPixel = state.virtualPixel ?? (distort || token === "-implode" || token === "-swirl" || token === "-spread" ? "edge" : undefined);
@@ -5674,6 +5678,13 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
         // DePolar samples local output coordinates, ignoring viewport/page offsets.
         if (plan && depolar) plan = { ...plan, interpolation, derivatives: depolar.derivatives!,
             map: (x, y) => depolar.map((x + 0.5) / (scale ?? 1) - 0.5, (y + 0.5) / (scale ?? 1) - 0.5) };
+        if (plan && transform) {
+            if (plan.width < 1 || plan.height < 1 || !Number.isSafeInteger(plan.width * plan.height * 32)
+                || plan.width * plan.height * 32 > 0x7fffffff
+                || plan.virtualCanvas && (!Number.isSafeInteger(plan.virtualCanvas.x) || !Number.isSafeInteger(plan.virtualCanvas.y)))
+                throw new Error("Affine image dimensions exceed resource limits");
+            state.resources.check([plan], true);
+        }
         return plan ? { ...plan, steps: warpPixelSteps(image, plan, samplingBackground, virtualPixel, kernel, filter, seed) } : undefined;
     } };
 }
@@ -6584,17 +6595,6 @@ async function createStoredFontLabel(text: string, state: MagickState, font: Uin
    return image!;
 }
 
-function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isPalette">,geomStr:string,kernel:ResizeKernel | undefined): (Omit<Parameters<typeof resizeImageSteps>[1], "kernel"> & { kernel: ResizeKernel }) | undefined {
-    const g = parseMagickGeometry(geomStr);
-    // Native resize discards scalar dimensions when signed offsets follow.
-    // Normalize hexadecimal offsets before checking for an explicit axis separator.
-    if (g.hasOffset && g.aspectRatio === undefined
-        && !normalizeMagickOffsets([...geomStr].filter(character => character.trim() !== "").join("")).toLowerCase().includes("x")) {
-        if (g.areaLimit !== undefined) throw new Error(`negative or zero image size '${geomStr}'`);
-        return undefined;
-    }
-    if (geomStr.includes(":")) {
-        const dimensions = parseMagickGeometry(geomStr.replace(":", "x"));
 function magickReshapeDimensions(image: Pick<RgbaImage, "width" | "height">, geometry: string): { width: number; height: number } {
     const value = geometry.endsWith("!") ? geometry.slice(0, -1) : geometry;
     const dimensions = value.toLowerCase().split("x");
@@ -6612,6 +6612,17 @@ function magickReshapeDimensions(image: Pick<RgbaImage, "width" | "height">, geo
     return { width, height };
 }
 
+function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isPalette">,geomStr:string,kernel:ResizeKernel | undefined): (Omit<Parameters<typeof resizeImageSteps>[1], "kernel"> & { kernel: ResizeKernel }) | undefined {
+    const g = parseMagickGeometry(geomStr);
+    // Native resize discards scalar dimensions when signed offsets follow.
+    // Normalize hexadecimal offsets before checking for an explicit axis separator.
+    if (g.hasOffset && g.aspectRatio === undefined
+        && !normalizeMagickOffsets([...geomStr].filter(character => character.trim() !== "").join("")).toLowerCase().includes("x")) {
+        if (g.areaLimit !== undefined) throw new Error(`negative or zero image size '${geomStr}'`);
+        return undefined;
+    }
+    if (geomStr.includes(":")) {
+        const dimensions = parseMagickGeometry(geomStr.replace(":", "x"));
         if (dimensions.width === 0 || dimensions.height === 0)
             throw new Error(`negative or zero image size '${geomStr}'`);
     }
@@ -7991,7 +8002,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
     let fillRule = "evenodd";
     let fillOpacity: number | undefined;
     let strokeOpacity: number | undefined;
-    let affine: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
+    let affine: [number, number, number, number, number, number] = [...state.affine ?? [1, 0, 0, 1, 0, 0]];
     let clip: string | undefined;
     let clipIsMask = false, svgCompliance = false;
     const contexts: { kind: string; clip: string | undefined; clipIsMask: boolean; svgCompliance: boolean; image: typeof img; name: string; gradient: MagickDrawGradient | undefined; fill: RgbaColor; fillRule: string; tile: boolean | string; stroke: RgbaColor; strokeWidth: number; dashArray: number[]; dashOffset: number; linecap: "butt" | "round" | "square"; strokeLinejoin: string; strokeMiterlimit: number; affine: typeof affine; fillOpacity: number | undefined; strokeOpacity: number | undefined }[] = [];
@@ -14196,6 +14207,19 @@ function parseMagickVirtualPixel(value: string): MagickState["virtualPixel"] {
 function applyMagickReadSetting(tokens: readonly string[], state: MagickState, start: number): number | undefined {
     let i = start;
     const t = tokens[i];
+    if (t === "+affine") { delete state.affine; return i; }
+    if (t === "-affine") {
+        const fields = (tokens[++i] ?? "").trim().split(",").flatMap(part => part.trim().split(" ").filter(Boolean));
+        const matrix = fields.map(Number);
+        if (matrix.length !== 6 || matrix.some(value => !Number.isFinite(value)))
+            throw new Error("invalid argument for option '-affine': expected six finite coefficients");
+        const [sx, rx, ry, sy, tx, ty] = matrix as NonNullable<MagickState["affine"]>;
+        const determinant = sx * sy - rx * ry;
+        if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12)
+            throw new Error("invalid argument for option '-affine': indeterminate matrix");
+        state.affine = [sx, rx, ry, sy, tx, ty];
+        return i;
+    }
     // Texture only affects montage rendering, not conversion pixels or inputs.
     if (t === "+texture") return i;
     if (t === "-texture") {
@@ -15492,7 +15516,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             }, pixelOperation.maskAlpha);
         }
         else if (warpOperation) {
-            if (["-shear", "-swirl", "-implode", "-wave", "-spread"].includes(t) && !stack.length) throw new Error(`no images found for operation '${t}'`);
+            if (["-transform", "-shear", "-swirl", "-implode", "-wave", "-spread"].includes(t) && !stack.length) throw new Error(`no images found for operation '${t}'`);
             i = warpOperation.end;
             const geometry = ["-shear", "-wave", "-swirl", "-implode", "-spread", "-distort", "+distort"].includes(t) ? tokens[i] : undefined;
             // Evaluate sequence references before mapping releases the source buffers.
@@ -16562,6 +16586,16 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 stack[sceneIdx] = resized!;
             }
         }
+        else if (t === "-reshape") {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            const geometry = tokens[++i];
+            if (geometry === undefined) throw new Error(`missing argument for option '${t}'`);
+            for (let sceneIdx = 0; sceneIdx < stack.length; sceneIdx++) {
+                const image = stack[sceneIdx]!;
+                const expanded = yield* formatMagickPropertyStringSteps(geometry, image, () => image, { ...(image as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx, optionProperties: state.optionProperties });
+                stack[sceneIdx] = { ...image, ...magickReshapeDimensions(image, expanded) };
+            }
+        }
         else if (t === "-resize" || t === "-geometry" || t === "-scale" || t === "-sample" || t === "-thumbnail") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             const geom = tokens[++i] ?? "100%";
@@ -16586,16 +16620,6 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const settings = magickTrimSettings(state, im.properties);
                 const expanded = yield* formatMagickPropertyStringSteps(geom, im, () => im, { ...(im as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx, optionProperties: state.optionProperties, fuzz: settings.alphaFuzz, trimEdges: settings.trimEdges, trimPercentBackground: settings.trimPercentBackground, trimBackgroundColor: settings.trimBackgroundColor });
                 validateMagickTransformGeometry(expanded, t);
-        else if (t === "-reshape") {
-            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
-            const geometry = tokens[++i];
-            if (geometry === undefined) throw new Error(`missing argument for option '${t}'`);
-            for (let sceneIdx = 0; sceneIdx < stack.length; sceneIdx++) {
-                const image = stack[sceneIdx]!;
-                const expanded = yield* formatMagickPropertyStringSteps(geometry, image, () => image, { ...(image as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx, optionProperties: state.optionProperties });
-                stack[sceneIdx] = { ...image, ...magickReshapeDimensions(image, expanded) };
-            }
-        }
                 nextStack.push(...(yield* applyMagickCropToStackSteps(im, expanded, state.gravity, analysis, expanded, state.background)).map(crop => magickCropViewport(im, crop, expanded, state.gravity)));
             }
             stack = nextStack;
@@ -19226,7 +19250,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         const warpOperation = operandsOnly || token === "-rotate" ? undefined : parseMagickWarpOperation(tokens, state, i, analysis);
         if (warpOperation) {
             let images: StoredImageStack, sceneIdx = 0;
-            if (["-shear", "-swirl", "-implode", "-wave", "-spread", "-distort", "+distort"].includes(token)) stackStep(async stack => {
+            if (["-transform", "-shear", "-swirl", "-implode", "-wave", "-spread", "-distort", "+distort"].includes(token)) stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
                 images = stack;
                 return stack;
@@ -21270,6 +21294,20 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const virtualCanvas = magickResizeCanvas(image, width, height);
                 return { ...result, isPalette: false, ...(virtualCanvas ? { virtualCanvas } : {}) };
             });
+        } else if (!operandsOnly && token === "-reshape") {
+            let images: StoredImageStack, sceneIdx = 0;
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                images = stack;
+                return stack;
+            });
+            const geometry = tokens[++i], optionProperties = state.optionProperties;
+            if (geometry === undefined) throw new Error(`missing argument for option '${token}'`);
+            steps.push(async (image, backend) => {
+                if (!image) return;
+                const expanded = await formatRetainedIdentify(geometry, image, { ...(image as StoredMagickImage)[magickInput], sceneCount: images.length, listIndex: sceneIdx++, optionProperties }, async () => ({ image, storage: backend.storage }), signal, images);
+                return { ...image, ...magickReshapeDimensions(image, expanded) };
+            });
         } else if (!operandsOnly && ["-resize", "-geometry", "-scale", "-sample", "-thumbnail"].includes(token)) {
             let images: StoredImageStack, sceneIdx = 0;
             stackStep(async stack => {
@@ -21294,20 +21332,6 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 return resized;
             });
         } else if (!operandsOnly && token === "-sort-pixels") {
-        } else if (!operandsOnly && token === "-reshape") {
-            let images: StoredImageStack, sceneIdx = 0;
-            stackStep(async stack => {
-                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
-                images = stack;
-                return stack;
-            });
-            const geometry = tokens[++i], optionProperties = state.optionProperties;
-            if (geometry === undefined) throw new Error(`missing argument for option '${token}'`);
-            steps.push(async (image, backend) => {
-                if (!image) return;
-                const expanded = await formatRetainedIdentify(geometry, image, { ...(image as StoredMagickImage)[magickInput], sceneCount: images.length, listIndex: sceneIdx++, optionProperties }, async () => ({ image, storage: backend.storage }), signal, images);
-                return { ...image, ...magickReshapeDimensions(image, expanded) };
-            });
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
                 return stack;
@@ -22314,8 +22338,10 @@ export function runConvertCliSync(argv: readonly string[], files: Map<string, Ui
 }
 
 const flagsWithOneArg = new Set([
+    "-affine",
     "-print",
     "-resample",
+    "-reshape",
     "-interpolative-resize",
     "-resize",
     "-scale",
@@ -22341,7 +22367,6 @@ const flagsWithOneArg = new Set([
     "-quality",
     "-density",
     "-fuzz",
-    "-reshape",
     "-filter",
     "-interpolate",
     "-colorspace", "+combine",
@@ -22441,6 +22466,7 @@ const flagsWithOneArg = new Set([
 ]);
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
+    "+affine", "-transform",
     "-matte", "+matte",
     "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
     "-enhance", "-antialias", "+antialias", "+stroke",

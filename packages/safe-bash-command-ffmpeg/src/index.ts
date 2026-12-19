@@ -6899,6 +6899,12 @@ async function applyVideoFilterChain(
         if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error("shuffleplanes: invalid plane index");
         mapping[plane] = value;
       }
+      // All four mappings must select the sole plane to retain a packed format.
+      // Preserve the frame and its native samples without a lossy GBR conversion.
+      if (mapping.every(plane => plane === 0) && [
+        "rgb24", "bgr24", "rgba", "bgra", "rgb48le", "rgb48be", "rgba64le", "rgba64be",
+        "gray", "gray8", "gray16le", "gray16be"
+      ].includes(pixelFormat ?? "rgba")) continue;
       const rgb = ["rgb24", "bgr24", "rgba", "bgra", "gbrp", "gbrap"].includes(pixelFormat ?? "rgba");
       const alpha = ["rgba", "bgra", "gbrap"].includes(pixelFormat ?? "rgba");
       const packedAlpha = alpha && pixelFormat !== "gbrap";

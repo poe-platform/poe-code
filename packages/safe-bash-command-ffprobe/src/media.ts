@@ -1581,12 +1581,13 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                 probe = { ...probe, frames: probe.frames?.map(frame => ({ ...frame, pkt_pos: "0" })),
                   format: { ...probe.format, format_name: `${name}_pipe`, format_long_name: `piped ${name} sequence` } };
               }
-              if (readIntervals && plugin.id === "aiff" && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels) {
+              if (readIntervals && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels &&
+                  (["aiff", "sln"].includes(plugin.id) || plugin.formatName === stream.codec_name.slice(4))) {
                 intervalPcm = { sampleRate: Number(stream.sample_rate), blockAlign: stream.channels * stream.bits_per_sample / 8 };
               }
               probeResult = exportPathMetadata && plugin.id === "image2" && !isStdin(inputTarget)
                 ? { ...probe, packets: probe.packets?.map(packet => ({ ...packet, ...imagePathMetadata(inputTarget) })) } : probe;
-              if ((showData || showDataHash) && ["wav", "mp3", "flac", "mp4", "mov"].includes(plugin.id)) probeResult = { ...probeResult, packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
+              if ((showData || showDataHash) && ["wav", "mp3", "flac", "mp4", "mov", "aiff"].includes(plugin.id)) probeResult = { ...probeResult, packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
               if (findStreamInfo && !options.asts && (!explicitFormat || explicitFormat === "mp3")) audioInput = { bytes, args };
             }
           }

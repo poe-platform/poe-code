@@ -113,7 +113,7 @@ export async function readPacketIntervals(
     const pos = Number(pcmFirst.pos) + pts * pcm.blockAlign;
     const remaining = Number(pcmLast.pos) + Number(pcmLast.size) - pos;
     if (remaining <= 0) return;
-    const size = Math.min(Math.max(1, Math.floor(4096 / pcm.blockAlign)) * pcm.blockAlign, remaining);
+    const size = Math.min(Number(pcmFirst.size), remaining);
     const duration = Math.floor(size / pcm.blockAlign);
     const time = (pts / pcm.sampleRate).toFixed(6);
     return { position: 0, next: 0, packet: { ...pcmFirst, pts, dts: pts, pts_time: time, dts_time: time,

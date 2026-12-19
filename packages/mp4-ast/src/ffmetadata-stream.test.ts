@@ -8,6 +8,7 @@ it("keeps stream tags out of global FFmetadata on export", () => {
   ));
   assert.equal(document.metadata.title, "Global");
   assert.equal(document.metadata.artist, undefined);
+  assert.deepEqual(document.tracks[0]?.metadata, { title: "Track", artist: "Track artist" });
   assert.equal(new TextDecoder().decode(serializeFfmetadata(document)),
     ";FFMETADATA1\ntitle=Global\n");
 });
@@ -19,6 +20,9 @@ it("keeps chapters separate from streams before and after them", () => {
     "[STREAM]", "title=Second stream", "[STREAM]", "title=Third stream"
   ].join("\n")));
   assert.equal(document.metadata.title, undefined);
+  assert.deepEqual(document.tracks.map(track => track.metadata), [
+    { title: "First stream" }, { title: "Second stream" }, { title: "Third stream" }
+  ]);
   assert.equal(document.chapters?.length, 1);
   assert.equal(document.chapters?.[0]?.title, "Chapter");
   assert.equal(document.chapters?.[0]?.endTimeSeconds, 1);
@@ -34,5 +38,13 @@ for (const count of [0, 1, 2]) {
       Array.from({ length: count }, (_, index) => ({ index, codec_type: "data" })));
     assert.equal(probe.format.nb_streams, count);
     assert.ok(probe.streams.every(stream => stream.codec_name === undefined));
+    assert.ok(probe.streams.every(stream => Object.keys(stream.tags ?? {}).length === 0));
+  });
+}
+
+for (const [key, value] of [["language", "fra"], ["LANGUAGE", "und"], ["Language", ""]] as const) {
+  it(`preserves explicit ${key}=${value} without inventing a language tag`, () => {
+    const bytes = new TextEncoder().encode(`;FFMETADATA1\n[STREAM]\n${key}=${value}\n`);
+    assert.deepEqual(ffmetadataAst().probe!(bytes, {}).streams[0]?.tags, { [key]: value });
   });
 }

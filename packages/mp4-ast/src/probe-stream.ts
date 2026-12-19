@@ -97,7 +97,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
 
   const streamTags: Record<string, string | T> = {
     ...track.metadata,
-    ...(adts || containerFormat === "webvtt" || (matroska || containerFormat === "avi") && track.language === "und" ||
+    ...(adts || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
       containerFormat === "wav" || codecName === `pcm_${containerFormat}`
       ? {} : { language: track.language || "und" })
   };

@@ -3037,17 +3037,23 @@ export function parseFfmetadata(bytes: Uint8Array): MediaDocument {
   const chapters: Mp4Chapter[] = [];
   const tracks: MediaTrack[] = [];
 
-  let section: "global" | "chapter" | "other" = "global";
+  let section: "global" | "chapter" | "stream" = "global";
   let tbNum = 1;
   let tbDen = 1_000_000_000;
   let curStart = 0;
   let curEnd: number | undefined;
   const missingEndChapters = new Set<Mp4Chapter>();
   let chapterTags: [string, string][] = [];
+  let streamTags: [string, string][] = [];
   let curTitle = "";
   let chapterHeader: "timebase" | "start" | "end" | "tags" = "timebase";
 
-  const flushChapter = () => {
+  const flushSection = () => {
+    if (section === "stream") {
+      const index = tracks.length - 1;
+      tracks[index] = { ...tracks[index]!, metadata: Object.fromEntries(streamTags) };
+      return;
+    }
     if (section !== "chapter") return;
     if (curEnd !== undefined && curEnd < curStart) throw new Error(`Chapter end time ${curEnd} before start ${curStart}`);
     const factor = tbNum / tbDen;
@@ -3067,7 +3073,7 @@ export function parseFfmetadata(bytes: Uint8Array): MediaDocument {
     const line = rawLine.trim();
     if (!line || rawLine.startsWith(";") || rawLine.startsWith("#")) continue;
     if (rawLine.startsWith("[CHAPTER]")) {
-      flushChapter();
+      flushSection();
       section = "chapter";
       tbNum = 1;
       tbDen = 1_000_000_000;
@@ -3079,8 +3085,9 @@ export function parseFfmetadata(bytes: Uint8Array): MediaDocument {
       continue;
     }
     if (rawLine.startsWith("[STREAM]")) {
-      flushChapter();
-      section = "other";
+      flushSection();
+      section = "stream";
+      streamTags = [];
       tracks.push({
         id: tracks.length,
         type: "data",
@@ -3151,11 +3158,13 @@ export function parseFfmetadata(bytes: Uint8Array): MediaDocument {
       }
       setFfmetadataTag(chapterTags, key, val);
       if (key.toUpperCase() === "TITLE") curTitle = val;
+    } else if (section === "stream") {
+      setFfmetadataTag(streamTags, key, val);
     } else if (section === "global") {
       setFfmetadataTag(globalTags, key, val);
     }
   }
-  flushChapter();
+  flushSection();
   if (missingEndChapters.size) {
     // FFmpeg resolves ends in chronological order without reordering the chapter table.
     const timetable = [...chapters].sort((a, b) => a.startTimeSeconds - b.startTimeSeconds || a.id - b.id);

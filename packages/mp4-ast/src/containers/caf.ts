@@ -87,13 +87,27 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
       // Core Audio's low 18 bitmap bits match the WAVE speaker positions.
       // A pipe cannot seek back to apply a layout found after the audio data.
       const bitmap = tag === 0x10000 ? view.getUint32(start + 4) : 0;
-      let speakers = 0;
-      for (let bit = 0; bit < 18; bit++) if (bitmap & (1 << bit)) speakers++;
-      channelMask = bitmap > 0 && bitmap < 0x40000 && speakers === channels ? bitmap : undefined;
+      const speakers = ["FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC", "BC", "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"]
+        .filter((_, bit) => (bitmap & (1 << bit)) !== 0);
+      channelMask = bitmap > 0 && bitmap < 0x40000 && speakers.length === channels ? bitmap : undefined;
       const layouts: Record<number, string> = {
         0x00640001: "mono", 0x00650002: "stereo", 0x00730004: "4.0", 0x006c0004: "quad", 0x00840004: "quad(side)"
       };
       channelLayout = (tag & 0xffff) === channels ? layouts[tag] : undefined;
+      if (channelMask !== undefined) {
+        const bitmapLayouts: Record<number, string> = {
+          4: "mono", 3: "stereo", 11: "2.1", 7: "3.0", 259: "3.0(back)",
+          15: "3.1", 263: "4.0", 51: "quad", 1539: "quad(side)",
+          271: "4.1", 55: "5.0", 1543: "5.0(side)", 63: "5.1", 1551: "5.1(side)",
+          1799: "6.0", 1731: "6.0(front)", 311: "hexagonal",
+          1807: "6.1", 319: "6.1(back)", 1739: "6.1(front)",
+          1591: "7.0", 1735: "7.0(front)", 1599: "7.1", 255: "7.1(wide)",
+          1743: "7.1(wide-side)", 1847: "octagonal", 184371: "cube",
+          20495: "3.1.2", 20543: "5.1.2", 22079: "7.1.2",
+          184383: "5.1.4", 185919: "7.1.4", 186111: "9.1.4"
+        };
+        channelLayout = bitmapLayouts[channelMask] ?? `${channels} channels (${speakers.join("+")})`;
+      }
     } else if (id === 0x696e666f) {
       if (size < 4) throw new Error("Invalid CAF info chunk");
       const info = bytes.subarray(start + 4, start + size);

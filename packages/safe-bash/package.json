@@ -1567,7 +1567,7 @@
           "portable": true
         },
         "safe-bash-command-imagemagick": {
-          "version": "0.0.86",
+          "version": "0.0.87",
           "dependencies": {
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.73",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
@@ -5180,7 +5180,7 @@
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.39",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.29",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.35",
-    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.86",
+    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.87",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.27",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.36",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
@@ -5366,7 +5366,7 @@
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.38",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.29",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.41",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.77",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.78",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.41",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.43",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.45",

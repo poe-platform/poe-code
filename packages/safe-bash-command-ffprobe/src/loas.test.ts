@@ -12,7 +12,10 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
   for (const section of ["streams", "packets", "frames"]) {
     it(`uses the demuxer clock for ${fixture} ${section} via ${route}`, async () => {
       const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
-      const args = ["-v", "error", "-show_format", "-show_streams", "-show_data_hash", "sha256", ...(section === "streams" ? [] : [`-show_${section}`]),
+      const args = ["-v", "error", "-show_format", "-show_streams",
+        ...(section === "streams" ? ["-f", "loas"] : ["-count_packets"]),
+        ...(section === "frames" ? ["-count_frames"] : []),
+        "-show_data_hash", "sha256", ...(section === "streams" ? [] : [`-show_${section}`]),
         "-of", "json", route === "stdin" ? "-" : "/input"];
       let output = "", diagnostic = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes)!;
@@ -29,7 +32,7 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
           command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
-            for (let offset = 0; offset < bytes.length; offset += 71) yield bytes.subarray(offset, offset + 71);
+            for (let offset = 0; offset < bytes.length; offset += 13) yield bytes.subarray(offset, offset + 13);
           } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -39,11 +42,20 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
       const probe = JSON.parse(output);
       expect(probe.format.format_name).toBe("loas");
       expect(probe.streams[0]).toMatchObject({
-        codec_name: "aac_latm", channels: 1,
+        codec_name: "aac_latm", profile: "LC", channels: 1,
+        disposition: { default: 0 },
         sample_rate: String(sampleRate), time_base: `1/${clock}`,
         duration_ts: count * ticks, duration: (count * 1024 / sampleRate).toFixed(6)
       });
-      if (section === "streams") return;
+      expect(probe.streams[0]).not.toHaveProperty("id");
+      expect(probe.streams[0]).not.toHaveProperty("tags");
+      expect(probe.streams[0]).not.toHaveProperty("nb_frames");
+      if (section === "streams") {
+        expect(probe.streams[0]).not.toHaveProperty("nb_read_packets");
+        return;
+      }
+      expect(probe.streams[0].nb_read_packets).toBe(String(count));
+      if (section === "frames") expect(probe.streams[0].nb_read_frames).toBe(String(count));
       expect(probe[section]).toHaveLength(count);
       if (section === "packets") {
         expect(createHash("sha256").update(probe.packets.map((packet: { data_hash: string }) => packet.data_hash).join("\n")).digest("hex"))

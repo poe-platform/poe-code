@@ -9068,6 +9068,8 @@ function extToImageFormat(ext: string): ImageFormat | undefined {
       return "xwd";
     case "vips":
       return "vips";
+    case "wpg":
+      return "wpg";
     case "pcx":
       return "pcx";
     case "dpx":

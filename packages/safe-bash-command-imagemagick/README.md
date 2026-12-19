@@ -92,6 +92,8 @@ Read DPX with `magick input.dpx output.png` or `magick dpx:input.dpx output.png`
 
 Read VIPS with `magick input.vips output.png` or `magick vips:input.vips output.png`. Both byte orders support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA input; `identify` reads dimensions without decoding the raster.
 
+Read WPG level-1 bitmaps with `magick input.wpg output.png` or `magick wpg:input.wpg output.png`; `identify` accepts both forms. Indexed and RGB bitmaps and page selectors are supported. Encrypted, level-2, and rotated bitmaps are unsupported.
+
 Read DCX with `magick input.dcx output.png` or `magick dcx:input.dcx output.png`. RGB and RGBA PCX pages are supported; `identify input.dcx` lists each page, and `input.dcx[1]` selects the second.
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG input supports gradients, symbols/use, clipping, CSS and namespace prefixes through the shared sandboxed SVG renderer. Reading an SVG leaves its source vectors unchanged. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.

@@ -16,6 +16,10 @@ test("bundled exiftool reads JPEG GPS directories through the shell", async t =>
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "/photo.jpg", Make: "Camera", GPSLatitude: 12.5, GPSLongitude: 42.25 }]);
+  const encoding = await shell.exec("exiftool -s3 -EncodingProcess /photo.jpg && exiftool -s3 -n -EncodingProcess /photo.jpg");
+  assert.equal(encoding.exitCode, 0, encoding.stderr);
+  assert.equal(encoding.stdout, "Baseline DCT, Huffman coding\n0\n");
+  assert.equal(encoding.stderr, "");
   assert.deepEqual(await readFuseFile(fs, "/photo.jpg"), new Uint8Array(bytes));
 });
 

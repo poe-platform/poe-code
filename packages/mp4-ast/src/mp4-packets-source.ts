@@ -1,3 +1,4 @@
+import { opusPacketDuration } from "./opus.js";
 import { composeDisplayMatrices } from "./display-matrix.js";
 import { probeMp4TimecodeSource } from "./mp4-timecode-reference.js";
 import { decodeMp4Timecode } from "./mp4-timecode-sample.js";
@@ -24,6 +25,7 @@ type ProbeSample = {
   frameDts?: number | undefined;
   discard?: boolean;
   skipSamples?: number;
+  nbSamples?: number;
   track: { index: number; type: MediaTrackType; timescale: number; width: number | undefined; height: number | undefined; codec: Mp4CodecMetadata | undefined };
 };
 
@@ -59,9 +61,9 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
       pict_type: undefined,
       sample_fmt: probeSampleFormat(track.type, track.codec?.codecName ?? (track.type === 'video' ? 'h264' : 'aac')),
       nb_samples: track.type === 'audio'
-        ? track.codec?.codecName === 'amr_nb' || track.codec?.codecName === 'amr_wb'
+        ? record.nbSamples ?? (track.codec?.codecName === 'amr_nb' || track.codec?.codecName === 'amr_wb'
           ? (track.codec.codecName === 'amr_nb' ? 160 : 320) - (record.skipSamples ?? 0)
-          : sample.duration
+          : sample.duration)
         : undefined, channels: track.type === 'audio' ? (track.codec?.channels ?? 2) : undefined,
       channel_layout: track.type === 'audio' ? probeChannelLayout(track.codec) : undefined };
   }
@@ -216,7 +218,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     formatEnd = Math.max(formatEnd, start + probeDuration / Math.max(1, timescale));
     if (mode === 'summary') continue;
     const timestampOffset = result.value ? result.value.start - result.value.mediaStart : 0;
-    const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb'].includes(codec?.codecName ?? '')
+    const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb', 'opus'].includes(codec?.codecName ?? '')
       ? result.value?.mediaStart : undefined;
     let firstPacket = true;
     let previousPts = -Infinity, hiddenFrames = 0;
@@ -294,6 +296,9 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         if (mode === 'packets' && audioMediaStart !== undefined) row.discard = rawSample.pts + rawSample.duration <= audioMediaStart;
         if (mode === 'frames' || mode === 'packets' && firstPacket) {
           row.skipSamples = Math.round(skipTicks * (codec?.sampleRate ?? timescale) / timescale);
+        }
+        if (mode === 'frames' && codec?.codecName === 'opus') {
+          row.nbSamples = opusPacketDuration(await readMp4SampleRange(source, rawSample.offset, Math.min(2, rawSample.size), work)) - (row.skipSamples ?? 0);
         }
         firstPacket = false;
         if (decodeSamples) {

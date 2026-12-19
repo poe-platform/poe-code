@@ -1,3 +1,4 @@
+import { opusPacketDuration } from "./opus.js";
 import { mkvBlockAdditionSideData } from "./mkv-block-additions.js";
 import { encodeG726Track } from "./g726.js";
 import { encodeAmrTrack } from "./amr.js";
@@ -2642,7 +2643,7 @@ export function buildProbeResultFromDoc(
       formatEnd = Math.max(formatEnd, start + duration / Math.max(1, track.timescale));
     }
     // Edit lists belong to the underlying track, including tracks carried by playlists.
-    const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb"].includes(desc?.codecName ?? "")
+    const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb", "opus"].includes(desc?.codecName ?? "")
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const frameRate = track.type === 'video' && (doc.containerFormat === 'mp4' || doc.containerFormat === 'mov')
       ? new Mp4FrameRate(track.timescale) : undefined;
@@ -2792,7 +2793,9 @@ export function buildProbeResultFromDoc(
                 ? Math.floor(frame.size / (desc.channels! * Math.ceil(desc.bitsPerSample! / 8)))
                 : desc?.codecName === "amr_nb" || desc?.codecName === "amr_wb"
                   ? (desc.codecName === "amr_nb" ? 160 : 320) - Math.round(skipTicks * (desc.sampleRate ?? track.timescale) / track.timescale)
-                  : frame.duration
+                  : desc?.codecName === "opus" && (doc.containerFormat === "mp4" || doc.containerFormat === "mov")
+                    ? opusPacketDuration(frame.data) - Math.round(skipTicks * 48000 / track.timescale)
+                    : frame.duration
               : undefined,
             channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
             ...(["mp4", "mov", "sln", "wav", "w64", "flac", "ogg"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`

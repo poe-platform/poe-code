@@ -3504,9 +3504,9 @@ async function applyVideoFilterChain(
       }
 
       current = await mapWork(current, async (f) => {
-
-
         budget.recordFrame(targetW, targetH);
+        // Retain native samples when scaling leaves the frame dimensions unchanged.
+        if (targetW === f.width && targetH === f.height) return f;
         if (!named.flags || named.flags === "bicubic") {
           return {
             ...f,
@@ -4224,8 +4224,8 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async (f) => {
         const source = f.native;
         if (source?.rgba === f.data && source.width === f.width && source.height === f.height &&
-            [29, 30, 34, 104].includes(source.format)) {
-          const channels = source.format === 34 ? 3 : source.format === 104 ? 4 : 1;
+            [29, 30, 34, 35, 104, 105].includes(source.format)) {
+          const channels = [34, 35].includes(source.format) ? 3 : [104, 105].includes(source.format) ? 4 : 1;
           const stride = channels * 2;
           budget.recordFrame(pw, ph);
           budget.allocateMemory(pw * ph * (stride + 4) + 128);
@@ -4235,7 +4235,7 @@ async function applyVideoFilterChain(
             if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
             for (let channel = 0; channel < channels; channel++) {
               // Draw grayscale luma at full precision before any 8-bit rounding.
-              view.setUint16(pixel * stride + channel * 2, channels === 1 ? gray16 : col[channel]! * 257, source.format === 30);
+              view.setUint16(pixel * stride + channel * 2, channels === 1 ? gray16 : col[channel]! * 257, [30, 35, 105].includes(source.format));
             }
           }
           for (let row = 0; row < f.height; row++) {

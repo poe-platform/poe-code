@@ -174,7 +174,9 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     }
     if (matches(bytes, [0x76, 0x2f, 0x31, 0x01])) yield result("OpenEXR image data", "image/x-exr");
     if (ascii(bytes, 0, 4) === "qoif") yield result("qoif", "image/x-qoi");
-    if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
+    if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) {
+      yield result(`GIF image data, version ${ascii(bytes, 3, 3)}, ${view.getUint16(6, true)} x ${view.getUint16(8, true)}`, "image/gif");
+    }
     if (bytes.length >= 22 && ascii(bytes, 0, 4) === "8BPS" && [1, 2].includes(view.getUint16(4)) && view.getUint32(18) > 0) {
       const channels = view.getUint16(12);
       let description = `Adobe Photoshop Image${view.getUint16(4) === 2 ? " (PSB)" : ""}, ${view.getUint32(18)} x ${view.getUint32(14)}`;

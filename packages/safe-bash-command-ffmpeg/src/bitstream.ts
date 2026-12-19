@@ -32,13 +32,13 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
     if (filter.startsWith("noise=drop=")) {
       const expression = filter.slice("noise=drop=".length);
       const nopts = -(2 ** 63); // FFmpeg AV_NOPTS_VALUE, represented as an expression double.
-      parseFilterExpression(expression, "noise bitstream filter", { n: 0, pts: nopts, dts: nopts, nopts });
+      parseFilterExpression(expression, "noise bitstream filter", { duration: 0, d: 0, n: 0, pts: nopts, dts: nopts, nopts });
       tracks = tracks.map(track => {
         if (track.type !== type) return track;
         let state = 0;
         return { ...track, samples: track.samples.filter((sample, n) => {
           budget.checkCpu();
-          const drop = parseFilterExpression(expression, "noise bitstream filter", { n, pts: sample.pts, dts: sample.dts, nopts });
+          const drop = parseFilterExpression(expression, "noise bitstream filter", { duration: sample.duration, d: sample.duration, n, pts: sample.pts, dts: sample.dts, nopts });
           const interval = Math.trunc(drop);
           if (drop < 0 && (interval === 0 || interval < -2147483648)) {
             throw new Error("noise bitstream filter: negative drop must truncate to a nonzero signed 32-bit integer");

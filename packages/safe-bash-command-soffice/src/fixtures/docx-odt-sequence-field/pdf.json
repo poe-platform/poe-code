@@ -1,0 +1,64 @@
+[
+  {
+    "name": "base-body-simple",
+    "inputSHA256": "cd727808994a10f0cd8d3f4335f27c9343be569dd12c73f0da186e1647f38ce9",
+    "pdfSHA256": "fbc3ba3b2f84d8395182419eb0c0f16344f337dc90a4ccad1f91b2cc1e8566c4",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.0999984741211,
+          83.25
+        ],
+        [
+          90.0999984741211,
+          109.0999755859375
+        ],
+        [
+          90.0999984741211,
+          134.95001220703125
+        ]
+      ],
+      [
+        [
+          90.0999984741211,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "base-body-complex",
+    "inputSHA256": "bc018f33ea6e1168d0e934ae0343a122bd2e12cf10e974611ce7a7adbdcd495a",
+    "pdfSHA256": "a41b635daf06ca6fac29d9aeee3d16193cb715005a5b77b9b566ebf4b7f84818",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.0999984741211,
+          83.25
+        ],
+        [
+          90.0999984741211,
+          109.0999755859375
+        ],
+        [
+          90.0999984741211,
+          134.95001220703125
+        ]
+      ],
+      [
+        [
+          90.0999984741211,
+          83.25
+        ]
+      ]
+    ]
+  }
+]

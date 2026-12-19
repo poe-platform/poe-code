@@ -450,6 +450,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const tableNoteReferences = new SpanMap(storage, signal);
   const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: DocxNoteLabel) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
+  let sequenceValues: IntegerTable | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
     let value = range && range.length > 256 ? "\0" : "";
     if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
@@ -498,6 +499,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
     let evaluatedConditional: number | undefined;
+    let evaluatedSequence: number | undefined;
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
@@ -628,6 +630,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const {condition, whenTrue, whenFalse} = documentField.conditional;
         const [left, right] = condition.split("<");
         span = await literal(Number(left) < Number(right) ? whenTrue : whenFalse);
+      }
+      else if (sequenceValues && documentField?.name === "sequence") {
+        if (evaluatedSequence === documentField.id) continue;
+        evaluatedSequence = documentField.id;
+        span = await literal(String(await sequenceValues.get(BigInt(documentField.id))));
       }
       else if (fieldEnd) span = {position: 0, size: 0};
       else if (pageField) {
@@ -1110,6 +1117,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const owner = await open(commentsPart);
       try { await comments.import(owner, xml); } finally { await owner.xml.close(); }
       documentBlocks.comments = (snapshot, index) => comments.read(snapshot.firstBlock + index);
+    }
+    if (pdf && documentBlocks) {
+      // Evaluate in body source order, before table probes or repeated measurement.
+      // Both named counters and occurrence values stay in bounded caller storage.
+      sequenceValues = new IntegerTable(storage);
+      const counters = new SpanMap(storage, signal), fields = new DocxBodyFields();
+      for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
+        const name = await xml.name(run.name);
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        let sequence: string | undefined, id = run.first;
+        if (name === "fldSimple") sequence = docxSequenceInstruction(await fieldValue(await xml.attribute(run, "instr")));
+        else {
+          const type = await fieldValue(await xml.attribute(run, "fldCharType"));
+          fields.marker(type, run.first);
+          if (type !== "separate" || fields.document?.name !== "sequence") continue;
+          sequence = fields.document.sequence; id = fields.document.id;
+        }
+        if (sequence === undefined) continue;
+        const key = await literal(sequence), previous = await counters.get(key);
+        const value = previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) + 1 : 1;
+        await counters.set(key, await literal(String(value)));
+        await sequenceValues.set(BigInt(id), BigInt(value));
+      }
     }
     if (!documentBlocks && !markup && separator === "\n") {
       const fields = new DocxBodyFields();

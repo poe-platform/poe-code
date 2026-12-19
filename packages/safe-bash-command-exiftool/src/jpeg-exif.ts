@@ -225,6 +225,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       }
       if (name === "ApertureValue" || name === "MaxApertureValue") printValue = Number(value).toFixed(1);
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
+      if (name === "FocalLengthIn35mmFormat") printValue = value + " mm";
       if (name === "SubjectDistance") printValue = value + " m";
       if (name === "FNumber" && Number(value) > 0) printValue = Number(value).toFixed(Number(value) < 1 ? 2 : 1);
       if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;

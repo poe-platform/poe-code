@@ -1,0 +1,12 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -300,6 +300,9 @@
+   int badwrite;
+   int options = 0;
+ 
++  static char stdout_buffer[65536];
++  setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
++
+ #ifdef HAVE_SETLOCALE
+   (void) setlocale(LC_ALL, "");
+ #endif

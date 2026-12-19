@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, FsError } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandDefinition } from 'safe-bash-contracts';
 import { createJqCommand, preloadJqWasm } from './index.js';
@@ -78,6 +78,75 @@ test('output limits terminate jq instead of retaining an unbounded result', asyn
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes('output limit exceeded'), result.stderr);
   } finally { await fs.destroy(); }
+});
+
+for (const count of [100, 1000]) test(`jq pretty-prints ${count} Unicode records with bounded stdout writes`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const records = Array.from({ length: count }, (_, i) => ({ i, label: `żółć Ελληνικά ${i}`, ok: i % 2 === 0 }));
+  const source = new TextEncoder().encode(JSON.stringify(records));
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const context = { command: 'jq', args: ['.', '/input.json'], fs, cwd: '/', env: {}, stdin: toByteSource(''),
+    stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } };
+  try {
+    await writeFuseFile(fs, '/input.json', source);
+    const result = await createJqCommand().execute({ ...context, signal: AbortSignal.timeout(5000) });
+    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    const complete = Buffer.concat(stdout);
+    assert.equal(complete.toString(), JSON.stringify(records, null, 2) + '\n');
+    assert.ok(stdout.length <= 16, `jq used ${stdout.length} writes for ${complete.length} bytes`);
+    stdout.length = 0;
+    const limited = await createJqCommand({ limits: { maxOutputBytes: 1024 } }).execute({ ...context, signal: AbortSignal.timeout(5000) });
+    assert.equal(limited.exitCode, 1);
+    assert.match(Buffer.concat(stderr).toString(), /output limit exceeded/);
+    const reason = new FsError('EPIPE');
+    await assert.rejects(Promise.resolve(createJqCommand().execute({ ...context, signal: AbortSignal.timeout(5000),
+      stdout: { async write() { throw reason; } } })), error => error === reason);
+    stdout.length = 0;
+    stderr.length = 0;
+    const recovery = await createJqCommand().execute({ ...context, signal: AbortSignal.timeout(5000) });
+    assert.equal(recovery.exitCode, 0);
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    assert.deepEqual(Buffer.concat(stdout), complete);
+    assert.deepEqual(await readFuseFile(fs, '/input.json'), source);
+  } finally { await fs.destroy(); }
+});
+
+test('jq flushes pending values on a parse error and preserves raw output and early exits', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const failed = await run(createJqCommand(), ['.'], fs, '"kept"\n{');
+    assert.equal(failed.exitCode, 5);
+    assert.equal(failed.stdout, '"kept"\n');
+    assert.match(failed.stderr, /parse error/);
+    const raw = await run(createJqCommand(), ['-j', '.[]'], fs, '["żółć\\u0000", "Ελληνικά"]');
+    assert.equal(raw.exitCode, 0, raw.stderr);
+    assert.equal(raw.stdout, 'żółć\0Ελληνικά');
+    const version = await run(createJqCommand(), ['--version'], fs);
+    assert.equal(version.exitCode, 0);
+    assert.equal(version.stdout, 'jq-1.8.2\n');
+  } finally { await fs.destroy(); }
+});
+
+test('jq --unbuffered delivers a value before waiting for the next input', async () => {
+  const fs = createMemoryFuseFileSystem();
+  let release!: () => void;
+  const first = new Promise<void>(resolve => { release = resolve; });
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  try {
+    const result = await createJqCommand().execute({ command: 'jq', args: ['--unbuffered', '-r', '.'], fs, cwd: '/', env: {},
+      stdin: (async function* () {
+        yield new TextEncoder().encode('"first"\n');
+        await first;
+        yield new TextEncoder().encode('"second"\n');
+      })(),
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); if (Buffer.concat(stdout).toString() === 'first\n') release(); } },
+      stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000) });
+    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    assert.equal(Buffer.concat(stdout).toString(), 'first\nsecond\n');
+  } finally { release(); await fs.destroy(); }
 });
 
 for (const [operand, diagnostic] of [

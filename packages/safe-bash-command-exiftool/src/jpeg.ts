@@ -21,6 +21,10 @@ const encodingProcesses: Readonly<Record<number, string>> = {
   0xce: "Progressive DCT, differential arithmetic coding",
   0xcf: "Lossless, differential arithmetic coding",
 };
+const samplingLabels: Readonly<Record<string, string>> = {
+  "1 1": "YCbCr4:4:4", "2 1": "YCbCr4:2:2", "2 2": "YCbCr4:2:0", "4 1": "YCbCr4:1:1",
+  "4 2": "YCbCr4:1:0", "1 2": "YCbCr4:4:0", "1 4": "YCbCr4:4:1", "2 4": "YCbCr4:2:1",
+};
 interface Segment { marker: number; start: number; end: number; payload: Uint8Array }
 function hasValidEoiAfterSos(bytes: Uint8Array, sosEnd: number): boolean {
   let trimmedLen = bytes.length;
@@ -114,6 +118,17 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
       add("BitsPerSample", String(part.payload[0]), "JPEG", part.start);
       add("ColorComponents", String(part.payload[5]), "JPEG", part.start);
       if (composite) add("ImageSize", width + "x" + height, "Composite", part.start);
+      if (part.payload[5] === 3 && part.payload.length >= 15) {
+        const horizontal = [7, 10, 13].map(offset => part.payload[offset]! >> 4);
+        const vertical = [7, 10, 13].map(offset => part.payload[offset]! & 15);
+        const hmin = Math.min(...horizontal), vmin = Math.min(...vertical);
+        if (hmin && vmin) {
+          const value = `${Math.max(...horizontal) / hmin} ${Math.max(...vertical) / vmin}`;
+          add("YCbCrSubSampling", value, "JPEG", part.start, {
+            printValue: `${samplingLabels[value] ?? "Unknown"} (${value})`,
+          });
+        }
+      }
     }
     if (part.marker === 254) {
       // UTF-8 can produce one UTF-16 code unit per byte, including invalid bytes.

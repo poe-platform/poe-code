@@ -14432,7 +14432,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let count = Math.min(...lengths);
                   // Native framepack stops on decoder EOF before consuming the final
                   // queued left frame. Generated sources deliver EOF after their last frame.
-                  if (framepack && !inputTracks[0]!.decodedVideoFrames) count = Math.max(0, Math.min(lengths[0]! - 1, lengths[1]!));
+                  if (framepack && !frameSequence && !inputTracks[0]!.decodedVideoFrames) count = Math.max(0, Math.min(lengths[0]! - 1, lengths[1]!));
                   const frameIndices = inputs.map(() => 0);
                   let timestamp = Math.max(...inputs.map(input => input[0]?.ptsSeconds ?? Infinity));
                   const endTime = stopAtShortest ? Math.min(...inputs.map(input => {

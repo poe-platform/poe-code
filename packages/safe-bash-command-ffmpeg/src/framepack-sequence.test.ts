@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { parseMp4 } from "@poe-code/mp4-ast";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { executeWithVolume } from "./test-filesystem.test.js";
@@ -43,3 +45,24 @@ for (const format of ["yuv444p", "yuv420p"]) {
     });
   }
 }
+
+it("framepack=frameseq retains the last pair of decoded H.264 views", async () => {
+  const volume = Volume.fromJSON({
+    "/left.mp4": readFileSync(new URL("./fixtures/framepack-left.mp4", import.meta.url)),
+    "/right.mp4": readFileSync(new URL("./fixtures/framepack-right.mp4", import.meta.url))
+  });
+  let diagnostic = "";
+  const result = await executeWithVolume(createFfmpegCommand(), {
+    args: ["-v", "error", "-y", "-i", "/left.mp4", "-i", "/right.mp4",
+      "-filter_complex", "[0:v][1:v]framepack=frameseq[v]", "-map", "[v]", "-c:v", "libx264", "/out.mp4"],
+    cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} },
+    stderr: { async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); } }
+  } as never, volume);
+  assert.equal(result.exitCode, 0, diagnostic);
+  const track = parseMp4(volume.readFileSync("/out.mp4") as Buffer).tracks[0]!;
+  assert.equal(track.width, 16);
+  assert.equal(track.height, 16);
+  assert.deepEqual(track.samples.map(sample => sample.pts / track.timescale), [0, 0.25, 0.5, 0.75, 1, 1.25]);
+  assert.deepEqual(track.samples.map(sample => sample.duration / track.timescale), Array(6).fill(0.25));
+});

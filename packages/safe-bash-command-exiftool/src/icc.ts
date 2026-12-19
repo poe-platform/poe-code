@@ -1,3 +1,4 @@
+import { iccManufacturers, iccPlatforms, iccProfileClasses } from "./icc-signatures.js";
 import { iccTags } from "./jpeg-tags.js";
 import type { Resources } from "./resources.js";
 
@@ -9,8 +10,12 @@ export function inspectIcc(bytes: Uint8Array, resources: Resources, add: (name: 
   if (size < 132 || size > bytes.length || count > (size - 132) / 12) throw new Error("Truncated ICC profile");
   resources.admit("work", 128);
   const text = (offset: number): string => new TextDecoder().decode(bytes.subarray(offset, offset + 4));
-  for (const [name, offset] of [["ProfileCMMType", 4], ["ProfileClass", 12], ["ColorSpaceData", 16], ["ProfileConnectionSpace", 20],
-    ["ProfileFileSignature", 36], ["PrimaryPlatform", 40], ["DeviceManufacturer", 48], ["DeviceModel", 52], ["ProfileCreator", 80]] as const) add(name, text(offset));
+  for (const [name, offset, labels] of [["ProfileCMMType", 4, iccManufacturers], ["ProfileClass", 12, iccProfileClasses],
+    ["ColorSpaceData", 16], ["ProfileConnectionSpace", 20], ["ProfileFileSignature", 36], ["PrimaryPlatform", 40, iccPlatforms],
+    ["DeviceManufacturer", 48, iccManufacturers], ["DeviceModel", 52], ["ProfileCreator", 80, iccManufacturers]] as const) {
+    const signature = text(offset);
+    add(name, signature, labels?.[signature]);
+  }
   add("ProfileVersion", String(view.getUint16(8)), `${bytes[8]}.${bytes[9]! >>> 4}.${bytes[9]! & 15}`);
   add("ProfileDateTime", [24, 26, 28].map(offset => String(view.getUint16(offset)).padStart(2, "0")).join(":") + " " + [30, 32, 34].map(offset => String(view.getUint16(offset)).padStart(2, "0")).join(":"));
   const intent = view.getUint32(64);

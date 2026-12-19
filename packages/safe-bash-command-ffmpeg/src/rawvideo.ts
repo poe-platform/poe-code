@@ -222,7 +222,33 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         frame = { ...frame, width: first.width, height: first.height, data };
       }
-      if (format === "yuv422p" || format === "yuv444p" || format === "yuv444p10le" || format === "yuv444p16le" || format === "yuv420p16le") {
+      if (format === "yuvj444p") {
+        const planeSize = frame.width * frame.height;
+        const length = planeSize * 3;
+        budget.checkOutputBytes(size + length);
+        // Reserve the planar frame and its share of the final concatenated output.
+        budget.allocateMemory(length * 2);
+        const bytes = new Uint8Array(length);
+        for (let pixel = 0; pixel < planeSize; pixel++) {
+          if (pixel % 4096 === 0) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+          }
+          const r = frame.data[pixel * 4]!;
+          const g = frame.data[pixel * 4 + 1]!;
+          const b = frame.data[pixel * 4 + 2]!;
+          // swscale carries RGB through 14-bit BT.601 samples, then expands
+          // the range at 15-bit precision before rounding to the output planes.
+          const y = ((8414 * r + 16519 * g + 3208 * b + 524544) >> 9) * 2;
+          const u = ((-4865 * r - 9528 * g + 14392 * b + 4194560) >> 9) * 2;
+          const v = ((14392 * r - 12061 * g - 2332 * b + 4194560) >> 9) * 2;
+          bytes[pixel] = Math.max(0, Math.min(255, (((y * 19077 - 39057361) >> 14) + 64) >> 7));
+          bytes[planeSize + pixel] = Math.max(0, Math.min(255, (((u * 4663 - 9289992) >> 12) + 64) >> 7));
+          bytes[planeSize * 2 + pixel] = Math.max(0, Math.min(255, (((v * 4663 - 9289992) >> 12) + 64) >> 7));
+        }
+        append(bytes);
+      } else if (format === "yuv422p" || format === "yuv444p" || format === "yuv444p10le" || format === "yuv444p16le" || format === "yuv420p16le") {
         const shift = format === "yuv444p10le" ? 2 : format === "yuv444p16le" || format === "yuv420p16le" ? 8 : 0;
         const chromaWidth = format === "yuv422p" || format === "yuv420p16le" ? Math.ceil(frame.width / 2) : frame.width;
         const chromaSize = chromaWidth * (format === "yuv420p16le" ? Math.ceil(frame.height / 2) : frame.height);

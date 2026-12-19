@@ -19,7 +19,7 @@ import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
-const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
+const namespaces = 'xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
@@ -259,8 +259,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, documentField?.fixed ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed) {
+      await append(output, (documentField?.fixed || documentField?.name === "conditional-text") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "conditional-text") {
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
       }
@@ -279,10 +279,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       opened = false;
     };
     const activate = async (active: typeof current) => {
-      // Writer imports a fixed field's cache from direct character data only.
+      // Writer imports fixed and conditional field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if (documentField?.fixed && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "conditional-text") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -336,7 +336,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField && !documentField.fixed) await append(output, `<text:${documentField.name}>`);
+          if (documentField && !documentField.fixed && documentField.name !== "conditional-text") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -405,7 +405,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
           if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
           else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
-          if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
+          if (documentField?.name === "conditional-text") {
+            const {condition, whenTrue, whenFalse} = documentField.conditional;
+            await append(output, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">`);
+          } else if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
         }
         if (active?.image) await picture(output, active.image);
       }
@@ -459,7 +462,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
-            else await append(output, documentField?.fixed ? escape(value) : text(value));
+            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }

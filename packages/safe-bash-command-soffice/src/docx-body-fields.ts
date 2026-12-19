@@ -1,3 +1,52 @@
+export interface DocxConditionalInstruction {
+  condition: string;
+  whenTrue: string;
+  whenFalse: string;
+}
+
+export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
+  {name: "conditional-text"; conditional: DocxConditionalInstruction}
+);
+
+/** Keep the bounded numeric less-than grammar separate from display evaluation. */
+export function docxConditionalInstruction(instruction: string): DocxConditionalInstruction | undefined {
+  if (instruction.length > 256) return;
+  const tokens: {value: string; quoted: boolean; start: number; end: number}[] = [];
+  let offset = 0;
+  while (offset < instruction.length) {
+    if (!instruction[offset]!.trim()) { offset++; continue; }
+    const start = offset, quoted = instruction[offset] === '"';
+    let value = "";
+    if (quoted) {
+      offset++;
+      while (offset < instruction.length && instruction[offset] !== '"') {
+        if (instruction[offset] === "\\" && instruction[offset + 1] === '"') offset++;
+        value += instruction[offset++]!;
+      }
+      if (instruction[offset++] !== '"' || offset < instruction.length && instruction[offset]!.trim()) return;
+    } else {
+      while (offset < instruction.length && instruction[offset]!.trim()) value += instruction[offset++]!;
+    }
+    tokens.push({value, quoted, start, end: offset});
+  }
+  if (tokens.length !== 6 && !(tokens.length === 8 && tokens[6]!.value === "\\*" && tokens[7]!.value.toUpperCase() === "MERGEFORMAT")) return;
+  if (tokens[0]!.value.toUpperCase() !== "IF" || tokens[0]!.quoted || tokens[2]!.value !== "<" || tokens[2]!.quoted || !tokens[4]!.quoted || !tokens[5]!.quoted) return;
+  for (const index of [1, 3]) {
+    const token = tokens[index]!;
+    if (token.quoted) return;
+    let digits = 0, point = false;
+    for (const [at, char] of [...token.value].entries()) {
+      if (at === 0 && (char === "+" || char === "-")) continue;
+      if (char === "." && !point) { point = true; continue; }
+      if (char < "0" || char > "9") return;
+      digits++;
+    }
+    if (!digits) return;
+  }
+  return {condition: instruction.slice(tokens[1]!.start, tokens[3]!.end), whenTrue: tokens[4]!.value, whenFalse: tokens[5]!.value};
+}
+
 export function docxFieldWords(instruction: string): string[] {
   const words: string[] = [];
   if (instruction.length > 256) return words;
@@ -26,8 +75,9 @@ export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMP
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
+  if (docxConditionalInstruction(instruction)) return "IF";
   const words = docxFieldWords(instruction);
   const page = docxPageInstruction(instruction);
   if (page) return page.field;
@@ -52,7 +102,7 @@ export class DocxBodyFields {
   private instruction = "";
   private result = false;
   suppress = false;
-  document: {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"; id: number; fixed: boolean} | undefined;
+  document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
 
@@ -63,6 +113,7 @@ export class DocxBodyFields {
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
       const field = docxBodyField(this.instruction);
+      if (field === "IF") { this.document = {name: "conditional-text", id: this.id, fixed: false, conditional: docxConditionalInstruction(this.instruction)!}; return false; }
       if (field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") { this.document = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: this.id, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || this.fixed}; return false; }
       this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;
       this.suppress = !!field;

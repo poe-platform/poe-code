@@ -1,0 +1,38 @@
+[
+  {
+    "name": "less-true-body-simple",
+    "attributes": {
+      "condition": "ooow:1 < 2",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result"
+  },
+  {
+    "name": "less-true-body-complex",
+    "attributes": {
+      "condition": "ooow:1 < 2",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result"
+  },
+  {
+    "name": "less-false-body-simple",
+    "attributes": {
+      "condition": "ooow:2 < 1",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result"
+  },
+  {
+    "name": "less-false-body-complex",
+    "attributes": {
+      "condition": "ooow:2 < 1",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result"
+  }
+]

@@ -347,20 +347,6 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
-    if (options.format === "aai") {
-        let size = 0;
-        for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
-            await yieldTurn(signal);
-            const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
-            yield aaiHeader(frame); size += 8;
-            for await (const chunk of encodeStoredImage(frame, storage, signal, { format: "bgra", netpbmDepth: 8 })) {
-                for (let i = 3; i < chunk.length; i += 4) if (chunk[i] === 255) chunk[i] = 254;
-                size += chunk.length;
-                yield chunk;
-            }
-        }
-        return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
-    }
     if (options.format === "svg") {
         let size = 0;
         for await (const chunk of encodeSvgFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
@@ -411,6 +397,20 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         let size = 0;
         for await (const chunk of encodeIsobrlFromStorage(image, storage, signal, options.format === "isobrl6" ? 3 : 4)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
+    }
+    if (options.format === "aai") {
+        let size = 0;
+        for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
+            await yieldTurn(signal);
+            const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
+            yield aaiHeader(frame); size += 8;
+            for await (const chunk of encodeStoredImage(frame, storage, signal, { format: "bgra", netpbmDepth: 8 })) {
+                for (let i = 3; i < chunk.length; i += 4) if (chunk[i] === 255) chunk[i] = 254;
+                size += chunk.length;
+                yield chunk;
+            }
+        }
+        return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
     }
     if (options.format === "pict") {
         let size = 0;

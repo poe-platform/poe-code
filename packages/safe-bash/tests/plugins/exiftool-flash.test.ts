@@ -15,7 +15,7 @@ test("bundled exiftool preserves Flash labels and numeric command substitution",
   t.after(() => shell.dispose());
   for (const [command, expected] of [
     ["exiftool -s3 -Flash /flash.jpg", "Auto, Fired, Red-eye reduction, Return detected\n"],
-    ['value=$(exiftool -s3 -Flash# /flash.jpg); printf "%s\\n" "$value"', "95\n"],
+    ['value=$(exiftool -s3 -Flash# /flash.jpg); exiftool -p "$value" /flash.jpg', "95\n"],
   ] as const) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);

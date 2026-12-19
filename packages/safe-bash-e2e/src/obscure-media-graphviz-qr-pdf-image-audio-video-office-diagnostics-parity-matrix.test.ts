@@ -485,12 +485,32 @@ describe("obscure media, graphviz, qr, pdf, image, audio/video & office diagnost
         1,
         "composite: missing an image filename\n"
       );
-      await h.expectFail(
-        "composite /workspace/missing_ov.png /workspace/missing_bg.png /workspace/out.png",
-        1,
-        "magick: no images defined '/workspace/out.png'\n"
-      );
     });
+  });
+
+  it("16b. composite preserves missing-input diagnostics in operand order", async () => {
+    const pixel = new Uint8Array([...new TextEncoder().encode("P6\n1 1\n255\n"), 40, 80, 120]);
+    for (const present of [undefined, "missing_ov.png", "missing_bg.png"]) {
+      await withE2EHarness({
+        includeExtendedCommands: false,
+        files: present ? { [`/workspace/${present}`]: pixel } : {}
+      }, async (h) => {
+        const result = await h.expectFail(
+          "composite /workspace/missing_ov.png /workspace/missing_bg.png /workspace/out.png",
+          1
+        );
+        assert.equal(result.stdout, "");
+        const lines = result.stderr.trimEnd().split("\n");
+        const missing = ["missing_ov.png", "missing_bg.png"].filter(name => name !== present);
+        assert.equal(lines.length, missing.length + 1, result.stderr);
+        for (const [index, name] of missing.entries()) {
+          assert.ok(lines[index]!.startsWith(`composite: unable to open image '/workspace/${name}': No such file or directory`));
+        }
+        assert.ok(lines.at(-1)!.startsWith("composite: missing an image filename"));
+        assert.ok(lines.at(-1)!.includes("/workspace/out.png"));
+        assert.equal(await h.exists("/workspace/out.png"), false);
+      });
+    }
   });
 
   it("17. dot -> svgo -> rsvg-convert -> identify end-to-end vector and raster pipeline", async () => {

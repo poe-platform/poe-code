@@ -2124,7 +2124,12 @@ class CdLookup {
       const width = cdUtf8Width(codePoint);
       if (bytes + width > this.limits.maxCdPathBytes) throw new PublicDiagnostic(search ? "cd: CDPATH byte limit exceeded" : "cd: path byte limit exceeded");
       if (search && codePoint === 58 && ++slots > this.limits.maxCdPathComponents) throw new PublicDiagnostic("cd: CDPATH component limit exceeded");
-      await this.charge(width);
+      // Account synchronously between checkpoints; charge handles boundary crossings.
+      if (width < 128 - this.spent % 128) {
+        this.signal.throwIfAborted();
+        if (width > this.limits.maxCdWork - this.spent) throw new PublicDiagnostic("cd: helper work limit exceeded");
+        this.spent += width;
+      } else await this.charge(width);
       if (search && codePoint === 58) {
         components.push({ start, end: index, bytes: bytes - startBytes });
         start = index + 1;

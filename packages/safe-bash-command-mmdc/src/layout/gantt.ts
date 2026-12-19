@@ -81,7 +81,8 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     previousGroup = node.groupId;
     addText(`label_${task.id}`, node.label, padding, y, labelWidth);
     const span = Math.max(1, end - start);
-    const x = plotX + (task.start - start) / span * plotWidth;
+    const time = task.milestone ? task.start + (task.end - task.start) / 2 : task.start;
+    const x = plotX + (time - start) / span * plotWidth;
     const barWidth = task.milestone ? 16 : Math.max(1, (task.end - task.start) / span * plotWidth);
     const fill = task.status?.includes('crit') ? '#dc2626' : task.status?.includes('done') ? '#64748b' : theme.accent;
     nodes.push({ id: task.id, href: node.href, shape: task.milestone ? 'diamond' : 'rect', x: task.milestone ? x - 8 : x, y, width: barWidth, height: barHeight, rx: 3, fill, stroke: theme.border, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [] });

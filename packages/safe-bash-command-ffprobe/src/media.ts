@@ -706,8 +706,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       delete record.pkt_dts;
     }
     const prepared = filterObject(record, section, `${section}_tags`);
-    // File-based image2 positions are unknown; retain offsets above for packet data.
-    if (section === "packet" && probe.format?.format_name === "image2") delete prepared.pos;
+    // File-based images and reconstructed packets have no file position.
+    if (section === "packet" && (probe.format?.format_name === "image2" || record.pos === "-1")) delete prepared.pos;
     if (section === "frame" && opts.showLog) prepared.logs = [];
     return prepared;
   };

@@ -615,7 +615,7 @@ export function encodeImage(
     case "xbm": return { data: encodeXbmImage(img, options.outputFilename), format: "xbm", channels: 1 };
     case "sun": return { data: encodeSunImage(img), format: "sun", channels: 3 };
     case "xwd": return { data: encodeXwdImage(img), format: "xwd", channels: 3 };
-    case "pcx": return { data: encodePcxImage(img, options), format: "pcx", channels: 3 };
+    case "pcx": return { data: encodePcxImage(img, options), format: "pcx", channels: img.hasAlpha ? 4 : 3 };
     case "uil": return { data: encodeUilImage(img, options.outputFilename), format: "uil", channels: 3 };
     case "xpm": return { data: encodeXpmImage(img, options.outputFilename), format: "xpm", channels: img.hasAlpha ? 4 : 3 };
     case "tga": return { data: encodeTgaImage(img, options), format: "tga", channels: tgaChannels(img) };

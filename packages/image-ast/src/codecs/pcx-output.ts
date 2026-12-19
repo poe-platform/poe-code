@@ -2,9 +2,10 @@ import type { OutputEncodeOptions, RgbaImage } from "../ast.js";
 import type { ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { defaultRuntime } from "@poe-code/compression";
 
-/** Version-5 PCX with three 8-bit RGB planes and even scanline lengths. */
-function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution">, options: OutputEncodeOptions): Generator<number | Uint8Array, void, Uint8Array> {
+/** Version-5 PCX with 8-bit RGB(A) planes and even scanline lengths. */
+function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution" | "hasAlpha">, options: OutputEncodeOptions): Generator<number | Uint8Array, void, Uint8Array> {
   const { width, height, resolution } = image;
+  const channels = image.hasAlpha ? 4 : 3;
   if (!Number.isInteger(width) || width < 1 || width > 65534 || !Number.isInteger(height) || height < 1 || height > 65536) throw new RangeError("Invalid PCX dimensions");
   const header = new Uint8Array(128), view = new DataView(header.buffer);
   header.set([10, 5, 1, 8]);
@@ -13,11 +14,11 @@ function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution">, o
   const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
   view.setUint16(12, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.x ?? 0) * scale))), true);
   view.setUint16(14, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.y ?? 0) * scale))), true);
-  header[65] = 3;
+  header[65] = channels;
   view.setUint16(66, width + width % 2, true);
   view.setUint16(68, 1, true);
   yield header;
-  for (let y = 0; y < height; y++) for (let channel = 0; channel < 3; channel++) {
+  for (let y = 0; y < height; y++) for (let channel = 0; channel < channels; channel++) {
     for (let x = 0; x < width; x += 1024) {
       const data = yield (y * width + x) * 4;
       const pixels = data.length / 4;

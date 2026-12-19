@@ -58,7 +58,7 @@ import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
 import { byteLocale } from "./locale.js";
 import { diagnosticCommandName } from "./diagnostic-name.js";
-import { isWellFormedString, projectParameterBytes, trimParameter } from "./parameter-trim.js";
+import { isWellFormedString, projectParameterBytes, prepareParameterTrim } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, exportedFunctionText, functionDisplay, scriptText } from "./display.js";
 import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional, type ConditionalCollationCache } from "./conditional.js";
@@ -12919,6 +12919,7 @@ export class Runtime {
     }
     }
     const byteMode = byteLocale(state.variables);
+    const trim = trimParts ? await prepareParameterTrim(trimParts, operator, byteMode, work, io[valueScope], limit, !!state.extglob) : undefined;
     let memberWorkLimit = Math.min(Number.MAX_SAFE_INTEGER, limit * 4 + 1024);
     let prefixLength: number | undefined;
     let matches: Awaited<ReturnType<typeof compilePattern>> | undefined;
@@ -12938,7 +12939,7 @@ export class Runtime {
     delete work.steps;
     work.allocation = scratch;
     try {
-    if (trimParts) return await trimParameter(value, trimParts, operator, byteLocale(state.variables), work, io[valueScope], limit, !!state.extglob);
+    if (trim) return await trim(value);
     if (!pattern && operator !== "/#" && operator !== "/%") return value;
     // Bash searches an empty value only for a leading star (or a suffix-anchored pattern).
     if (!valueBytes && pattern && operator !== "/%" && !pattern.startsWith("*")) return value;

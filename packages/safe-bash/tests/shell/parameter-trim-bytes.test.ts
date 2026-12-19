@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { shellValueBytes, shellValueFromBytes } from "../../src/contracts/value.js";
-import { trimParameter } from "../../src/shell/parameter-trim.js";
+import { prepareParameterTrim } from "../../src/shell/parameter-trim.js";
 import type { StringWork } from "../../src/shell/string-operations.js";
 import { setup } from "./helpers.js";
 
@@ -16,7 +16,8 @@ for (const operator of ["#", "##", "%", "%%"]) {
         signal: new AbortController().signal,
         exhausted() { assert.fail("mixed-byte trim exceeded linear work budget"); },
       };
-      const result = await trimParameter(value, [{ value: operator.startsWith("#") ? "*:" : ":*", literal: false }], operator, false, work);
+      const trim = await prepareParameterTrim([{ value: operator.startsWith("#") ? "*:" : ":*", literal: false }], operator, false, work);
+      const result = await trim(value);
       assert.equal(result, value);
       assert.deepEqual(shellValueBytes(result), bytes);
     }
@@ -40,11 +41,12 @@ for (const [hex, pattern, literal, extglob, expected] of [
 ] as const) {
   test(`mixed-byte trim keeps span encoding: ${hex}, ${pattern}, literal=${literal}`, async () => {
     for (const [index, operator] of ["#", "##", "%", "%%"].entries()) {
-      const result = await trimParameter(shellValueFromBytes(Buffer.from(hex, "hex")), [{ value: pattern, literal }], operator, false, {
+      const trim = await prepareParameterTrim([{ value: pattern, literal }], operator, false, {
         remaining: 100_000,
         signal: new AbortController().signal,
         exhausted() { assert.fail("unexpected work limit"); },
       }, undefined, undefined, extglob);
+      const result = await trim(shellValueFromBytes(Buffer.from(hex, "hex")));
       assert.equal(Buffer.from(shellValueBytes(result)).toString("hex"), expected[index], operator);
     }
   });
@@ -56,13 +58,14 @@ for (const [hex, pattern, operator, expected] of [
   ["c3a9ffc3a9", [195], "#", "a9ffc3a9"],
   ["c3a9ffc3a9", [169], "%", "c3a9ffc3"],
 ] as const) test(`invalid-byte trim pattern: ${pattern}, ${operator}`, async () => {
-  const result = await trimParameter(shellValueFromBytes(Buffer.from(hex, "hex")), [
+  const trim = await prepareParameterTrim([
     { value: shellValueFromBytes(Uint8Array.from(pattern)), literal: false },
   ], operator, false, {
     remaining: 100_000,
     signal: new AbortController().signal,
     exhausted() { assert.fail("unexpected work limit"); },
   });
+  const result = await trim(shellValueFromBytes(Buffer.from(hex, "hex")));
   assert.equal(Buffer.from(shellValueBytes(result)).toString("hex"), expected);
 });
 

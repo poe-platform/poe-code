@@ -71,6 +71,18 @@ export async function projectParameterBytes(bytes: Uint8Array, work: StringWork)
 }
 
 export async function prepareParameterTrim(parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<(value: ShellValue) => Promise<ShellValue>> {
+  const part = parts.length === 1 ? parts[0] : undefined;
+  let suffixMatch: Awaited<ReturnType<typeof compilePattern>> | undefined;
+  if ((operator === "%" || operator === "%%") && part && !part.literal && typeof part.value === "string" && isWellFormedString(part.value, byteMode)) {
+    const pattern = part.value;
+    const memberStart = pattern[1] === "!" || pattern[1] === "^" ? 2 : 1;
+    // A single bracket class may start with a literal ']'. Nested classes and
+    // escapes keep the general path; membership still uses the pattern compiler.
+    const singleClass = pattern[0] === "[" && pattern.length > memberStart + 1
+      && pattern.indexOf("]", pattern[memberStart] === "]" ? memberStart + 1 : memberStart) === pattern.length - 1
+      && !pattern.includes("[", 1) && !pattern.includes("\\");
+    if (pattern === "?" || singleClass) suffixMatch = await compilePattern(pattern, work, false, extglob);
+  }
   let fastOk = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
   let prefixStar = false;
   let suffixStar = false;
@@ -111,6 +123,17 @@ export async function prepareParameterTrim(parts: readonly { value: ShellValue; 
     }
   }
   return async value => {
+    if (suffixMatch && typeof value === "string" && isWellFormedString(value, byteMode)) {
+      const pending = stringCheckpoint(work, value.length + 1);
+      if (pending) await pending;
+      if (value.length === 0) return value;
+      const start = previousCodePointOffset(value, value.length);
+      const matched = suffixMatch(value, start);
+      if (!(typeof matched === "boolean" ? matched : await matched)) return value;
+      work.signal.throwIfAborted();
+      reserveScopeBytes(allocation, start * 3 + 64, 1);
+      return value.slice(0, start);
+    }
     if (fastOk && !(prefixStar && suffixStar) && typeof value === "string" && isWellFormedString(value, byteMode)) {
       const pending = stringCheckpoint(work, value.length + literal.length + 1);
       if (pending) await pending;
@@ -154,11 +177,11 @@ export async function prepareParameterTrim(parts: readonly { value: ShellValue; 
       reserveScopeBytes(allocation, result.length * 3 + 64, 1);
       return result;
     }
-    return trimParameterBytes(value, parts, operator, byteMode, work, allocation, maximumBytes, extglob);
+    return trimParameter(value, parts, operator, byteMode, work, allocation, maximumBytes, extglob);
   };
 }
 
-async function trimParameterBytes(value: ShellValue, parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<ShellValue> {
+export async function trimParameter(value: ShellValue, parts: readonly { value: ShellValue; literal: boolean }[], operator: string, byteMode: boolean, work: StringWork, allocation?: ValueAllocation, maximumBytes = Number.MAX_SAFE_INTEGER, extglob = false): Promise<ShellValue> {
   const bytes = shellValueBytes(value, work.allocation);
   let bytePattern = "";
   for (const part of parts) {

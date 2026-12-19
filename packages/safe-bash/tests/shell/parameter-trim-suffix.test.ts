@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { shellValueBytes } from "../../src/contracts/value.js";
-import { trimParameter } from "../../src/shell/parameter-trim.js";
+import { prepareParameterTrim } from "../../src/shell/parameter-trim.js";
 import type { StringWork } from "../../src/shell/string-operations.js";
 import { setup } from "./helpers.js";
 
@@ -39,7 +39,8 @@ test("single-character Unicode suffix trims do not allocate subject-sized tables
       for (const operator of ["%", "%%"]) {
         allocated = 0;
         const value = prefix + last;
-        const result = await trimParameter(value, [{ value: pattern, literal: false }], operator, false, work());
+        const trim = await prepareParameterTrim([{ value: pattern, literal: false }], operator, false, work());
+        const result = await trim(value);
         assert.deepEqual(shellValueBytes(result), shellValueBytes(matches ? prefix : value));
         assert.ok(allocated < 1024, `${operator}${pattern} allocated ${allocated} table bytes for ${size} characters`);
       }
@@ -66,12 +67,14 @@ test("suffix trimming retains empty, quoted, complex and byte-locale behavior", 
     ["AZ", "[A-Z]", false, true, false, "A"],
   ] as const) {
     for (const operator of ["%", "%%"]) {
-      const result = await trimParameter(value, [{ value: pattern, literal }], operator, byteMode, work(), undefined, undefined, extglob);
+      const trim = await prepareParameterTrim([{ value: pattern, literal }], operator, byteMode, work(), undefined, undefined, extglob);
+      const result = await trim(value);
       assert.deepEqual(shellValueBytes(result), shellValueBytes(expected), `${operator}${pattern}, byteMode=${byteMode}`);
     }
   }
   for (const operator of ["%", "%%"]) {
-    const result = await trimParameter("é🙂", [{ value: "?", literal: false }], operator, true, work());
+    const trim = await prepareParameterTrim([{ value: "?", literal: false }], operator, true, work());
+    const result = await trim("é🙂");
     assert.equal(Buffer.from(shellValueBytes(result)).toString("hex"), "c3a9f09f99");
   }
 });

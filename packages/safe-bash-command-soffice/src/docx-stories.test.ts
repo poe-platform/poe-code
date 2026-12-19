@@ -111,7 +111,13 @@ for (const mode of modes) it(`preserves direct run formatting in every DOCX page
         [" plain ", "Carlito-Regular", [0, 0, 0]], ["Green", "Carlito-Regular", [0, 255, 0]], [" auto history", "Carlito-Regular", [0, 0, 0]]] as const;
       assert.deepEqual(story.map(g => [g.unicode, g.fontName, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
         expected.flatMap(([text, font, color]) => Array.from(text).map(char => [char, font, color])));
-      for (let index = 1; index < story.length; index++) assert.ok(story[index]!.bbox[0] >= story[index - 1]!.bbox[2] - 0.01, "adjacent runs do not overlap");
+      for (let index = 1; index < story.length; index++) {
+        const previous = story[index - 1]!, current = story[index]!;
+        assert.ok(current.bbox[0] > previous.bbox[0], "story glyphs advance in reading order");
+        // Kerning can overlap nominal advances inside a run (for example Carlito's rs).
+        if (current.fontName !== previous.fontName || current.color.r !== previous.color.r || current.color.g !== previous.color.g || current.color.b !== previous.color.b)
+          assert.ok(current.bbox[0] >= previous.bbox[2] - 0.01, "adjacent styled runs do not overlap");
+      }
     }
     const body = glyphs.filter(glyph => glyph.baselineY >= 70 && glyph.baselineY <= 720);
     assert.equal(body.map(glyph => glyph.unicode).join(""), ["Alpha overview", "Beta details", "Gamma conclusion"][page]);

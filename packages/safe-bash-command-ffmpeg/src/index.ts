@@ -17089,7 +17089,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           stretched = await applyAudioGate(stretched, origRate, trimmed, audioTimestamps, budget, context.signal, commands);
                         } else {
                           filteredSampleFormat = filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp" ? "dblp" : "fltp";
-                          stretched = await normalizeSpeech(stretched, origRate, audioTimestamps, trimmed, filteredSampleFormat, budget, context.signal);
+                          const mask = filteredChannelMask ?? [0, 4, 3, 0xb, 0x107, 0x37, 0x3f, 0x70f, 0x63f][stretched.length] ?? 0;
+                          const names = filteredChannelNames ?? Object.keys(audioSpeakerMasks)
+                            .filter(name => Math.floor(mask / audioSpeakerMasks[name]!) % 2 === 1);
+                          stretched = await normalizeSpeech(stretched, origRate, audioTimestamps, trimmed, filteredSampleFormat, budget, context.signal, names);
                         }
                       } else if (trimmed === "acompressor" || trimmed.startsWith("acompressor=")) {
                         const commands = audioCommands.filter(command => command.target === "acompressor" || command.target === filterTarget)

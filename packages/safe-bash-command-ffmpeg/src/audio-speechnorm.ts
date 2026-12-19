@@ -1,26 +1,40 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterBoolean } from "./filter-boolean.js";
+import { audioSpeakerMasks, parseAudioChannelLayout } from "./audio-channel-layout.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function normalizeSpeech(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number, frames: readonly { start: number; end: number; pts: number }[],
-  filter: string, sampleFormat: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  filter: string, sampleFormat: string, budget: MediaBudgetTracker, signal?: AbortSignal,
+  channelNames?: readonly string[]
 ): Promise<Float64Array[]> {
   const options = { peak: 0.95, expansion: 2, compression: 2, threshold: 0, raise: 0.001, fall: 0.001 };
   const names = Object.keys(options) as (keyof typeof options)[];
   const aliases: Record<string, keyof typeof options> = { p: "peak", e: "expansion", c: "compression", t: "threshold", r: "raise", f: "fall" };
   let enable: string | undefined;
+  let invert = false;
+  let selected: string[] | undefined;
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
     const key = separator < 0 ? names[index] : option.slice(0, separator).trim();
+    if (key === "invert" || key === "i") {
+      invert = parseFilterBoolean(option.slice(separator + 1).trim(), "speechnorm: invalid invert");
+      continue;
+    }
     if (key === "enable") {
       enable = option.slice(separator + 1).trim();
       continue;
     }
+    const value = (separator < 0 ? option : option.slice(separator + 1)).trim();
+    if (key === "channels" || key === "h") {
+      selected = value === "all" ? undefined : parseAudioChannelLayout(value);
+      if (selected?.some(name => !Object.hasOwn(audioSpeakerMasks, name))) throw new Error("speechnorm: invalid channels");
+      continue;
+    }
     const name = key && (aliases[key] ?? names.find(name => name === key));
     if (!name) throw new Error(`speechnorm: unsupported option ${key}`);
-    const value = (separator < 0 ? option : option.slice(separator + 1)).trim();
     const number = parseFilterExpression(value, "speechnorm", {});
     const factor = name === "expansion" || name === "compression";
     if (!value || !Number.isFinite(number) || number < (factor ? 1 : 0) || number > (factor ? 50 : 1)) {
@@ -39,7 +53,9 @@ export async function normalizeSpeech(
   const requiredSamples = enable === undefined ? undefined : new Uint32Array(frames.length);
   if (enable !== undefined && frames.length === 0) parseFilterExpression(enable, "speechnorm enable", { t: 0, n: 0, w: 0, h: 0 });
   const maxPeriod = Math.floor(sampleRate / 10);
+  channelNames ??= channels.length === 1 ? ["FC"] : channels.length === 2 ? ["FL", "FR"] : [];
   for (const [c, channel] of channels.entries()) {
+    const channelEnabled = !selected || selected.includes(channelNames[c] ?? "");
     let gain = options.expansion;
     let start = 0;
     let peak = Number.MIN_VALUE;
@@ -58,12 +74,13 @@ export async function normalizeSpeech(
       const periodLimit = end - start > maxPeriod && (frameBoundary || signChange);
       if (end > start && (end === channel.length || periodLimit || signChange && peak >= 1 / 32768)) {
         const limit = Math.min(options.expansion, options.peak / peak);
-        gain = Math.min(limit, peak >= options.threshold
+        const expand = invert ? peak <= options.threshold : peak >= options.threshold;
+        gain = Math.min(limit, expand
           ? gain + options.raise : Math.max(1 / options.compression, gain - options.fall));
         const appliedGain = round(gain);
         for (let i = start; i < end; i++) {
           if (i % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          output[c]![i] = round(round(channel[i]!) * appliedGain);
+          output[c]![i] = channelEnabled ? round(round(channel[i]!) * appliedGain) : channel[i]!;
         }
         if (readyFrames && requiredSamples) {
           // Native availability excludes the first unconsumed period, while

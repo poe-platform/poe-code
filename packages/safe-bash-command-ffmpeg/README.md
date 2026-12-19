@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`speechnorm=channels=FL` normalizes only the front-left speaker and preserves the other channels. `h` is an alias for `channels`; speaker names follow the current input layout, and `all` selects every channel.
+
 `lut` preserves native 8-bit planar YUV and YUVA samples. Default tables clip luma to 16–235 and chroma to 16–240 for limited-range input, while alpha keeps its full 0–255 range. Use `a` or `c3` to transform alpha, for example `lut=a=negval`.
 
 `erosion` preserves native 8-bit grayscale and planar YUV samples, including all four YUVA444P planes. `threshold0` through `threshold3` independently limit Y, U, V, and alpha changes; `threshold3=0` preserves alpha, and `coordinates` selects the neighboring pixels.

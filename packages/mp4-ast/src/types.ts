@@ -622,6 +622,7 @@ export interface MediaProbeFrame {
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly pix_fmt?: string | undefined;
+  readonly color_transfer?: string | undefined;
   readonly pict_type?: string | undefined;
   readonly sample_aspect_ratio?: string | undefined;
   readonly sample_fmt?: string | undefined;

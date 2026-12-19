@@ -11,7 +11,7 @@ export interface HeifRuntime {
   _codec_height(): number;
   _codec_pixels(): number;
   _codec_stride(): number;
-  _codec_create(width: number, height: number): number;
+  _codec_create(width: number, height: number, depth: number): number;
   _codec_profile(pointer: number, length: number): number;
   _codec_encode(av1: number, quality: number, lossless: number, alpha: number, orientation: number, chroma: number): number;
   _codec_output(): number;

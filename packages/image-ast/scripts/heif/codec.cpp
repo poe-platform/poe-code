@@ -1,6 +1,7 @@
 #include <libheif/heif.h>
 #include <libheif/heif_properties.h>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -74,10 +75,12 @@ int codec_width() { return heif_image_get_primary_width(image); }
 int codec_height() { return heif_image_get_primary_height(image); }
 unsigned char* codec_pixels() { return heif_image_get_plane(image, heif_channel_interleaved, &stride); }
 int codec_stride() { return stride; }
-int codec_create(int width, int height) {
+int codec_create(int width, int height, int depth) {
   open_context();
-  return check(heif_image_create(width, height, heif_colorspace_RGB, heif_chroma_interleaved_RGBA, &image)) &&
-    check(heif_image_add_plane_safe(image, heif_channel_interleaved, width, height, 8,
+  depth = depth <= 8 ? 8 : depth <= 10 ? 10 : 12;
+  return check(heif_image_create(width, height, heif_colorspace_RGB,
+      depth > 8 ? heif_chroma_interleaved_RRGGBBAA_LE : heif_chroma_interleaved_RGBA, &image)) &&
+    check(heif_image_add_plane_safe(image, heif_channel_interleaved, width, height, depth,
       heif_context_get_security_limits(context)));
 }
 int codec_profile(const void* bytes, int length) {
@@ -91,6 +94,11 @@ static heif_error write_output(heif_context*, const void* data, size_t size, voi
   return {heif_error_Ok, heif_suberror_Unspecified, "Success"};
 }
 int codec_encode(int av1, int quality, int lossless, int alpha, int orientation, int chroma) {
+  // The bundled Kvazaar build supports only 8-bit samples. Never let libheif downconvert.
+  if (!av1 && codec_depth() > 8) {
+    std::snprintf(error_message, sizeof(error_message), "HEVC encoder does not support %d-bit output", codec_depth());
+    return 0;
+  }
   if (!check(heif_context_get_encoder_for_format(context, av1 ? heif_compression_AV1 : heif_compression_HEVC, &encoder)) ||
       !check(heif_encoder_set_lossy_quality(encoder, quality)) ||
       !check(heif_encoder_set_lossless(encoder, lossless))) return 0;

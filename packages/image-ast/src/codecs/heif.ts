@@ -280,10 +280,18 @@ export function encodeHeifImage(img: RgbaImage, options?: {
 }): Uint8Array {
   const codec = createHeifCodec(img.width, img.height);
   try {
-    checkHeifResult(codec, codec._codec_create(img.width, img.height));
+    checkHeifResult(codec, codec._codec_create(img.width, img.height, img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)));
     const pixels = codec._codec_pixels(), stride = codec._codec_stride();
-    for (let row = 0; row < img.height; row++)
-      codec.HEAPU8.set(img.data.subarray(row * img.width * 4, (row + 1) * img.width * 4), pixels + row * stride);
+    const depth = codec._codec_depth();
+    for (let row = 0; row < img.height; row++) {
+      if (depth > 8) {
+        const samples = new DataView(codec.HEAPU8.buffer, pixels + row * stride, img.width * 8);
+        for (let sample = 0; sample < img.width * 4; sample++) {
+          const source = row * img.width * 4 + sample;
+          samples.setUint16(sample * 2, (img.data16?.[source] ?? img.data[source]! * 257) >>> (16 - depth), true);
+        }
+      } else codec.HEAPU8.set(img.data.subarray(row * img.width * 4, (row + 1) * img.width * 4), pixels + row * stride);
+    }
     finishHeifEncoding(codec, img, options ?? {});
     const start = codec._codec_output();
     return codec.HEAPU8.slice(start, start + codec._codec_output_size());

@@ -364,15 +364,23 @@ export async function* encodeHeifFromStorage(
   signal.throwIfAborted();
   const codec = createHeifCodec(image.width, image.height);
   try {
-    checkHeifResult(codec, codec._codec_create(image.width, image.height));
+    checkHeifResult(codec, codec._codec_create(image.width, image.height, image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)));
     const pixels = codec._codec_pixels(), stride = codec._codec_stride();
+    const depth = codec._codec_depth(), source16 = depth > 8 ? image.storedData16 : undefined;
+    const sampleBytes = depth > 8 ? 2 : 1, sourceBytes = source16 ? 2 : 1, chunkSamples = windowSize / sampleBytes;
     for (let row = 0; row < image.height; row++) {
-      for (let offset = 0; offset < image.width * 4; offset += windowSize) {
+      for (let offset = 0; offset < image.width * 4; offset += chunkSamples) {
         signal.throwIfAborted();
-        const length = Math.min(windowSize, image.width * 4 - offset),
-          bytes = await storage.read(image.position + row * image.width * 4 + offset, length, { signal });
-        if (bytes.length !== length) throw new Error("Truncated HEIF pixel storage");
-        codec.HEAPU8.set(bytes, pixels + row * stride + offset);
+        const count = Math.min(chunkSamples, image.width * 4 - offset),
+          bytes = await storage.read((source16?.position ?? image.position) + (row * image.width * 4 + offset) * sourceBytes, count * sourceBytes, { signal });
+        if (bytes.length !== count * sourceBytes) throw new Error("Truncated HEIF pixel storage");
+        const target = pixels + row * stride + offset * sampleBytes;
+        if (depth > 8) {
+          const source = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+            samples = new DataView(codec.HEAPU8.buffer, target, count * 2);
+          for (let sample = 0; sample < count; sample++)
+            samples.setUint16(sample * 2, (source16 ? source.getUint16(sample * 2, true) : bytes[sample]! * 257) >>> (16 - depth), true);
+        } else codec.HEAPU8.set(bytes, target);
       }
       await defaultRuntime.yieldTurn(signal);
     }

@@ -180,6 +180,7 @@ const compatibilitySetOptionNames = new Set([
   "emacs", "errtrace", "functrace", "histexpand", "history", "ignoreeof", "interactive-comments", "keyword", "monitor", "nolog", "notify", "onecmd", "posix", "privileged", "verbose", "vi", ]);
 export const shellKeywords = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "{", "}", "!", "[[", "]]", "time", "select", "coproc"]);
 type Discovery = { kind: "alias" | "keyword" | "function" | "builtin" | "command" | "interpreter" | "file"; name: string };
+const subshellCommandTexts = new WeakMap<Command, string>();
 const commandSpellingSymbol = Symbol("safe-bash.commandSpelling");
 export function commandSpelling(command: Extract<Command, { kind: "simple" | "arithmetic" | "conditional" }>): string {
   const cached = (command as unknown as Record<symbol, string | undefined>)[commandSpellingSymbol];
@@ -5800,7 +5801,12 @@ export class Runtime {
       [0, { input: io.stdin, ...(io.stdinIsDefault === undefined ? {} : { stdinIsDefault: io.stdinIsDefault }) }], [1, { output: io.stdout }], [2, { output: io.stderr }], ]));
     io[invocationScope].assertOpen();
     if (command.kind === "subshell" && state.extensions && !state.extensions.eventDepth) {
-      publishCommandSpelling(state, commandText(command, ""));
+      let description = subshellCommandTexts.get(command);
+      if (description === undefined) {
+        description = commandText(command, "");
+        subshellCommandTexts.set(command, description);
+      }
+      publishCommandSpelling(state, description);
     }
     if (io.pipelineCommand?.command === command) {
       if (io.pipelineCommand.skip) return state.status;

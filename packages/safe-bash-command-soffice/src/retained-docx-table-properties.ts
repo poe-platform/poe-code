@@ -797,9 +797,9 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       break;
     }
-    // Writer defaults the table border distance to 0.19 cm when no margin is authored.
+    // Writer rounds the default 0.19 cm border distance to whole layout twips.
     const halfBorder = (border ?? 0) / 2;
-    indent = (indent ?? 0) + (compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(margin ?? 190 * 72 / 2540, halfBorder) : halfBorder);
+    indent = (indent ?? 0) + (compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(margin ?? Math.round(190 * 1440 / 2540) / 20, halfBorder) : halfBorder);
     if (alignment === "center" || alignment === "right") await alignments.set(BigInt(table.first), alignment === "center" ? 1n : 2n);
     if (indent && alignment !== "center" && alignment !== "right" && alignment !== "end") {
       const bytes = new Uint8Array(8);

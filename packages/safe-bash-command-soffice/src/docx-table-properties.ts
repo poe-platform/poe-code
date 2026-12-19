@@ -457,9 +457,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const exceptions = child(child(child(table, "tr"), "tblPrEx"), "tblBorders");
     border = child(exceptions, "start") ?? child(exceptions, "left") ?? border;
     border = child(cellBorders, "start") ?? child(cellBorders, "left") ?? border;
-    // Writer defaults the table border distance to 0.19 cm when no margin is authored.
+    // Writer rounds the default 0.19 cm border distance to whole layout twips.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
-    const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(marginWidth(margin), 190 * 72 / 2540), halfBorder) : halfBorder;
+    const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(marginWidth(margin), Math.round(190 * 1440 / 2540) / 20), halfBorder) : halfBorder;
     return {paragraphTabStops, emphases, scales, hiddenCells, fill, runShadings, highlights, spacings, shadows, imprints, cellDirections, inheritedCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, doubleStrikes, outlines, embosses, strikes, italics, smallCaps, caps, verticalAligns, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(marginWidth(margin), 5.4), right: docxCellMargin(marginWidth(right), 5.4), top: docxCellMargin(marginWidth(top), 0), bottom: docxCellMargin(marginWidth(bottom), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };

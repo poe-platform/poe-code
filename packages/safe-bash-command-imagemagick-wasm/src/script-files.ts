@@ -3,11 +3,14 @@ import { FsError } from '@poe-code/safe-fs/contracts';
 import type { CommandContext } from 'safe-bash-contracts';
 import { runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 
-export async function runMagickScript(context: CommandContext, runtime: MediaWasmRuntime, limits: MediaWasmLimits) {
+export async function runMagickFiles(context: CommandContext, runtime: MediaWasmRuntime, limits: MediaWasmLimits) {
   const stagingBytes = limits.memoryBytes;
   const release = context.memoryBudget?.reserve(stagingBytes + 65536);
   const upper = createMemoryFuseFileSystem({ maxRetainedBytes: stagingBytes, maxFileBytes: limits.maxFileBytes });
   const fs = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: 65536 });
+  // Delegate scratch links cannot cross overlay authority layers. ImageMagick
+  // falls back to copying its input when symbolic links are unavailable.
+  delete fs.symlink;
   try {
     const result = await runMediaWasm({ ...context, fs }, runtime, limits);
     if (result.exitCode !== 0) return result;

@@ -143,7 +143,7 @@ test('linear memory is bounded and its invocation reservation retires after fail
     });
     assert.equal(result.exitCode, 1);
     assert.ok(Buffer.concat(stderr).toString().toLowerCase().includes('cache') || Buffer.concat(stderr).toString().toLowerCase().includes('memory'));
-    assert.equal(reserved, 32 * 1024 * 1024 + 2 * 65536);
+    assert.equal(reserved, 2 * 32 * 1024 * 1024 + 3 * 65536);
     assert.equal(released, reserved);
   } finally { await fs.destroy(); }
 });

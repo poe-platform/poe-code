@@ -32,10 +32,10 @@ The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
 `memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
 Cancellation retires the worker;
 file, stream, operation, and timeout limits bound each invocation. Host worker
-overhead requires a separate process memory limit. Invocations beginning with
+overhead requires a separate process memory limit. `magick` conversions, `convert`, and
 `magick -script` stage filesystem writes and publish them only after successful
-execution, preserving existing images on malformed scripts, failed operators, or
-cancellation. Staging has its own `memoryBytes` ceiling and memory reservation;
+execution, preserving existing images on failed operators, resource limits, or
+cancellation. Other ImageMagick subcommands retain their own write behavior. Staging has its own `memoryBytes` ceiling and memory reservation;
 `maxFileBytes` still bounds file writes. Script bytes and image reads share
 `maxInputBytes`. Upstream rejects nested scripts, preventing recursion and cycles.
 Use explicit `-read` and `-write` operations, for example:

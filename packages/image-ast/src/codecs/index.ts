@@ -1,3 +1,4 @@
+import { isMatBytes, readMatEntry, decodeMatImage } from "./mat-input.js";
 import { readMtvEntry, decodeMtvImage } from "./mtv-input.js";
 import { readRgfHeader, decodeRgfImage } from "./rgf-input.js";
 import { readAvsEntry, decodeAvsImage } from "./avs-input.js";
@@ -107,6 +108,7 @@ import {
 
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
+  if (isMatBytes(bytes)) return "mat";
   if (isJp2Bytes(bytes)) throw new UnsupportedImageFormat();
   if (isDpxBytes(bytes)) return "dpx";
   if (isDdsBytes(bytes)) return "dds";
@@ -279,6 +281,7 @@ export function readImageMetadata(
       meta = readGifMetadata(bytes, options);
       break;
     case "rgf": meta = readRgfHeader(bytes); break;
+    case "mat": meta = readMatEntry(bytes, options).metadata; break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
     case "hrz": meta = readHrzMetadata(bytes.length, options); break;
     case "mtv": meta = readMtvEntry(bytes, options).metadata; break;
@@ -550,6 +553,7 @@ export function decodeImage(
       decoded = decodeGifImage(bytes, options);
       break;
     case "rgf": decoded = decodeRgfImage(bytes, options); break;
+    case "mat": decoded = decodeMatImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
     case "hrz": decoded = decodeHrzImage(bytes, options); break;
     case "mtv": decoded = decodeMtvImage(bytes, options); break;

@@ -1,3 +1,4 @@
+import { isMatBytes, readMatFromSource } from "./mat-input.js";
 import { readMtvFromSource } from "./mtv-input.js";
 import { readRgfHeader } from "./rgf-input.js";
 import { readAvsFromSource } from "./avs-input.js";
@@ -74,6 +75,10 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
   const metadata=readRgfHeader(header,source.size);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
  }
+ if(options?.format === "mat") {
+  const {metadata}=await readMatFromSource(source,signal,options);
+  checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
+ }
  if(options?.format === "avs") {
   const {metadata}=await readAvsFromSource(source,signal,options);
   checkLimitInputPixels(metadata.width,metadata.height,options);return metadata;
@@ -91,7 +96,8 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!(borrowed instanceof Uint8Array)||borrowed.length!==length)throw new Error("Truncated image metadata source");
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
- if(isSunBytes(prefix))metadata=readSunHeader(prefix,source.size).metadata;
+ if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
+ else if(isSunBytes(prefix))metadata=readSunHeader(prefix,source.size).metadata;
  else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;
  else if(isSgiBytes(prefix))metadata=readSgiHeader(prefix,source.size).metadata;

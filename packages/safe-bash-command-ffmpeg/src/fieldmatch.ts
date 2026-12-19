@@ -9,7 +9,8 @@ type FieldFrame = MediaVideoFrame & { interlaced?: boolean; topFieldFirst?: bool
 type Plane = { width: number; height: number; offset: number };
 
 export async function fieldmatch(
-  frames: FieldFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  frames: FieldFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
+  diagnostics?: { logLevel: number; write: (text: string) => Promise<void> }
 ): Promise<FieldFrame[]> {
   const specs: Record<string, { value: number; min: number; max: number; names?: Record<string, number> }> = {
     order: { value: -1, min: -1, max: 1, names: { auto: -1, bff: 0, tff: 1 } },
@@ -21,9 +22,9 @@ export async function fieldmatch(
     y1: { value: 0, min: 0, max: 2147483647 },
     scthresh: { value: 12, min: 0, max: 100 },
     combmatch: { value: 1, min: 0, max: 2, names: { none: 0, sc: 1, full: 2 } },
-    combdbg: { value: 0, min: 0, max: 0, names: { none: 0 } },
+    combdbg: { value: 0, min: 0, max: 2, names: { none: 0, pcn: 1, pcnub: 2 } },
     cthresh: { value: 9, min: -1, max: 255 },
-    chroma: { value: 0, min: 0, max: 0 },
+    chroma: { value: 0, min: 0, max: 1 },
     blockx: { value: 16, min: 4, max: 512 },
     blocky: { value: 16, min: 4, max: 512 },
     combpel: { value: 80, min: 0, max: 2147483647 }
@@ -55,6 +56,7 @@ export async function fieldmatch(
   const order = options.order!, field = options.field!, mode = options.mode!;
   const mchroma = options.mchroma!, y0 = options.y0!, y1 = options.y1!;
   const scthresh = options.scthresh!, combmatch = options.combmatch!, cthresh = options.cthresh!;
+  const chroma = options.chroma!, combdbg = options.combdbg!;
   const blockx = options.blockx!, blocky = options.blocky!, combpel = options.combpel!;
   if ((blockx & (blockx - 1)) || (blocky & (blocky - 1)) || combpel > blockx * blocky) {
     throw new Error("fieldmatch: blocks must be powers of two and contain at least combpel pixels");
@@ -82,10 +84,18 @@ export async function fieldmatch(
   const yblocks = Math.floor((first.height + blocky / 2) / blocky) + 1;
   // Reuse scratch buffers across all comparisons and frames.
   const diffSize = Math.ceil(first.width / 16) * 16 * (Math.floor(first.height / 2) + 4);
-  budget.allocateMemory(diffSize + first.width * first.height * 2 + xblocks * yblocks * 16);
+  let maskSize = 0;
+  const maskPlanes = planes.slice(0, chroma ? 3 : 1).map(plane => {
+    const pitch = Math.ceil(plane.width / 32) * 32;
+    const offset = maskSize;
+    maskSize += pitch * plane.height;
+    return { pitch, offset };
+  });
+  const scratchSize = diffSize + first.width * first.height + maskSize + xblocks * yblocks * 16;
+  budget.allocateMemory(scratchSize);
   const diff = new Uint8Array(diffSize);
   const map = new Uint8Array(first.width * first.height);
-  const mask = new Uint8Array(first.width * first.height);
+  const mask = new Uint8Array(maskSize);
   const blocks = new Uint32Array(xblocks * yblocks * 4);
   let work = 0;
   const checkpoint = async () => { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); };
@@ -201,26 +211,58 @@ export async function fieldmatch(
     const score = async (match: number) => {
       const cached = scores.get(match);
       if (cached !== undefined) return cached;
-      const plane = planes[0]!;
       mask.fill(0); blocks.fill(0);
-      const { width, height } = plane;
-      for (let y = 0; y < height; y++) {
-        const before = y === 0 ? 1 : y - 1, after = y === height - 1 ? height - 2 : y + 1;
-        const before2 = y < 2 ? y + 2 : y - 2, after2 = y >= height - 2 ? y - 2 : y + 2;
-        for (let x = 0; x < width; x++) {
-          const value = sample(match, plane, x, y);
-          const above = sample(match, plane, x, Math.max(0, Math.min(height - 1, before)));
-          const below = sample(match, plane, x, Math.max(0, Math.min(height - 1, after)));
-          if (cthresh < 0 || (Math.abs(value - above) > cthresh && Math.abs(value - below) > cthresh &&
-            Math.abs(4 * value - 3 * (above + below) + sample(match, plane, x, Math.max(0, Math.min(height - 1, before2))) +
-              sample(match, plane, x, Math.max(0, Math.min(height - 1, after2)))) > cthresh * 6)) mask[y * width + x] = 1;
+      for (const [index, { pitch, offset }] of maskPlanes.entries()) {
+        const plane = planes[index]!;
+        const { width, height } = plane;
+        for (let y = 0; y < height; y++) {
+          const before = y === 0 ? 1 : y - 1, after = y === height - 1 ? height - 2 : y + 1;
+          const before2 = y < 2 ? y + 2 : y - 2, after2 = y >= height - 2 ? y - 2 : y + 2;
+          for (let x = 0; x < width; x++) {
+            const value = sample(match, plane, x, y);
+            const above = sample(match, plane, x, Math.max(0, Math.min(height - 1, before)));
+            const below = sample(match, plane, x, Math.max(0, Math.min(height - 1, after)));
+            if (cthresh < 0 || (Math.abs(value - above) > cthresh && Math.abs(value - below) > cthresh &&
+              Math.abs(4 * value - 3 * (above + below) + sample(match, plane, x, Math.max(0, Math.min(height - 1, before2))) +
+                sample(match, plane, x, Math.max(0, Math.min(height - 1, after2)))) > cthresh * 6)) mask[offset + y * pitch + x] = 1;
+          }
+          if (++work % 64 === 0) await checkpoint();
         }
-        if (++work % 64 === 0) await checkpoint();
+      }
+      const { width, height } = first;
+      const pitch = maskPlanes[0]!.pitch;
+      if (chroma) {
+        const uv = planes[1]!;
+        // FFmpeg uses this fixed two-row/two-column footprint, even for 4:2:2
+        // and 4:4:4. Keep its aligned mask layout and overlapping writes.
+        for (let y = 1; y < uv.height - 1; y++) {
+          for (let x = 1; x < uv.width - 1; x++) {
+            let combed = false;
+            for (let planeIndex = 1; planeIndex < maskPlanes.length; planeIndex++) {
+              const plane = maskPlanes[planeIndex]!;
+              const at = plane.offset + y * plane.pitch + x;
+              if (!mask[at]) continue;
+              for (let dy = -1; dy <= 1 && !combed; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  if ((dx || dy) && mask[at + dy * plane.pitch + dx]) { combed = true; break; }
+                }
+              }
+              if (combed) break;
+            }
+            if (!combed) continue;
+            for (const row of [2 * y, 2 * y + 1, 2 * y + (y % 2 ? -1 : 2)]) {
+              const at = row * pitch + 2 * x;
+              mask[at] = 1;
+              mask[at + 1] = 1;
+            }
+          }
+          if (++work % 64 === 0) await checkpoint();
+        }
       }
       let maximum = 0;
       for (let y = 1; y < height - 1; y++) {
         for (let x = 0; x < width; x++) {
-          if (!mask[(y - 1) * width + x] || !mask[y * width + x] || !mask[(y + 1) * width + x]) continue;
+          if (!mask[(y - 1) * pitch + x] || !mask[y * pitch + x] || !mask[(y + 1) * pitch + x]) continue;
           const row1 = Math.floor(y / blocky) * xblocks * 4, row2 = Math.floor((y + blocky / 2) / blocky) * xblocks * 4;
           const col1 = Math.floor(x / blockx) * 4, col2 = Math.floor((x + blockx / 2) / blockx) * 4;
           for (const at of [row1 + col1, row1 + col2 + 1, row2 + col1 + 2, row2 + col2 + 3]) {
@@ -233,6 +275,11 @@ export async function fieldmatch(
       scores.set(match, maximum);
       return maximum;
     };
+    const formatScores = () => [P, C, N, B, U].map(candidate => String(scores.get(candidate) ?? -1).padStart(3)).join(" ");
+    if (combdbg) {
+      for (let candidate = P; candidate <= (combdbg === 1 ? N : U); candidate++) await score(candidate);
+      if (diagnostics && diagnostics.logLevel >= 32) await diagnostics.write(`[fieldmatch] COMBS: ${formatScores()}\n`);
+    }
     let match = await compare(C, matches[P]!);
     if (mode >= 4) match = await compare(match, matches[N]!);
     let sceneChange = false;
@@ -273,8 +320,16 @@ export async function fieldmatch(
       result.data = scaleVideoPicture(result, result.width, result.height)!;
       result.native = { ...result.native, rgba: result.data };
     }
+    if (diagnostics) {
+      if (interlaced && diagnostics.logLevel >= 24) {
+        await diagnostics.write(`[fieldmatch] Frame #${index} at ${Number(current.ptsSeconds.toPrecision(6))} is still interlaced\n`);
+      }
+      if (diagnostics.logLevel >= 48) {
+        await diagnostics.write(`[fieldmatch] SC:${Number(sceneChange)} | COMBS: ${formatScores()} (combpel=${combpel}) match=${match} combed=${interlaced ? "YES" : "NO"}\n`);
+      }
+    }
     output.push(result);
   }
-  budget.releaseMemory(diffSize + first.width * first.height * 2 + xblocks * yblocks * 16);
+  budget.releaseMemory(scratchSize);
   return output;
 }

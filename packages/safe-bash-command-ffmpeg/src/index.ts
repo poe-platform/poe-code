@@ -6642,7 +6642,7 @@ async function applyVideoFilterChain(
         return output;
       }, signal);
     } else if (name === "fieldmatch") {
-      current = await fieldmatch(current, argStr, budget, signal);
+      current = await fieldmatch(current, argStr, budget, signal, diagnostics);
     } else if (name === "weave") {
       const endTime = endTimeSeconds ?? (lastInputFrame ? lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds : 0);
       current = await weave(current, argStr, timescale, budget, signal);

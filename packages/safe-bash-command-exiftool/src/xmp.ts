@@ -64,15 +64,17 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
     "http://ns.adobe.com/xap/1.0/rights/": "XMP-xmpRights", "http://ns.adobe.com/tiff/1.0/": "XMP-tiff",
     "http://ns.adobe.com/exif/1.0/": "XMP-exif",
   };
-  const admitProperty = (namespace: string, name: string, value: string, listValues?: readonly string[]): void => {
-    const tag = properties.get(namespace)?.get(name);
+  const admitProperty = (namespace: string, name: string, value: string, listValues?: readonly string[], language?: string): void => {
+    const baseTag = properties.get(namespace)?.get(name);
+    const suffix = language && language !== "x-default" ? "-" + language : "";
+    const tag = baseTag && baseTag + suffix;
     if (tag && !xmp.some(item => item.name === tag) && value) {
       const group = groups[namespace]!;
       resources.admit("decoded", value.length * 2);
       resources.admit("retained", value.length * 8 + 256);
       const display = tag === "CreateDate" || tag === "ModifyDate" ? normalizeXmpDate(value) : value;
       xmp.push({ name: tag, rawName: tag, value: display, raw: new TextEncoder().encode(display), chunkType: "iTXt", index: xmp.length, instance: 0, offset: 0, group, ...(listValues && listValues.length > 1 ? { listValues } : {}) });
-      if (namespace === dc && name === "rights") xmp.push({ ...xmp[xmp.length - 1]!, name: "Copyright", rawName: "Copyright", index: xmp.length });
+      if (namespace === dc && name === "rights") xmp.push({ ...xmp[xmp.length - 1]!, name: "Copyright" + suffix, rawName: "Copyright" + suffix, index: xmp.length });
     }
   };
     const graphs = root.namespace === rdf && root.localName === "RDF" ? [root]
@@ -93,9 +95,11 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
               admitProperty(property.namespace, property.localName, values.join(", "), values);
               continue;
             }
-            const item = container.children.find(child => child.namespace === rdf && child.localName === "li" && child.attributes.some(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "lang" && attribute.value === "x-default"))
-              ?? container.children.find(child => child.namespace === rdf && child.localName === "li");
-            if (item && !item.children.length) admitProperty(property.namespace, property.localName, item.text);
+            for (const item of container.children) {
+              if (item.namespace !== rdf || item.localName !== "li" || item.children.length) continue;
+              const language = item.attributes.find(attribute => attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "lang")?.value;
+              admitProperty(property.namespace, property.localName, item.text, undefined, language);
+            }
           }
         }
       }

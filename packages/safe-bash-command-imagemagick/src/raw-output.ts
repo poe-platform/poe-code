@@ -1,3 +1,4 @@
+import { encodeCipImageSteps, encodeCipFromStorage } from "./cip-output.js";
 import { encodeMatImageSteps, encodeMatFromStorage } from "./mat-output.js";
 import { encodeRgfImageSteps, encodeRgfFromStorage } from "./rgf-output.js";
 import { encodePictImageSteps, encodePictFromStorage } from "./pict-output.js";
@@ -24,7 +25,7 @@ export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
 export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
-export type ImageFormat = "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
+export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 /** Search complete output sizes, including alpha and container overhead. */
@@ -104,6 +105,7 @@ function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
 }
 
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "cip") return { data: yield* encodeCipImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "rgf") return { data: yield* encodeRgfImageSteps(image), format: "raw", channels: 1 };
     if (options.format === "mat") return { data: yield* encodeMatImageSteps(image), format: "raw", channels: 3 };
     if (options.format === "pict") return { data: yield* encodePictImageSteps(image), format: "raw", channels: 4 };
@@ -150,6 +152,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         let next = steps.next();
         while (!next.done) next = steps.next();
         return { data: next.value, format: "raw", channels: 3 };
+    }
+    if (options.format === "cip") {
+        const steps = encodeCipImageSteps(image, options);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: 1 };
     }
     const format = options.format;
     if (format === "rgf") {
@@ -363,6 +371,13 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
+    if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
+    if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
+    if (options.format === "farbfeld") {
+        yield farbfeldHeader(image);
+        options = { format: "farbfeld", netpbmDepth: 16, endian: "msb" };
+    }
     if (options.format === "mat") {
         let size = 0;
         for await (const chunk of encodeMatFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
@@ -373,9 +388,6 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         for await (const chunk of encodeSvgFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "svg", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
     }
-    if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
-    if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
-    if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
     if (options.format === "h") {
         const header = new TextEncoder().encode("static const unsigned char MagickImage[] = {\n");
         yield header;
@@ -399,10 +411,6 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         yield vicarHeader(image);
         const info = yield* encodeStoredImage(image, storage, signal, { format: "gray", netpbmDepth: 8 });
         return { ...info!, size: info!.size + 4096 };
-    }
-    if (options.format === "farbfeld") {
-        yield farbfeldHeader(image);
-        options = { format: "farbfeld", netpbmDepth: 16, endian: "msb" };
     }
     if (options.format === "yuv") {
         let size = 0;
@@ -432,6 +440,11 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
             }
         }
         return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
+    }
+    if (options.format === "cip") {
+        let size = 0;
+        for await (const chunk of encodeCipFromStorage(image, storage, signal, options)) { size += chunk.length; yield chunk; }
+        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
     }
     if (options.format === "rgf") {
         let size = 0;
@@ -498,7 +511,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         for await (const chunk of encodeMapFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 3, premultiplied: false, size };
     }
-    if (options.format !== "vicar" && options.format !== "h" && options.format !== "mpc" && options.format !== "farbfeld" && !isRawCoder(options.format)) {
+    if (options.format !== "farbfeld" && !isRawCoder(options.format)) {
         let quality = options.quality ?? 92;
         if (options.format === "webp" && options.lossless === false && (options.webpTargetSize ?? 0) > 0) {
             const search = webpTargetQualities(options);

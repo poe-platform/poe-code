@@ -94,6 +94,9 @@ AAI output (`image.aai` or `aai:image`) stores BGRA pixels with little-endian
 dimensions. Multiple images are adjoined by default; `+adjoin` writes separate
 files. Fully opaque alpha is stored as 254, following the AAI format.
 
+CIP output (`image.cip` or `cip:image`) writes Cisco IP Phone XML with packed
+2-bit grayscale pixels. Use `-set label "Title"` to set the title.
+
 Use `magick chart.png sample.vicar` or `magick chart.png vicar:output` to write
 a VICAR image with an 8-bit grayscale plane; alpha is discarded.
 

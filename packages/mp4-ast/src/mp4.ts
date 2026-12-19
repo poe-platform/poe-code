@@ -2677,6 +2677,9 @@ export function buildProbeResultFromDoc(
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const mediaStart = videoMediaStart ?? audioMediaStart;
     const timestampOffset = mediaStart === undefined ? 0 : firstPts - mediaStart;
+    // MOV demuxing shifts decode timestamps for negative composition offsets only.
+    const dtsShift = doc.containerFormat === "mp4" || doc.containerFormat === "mov"
+      ? materialized.samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
     const hiddenFrames = materialized.samples.reduce((count, sample) => count + (
       audioMediaStart !== undefined && sample.pts + sample.duration <= audioMediaStart ||
       videoMediaStart !== undefined && (sample.pts < videoMediaStart || sample.pts >= videoMediaStart + duration) ? 1 : 0), 0);
@@ -2689,7 +2692,7 @@ export function buildProbeResultFromDoc(
         ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
       for (const rawSample of materialized.samples) {
         if (subtitleMediaStart !== undefined && rawSample.pts >= subtitleMediaStart + duration) continue;
-        const s = timestampOffset ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset } : rawSample;
+        const s = timestampOffset || dtsShift ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);
         const dtsTime = (s.dts / Math.max(1, track.timescale)).toFixed(6);
         const durTime = (s.duration / Math.max(1, track.timescale)).toFixed(6);

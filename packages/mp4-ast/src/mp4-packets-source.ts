@@ -165,7 +165,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
       }
     }
-    let duration = 0, mediaEnd = 0, count = 0, firstPts = 0;
+    let duration = 0, mediaEnd = 0, count = 0, firstPts = 0, dtsShift = 0;
     let highestPts = -Infinity, reorderSpan = 0;
     let timecode: string | undefined;
     for await (const sample of samples()) {
@@ -176,6 +176,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
       }
       count++; mediaEnd = Math.max(mediaEnd, sample.pts + sample.duration);
+      dtsShift = Math.max(dtsShift, -sample.cts);
       duration = type === 'subtitle' ? mediaEnd : duration + sample.duration;
       if (mode === 'frames' && type === 'video') {
         highestPts = Math.max(highestPts, sample.pts);
@@ -267,7 +268,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           if (order.done && order.value) codec = { ...codec, fieldOrder: order.value };
         }
         // Map media time to the movie timeline, retaining negative decoder preroll.
-        const sample = { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset };
+        const sample = { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift };
         const hiddenVideo = type === 'video' && result.value !== undefined &&
           (sample.pts < startPts || sample.pts >= trackDuration);
         if (hiddenVideo) hiddenFrames++;
@@ -293,7 +294,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         firstPacket = false;
         if (decodeSamples) {
           const decoded = await decodeSamples.next();
-          row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset;
+          row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset - dtsShift;
         }
         // Advance decoder DTS even for preroll; only visible pictures are reported.
         if (mode === 'frames' && hiddenVideo) continue;

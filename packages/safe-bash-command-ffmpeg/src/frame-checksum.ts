@@ -173,6 +173,9 @@ export async function serializeFrameChecksum(
     const video = track.type === "video";
     const copy = (video ? videoCodec : track.type === "subtitle" ? subtitleCodec : audioCodec) === "copy";
     const copiedAudio = copy && track.type === "audio";
+    // Keep MOV's negative-CTTS decode preroll in copied packets, without moving PTS.
+    const dtsShift = copy && (doc.containerFormat === "mp4" || doc.containerFormat === "mov")
+      ? track.samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
     const codec = track.codecDescriptions[0];
     let timestampOffset = 0, mediaStart = 0, skipSamples = 0;
     if (copiedAudio) {
@@ -332,7 +335,7 @@ export async function serializeFrameChecksum(
             (codec?.codecName === "aac" && packet === track.samples[0] && packet.pts < mediaStart);
         if (skip || ("discardPadding" in packet && packet.discardPadding)) annotations += ", S=1,       10";
       }
-      let dts = Math.round((packet.dts + timestampOffset) * clockRate / track.timescale);
+      let dts = Math.round((packet.dts + timestampOffset - dtsShift) * clockRate / track.timescale);
       let pts = Math.round((packet.pts + timestampOffset) * clockRate / track.timescale);
       if (track.type === "audio" && !copy) {
         // The audio encoder fills missing timestamps before muxer corrections.

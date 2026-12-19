@@ -17275,6 +17275,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           }
                         }
                         let report = "";
+                        budget.allocateMemory(stretched.length * 8);
+                        const lastNonzeroSamples = stretched.map(() => 0);
                         if (metadata) {
                           const length = measuredEnd;
                           let intervalStart = 0;
@@ -17292,7 +17294,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             frames.push({ end: end - intervalStart, tags: frame.tags });
                             if (end === length || reset > 0 && (n + 1) % reset === 0) {
                               report = await measureAstats(stretched.map(channel => channel.subarray(intervalStart, end)),
-                                origRate, statsScale, filteredSampleFormat, rmsLength, budget, context.signal, perChannel, overall, frames);
+                                origRate, statsScale, filteredSampleFormat, rmsLength, budget, lastNonzeroSamples, context.signal, perChannel, overall, frames);
                               intervalStart = end;
                               frames = [];
                             }
@@ -17313,7 +17315,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                               start += count;
                             }
                           }
-                          report = await measureAstats(stretched.map(channel => channel.subarray(statsStart, measuredEnd)), origRate, statsScale, filteredSampleFormat, rmsLength, budget, context.signal, perChannel, overall);
+                          // Only the final interval needs measurement, but its first crossing
+                          // depends on the preceding nonzero sample, even across silent frames.
+                          for (const [channelIndex, channel] of stretched.entries()) {
+                            for (let i = statsStart - 1; i >= 0; i--) {
+                              if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                              if (channel[i] !== 0) {
+                                lastNonzeroSamples[channelIndex] = channel[i]!;
+                                break;
+                              }
+                            }
+                          }
+                          report = await measureAstats(stretched.map(channel => channel.subarray(statsStart, measuredEnd)), origRate, statsScale, filteredSampleFormat, rmsLength, budget, lastNonzeroSamples, context.signal, perChannel, overall);
                         }
                         if (logLevel >= 32) await writeBytes(context.stderr, encodeUtf8(report), context.signal);
                       } else if (trimmed === "loudnorm" || trimmed.startsWith("loudnorm=")) {

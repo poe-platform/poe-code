@@ -35,6 +35,11 @@ export function parseAstatsMeasurements(value: string, current = 0xffffffff): nu
 function fixed(value: number): string {
   // toFixed switches to exponential notation at 1e21; FFmpeg keeps %f.
   if (Number.isFinite(value) && Math.abs(value) >= 1e21) return `${BigInt(value)}.000000`;
+  // Exact binary halfway values at six decimal places are multiples of 1/128.
+  // printf rounds these to even; toFixed rounds them away from zero.
+  if (Number.isInteger(value * 128) && Math.abs(value * 1e6) % 2 === 0.5) {
+    value = Math.trunc(value * 1e6) / 1e6;
+  }
   return Number.isNaN(value) ? "nan" : value === -Infinity ? "-inf" : value === Infinity ? "inf" : value.toFixed(6);
 }
 
@@ -71,7 +76,7 @@ function measurements(title: string, fields: [string, string | number][], mask?:
 // completed extrema runs and value-based eviction of sliding noise peaks.
 export async function measureAstats(
   channels: MediaAudioData["channelData"], sampleRate: number, scale: number, sampleFormat: string, length: number,
-  budget: MediaBudgetTracker, signal?: AbortSignal,
+  budget: MediaBudgetTracker, lastNonzeroSamples: number[], signal?: AbortSignal,
   perChannel?: number, overall?: number,
   metadata?: { end: number; tags: Map<string, string> }[]
 ): Promise<string> {
@@ -116,7 +121,7 @@ export async function measureAstats(
     let minCount = 0, maxCount = 0, minRun = 0, maxRun = 0, minRuns = 0, maxRuns = 0;
     let peak = 0, absPeakCount = 0, noise = NaN, noiseCount = 0;
     let minDiff = Number.MAX_VALUE, maxDiff = 0, differences = 0, differenceSquares = 0;
-    let last = NaN, lastInteger = 0, lastNonzero = 0, crossings = 0;
+    let last = NaN, lastInteger = 0, lastNonzero = lastNonzeroSamples[channelIndex]!, crossings = 0;
     const masks = [0, 0, -1, 0];
     let nans = 0, infs = 0, denormals = 0;
     let frameIndex = 0;
@@ -285,6 +290,8 @@ export async function measureAstats(
       total.masks[2]! &= masks[2]!;
       total.masks[3]! |= masks[3]!;
     }
+    // reset_stats clears crossings but retains last_non_zero for the next interval.
+    lastNonzeroSamples[channelIndex] = lastNonzero;
   }
   for (const [frameIndex, total] of totals.entries()) {
     if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(signal); signal?.throwIfAborted(); }

@@ -1,7 +1,12 @@
 // In-place transform; the inverse is unnormalized. Non-power-of-two lengths
 // use Bluestein convolution with four caller-owned, power-of-two scratch planes.
-export function transform(real: Float64Array, imaginary: Float64Array, inverse = false, workspace?: Float64Array): void {
+// Butterfly stores round to the caller's buffer precision.
+export function transform(
+  real: Float32Array | Float64Array, imaginary: Float32Array | Float64Array,
+  inverse = false, workspace?: Float32Array | Float64Array
+): void {
   const n = real.length;
+  const singlePrecision = real instanceof Float32Array;
   if ((n & (n - 1)) !== 0) {
     const padded = 2 ** Math.ceil(Math.log2(2 * n - 1));
     if (!workspace || workspace.length < 4 * padded) throw new Error("FFT workspace is too small");
@@ -45,11 +50,16 @@ export function transform(real: Float64Array, imaginary: Float64Array, inverse =
     for (let k = 0; k < size / 2; k++) {
       const angle = (inverse ? 2 : -2) * Math.PI * k / size;
       // A quarter-turn has an exact zero real coefficient, observable by afftfilt predicates.
-      const wr = k === size / 4 ? 0 : Math.cos(angle), wi = Math.sin(angle);
+      let wr = k === size / 4 ? 0 : Math.cos(angle), wi = Math.sin(angle);
+      if (singlePrecision) { wr = Math.fround(wr); wi = Math.fround(wi); }
       for (let a = k; a < n; a += size) {
         const b = a + size / 2;
-        const r = real[b]! * wr - imaginary[b]! * wi;
-        const im = real[b]! * wi + imaginary[b]! * wr;
+        const r = singlePrecision
+          ? Math.fround(Math.fround(real[b]! * wr) - Math.fround(imaginary[b]! * wi))
+          : real[b]! * wr - imaginary[b]! * wi;
+        const im = singlePrecision
+          ? Math.fround(Math.fround(real[b]! * wi) + Math.fround(imaginary[b]! * wr))
+          : real[b]! * wi + imaginary[b]! * wr;
         real[b] = real[a]! - r; imaginary[b] = imaginary[a]! - im;
         real[a] = real[a]! + r; imaginary[a] = imaginary[a]! + im;
       }

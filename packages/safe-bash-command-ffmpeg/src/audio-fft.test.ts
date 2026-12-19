@@ -49,3 +49,15 @@ for (const size of [12, 20, 28, 36, 1028, 1536]) {
     }
   });
 }
+
+for (const ArrayType of [Float32Array, Float64Array]) {
+  it(`retains ${ArrayType.name} precision through butterfly sums`, () => {
+    const real = new ArrayType(16), imaginary = new ArrayType(16);
+    real[0] = 0.125;
+    real[1] = -0.125;
+    real[8] = 2 ** -28;
+    transform(real, imaginary);
+    assert.equal(real[0], ArrayType === Float32Array ? 0 : 2 ** -28);
+    assert.equal(imaginary[0], 0);
+  });
+}

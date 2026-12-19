@@ -53,7 +53,7 @@ export async function filterFft(
   const scratchLength = (size & (size - 1)) === 0 ? 0 : 4 * 2 ** Math.ceil(Math.log2(2 * size - 1));
   const bins = Math.floor(size / 2) + 1;
   budget.allocateMemory(channels.length * (length * 4 + size * 4 + bins * 8 + 160)
-    + size * 20 + scratchLength * 8 + Math.ceil(length / hop) * 32 + 80);
+    + size * 12 + scratchLength * 4 + Math.ceil(length / hop) * 32 + 80);
   signal?.throwIfAborted(); budget.checkCpu();
   const output = channels.map(() => new Float32Array(length));
   const window = Float32Array.from({ length: size }, (_, i) => {
@@ -64,8 +64,9 @@ export async function filterFft(
       : 0.5 * (1 - Math.cos(angle));
     return Math.sqrt(Math.fround(Math.fround(weight) / size));
   });
-  const real = new Float64Array(size), imaginary = new Float64Array(size);
-  const scratch = new Float64Array(scratchLength);
+  // AV_TX_FLOAT_FFT rounds intermediate butterfly sums, before expressions read bins.
+  const real = new Float32Array(size), imaginary = new Float32Array(size);
+  const scratch = new Float32Array(scratchLength);
   const factor = Math.fround(Math.sqrt(Math.fround(1 - overlap)));
   const expressions = [realExpression, imaginaryExpression].map(expression => expression.split("|").filter(Boolean));
   const variables = { sr: sampleRate, b: 0, nb: Math.floor(size / 2), ch: 0, chs: channels.length, pts: 0, re: 0, im: 0 };

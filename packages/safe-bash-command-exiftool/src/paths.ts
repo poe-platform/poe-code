@@ -49,7 +49,7 @@ export function outputPath(format: string, file: string, copy: number, resources
       if (modifier === "l" || modifier === "u") {
         value = "";
         let remaining = number;
-        do { value = String.fromCharCode((modifier === "l" ? 97 : 65) + remaining % 26) + value; remaining = Math.floor(remaining / 26); } while (remaining);
+        do { value = String.fromCharCode((modifier === "l" ? 97 : 65) + remaining % 26) + value; remaining = Math.floor(remaining / 26) - 1; } while (remaining >= 0);
       }
       value = copy || separator ? (sign === "-" ? "-" : sign === "+" ? "_" : "") + value.padStart(padding, modifier === "l" ? "a" : modifier === "u" ? "A" : "0") : "";
     } else {

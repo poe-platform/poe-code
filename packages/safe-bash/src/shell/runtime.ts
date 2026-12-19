@@ -14085,6 +14085,7 @@ export class Runtime {
                 if (entry.name === literal) directory.missingLiteral = false;
                 if (entry.name === "." || entry.name === ".." || !state.dotglob && entry.name.startsWith(".")) continue;
                 if (!terminal && entry.type !== "directory" && !(entry.type === "symlink" && root.path !== "")) continue;
+                if (terminal && pattern.endsWith("/") && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                 const bytes = (await scanString(entry.name, work)).bytes;
                 const child = make(directory, entry.name, bytes, entry.type === "directory", directory.depth + (entry.type === "directory" ? 1 : 0));
                 if (!matchDirectory && (terminal || entry.type === "directory" || entry.type === "symlink" && root.path !== "")) add(child);

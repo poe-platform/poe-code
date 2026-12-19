@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../src/contracts/index.js";
 import { setup } from "./helpers.js";
 
 for (const pattern of ["f*/*", "f*/leaf", "f*/", "f*//./*", "f*/**/*"]) {
@@ -53,8 +54,8 @@ for (const unknownType of [false, true]) {
       };
     }
     try {
-      for (const pattern of ["f*/*", "f*/leaf", "f*/"]) {
-        const result = await shell.exec(`args ${pattern}`);
+      for (const pattern of ["f*/*", "f*/leaf", "f*/", "**/"]) {
+        const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
         if (unknownType) {
           // SafeFS currently rejects missing types before glob receives the entries.
           assert.equal(result.exitCode, 1);
@@ -63,7 +64,7 @@ for (const unknownType of [false, true]) {
           continue;
         }
         assert.equal(result.stderr, "");
-        assert.equal(result.stdout, pattern === "f*/" ? '["fdir/","flink/"]' : '["fdir/leaf","flink/leaf"]');
+        assert.equal(result.stdout, (pattern === "f*/" || pattern === "**/") ? '["fdir/","flink/"]' : '["fdir/leaf","flink/leaf"]');
         assert.equal(result.exitCode, 0);
       }
       if (unknownType) return;
@@ -110,3 +111,36 @@ test("explicit redirection through a symlink loop still reports an error", async
     assert.equal(result.stderr, "shell: line 1: reports/stale: Too many levels of symbolic links\n");
   } finally { await shell.dispose(); }
 });
+
+for (const suffix of ["**/", "**/*/"]) {
+  test(`directory-only ${suffix} adds no lookups for known files`, async context => {
+    const base = "/d".repeat(16);
+    const { fs, shell } = setup({ cwd: "/" });
+    await mkdirFusePath(fs, `${base}/sub`, { recursive: true });
+    const lookup = context.mock.method(fs, "lookup");
+    const forget = context.mock.method(fs, "forget");
+    const lookups: number[] = [];
+    try {
+      for (const files of [0, 256]) {
+        for (let index = 0; index < files; index++) {
+          await writeFuseFile(fs, `${base}/part${index}`, new Uint8Array());
+        }
+        lookup.mock.resetCalls();
+        forget.mock.resetCalls();
+        const result = await shell.exec(`shopt -s globstar; args ${base}/${suffix}`, {
+          limits: { maxGlobstarEntries: files + 1 },
+        });
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(JSON.parse(result.stdout), suffix === "**/" ? [`${base}/`, `${base}/sub/`] : [`${base}/sub/`]);
+        lookups.push(lookup.mock.callCount());
+        assert.equal(forget.mock.calls.reduce((count, call) => count + call.arguments[1], 0), lookup.mock.callCount());
+      }
+      context.diagnostic(`lookups before/after adding 256 files: ${lookups.join(" / ")}`);
+      assert.equal(lookups[1], lookups[0], "known regular files must not add per-file lookups");
+      await assert.rejects(shell.exec(`shopt -s globstar; args ${base}/${suffix}`, {
+        limits: { maxGlobstarEntries: 256 },
+      }), error => error instanceof FsError && error.code === "EFBIG");
+    } finally { await shell.dispose(); }
+  });
+}

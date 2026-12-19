@@ -11,6 +11,7 @@ import { isFitsBytes, readFitsHeader, decodeFitsImage } from "./fits-input.js";
 import { encodeSixelImage } from "./sixel-output.js";
 import { isSixelBytes, readSixelMetadata, decodeSixelImage } from "./sixel-input.js";
 import { isPsdBytes, readPsdHeader, decodePsdImage } from "./psd-input.js";
+import { isVipsBytes, readVipsHeader, decodeVipsImage } from "./vips-input.js";
 import { isPcxBytes, readPcxHeader, decodePcxImage } from "./pcx-input.js";
 import { isDcxBytes, readDcxEntry, decodeDcxImage } from "./dcx-input.js";
 import { encodePsdImage, psdChannels } from "./psd-output.js";
@@ -103,6 +104,7 @@ export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isDdsBytes(bytes)) return "dds";
   if (isSgiBytes(bytes)) return "sgi";
   if (isSixelBytes(bytes)) return "sixel";
+  if (isVipsBytes(bytes)) return "vips";
   if (isPcxBytes(bytes)) return "pcx";
   if (isFitsBytes(bytes)) return "fits";
   if (isDcxBytes(bytes)) return "dcx";
@@ -217,6 +219,7 @@ export function readImageMetadata(
     case "sgi": meta = readSgiHeader(bytes).metadata; break;
     case "otb": meta = readOtbHeader(bytes).metadata; break;
     case "sixel": meta = readSixelMetadata(bytes, options); break;
+    case "vips": meta = readVipsHeader(bytes).metadata; break;
     case "pcx": meta = readPcxHeader(bytes).metadata; break;
     case "sun": meta = readSunHeader(bytes).metadata; break;
     case "xwd": meta = readXwdHeader(bytes).metadata; break;
@@ -484,6 +487,7 @@ export function decodeImage(
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
     case "sgi": decoded = decodeSgiImage(bytes, options); break;
+    case "vips": decoded = decodeVipsImage(bytes, options); break;
     case "pcx": decoded = decodePcxImage(bytes, options); break;
     case "sun": decoded = decodeSunImage(bytes, options); break;
     case "xwd": decoded = decodeXwdImage(bytes, options); break;

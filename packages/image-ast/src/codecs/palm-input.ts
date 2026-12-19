@@ -4,10 +4,12 @@ import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-s
 import { SourceBytes } from "./storage-source.js";
 import { defaultRuntime } from "@poe-code/compression";
 
-// Uncompressed, indexed Palm bitmaps use a 16-byte version-zero/one header.
+// Uncompressed Palm bitmaps use a 16-byte header, followed by color information.
 export function isPalmBytes(bytes: Uint8Array): boolean {
-  return bytes.length >= 16 && (bytes[6] === 0 || bytes[6] === 0x40) && bytes[7] === 0
-    && (bytes[8] === 1 && bytes[9] === 0 || [2, 4, 8].includes(bytes[8]!) && bytes[9] === 1) && bytes[12] === 0
+  return bytes.length >= 16 && bytes[7] === 0
+    && ((bytes[6] === 0 || bytes[6] === 0x40)
+      && (bytes[8] === 1 && bytes[9] === 0 || [2, 4, 8].includes(bytes[8]!) && bytes[9] === 1)
+      || bytes[6] === 4 && bytes[8] === 16 && bytes[9] === 1) && bytes[12] === 0
     && (bytes[13] === 0 || bytes[13] === 0xff) && bytes[14] === 0 && bytes[15] === 0;
 }
 
@@ -20,10 +22,14 @@ export function readPalmHeader(bytes: Uint8Array, size = bytes.length) {
   if (colorTable && bytes.length < 18) throw new Error("Truncated PALM palette");
   const paletteEntries = colorTable ? view.getUint16(16) : 0;
   if (colorTable && (!paletteEntries || paletteEntries > 256)) throw new Error("Invalid PALM palette size");
-  const offset = colorTable ? 18 + paletteEntries * 4 : 16;
+  if (depth === 16) {
+    if (bytes.length < 24) throw new Error("Truncated PALM direct color information");
+    if (bytes[16] !== 5 || bytes[17] !== 6 || bytes[18] !== 5) throw new Error("Unsupported PALM direct color widths");
+  }
+  const offset = depth === 16 ? 24 : colorTable ? 18 + paletteEntries * 4 : 16;
   if (!width || !height || stride % 2 || stride < Math.ceil(width * depth / 16) * 2) throw new Error("Invalid PALM dimensions or row size");
   if (size < offset + stride * height) throw new Error("Truncated PALM pixels");
-  const metadata: ImageMetadata = { format: "palm", width, height, channels: depth === 8 ? 3 : 1, space: depth === 8 ? "srgb" : "b-w", depth: "uchar", bitsPerSample: depth, hasAlpha: false, density: 72, size };
+  const metadata: ImageMetadata = { format: "palm", width, height, channels: depth >= 8 ? 3 : 1, space: depth >= 8 ? "srgb" : "b-w", depth: "uchar", bitsPerSample: Math.min(depth, 8), hasAlpha: false, density: 72, size };
   return { metadata, offset, stride, depth, paletteEntries };
 }
 
@@ -67,6 +73,20 @@ function* palmPixels(header: ReturnType<typeof readPalmHeader>): Generator<numbe
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x += chunkPixels) {
       const count = Math.min(chunkPixels, width - x), pixels = new Uint8Array(count * 4);
+      if (depth === 16) {
+        for (let i = 0; i < count; i++) {
+          const position = offset + y * stride + (x + i) * 2;
+          const high = yield position, low = yield position + 1;
+          if (high === undefined || low === undefined) throw new Error("Truncated PALM pixels");
+          const word = high << 8 | low;
+          pixels[i * 4] = Math.round((word >> 11) * 255 / 31);
+          pixels[i * 4 + 1] = Math.round((word >> 5 & 63) * 255 / 63);
+          pixels[i * 4 + 2] = Math.round((word & 31) * 255 / 31);
+          pixels[i * 4 + 3] = 255;
+        }
+        yield pixels;
+        continue;
+      }
       for (let i = 0; i < count; i += samples) {
         const byte = yield offset + y * stride + (x + i) / samples;
         if (byte === undefined) throw new Error("Truncated PALM pixels");
@@ -100,7 +120,7 @@ export function decodePalmImage(bytes: Uint8Array, options?: SharpInputOptions):
 
 export async function decodePalmToStorage(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, options?: SharpInputOptions): Promise<StoredRgbaImage> {
   signal.throwIfAborted();
-  const reader = new SourceBytes(source, signal, "PALM"), bytes = new Uint8Array(Math.min(18, source.size));
+  const reader = new SourceBytes(source, signal, "PALM"), bytes = new Uint8Array(Math.min(24, source.size));
   for (let i = 0; i < bytes.length; i++) bytes[i] = (await reader.at(i))!;
   const header = readPalmHeader(bytes, source.size), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);

@@ -247,12 +247,46 @@ describe("Obscure Sox Soxi Qrencode WAV DSP QR Barcode Matrix E2E", () => {
     }
   });
 
-  it("sox and soxi error diagnostics for Nyquist limit invalid remix and format mismatch", async () => {
-    const h = await SafeBashE2EHarness.create();
+  it("sox above-Nyquist synthesis and channel overrides retain invalid remix and option diagnostics", async () => {
+    const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    });
     try {
-      const r = await h.exec("sox -r 1000 -c 1 -n /workspace/bad.wav synth 0.1 sine 600 2>&1 || echo \"nyquist:$?\"\nsox -r 1000 -c 1 -n /workspace/ok.wav synth 0.05 sine 100\nsox -c 2 /workspace/ok.wav /workspace/mismatch.wav 2>&1 || echo \"ch_mismatch:$?\"\nsox /workspace/ok.wav /workspace/bad_remix.wav remix 3 2>&1 || echo \"remix:$?\"\nsox /workspace/ok.wav /workspace/bad.mp3 2>&1 || echo \"ext:$?\"\nsoxi -z /workspace/ok.wav 2>&1 || echo \"soxi_flag:$?\"");
-      assert.equal(r.exitCode, 0);
-      assert.equal(r.stdout, "sox: Frequency exceeds Nyquist limit\nnyquist:1\nsox: Input channel override disagrees with WAV header\nch_mismatch:1\nsox: Invalid remix channel\nremix:1\nsox: Output must be WAV (.wav)\next:1\nsoxi: Unsupported info option -z\nsoxi_flag:1\n");
+      const r = await h.exec(`
+        set -e
+        sox -r 1000 -c 1 -n /workspace/aliased.wav synth 0.1 sine 600
+        soxi -r /workspace/aliased.wav
+        soxi -c /workspace/aliased.wav
+        soxi -s /workspace/aliased.wav
+        sox -D -r 1000 -c 1 -b 16 -n /workspace/ok.wav synth 0.05 sine 100
+        sox -D -c 2 /workspace/ok.wav /workspace/reinterpreted.wav
+        soxi -r /workspace/reinterpreted.wav
+        soxi -c /workspace/reinterpreted.wav
+        soxi -s /workspace/reinterpreted.wav
+      `);
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.equal(r.stdout, "1000\n1\n100\n1000\n2\n25\n");
+      const original = readPcm16(await h.readBytes("/workspace/ok.wav"));
+      const reinterpreted = readPcm16(await h.readBytes("/workspace/reinterpreted.wav"));
+      assert.equal(original.channels, 1);
+      assert.equal(reinterpreted.channels, 2);
+      assert.deepEqual(reinterpreted.samples, original.samples);
+
+      const remix = await h.exec("sox /workspace/ok.wav /workspace/bad_remix.wav remix 3");
+      assert.equal(remix.exitCode, 2);
+      assert.equal(remix.stdout, "");
+      assert.equal(remix.stderr, "sox FAIL remix: too few input channels\n");
+
+      const format = await h.exec("sox /workspace/ok.wav /workspace/bad.mp3");
+      assert.equal(format.exitCode, 2);
+      assert.equal(format.stdout, "");
+      assert.equal(format.stderr, "sox FAIL formats: no handler for file extension `mp3'\n");
+
+      const option = await h.exec("soxi -z /workspace/ok.wav");
+      assert.equal(option.exitCode, 1);
+      assert.equal(option.stderr, "soxi WARN getopt: option `z' not recognized\n");
+      assert.ok(option.stdout.includes("Usage: soxi "), option.stdout);
     } finally {
       await h.dispose();
     }

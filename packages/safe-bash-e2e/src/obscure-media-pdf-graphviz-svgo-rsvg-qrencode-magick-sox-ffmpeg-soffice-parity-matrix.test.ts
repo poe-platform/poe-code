@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
+import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
+import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
 
 const createEnv = () => ({
   exec: (script: string) => withE2EHarness((h) => h.exec(script)),
@@ -326,18 +328,24 @@ EOF
     );
   });
 
-  it("17. sox Nyquist limit and channel-override validation diagnostics", async () => {
-    const env = createEnv();
-    const res = await env.exec(`
-      sox -r 1000 -c 1 -n bad.wav synth 0.1 sine 600 2>nyq.err
-      rc1=$?
+  it("17. sox above-Nyquist synthesis and PCM input channel reinterpretation", async () => {
+    const res = await withE2EHarness({
+      includeExtendedCommands: false,
+      plugins: [soxCommands({ replace: true }), soxiCommands({ replace: true })],
+    }, h => h.exec(`
+      set -e
+      sox -r 1000 -c 1 -n aliased.wav synth 0.1 sine 600
+      soxi -r aliased.wav
+      soxi -c aliased.wav
+      soxi -s aliased.wav
       sox -r 4000 -c 2 -b 16 -n stereo.wav synth 0.05 sine 200
-      sox -c 1 stereo.wav bad2.wav 2>ovr.err
-      rc2=$?
-      grep -q 'Nyquist' nyq.err && grep -q 'Input channel override' ovr.err && echo "rc1=$rc1 rc2=$rc2 valid=ok"
-    `);
-    assert.equal(res.exitCode, 0);
-    assert.equal(res.stdout, "rc1=1 rc2=1 valid=ok\n");
+      sox -c 1 stereo.wav mono.wav
+      soxi -r mono.wav
+      soxi -c mono.wav
+      soxi -s mono.wav
+    `));
+    assert.equal(res.exitCode, 0, res.stderr);
+    assert.equal(res.stdout, "1000\n1\n100\n4000\n1\n400\n");
   });
 
   it("18. ffmpeg lavfi synthesis, video scaling/transpose, filter_complex hstack, and ffprobe JSON inspection", async () => {

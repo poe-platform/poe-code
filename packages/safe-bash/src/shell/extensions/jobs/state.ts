@@ -45,7 +45,7 @@ export interface JobStateOptions {
 export interface JobState {
   readonly listingVersion: number;
   start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>, listed?: boolean): Promise<JobHandle>;
-  snapshot(): readonly JobSnapshot[];
+  snapshot(listedOnly?: boolean): readonly JobSnapshot[];
   listedJob(jobId: number): JobHandle | undefined;
   retireNotified(): void;
   savedStatus(handle: JobHandle): number | undefined;
@@ -280,8 +280,9 @@ class JobRegistry implements JobState {
     for (const listener of [...this.#listeners]) listener();
   }
 
-  snapshot(): readonly JobSnapshot[] {
-    return Object.freeze([...this.#records.values()].map(record => Object.freeze({
+  snapshot(listedOnly = false): readonly JobSnapshot[] {
+    const records = listedOnly ? this.#jobs : this.#records;
+    return Object.freeze([...records.values()].map(record => Object.freeze({
       handle: record.handle, listed: record.listed, notified: record.notified, nohup: record.nohup, state: record.state,
       residency: record.saved ? "saved" as const : record.notified ? "active-notified" as const : "active-unnotified" as const,
       ...(record.outcome === undefined ? {} : { outcome: record.outcome }),

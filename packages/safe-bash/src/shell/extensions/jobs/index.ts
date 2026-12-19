@@ -62,7 +62,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     const spec = operand.slice(1);
     const jobId = waitProcessId(spec);
     if (jobId !== undefined) return activeJobs.listedJob(jobId);
-    const listed = activeJobs.snapshot().filter(entry => entry.listed);
+    const listed = activeJobs.snapshot(true);
     if (spec === "" || spec === "%" || spec === "+") return listed.at(-1)?.handle;
     if (spec === "-") return listed.at(-2)?.handle;
     const matches = listed.filter(entry => {
@@ -90,7 +90,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     let activeChildren: ReadonlyMap<number, JobHandle> = children;
     let activeCommands: ReadonlyMap<JobHandle, string> = commands;
     let inheritedReports: WeakMap<JobHandle, "Running" | "Done"> | undefined;
-    let listed = activeJobs.snapshot().filter(entry => entry.listed);
+    let listed = activeJobs.snapshot(true);
     if (listed.length === 0 && getParent) {
       const parent = getParent();
       if (parent.jobs) {
@@ -98,9 +98,10 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         activeChildren = parent.children;
         activeCommands = parent.commands;
         inheritedReports = parent.reported;
-        listed = activeJobs.snapshot().filter(entry => entry.listed);
+        listed = activeJobs.snapshot(true);
       }
     }
+    if (!execute && listed.length === 0 && offset === context.args.length) return 0;
     const processIds = new Map<JobHandle, number>();
     for (const [processId, handle] of activeChildren) processIds.set(handle, processId);
     if (execute) {

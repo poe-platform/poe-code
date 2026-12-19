@@ -2800,7 +2800,7 @@ export function buildProbeResultFromDoc(
   }
   for (const key of Object.keys(mp4ProbeMetadataKeys) as (keyof typeof mp4ProbeMetadataKeys)[]) {
     const value = doc.metadata[key];
-    if (value) formatTags[doc.containerFormat === "ffmetadata"
+    if (value !== undefined) formatTags[doc.containerFormat === "ffmetadata"
       ? doc.metadata.keySpellings?.[key] ?? mp4ProbeMetadataKeys[key]
       : mp4ProbeMetadataKeys[key]] = value;
   }

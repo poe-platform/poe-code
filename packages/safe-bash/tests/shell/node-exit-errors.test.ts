@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { statFusePath } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { Shell } from '../../src/shell/shell.js';
 import { nodeCommands } from '../../src/commands/node/index.js';
+
+test('bundled Node preserves invalid write encoding codes and destination bytes', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(nodeCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  await writeFuseFile(fs, '/input.txt', new TextEncoder().encode('KEEP'));
+  const result = await shell.exec(`node -e 'try {
+    require("node:fs").writeFileSync("/input.txt", "abc", "bogus-encoding");
+  } catch(error) { console.log(error instanceof TypeError, error.code); }'`);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, 'true ERR_INVALID_ARG_VALUE\n');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/input.txt')), 'KEEP');
+});
 
 test('bundled Node preserves exit statuses and error diagnostics through the shell', async t => {
   const fs = createMemoryFuseFileSystem();

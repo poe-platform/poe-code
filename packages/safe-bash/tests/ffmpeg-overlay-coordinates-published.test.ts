@@ -8,9 +8,12 @@ import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 for (const [position, ox, oy] of [
   ["x=2:y=x+1", 2, 3],
   ["x=y:y=2", 2, 2],
-  ["x=2:y=2", 2, 2]
+  ["x=2:y=2", 2, 2],
+  ["x='mod(main_w,10)':y=2", 6, 2],
+  ["x='mod(16,10)':y=2", 6, 2],
+  ["x=6:y=2", 6, 2]
 ] as const) {
-  it(`bundled overlay resolves dependent coordinates ${position}`, async () => {
+  it(`bundled overlay evaluates coordinates ${position}`, async () => {
     const main = Buffer.from(Array.from({ length: 16 * 12 * 3 * 3 }, (_, i) => (17 * i + 11) % 256));
     const small = Buffer.from(Array.from({ length: 4 * 4 * 3 * 3 }, (_, i) => (5 * i + 1) % 256));
     const expected = Buffer.from(main);

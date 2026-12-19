@@ -14703,8 +14703,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   loadedDocs[1]!.tracks.find((t) => t.type === "video")!,
                   loadedDocs[1]!.timescale, budget
                 , context.signal);
-                const overlaySpec = filterComplex.slice(filterComplex.indexOf("overlay") + "overlay".length)
-                  .split("[")[0]!.split(",")[0]!.split(";")[0]!.trim();
+                const overlaySpec = parseFilterChain(filterComplex.slice(filterComplex.indexOf("overlay") + "overlay".length)
+                  .split("[")[0]!.split(";")[0]!)[0] ?? "";
                 const positional = (overlaySpec.startsWith("=") ? overlaySpec.slice(1) : "").split(":");
                 const named: Record<string, string> = {};
                 for (const part of positional) {

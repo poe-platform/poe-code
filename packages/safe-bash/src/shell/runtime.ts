@@ -2789,6 +2789,8 @@ interface GlobDirectoryListing {
   entries?: Awaited<ReturnType<typeof readDirectory>>;
 }
 interface GlobDirectoryCache {
+  sizes?: Map<string, bigint>;
+  sizeBytes?: number;
   entries: Map<string, Awaited<ReturnType<typeof readDirectory>> | null>;
   remainingBytes: number;
   scope: ValueScope;
@@ -13845,7 +13847,7 @@ export class Runtime {
       }
     }
   }
-  private async sortGlob(found: string[], state: State, work: StringWork, sizes?: Map<string, bigint>): Promise<void> {
+  private async sortGlob(found: string[], state: State, work: StringWork, sizes?: Map<string, bigint>, cache?: GlobDirectoryCache): Promise<void> {
     const value = state.variables.GLOBSORT ?? "";
     const key = (value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value) || "name";
     const scratch = this.budget.values.scope();
@@ -13859,45 +13861,64 @@ export class Runtime {
         sizes ??= new Map();
         for (const name of found) {
           this.signal.throwIfAborted();
-          if (sizes.has(name)) continue;
-          scratch.reserveBytes(64);
-          const path = pathOf(state, name);
-          try {
-            const separator = path.lastIndexOf("/");
-            const parent = path.slice(0, separator) || "/";
-            const child = path.slice(separator + 1);
-            let stat;
-            if (child && child !== "." && child !== ".."
-              && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
-              && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
-              if (parent !== directoryPath) {
-                const previous = directory;
-                directory = undefined;
-                directoryPath = undefined;
-                await previous?.forget();
-                directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(parent)), { signal: this.signal });
-                directoryPath = parent;
-                reusable = new TextDecoder().decode(directory.canonicalPath.bytes()) === parent;
+          const cached = cache?.sizes?.get(name);
+          if (cached !== undefined && !sizes.has(name)) {
+            scratch.reserveBytes(64);
+            sizes.set(name, cached);
+          }
+          if (!sizes.has(name)) {
+            scratch.reserveBytes(64);
+            const path = pathOf(state, name);
+            try {
+              const separator = path.lastIndexOf("/");
+              const parent = path.slice(0, separator) || "/";
+              const child = path.slice(separator + 1);
+              let stat;
+              if (child && child !== "." && child !== ".."
+                && shellValueByteLength(path) <= (this.fs.pathLimits?.maxPathBytes ?? Infinity)
+                && path.split("/").filter(Boolean).length <= (this.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+                if (parent !== directoryPath) {
+                  const previous = directory;
+                  directory = undefined;
+                  directoryPath = undefined;
+                  await previous?.forget();
+                  directory = await resolveFusePath(this.fs, new BytePath(new TextEncoder().encode(parent)), { signal: this.signal });
+                  directoryPath = parent;
+                  reusable = new TextDecoder().decode(directory.canonicalPath.bytes()) === parent;
+                }
+                // Borrow the parent only for ordinary children. Following a link
+                // from that root would change absolute and parent-relative targets.
+                if (reusable) stat = await interruptible(statFusePath(this.fs, new BytePath(new TextEncoder().encode(child)), {
+                  signal: this.signal, root: directory!.ino, followFinal: false,
+                }), this.signal);
               }
-              // Borrow the parent only for ordinary children. Following a link
-              // from that root would change absolute and parent-relative targets.
-              if (reusable) stat = await interruptible(statFusePath(this.fs, new BytePath(new TextEncoder().encode(child)), {
-                signal: this.signal, root: directory!.ino, followFinal: false,
-              }), this.signal);
-            }
-            if (!stat || stat.type === "symlink") stat = await interruptible(statFusePath(this.fs, path, { signal: this.signal }), this.signal);
-            sizes.set(name, stat.size);
-          } catch (error) {
-            this.signal.throwIfAborted();
-            if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) {
-              if (error instanceof FsError && error.path === undefined) {
-                const annotated = toFsError(error, { path });
-                annotated.message = `${error.message} '${path}'`;
-                throw annotated;
+              if (!stat || stat.type === "symlink") stat = await interruptible(statFusePath(this.fs, path, { signal: this.signal }), this.signal);
+              sizes.set(name, stat.size);
+            } catch (error) {
+              this.signal.throwIfAborted();
+              if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) {
+                if (error instanceof FsError && error.path === undefined) {
+                  const annotated = toFsError(error, { path });
+                  annotated.message = `${error.message} '${path}'`;
+                  throw annotated;
+                }
+                throw error;
               }
-              throw error;
+              sizes.set(name, 0n);
+              continue;
             }
-            sizes.set(name, 0n);
+          }
+          if (cache && cached === undefined) {
+            // Keep only successful metadata, with a separate bounded allowance
+            // so directory listings cannot crowd out overlapping file sizes.
+            const bytes = 64 + name.length * 2 + (cache.sizes ? 0 : 64);
+            const usage = this.budget.values.usage;
+            if (bytes <= Math.min(64 * 1024, this.budget.limits.maxExpansionBytes) - (cache.sizeBytes ?? 0)
+              && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+              cache.scope.reserveBytes(bytes);
+              cache.sizeBytes = (cache.sizeBytes ?? 0) + bytes;
+              (cache.sizes ??= new Map()).set(name, sizes.get(name)!);
+            }
           }
         }
       }
@@ -14139,7 +14160,7 @@ export class Runtime {
         } catch (error) { if (!ignored(error)) throw error; }
       }
       await this.filterGlobIgnore(found, state, work);
-      await this.sortGlob(found, state, work, sizes);
+      await this.sortGlob(found, state, work, sizes, cache);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
       failed = false;
       return found.length ? found : state.nullglob ? [] : [value];
@@ -14379,7 +14400,7 @@ export class Runtime {
       found.length = writeIdx;
       const sortingWork: StringWork = {
         remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
-      await this.sortGlob(found, state, sortingWork, sizes);
+      await this.sortGlob(found, state, sortingWork, sizes, directories);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
       expansionFailed = false;
       return found.length ? found : state.nullglob ? [] : [value];

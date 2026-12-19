@@ -3453,16 +3453,36 @@ async function applyVideoFilterChain(
         let format = diagnostics.pixelFormat ?? "rgba";
         let planes: Uint8Array[];
         let sampleBytes = 1;
+        let littleEndian = true;
         const native = frame.native;
-        if (native && native.rgba === frame.data && native.width === frame.width && native.height === frame.height &&
-            [0, 4, 5, 12, 13, 14, 33, 45, 49].includes(native.format)) {
-          format = ({ 0: "yuv420p", 4: "yuv422p", 5: "yuv444p", 12: "yuvj420p", 13: "yuvj422p", 14: "yuvj444p", 33: "yuva420p", 45: "yuv420p16le", 49: "yuv444p16le" } as Record<number, string>)[native.format]!;
-          sampleBytes = [45, 49].includes(native.format) ? 2 : 1;
-          const luma = frame.width * frame.height * sampleBytes;
-          const chroma = Math.ceil(frame.width / ([5, 14, 49].includes(native.format) ? 1 : 2)) *
-            Math.ceil(frame.height / ([0, 12, 33, 45].includes(native.format) ? 2 : 1)) * sampleBytes;
-          planes = [native.pixels.subarray(0, luma), native.pixels.subarray(luma, luma + chroma), native.pixels.subarray(luma + chroma, luma + 2 * chroma)];
-          if (native.format === 33) planes.push(native.pixels.subarray(luma + 2 * chroma, 2 * luma + 2 * chroma));
+        const nativeFormat = native && ({
+          0: "yuv420p", 4: "yuv422p", 5: "yuv444p", 8: "gray",
+          12: "yuvj420p", 13: "yuvj422p", 14: "yuvj444p",
+          29: "gray16be", 30: "gray16le", 33: "yuva420p", 34: "rgb48be", 35: "rgb48le",
+          45: "yuv420p16le", 49: "yuv444p16le", 62: "yuv420p10le", 68: "yuv444p10le",
+          79: "yuva444p", 104: "rgba64be", 105: "rgba64le"
+        } as Record<number, string>)[native.format];
+        if (native && nativeFormat && native.rgba === frame.data && native.width === frame.width && native.height === frame.height) {
+          format = nativeFormat;
+          sampleBytes = [29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(native.format) ? 2 : 1;
+          littleEndian = ![29, 34, 104].includes(native.format);
+          if ([8, 29, 30, 34, 35, 104, 105].includes(native.format)) {
+            planes = [native.pixels];
+          } else {
+            const luma = frame.width * frame.height * sampleBytes;
+            const chroma = Math.ceil(frame.width / ([5, 14, 49, 68, 79].includes(native.format) ? 1 : 2)) *
+              Math.ceil(frame.height / ([0, 12, 33, 45, 62].includes(native.format) ? 2 : 1)) * sampleBytes;
+            planes = [native.pixels.subarray(0, luma), native.pixels.subarray(luma, luma + chroma), native.pixels.subarray(luma + chroma, luma + 2 * chroma)];
+            if (native.format === 33 || native.format === 79) planes.push(native.pixels.subarray(luma + 2 * chroma, 2 * luma + 2 * chroma));
+          }
+        } else if (format === "gbrp" || format === "gbrap") {
+          // Eight-bit RGB planes retain every sample in the RGBA raster.
+          const channels = format === "gbrap" ? [1, 2, 0, 3] : [1, 2, 0];
+          planes = channels.map(() => new Uint8Array(frame.width * frame.height));
+          for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
+            if (pixel % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
+            for (const [plane, channel] of channels.entries()) planes[plane]![pixel] = frame.data[pixel * 4 + channel]!;
+          }
         } else {
           const channels = ({ rgb24: [0, 1, 2], bgr24: [2, 1, 0], rgba: [0, 1, 2, 3], bgra: [2, 1, 0, 3], gray: [0], ya8: [0, 3] } as Record<string, number[]>)[format];
           if (!channels) format = "rgba";
@@ -3483,18 +3503,16 @@ async function applyVideoFilterChain(
           const hex = (value: number) => (value >>> 0).toString(16).padStart(8, "0").toUpperCase();
           for (const plane of planes) {
             let planeChecksum = 0, sum = 0, squares = 0;
-            for (let i = 0; i < plane.length; i++) {
+            const view = new DataView(plane.buffer, plane.byteOffset, plane.byteLength);
+            for (let i = 0; i < plane.length; i += sampleBytes) {
               if (i % 4096 === 0) {
                 await yieldTurn(signal); budget.checkCpu();
                 const bytes = plane.subarray(i, i + 4096);
                 checksum = adler32(bytes, checksum);
                 planeChecksum = adler32(bytes, planeChecksum);
               }
-              const value = plane[i]!;
-              if (i % sampleBytes === 0) {
-                const sample = sampleBytes === 2 ? value + plane[i + 1]! * 256 : value;
-                sum += sample; squares += sample * sample;
-              }
+              const sample = sampleBytes === 2 ? view.getUint16(i, littleEndian) : plane[i]!;
+              sum += sample; squares += sample * sample;
             }
             checksums.push(hex(planeChecksum));
             const samples = plane.length / sampleBytes;

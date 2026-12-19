@@ -973,7 +973,7 @@ export class Capture implements ByteSink {
       return first;
     }
     const chunk = this.chunks.length === 1 ? this.chunks[0] : undefined;
-    const bytes = chunk && (chunk.byteLength === chunk.buffer.byteLength || chunk.buffer.byteLength - chunk.byteLength <= 65536)
+    const bytes = chunk && chunk.buffer.byteLength <= chunk.byteLength * 2 && chunk.buffer.byteLength - chunk.byteLength <= 65536
       ? chunk
       : this.bytes();
     this.chunks.length = 0;
@@ -7570,7 +7570,12 @@ export class Runtime {
       }
       // Standalone assignments also supply redirect operands and snapshot input before truncation.
       if (inlineInput || !words.length || (state.profile === "sh" || state.posix) && assignments.some(assignment => state.readonlyVariables?.has(assignment.name))) await assign();
-      if (inlineInput && previous?.size) {
+      // A single literal here-string cannot observe or change pre-assignment bindings.
+      // Tilde expansion and named descriptors still depend on the caller's state.
+      const literalInput = command.redirects.length === 1 && command.redirects[0]!.operator === "<<<"
+        && typeof command.redirects[0]!.descriptor === "number"
+        && command.redirects[0]!.target.parts.every(part => part.kind === "text" && (part.quoted || !part.value.includes("~")));
+      if (inlineInput && previous?.size && !literalInput) {
         if (stateMonitor(state)?.lazyPipeStatus !== undefined) stateMonitor(state)!.activate(true);
         const redirectState = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
         const variables = redirectState.variables;

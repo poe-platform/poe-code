@@ -14,6 +14,7 @@ const CODEC_LONG_NAMES: Record<string, string> = {
   mjpeg: "Motion JPEG",
   png: "PNG (Portable Network Graphics) image",
   tiff: "TIFF image",
+  targa: "Truevision Targa image",
   qoi: "QOI (Quite OK Image)",
   ppm: "PPM (Portable PixelMap) image",
   pgm: "PGM (Portable GrayMap) image",

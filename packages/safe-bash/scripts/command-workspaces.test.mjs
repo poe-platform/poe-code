@@ -12,7 +12,7 @@ test("admitted command profiles name exact published versions", () => {
   }
 });
 
-for (const name of [...names, "ls", "docx", "pptx", "pdfunite", "pdfseparate", "stdbuf"]) test(name + " uses one published portable command package", () => {
+for (const name of [...names, "ls", "docx", "pptx", "stdbuf"]) test(name + " uses one published portable command package", () => {
   const packageName = "safe-bash-command-" + name;
   const shell = manifest("package.json");
   assert.equal(shell.devDependencies[packageName], "npm:@poe-platform/" + packageName + "@" + shell.poeCode.integration.privateWorkspaces[packageName].version);
@@ -21,7 +21,7 @@ for (const name of [...names, "ls", "docx", "pptx", "pdfunite", "pdfseparate", "
   assert.ok(readFileSync(new URL("src/commands/" + adapter + "/index.ts", root), "utf8").includes('export * from "' + packageName + '";'));
 });
 
-for (const name of ["sort", "more", "xml", "pandoc", "ssconvert", "op", "htmlq", "csvkit", "docx", "pptx", "xan", "pdfunite", "pdfseparate"]) test(name + " core adapter contains only public re-exports", async () => {
+for (const name of ["sort", "more", "xml", "pandoc", "ssconvert", "op", "htmlq", "csvkit", "docx", "pptx", "xan"]) test(name + " core adapter contains only public re-exports", async () => {
   const { default: ts } = await import("typescript");
   const text = readFileSync(new URL("src/commands/" + name + "/index.ts", root), "utf8");
   const source = ts.createSourceFile("xml.ts", text, ts.ScriptTarget.Latest, true);

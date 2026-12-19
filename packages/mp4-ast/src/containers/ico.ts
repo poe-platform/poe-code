@@ -61,9 +61,12 @@ export function icoAst(): MediaAstPlugin {
     },
     serialize() { throw new Error("ICO output is not supported"); },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(this.parse(bytes, options), bytes.length, options?.filename ?? "input.ico", {
+      const doc = this.parse(bytes, options);
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.ico", {
         ...options, formatName: "ico", formatLongName: "Microsoft Windows ICO"
       });
+      return { ...probe, packetData: probe.packets && new Map(probe.packets.map(packet =>
+        [`${packet.stream_index}:${packet.pos}:${packet.size}`, doc.tracks[packet.stream_index]!.samples[0]!.data])) };
     },
     concat: concatMp4,
     slice: sliceMp4

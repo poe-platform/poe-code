@@ -632,7 +632,7 @@ export interface MediaProbeFrame {
 }
 
 export interface MediaProbeResult {
-  /** Demuxed payloads keyed by packet `pos:size` spans when bytes differ from the source. */
+  /** Demuxed payloads keyed by `pos:size`, or `stream_index:pos:size` for stream-local spans. */
   readonly packetData?: ReadonlyMap<string, Uint8Array> | undefined;
   readonly programs?: readonly {
     readonly program_id: number;

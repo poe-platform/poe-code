@@ -1,0 +1,108 @@
+{
+  "reference": "Independent Palm ImageViewer record and RLE decode per ImageMagick 7.1.2-35 coders/pdb.c; two-bit inverted grayscale, MSB first.",
+  "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA50ee/edHnv0AAAAAAAAAAAAAAAAAAAAAdklNR1ZpZXcAAAAAAAAAAAABAAAAVkBvgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAP////8AQABAf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5Uf/pSpSpC6X5XpQqk6k6U6lelOlKlfpTlTlX6XqQpQ+V6V6UOpOlOlOpTpSpCqX6U5Upl6k6UKVflelOlDpTpTlT6UqUqQul+V6UKpOpOlOpXpTpSpX6U5U5V+l6kKUPlelelDqTpTpTqU6UqQql+lOVKZepOlClX5XpTpQ6U6U5U",
+  "width": 64,
+  "height": 64,
+  "sha256": "79562e2916cd9d577d3d76a44159cce5a771a16606bd572553b890f57970ed87",
+  "pixels": [
+    {
+      "index": 0,
+      "rgba": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 1,
+      "rgba": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 2,
+      "rgba": [
+        85,
+        85,
+        85,
+        255
+      ]
+    },
+    {
+      "index": 3,
+      "rgba": [
+        85,
+        85,
+        85,
+        255
+      ]
+    },
+    {
+      "index": 31,
+      "rgba": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 63,
+      "rgba": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 64,
+      "rgba": [
+        85,
+        85,
+        85,
+        255
+      ]
+    },
+    {
+      "index": 127,
+      "rgba": [
+        85,
+        85,
+        85,
+        255
+      ]
+    },
+    {
+      "index": 1023,
+      "rgba": [
+        255,
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "index": 2048,
+      "rgba": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 4095,
+      "rgba": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  ]
+}

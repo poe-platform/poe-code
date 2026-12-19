@@ -199,6 +199,10 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     if (mpegAudio(bytes)) yield result("MPEG audio", "audio/mpeg");
     if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16) {
       const brand = ascii(bytes, 8, 4);
+      if (["mif1", "heim", "heis", "avic"].includes(brand)) yield result("ISO Media, HEIF Image", "image/heif");
+      if (["msf1", "hevm", "hevs", "avcs"].includes(brand)) yield result("ISO Media, HEIF Image Sequence", "image/heif-sequence");
+      if (["heic", "heix"].includes(brand)) yield result("ISO Media, HEIF Image", "image/heic");
+      if (["hevc", "hevx"].includes(brand)) yield result("ISO Media, HEIF Image Sequence", "image/heic-sequence");
       if (brand === "M4V ") yield result("ISO Media, MP4 video", "video/x-m4v");
       if (["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"].includes(brand)) yield result("ISO Media, MP4 video", "video/mp4");
     }

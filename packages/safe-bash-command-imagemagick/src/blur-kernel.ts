@@ -202,8 +202,9 @@ export function* blurPixelSteps(image: Pick<RgbaImage, "space" | "hueSamples"> &
                     value = Math.fround(value * 257) / 257;
                     const blurred = value;
                     if (unsharp) {
-                        const source = original![index]!, difference = source - value;
-                        value = Math.abs(2 * difference) < 255 * unsharp.threshold ? source : source + unsharp.amount * difference;
+                        // Apply gain in Quantum units before storing the float sample.
+                        const source = original![index]! * 257, difference = source - value * 257;
+                        value = Math.fround(Math.abs(2 * difference) < 65535 * unsharp.threshold ? source : source + unsharp.amount * difference) / 257;
                     }
                     // Unsharp edits the blurred cache, so its final clip uses that
                     // cache as the original, with the parent image's alpha for MetaN.

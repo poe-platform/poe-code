@@ -11,12 +11,9 @@ import blur from "./blur-hdri-cases.json" with { type: "json" };
 // recording. Assert their exact sample positions and values; every other sample
 // must match the oracle exactly (no blanket tolerance).
 const roundingBoundaries: Record<string, number[][]> = {
-    "sRGB/binary/3x2/0x1.5+1.5+0.1/16/default": [[20, 60212, 60211]],
-    "Gray/binary/3x2/0x1.5+1.5+0.1/16/default": [[10, 60212, 60211]],
     "CMYK/opaque/5x3/1x0.7+0.5+0/16/default": [[6, 25562, 25561], [10, 19394, 19393]],
     "CMYK/opaque/5x3/1x0.7+0.5+0/16/RGB": [[6, 25562, 25561], [10, 19394, 19393]],
     "CMYK/binary/3x2/2x1+1+0.05/16/default": [[2, 13059, 13058]],
-    "CMYK/binary/3x2/0x1.5+1.5+0.1/16/default": [[25, 60212, 60211]]
 };
 for (const retained of [false, true]) {
     it.each(Object.entries(unsharp.outputs))(`preserves unsharp HDRI samples: %s (retained=${retained})`, async (name, expected) => {

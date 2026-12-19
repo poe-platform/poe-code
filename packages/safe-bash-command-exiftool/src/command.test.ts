@@ -9,7 +9,9 @@ import type { ByteSink } from "safe-bash-contracts/io";
 import { shellValueFromBytes, type ShellValue } from "safe-bash-contracts/value";
 import { createExiftoolCommand, evalSyncExiftool, type ExiftoolCommandOptions } from "./command.js";
 import { fixture, adobeApp14, jpegFrameScan, jpegRemovableMetadata } from "../tests/fixtures.js";
-import { pngChunk } from "./png.js";
+import { editPng, pngChunk } from "./png.js";
+import { editJpeg } from "./jpeg.js";
+import { Resources } from "./resources.js";
 
 test("short, grouped, XML, literal template and tabular extraction", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -659,6 +661,78 @@ test("shared cumulative output admission never changes per-file PNG extents", as
   assert.equal((await invoke(["-s3", "-Title", "b.png"], fs)).stdout, "new\n");
 });
 
+
+for (const [extension, original, tag, edit] of [
+  ["png", fixture("old"), "Title", editPng],
+  ["jpg", new Uint8Array([255, 216, ...adobeApp14, ...jpegRemovableMetadata, ...jpegFrameScan]), "Artist", editJpeg],
+] as const) {
+  const assignments = [{ name: tag, operation: "set" as const, value: "Sun" }];
+  const signal = new AbortController().signal;
+  const edited = edit(original, assignments, { signal });
+  const file = "image." + extension;
+
+  test(extension + " direct editor admits serialized output exactly once", () => {
+    const resources = new Resources({ signal, maxOutputBytes: edited.length });
+    assert.deepEqual(edit(original, assignments, resources), edited);
+    assert.equal(resources.usage.output, edited.length);
+    assert.throws(() => edit(original, assignments, { signal, maxOutputBytes: edited.length - 1 }), /output budget exceeded/);
+  });
+
+  test(extension + " publication charges the edited image once and preserves short-budget input", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/" + file, original);
+    const args = ["-overwrite_original", "-" + tag + "=Sun", file];
+    await assert.rejects(invoke(args, fs, signal, undefined,
+      { limits: { maxOutputBytes: edited.length - 1 } }), /output budget exceeded/);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), original);
+    const result = await invoke(args, fs, signal, undefined,
+      { limits: { maxOutputBytes: edited.length + 78 } });
+    assert.deepEqual(result, { exitCode: 0, stdout: "    1 image files updated\n", stderr: "" });
+    assert.deepEqual(await readFuseFile(fs, "/" + file), edited);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+  });
+
+  test(extension + " backup bytes are charged only when the backup is created", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/" + file, original);
+    const args = ["-" + tag + "=Sun", file];
+    await assert.rejects(invoke(args, fs, signal, undefined,
+      { limits: { maxOutputBytes: edited.length + original.length - 1 } }), /output budget exceeded/);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), original);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+    for (const backupBytes of [original.length, 0]) {
+      const result = await invoke(args, fs, signal, undefined,
+        { limits: { maxOutputBytes: edited.length + backupBytes + 78 } });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(await readFuseFile(fs, "/" + file), edited);
+      assert.deepEqual(await readFuseFile(fs, "/" + file + "_original"), original);
+    }
+  });
+
+  test(extension + " unedited copies still admit output before publication", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/" + file, original);
+    const args = ["-q", "-o", "copy." + extension, file];
+    await assert.rejects(invoke(args, fs, signal, undefined,
+      { limits: { maxOutputBytes: original.length - 1 } }), /output budget exceeded/);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+    const result = await invoke(args, fs, signal, undefined,
+      { limits: { maxOutputBytes: original.length } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/copy." + extension), original);
+  });
+
+  test(extension + " cumulative output failure preserves earlier publication and the next original", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a." + extension, original);
+    await writeFuseFile(fs, "/b." + extension, original);
+    await assert.rejects(invoke(["-overwrite_original", "-" + tag + "=Sun", "a." + extension, "b." + extension], fs, signal, undefined,
+      { limits: { maxOutputBytes: edited.length * 2 - 1 } }), /output budget exceeded/);
+    assert.deepEqual(await readFuseFile(fs, "/a." + extension), edited);
+    assert.deepEqual(await readFuseFile(fs, "/b." + extension), original);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+  });
+}
 
 test("stdin extraction owns reused byte fragments and never accesses the VFS", async () => {
   const fs = createMemoryFuseFileSystem();

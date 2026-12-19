@@ -87,8 +87,8 @@ test("quiet SDK and synchronous writes preserve the same policy", async () => {
 test("quiet skips summary allocation but retains data output budgets and cancellation", async () => {
   const args = ["-q", "-q", "-Title=New", "a.png"];
   const normal = await invoke(args);
-  // PNG construction and publication each charge the edited bytes; the backup is charged once.
-  const writtenBytes = png.length + 2 * (await readFuseFile(normal.fs, "/a.png")).length;
+  // The edited image and its original backup are each charged once.
+  const writtenBytes = png.length + (await readFuseFile(normal.fs, "/a.png")).length;
   assert.equal((await invoke(args, { limits: { maxOutputBytes: writtenBytes } })).exitCode, 0);
   await assert.rejects(invoke(args.slice(2), { limits: { maxOutputBytes: writtenBytes } }), /budget exceeded/);
   for (const limits of [{ maxWork: 1 }, { maxDecodedBytes: 1 }, { maxRetainedBytes: 1 }, { maxOutputBytes: 1 }]) {

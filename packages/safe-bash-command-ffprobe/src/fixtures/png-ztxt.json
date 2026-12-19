@@ -1,0 +1,92 @@
+[
+  {
+    "name": "plain/all",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "frame=width,height:frame_tags",
+      "-of",
+      "json",
+      "/in.png"
+    ],
+    "inputHex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+    "expected": {
+      "frames": [
+        {
+          "width": 2,
+          "height": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "zip/all",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "frame=width,height:frame_tags",
+      "-of",
+      "json",
+      "/in.png"
+    ],
+    "inputHex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd000000147a5458745469746c650000789c73ce482c2a0100056f01f308e962520000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+    "expected": {
+      "frames": [
+        {
+          "width": 2,
+          "height": 1,
+          "tags": {
+            "Title": "Chart"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "zip/selected",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "frame=width,height:frame_tags=Title,gamma",
+      "-of",
+      "json",
+      "/in.png"
+    ],
+    "inputHex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd000000147a5458745469746c650000789c73ce482c2a0100056f01f308e962520000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+    "expected": {
+      "frames": [
+        {
+          "width": 2,
+          "height": 1,
+          "tags": {
+            "Title": "Chart"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "zip/control",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "frame=width,height",
+      "-of",
+      "json",
+      "/in.png"
+    ],
+    "inputHex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd000000147a5458745469746c650000789c73ce482c2a0100056f01f308e962520000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+    "expected": {
+      "frames": [
+        {
+          "width": 2,
+          "height": 1
+        }
+      ]
+    }
+  }
+]

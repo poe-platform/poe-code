@@ -62,6 +62,8 @@ MP4 frame reports describe container samples in presentation order without decod
 
 Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images. `-framerate` accepts positive integers, decimals such as `25.5`, slash fractions such as `30000/1001`, colon ratios such as `25:1`, and the FFmpeg aliases `pal`, `qpal`, `spal` (25 fps), `ntsc`, `qntsc`, `sntsc` (30000/1001 fps), `film` (24 fps), and `ntsc-film` (24000/1001 fps).
 
+PNG frame reports include plain and zlib-compressed text metadata. Use `-show_entries frame=width,height:frame_tags=Title` to select a tag; decompression honors the configured CPU and memory limits.
+
 Image inputs default to 25 fps. Use `-framerate 30000/1001` to set stream and packet/frame timing for a literal image, a numbered sequence, or `-f image2pipe` input on stdin.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

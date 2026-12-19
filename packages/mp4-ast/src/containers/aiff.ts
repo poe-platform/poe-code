@@ -231,7 +231,8 @@ export function aiffAst(): MediaAstPlugin {
       const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename, {
         ...options, formatName: "aiff", formatLongName: "Audio IFF"
       });
-      return { ...probe, packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
+      return { ...probe, format: { ...probe.format, size: options?.seekable === false ? undefined : probe.format.size },
+        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
         [`${packet.pos}:${packet.size}`, doc.tracks[0]!.samples[index]!.data])) };
     },
     concat: concatMp4, slice: sliceMp4

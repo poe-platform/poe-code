@@ -9,7 +9,7 @@ const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r
 const field = (complex: boolean) => complex
   ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PA</w:instrText></w:r><w:r><w:instrText>GE \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("99") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   : '<w:fldSimple w:instr=" PAGE ">' + run("99") + '</w:fldSimple>';
-const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="3600"/></w:sectPr></w:body></w:document>`)});
+const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="3600"/><w:pgMar w:top="1080" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
 async function convert(input: Uint8Array, mode: "command" | "file") {
   const fs = createMemoryFuseFileSystem();
   try {

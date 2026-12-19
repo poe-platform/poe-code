@@ -7,6 +7,8 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 // The AIFF contains 100 mono PCM16 samples at 8000 Hz.
 const cases = [
   { text: "Title", title: "Title" },
+  { text: "\0", title: "" },
+  { text: undefined, title: undefined },
   { text: " Text  ", title: " Text  " },
   { text: "A\0B", title: "A" },
   { text: " Text  \0B", title: " Text  " }
@@ -15,12 +17,14 @@ const cases = [
   const sound = Buffer.alloc(216);
   sound.write("SSND");
   sound.writeUInt32BE(208, 4);
-  const name = Buffer.alloc(8 + text.length + text.length % 2);
-  name.write("NAME");
-  name.writeUInt32BE(text.length, 4);
-  name.write(text, 8);
-  // Deliberately nonzero alignment padding is outside NAME's declared payload.
-  if (text.length % 2) name[name.length - 1] = 88;
+  const name = Buffer.alloc(text === undefined ? 0 : 8 + text.length + text.length % 2);
+  if (text !== undefined) {
+    name.write("NAME");
+    name.writeUInt32BE(text.length, 4);
+    name.write(text, 8);
+    // Deliberately nonzero alignment padding is outside NAME's declared payload.
+    if (text.length % 2) name[name.length - 1] = 88;
+  }
   const chunks = position === "before SSND" ? [comm, name, sound]
     : position === "after SSND" ? [comm, sound, name]
       : [comm, sound, Buffer.from("4150504c0000000454455354", "hex"), name];
@@ -44,7 +48,7 @@ it.each(cases)("preserves NAME $text $position with automatic and explicit detec
     });
     expect(result.exitCode, diagnostic).toBe(0);
     expect(diagnostic).toBe("");
-    expect(JSON.parse(output)).toEqual({ format: { tags: { title } } });
+    expect(JSON.parse(output).format.tags ?? {}).toEqual(title === undefined ? {} : { title });
   }
 });
 

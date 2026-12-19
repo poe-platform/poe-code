@@ -1806,6 +1806,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
 // Both parent and children must detach before writing a shared table. Entries
 // are immutable so detaching only copies the Map, not every command record.
 export const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
+export const sharedAliases = new WeakSet<NonNullable<State["aliases"]>>();
 function writableCommandHash(state: State): NonNullable<State["hashedCommands"]> {
   const table = (stateMonitor(state)?.raw ?? state).hashedCommands;
   if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);
@@ -10549,7 +10550,9 @@ export class Runtime {
       if (command === "alias" && context.args[0] === "-L") {
         context = { ...context, args: ["-p", ...context.args.slice(1)] };
       }
-      const aliases = state.aliases ??= new Map<string, string>();
+      const table = (stateMonitor(state)?.raw ?? state).aliases;
+      if (!table || sharedAliases.has(table)) state.aliases = new Map(table);
+      const aliases = state.aliases!;
       const limits = { maxArgumentBytes: this.budget.limits.maxExpansionBytes, maxAliasBytes: this.budget.limits.maxExpansionBytes };
       const definition = command === "alias" ? createAliasCommand({ aliases, limits, posix: !!state.posix }) : createUnaliasCommand({ aliases, limits });
       return (await definition.execute(context)).exitCode;

@@ -12,7 +12,7 @@ import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
 import { cloneScalarVariables } from "./scalar-variables.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
-import { sharedCommandHashes, writableFunctions, type Budget, type State } from "./runtime.js";
+import { sharedAliases, sharedCommandHashes, writableFunctions, type Budget, type State } from "./runtime.js";
 import type {
   ShellSessionArraySnapshot,
   ShellSessionOptionsSnapshot,
@@ -74,6 +74,11 @@ const cachedCommandHashSnapshots = new WeakMap<ShellSessionState, {
 }>();
 // Captured tables are copy-on-write, so their measured size stays valid.
 const cachedCommandHashBytes = new WeakMap<NonNullable<State["hashedCommands"]>, number>();
+const cachedAliasSnapshots = new WeakMap<ShellSessionState, {
+  aliases: NonNullable<State["aliases"]>;
+  get: PropertyDescriptor["get"];
+}>();
+const cachedAliasBytes = new WeakMap<NonNullable<State["aliases"]>, number>();
 interface CachedFunctionAst {
   body: Command;
   sourceText: string;
@@ -238,6 +243,9 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   let sharedCommands = (monitor?.raw ?? state).hashedCommands;
   if (sharedCommands) sharedCommandHashes.add(sharedCommands);
   let hashedCommands: ShellSessionState["hashedCommands"] = sharedCommands ? undefined : {};
+  let sharedAliasTable = (monitor?.raw ?? state).aliases;
+  if (sharedAliasTable) sharedAliases.add(sharedAliasTable);
+  let aliases: ShellSessionState["aliases"] = sharedAliasTable ? undefined : {};
   const rawPositionals = (monitor?.raw ?? state).positional;
   const positionalOffset = state.positionalOffset ?? 0;
   let sharedPositionals: string[] | undefined;
@@ -272,7 +280,20 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     },
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
-    aliases: Object.fromEntries(state.aliases ?? []),
+    get aliases() {
+      // Public reads own editable records; internal turns retain the Map.
+      if (sharedAliasTable) {
+        aliases = Object.fromEntries(sharedAliasTable);
+        sharedAliasTable = undefined;
+        cachedAliasSnapshots.delete(snapshot);
+      }
+      return aliases;
+    },
+    set aliases(value: ShellSessionState["aliases"]) {
+      aliases = value;
+      sharedAliasTable = undefined;
+      cachedAliasSnapshots.delete(snapshot);
+    },
     get positionalParams() {
       // Public reads expose an editable copy; internal turns keep the list.
       if (sharedPositionals) {
@@ -332,6 +353,10 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   if (sharedCommands) cachedCommandHashSnapshots.set(snapshot, {
     commands: sharedCommands,
     get: Object.getOwnPropertyDescriptor(snapshot, "hashedCommands")!.get,
+  });
+  if (sharedAliasTable) cachedAliasSnapshots.set(snapshot, {
+    aliases: sharedAliasTable,
+    get: Object.getOwnPropertyDescriptor(snapshot, "aliases")!.get,
   });
   if (sharedPositionals) cachedPositionalSnapshots.set(snapshot, {
     values: sharedPositionals,
@@ -395,7 +420,24 @@ export async function restoreShellSessionState(
       );
     }
   }
-  if (snapshot.aliases) {
+  const cachedAliases = cachedAliasSnapshots.get(snapshot);
+  if (cachedAliases && Object.getOwnPropertyDescriptor(snapshot, "aliases")?.get === cachedAliases.get) {
+    budget.signal.throwIfAborted();
+    if (budget.limits.maxExpansionBytes !== Infinity) {
+      let bytes = cachedAliasBytes.get(cachedAliases.aliases);
+      if (bytes === undefined) {
+        bytes = 0;
+        for (const [name, value] of cachedAliases.aliases) {
+          budget.signal.throwIfAborted();
+          bytes += shellValueByteLength(name) + shellValueByteLength(value);
+          if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+        }
+        cachedAliasBytes.set(cachedAliases.aliases, bytes);
+      }
+      if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+    }
+    state.aliases = cachedAliases.aliases;
+  } else if (snapshot.aliases) {
     let bytes = 0;
     const aliases = new Map<string, string>();
     for (const [name, value] of Object.entries(snapshot.aliases)) {
@@ -405,6 +447,9 @@ export async function restoreShellSessionState(
       aliases.set(name, value);
     }
     state.aliases = aliases;
+    // Keep the measured table immutable if this invocation edits an alias.
+    sharedAliases.add(aliases);
+    cachedAliasBytes.set(aliases, bytes);
   }
   if (snapshot.disabledBuiltins) {
     let bytes = 0;

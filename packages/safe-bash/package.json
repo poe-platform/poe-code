@@ -2812,7 +2812,7 @@
           "portable": true
         },
         "safe-bash-graphviz-engine": {
-          "version": "0.0.73",
+          "version": "0.0.71",
           "dependencies": {
             "@kurkle/color": "https://registry.npmjs.org/@kurkle/color/-/color-0.3.4.tgz",
             "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.57",

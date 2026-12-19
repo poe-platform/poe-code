@@ -117,7 +117,7 @@ function formatSipsPropertyValue(
     case "hasAlpha":
       return meta.hasAlpha ? "yes" : "no";
     case "space":
-      return meta.space === "b-w" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "RGB";
+      return meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "RGB";
     default:
       return undefined;
   }

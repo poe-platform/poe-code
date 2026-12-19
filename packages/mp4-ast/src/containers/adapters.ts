@@ -2445,7 +2445,12 @@ export function image2Ast(): MediaAstPlugin {
           data: new Uint8Array(0), format: "png"
         } : jpegMetadata ? { ...readImageMetadata(bytes), data: new Uint8Array(0) }
           : exr ?? (tga ? decodeTga(bytes, options) : decodeImage(bytes));
-        if (exr) { native = exr.native; pixFmt = exr.channels === 1 ? "grayf32le" : exr.hasAlpha ? "gbrapf32le" : "gbrpf32le"; }
+        if (exr) {
+          native = exr.native;
+          pixFmt = exr.pixelType === 0
+            ? exr.space === "b-w" ? (exr.hasAlpha ? "ya16le" : "gray16le") : (exr.hasAlpha ? "rgba64le" : "rgb48le")
+            : exr.channels === 1 ? "grayf32le" : exr.hasAlpha ? "gbrapf32le" : "gbrpf32le";
+        }
         width = img.width;
         height = img.height;
         rgba = img.data;
@@ -2524,7 +2529,7 @@ export function image2Ast(): MediaAstPlugin {
                 height,
                 pixFmt,
                 ...(codecName === "qoi" && bytes[13] === 1 ? { colorMetadata: { transfer: 8 } } : {}),
-                colorTransfer: codecName === "qoi" && bytes[13] === 1 ? "linear" : undefined
+                colorTransfer: codecName === "exr" || codecName === "qoi" && bytes[13] === 1 ? "linear" : undefined
               }
             ],
             samples: [

@@ -9213,10 +9213,22 @@ export class Runtime {
       return value;
     } });
     let value = 0n;
+    let previousProgram: ArithmeticProgram | undefined;
+    let previousParseUnits = 0;
     for (let index = offset; index < args.length; index++) {
       this.signal.throwIfAborted();
       try {
-        let program = prepareArithmetic(args[index]!, this.budget.parsing);
+        let program: ArithmeticProgram;
+        if (previousProgram && previousProgram.source === args[index]) {
+          this.budget.parsing.admit(previousParseUnits);
+          program = previousProgram;
+        } else {
+          const startUnits = this.budget.parsing.admittedUnits;
+          program = prepareArithmetic(args[index]!, this.budget.parsing);
+          previousParseUnits = this.budget.parsing.admittedUnits - startUnits;
+          previousProgram = program;
+        }
+        // Retain only the unexpanded operand; expansion and evaluation run every time.
         if (program.error) {
           const word = parseArithmeticExpansion(args[index]!, this.budget.parsing, byteLocale(state.variables), state.depth + (context.parameterDepth ?? 0), context.diagnosticLine ?? 1, state.extensions?.syntax, !!state.extglob);
           const operandIO = this.parameterOperandIO(word, state, context);

@@ -70,6 +70,8 @@ export function prepareArithmetic(source: string, budget = new ParseBudget()): A
       budget.admit(cached.units);
       return cached.program;
     }
+    // Copy before parsing so cached sources and tokens cannot retain a parent script.
+    source = source.split("").join("");
   }
   const startUnits = budget.admittedUnits;
   budget.admit();

@@ -4708,8 +4708,8 @@ async function applyVideoFilterChain(
         const separator = option.indexOf("=");
         const key = separator < 0 ? ["c0", "c1", "c2", "c3"][index] : option.slice(0, separator);
         if (key === "enable") { sawNamed = true; continue; }
-        const channel = ["r", "g", "b", "a"].indexOf(key ?? "");
-        const component = channel >= 0 ? channel : ["c0", "c1", "c2", "c3"].indexOf(key ?? "");
+        const component = [["c0", "y", "r"], ["c1", "u", "g"], ["c2", "v", "b"], ["c3", "a"]]
+          .findIndex(aliases => aliases.includes(key ?? ""));
         if (component < 0 || separator < 0 && sawNamed) throw new Error(`${name}: unknown option`);
         sawNamed ||= separator >= 0;
         expressions[component] = separator < 0 ? option : option.slice(separator + 1);

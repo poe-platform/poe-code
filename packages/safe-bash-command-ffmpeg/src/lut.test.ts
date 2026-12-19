@@ -36,3 +36,42 @@ for (const [format, source, filter, expected] of [
     assert.equal((volume.readFileSync("/in.raw") as Buffer).toString("hex"), source);
   });
 }
+
+for (const format of ["gray", "gray16le", "gray16be"] as const) {
+  for (const [options, component, halves] of [
+    ["y=val/2", "c0=val/2", true],
+    ["u=0", "c1=0", false],
+    ["v=0", "c2=0", false],
+    ["c0=0:y=val/2", "c0=val/2", true],
+    ["y=0:c0=val/2", "c0=val/2", true]
+  ] as const) {
+    it(`${format} lut ${options} matches ${component} across three frames`, async () => {
+      const source = Buffer.alloc(48 * (format === "gray" ? 1 : 2));
+      const expected = Buffer.alloc(source.length);
+      for (let i = 0; i < 48; i++) {
+        const value = 20 + 60 * Math.floor(i / 16) + 3 * (i % 16);
+        const sample = format === "gray" ? value : value * 257;
+        const result = halves ? Math.floor(sample / 2) : sample;
+        if (format === "gray") { source[i] = sample; expected[i] = result; }
+        else if (format === "gray16le") { source.writeUInt16LE(sample, i * 2); expected.writeUInt16LE(result, i * 2); }
+        else { source.writeUInt16BE(sample, i * 2); expected.writeUInt16BE(result, i * 2); }
+      }
+      const volume = Volume.fromJSON({ "/in.raw": source });
+      for (const expression of [component, options]) {
+        const errors: Uint8Array[] = [];
+        const result = await executeWithVolume(createFfmpegCommand(), {
+          args: ["-v", "error", "-f", "rawvideo", "-pixel_format", format,
+            "-video_size", "4x4", "-framerate", "3", "-i", "/in.raw", "-vf", `lut=${expression}`,
+            "-fps_mode", "passthrough", "-pix_fmt", format, "-f", "rawvideo", "-y", "/out.raw"],
+          cwd: "/", env: {}, signal: new AbortController().signal,
+          stdin: (async function* () {})(),
+          stdout: { async write() {} },
+          stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
+        } as never, volume);
+        assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
+        assert.deepEqual(volume.readFileSync("/out.raw"), expected);
+      }
+      assert.deepEqual(volume.readFileSync("/in.raw"), source);
+    });
+  }
+}

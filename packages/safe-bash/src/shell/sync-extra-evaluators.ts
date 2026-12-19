@@ -2,6 +2,7 @@ import { bytesToHex } from "../byte-encoding.js";
 import { dynamicVariableNames, initializeIdentityVariables } from "./dynamic-variables.js";
 import { shellOptionEnabled } from "./options.js";
 import { createScalarVariables } from "./scalar-variables.js";
+import { VariableAttributes } from "./variable-attributes.js";
 import { sameDescriptorFile } from "./descriptor-filesystem.js";
 import type { ConditionalExpression } from "./conditional.js";
 import { writeDiagnostic } from "../escaping.js";
@@ -329,7 +330,7 @@ function hasUnpreparedLocal(state: State, name: string): boolean {
 
 function hasNonNamerefAttributes(state: State): boolean {
   const attrs = state.variableAttributes;
-  if (!attrs || attrs.size === 0) return false;
+  if (!attrs || attrs.validationCount === 0) return false;
   for (const [k, val] of attrs.entries()) {
     if (val.length === 0 || val === "i" || val === "l" || val === "u") continue;
     if (val !== "n") return true;
@@ -2953,8 +2954,7 @@ const syncExtraRuntimeMethods = {
       monitor.lazyPipeStatus = singleStatusZero;
     }
     if (rawRoot._functions?.size) state.functions = new Map();
-    if (rawRoot.variableAttributes?.size) rawRoot.variableAttributes.clear();
-    rawRoot.variableAttributes.set("OPTIND", "i");
+    rawRoot.variableAttributes = new VariableAttributes([["OPTIND", "i"]]);
     if (rawRoot._exported && (rawRoot._exported.size > 1 || (rawRoot._exported.size === 1 && !rawRoot._exported.has("PWD")))) {
       rawRoot._exported.clear();
       rawRoot._exported.add("PWD");

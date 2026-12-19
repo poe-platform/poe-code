@@ -12,7 +12,7 @@ import { functionDisplay } from "./display.js";
 import { cloneGetoptsState } from "./getopts.js";
 import { cloneScalarVariables } from "./scalar-variables.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
-import { sharedAliases, sharedCommandHashes, writableFunctions, type Budget, type State } from "./runtime.js";
+import { sharedAliases, sharedCommandHashes, sharedVariableAttributes, writableFunctions, type Budget, type State } from "./runtime.js";
 import type {
   ShellSessionArraySnapshot,
   ShellSessionOptionsSnapshot,
@@ -88,6 +88,10 @@ interface CachedFunctionAst {
   maxSyntaxDepth?: number;
 }
 const cachedFunctionAsts = new WeakMap<ShellSessionState, ReadonlyMap<string, CachedFunctionAst>>();
+const cachedAttributeSnapshots = new WeakMap<ShellSessionState, {
+  attributes: VariableAttributes;
+  get: PropertyDescriptor["get"];
+}>();
 const cachedScalarSnapshots = new WeakMap<ShellSessionState, {
   variables: Record<string, string>;
   get: PropertyDescriptor["get"];
@@ -183,12 +187,17 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     astMap.set(name, { body, sourceText: text });
   }
 
-  const variableAttributes: Record<string, string> = {};
-  if (state.variableAttributes) {
-    for (const [name, attrs] of state.variableAttributes.entries()) {
-      if (attrs) variableAttributes[name] = attrs;
+  let sharedAttributes = (monitor?.raw ?? state).variableAttributes;
+  if (sharedAttributes) {
+    // Empty declarations were never included in session snapshots.
+    if (sharedAttributes.activeCount !== sharedAttributes.size) {
+      const active = new VariableAttributes();
+      for (const [name, attrs] of sharedAttributes) if (attrs) active.set(name, attrs);
+      sharedAttributes = active;
     }
+    sharedVariableAttributes.add(sharedAttributes);
   }
+  let variableAttributes: ShellSessionState["variableAttributes"] = sharedAttributes ? undefined : {};
 
   const options: ShellSessionOptionsSnapshot = {
     cdable_vars: Boolean(state.cdable_vars),
@@ -340,7 +349,20 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     },
     exported: [...state.exported],
     readonlyVariables: state.readonlyVariables ? [...state.readonlyVariables] : [],
-    variableAttributes,
+    get variableAttributes() {
+      // Public reads own editable records; live turns retain the immutable Map.
+      if (sharedAttributes) {
+        variableAttributes = Object.fromEntries(sharedAttributes);
+        sharedAttributes = undefined;
+        cachedAttributeSnapshots.delete(snapshot);
+      }
+      return variableAttributes;
+    },
+    set variableAttributes(value: ShellSessionState["variableAttributes"]) {
+      variableAttributes = value;
+      sharedAttributes = undefined;
+      cachedAttributeSnapshots.delete(snapshot);
+    },
     arrays,
     functions,
     functionSources,
@@ -361,6 +383,10 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   if (sharedPositionals) cachedPositionalSnapshots.set(snapshot, {
     values: sharedPositionals,
     get: Object.getOwnPropertyDescriptor(snapshot, "positionalParams")!.get,
+  });
+  if (sharedAttributes) cachedAttributeSnapshots.set(snapshot, {
+    attributes: sharedAttributes,
+    get: Object.getOwnPropertyDescriptor(snapshot, "variableAttributes")!.get,
   });
   cachedFunctionAsts.set(snapshot, astMap);
   if (sharedVariables) cachedScalarSnapshots.set(snapshot, {
@@ -550,7 +576,10 @@ export async function restoreShellSessionState(
       state.readonlyVariables.add(name);
     }
   }
-  if (snapshot.variableAttributes) {
+  const cachedAttributes = cachedAttributeSnapshots.get(snapshot);
+  if (cachedAttributes && Object.getOwnPropertyDescriptor(snapshot, "variableAttributes")?.get === cachedAttributes.get) {
+    state.variableAttributes = cachedAttributes.attributes;
+  } else if (snapshot.variableAttributes) {
     state.variableAttributes ??= new VariableAttributes();
     state.variableAttributes.delete("OPTIND");
     for (const [name, attrs] of Object.entries(snapshot.variableAttributes)) {

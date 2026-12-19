@@ -1908,6 +1908,12 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
 // are immutable so detaching only copies the Map, not every command record.
 export const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
 export const sharedAliases = new WeakSet<NonNullable<State["aliases"]>>();
+export const sharedVariableAttributes = new WeakSet<VariableAttributes>();
+function writableVariableAttributes(state: State): VariableAttributes {
+  const table = (stateMonitor(state)?.raw ?? state).variableAttributes;
+  if (!table || sharedVariableAttributes.has(table)) state.variableAttributes = new VariableAttributes(table);
+  return state.variableAttributes!;
+}
 function writableCommandHash(state: State): NonNullable<State["hashedCommands"]> {
   const table = (stateMonitor(state)?.raw ?? state).hashedCommands;
   if (!table || sharedCommandHashes.has(table)) state.hashedCommands = new Map(table);
@@ -2089,9 +2095,8 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
       }
     }
     if (saved.attributes !== undefined) {
-      state.variableAttributes ??= new VariableAttributes();
-      state.variableAttributes.set(name, saved.attributes);
-    } else state.variableAttributes?.delete(name);
+      writableVariableAttributes(state).set(name, saved.attributes);
+    } else writableVariableAttributes(state).delete(name);
     const store = monitor?.values;
     if (saved.value === undefined) {
       if (monitor) delete monitor.proxy.variables[name];
@@ -2116,7 +2121,7 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
 export async function restoreVariable(state: State, name: string, saved: SavedVariable): Promise<void> {
   if (tryRestoreVariableSync(state, name, saved)) return;
   try {
-  if (saved.attributes !== undefined) { state.variableAttributes ??= new VariableAttributes(); state.variableAttributes.set(name, saved.attributes); } else state.variableAttributes?.delete(name);
+  if (saved.attributes !== undefined) writableVariableAttributes(state).set(name, saved.attributes); else writableVariableAttributes(state).delete(name);
   const restoreScalar = (): void => {
     const store = stateMonitor(state)?.values;
     if (saved.value === undefined) delete state.variables[name];
@@ -3454,8 +3459,7 @@ export class Runtime {
     for (const flag of enabled) if ("ilun".includes(flag) && !attributes.includes(flag)) attributes += flag;
     if (enabled.has("l")) attributes = attributes.split("u").join("");
     if (enabled.has("u")) attributes = attributes.split("l").join("");
-    state.variableAttributes ??= new VariableAttributes();
-    state.variableAttributes.set(name, attributes);
+    writableVariableAttributes(state).set(name, attributes);
   }
   private async attributeValue(state: State, name: string, value: ShellValue, io: IO, origin = "assignment", previous?: ShellValue): Promise<ShellValue> {
     const attributes = state.variableAttributes?.get(name) ?? "";
@@ -3500,7 +3504,7 @@ export class Runtime {
     if (name === "SRANDOM") state.srandomDisabled = true;
     if (name === "BASH_ARGV0") state.bashArgv0Disabled = true;
     state.exported.delete(name);
-    state.variableAttributes?.delete(name);
+    writableVariableAttributes(state).delete(name);
     if (name === "OPTIND" && !internal) this.syncGetopts(state);
   }
   private rethrowArithmeticControl(error: unknown): void {
@@ -7508,7 +7512,7 @@ export class Runtime {
         if (words.length) {
           // Append uses the outer value's attributes before creating the temporary binding.
           if (assignment.append) value = await this.attributeValue(state, assignment.name, value, io);
-          state.variableAttributes?.delete(assignment.name);
+          writableVariableAttributes(state).delete(assignment.name);
         }
         if (state.xtrace) await this.trace([shellValueText(value)], state, io, assignment.name, bufferedTrace ? traceOutput : io.stderr);
         await this.writeVariable(state, assignment.name, value, io);
@@ -10212,8 +10216,7 @@ export class Runtime {
         if (variable === "PWD") await this.writeVariable(state, variable, path, context);
         else if (previousPwd === undefined) {
           if (state.readonlyVariables?.has(variable)) throw new PublicDiagnostic(`${variable}: readonly variable`);
-          state.variableAttributes ??= new VariableAttributes();
-          if (!state.variableAttributes.has(variable)) state.variableAttributes.set(variable, "");
+          if (!state.variableAttributes?.has(variable)) writableVariableAttributes(state).set(variable, "");
           delete state.variables[variable];
         }
         else await this.writeVariable(state, variable, stateMonitor(state)?.values.get("PWD", previousPwd) ?? previousPwd, context);
@@ -11592,8 +11595,8 @@ export class Runtime {
               await this.prepareVariable(state, targetName, saved);
             }
             if (saved) {
-              if (!inheritLocal) state.variableAttributes?.delete(targetName);
-              else if (state.variableAttributes?.has(targetName)) state.variableAttributes.set(targetName, state.variableAttributes.get(targetName)!.split("n").join(""));
+              if (!inheritLocal) writableVariableAttributes(state).delete(targetName);
+              else if (state.variableAttributes?.has(targetName)) writableVariableAttributes(state).set(targetName, state.variableAttributes.get(targetName)!.split("n").join(""));
             }
             // Compound assignment creates the array before the incompatible
             // nameref attribute is rejected. Existing namerefs write their target.
@@ -11695,7 +11698,7 @@ export class Runtime {
           if (enabled.has("x")) state.exported.add(targetName);
           if (disabled.has("x")) state.exported.delete(targetName);
           if (enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(targetName); }
-          if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
+          if (removedReference) writableVariableAttributes(state).set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
           if (compound && namerefDeclaration && targetName === name) {
             await this.diagnostic(context, `${command}: ${name}: reference variable cannot be an array`);
             status = 1;
@@ -11754,8 +11757,8 @@ export class Runtime {
             locals.setUnset(name);
           } else locals!.set(name, saved);
           if (shadowReadonly) state.readonlyVariables?.delete(name);
-          if (!inheritLocal) state.variableAttributes?.delete(name);
-          else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));
+          if (!inheritLocal) writableVariableAttributes(state).delete(name);
+          else if (state.variableAttributes?.has(name)) writableVariableAttributes(state).set(name, state.variableAttributes.get(name)!.split("n").join(""));
           // Function-call assignments remain visible through nested local declarations.
           if (clearLocal && (assignedText === undefined || append)) {
             if (name === "PIPESTATUS") state.variables[name] = "";
@@ -11781,7 +11784,7 @@ export class Runtime {
           // Keep existing attributes and values without introducing a new nameref.
           await this.attributeValue(state, name, assignedValue(), context, "assignment", append ? state.variables[name] : undefined);
           status = 1;
-          if (!declared) { state.variableAttributes?.delete(name); continue; }
+          if (!declared) { writableVariableAttributes(state).delete(name); continue; }
         } else if (assignedText !== undefined && arrayStore(state)?.get(name)) {
           await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
@@ -11807,7 +11810,7 @@ export class Runtime {
           if (name === "OPTIND") this.syncGetopts(state);
           if (name === "PATH") delete state.hashedCommands;
         }
-        if (removedReference) state.variableAttributes!.set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
+        if (removedReference) writableVariableAttributes(state).set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {
           state.exported.add(attributeName);
           if (!globalFrame && !assignments.has(attributeName)) {

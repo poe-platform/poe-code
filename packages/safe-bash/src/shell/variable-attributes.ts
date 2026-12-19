@@ -1,5 +1,10 @@
+function needsAttributeValidation(attributes: string | undefined): boolean {
+  return Boolean(attributes && attributes !== "i" && attributes !== "l" && attributes !== "u");
+}
+
 export class VariableAttributes extends Map<string, string> {
   activeCount = 0;
+  validationCount = 0;
 
   constructor(entries?: Iterable<readonly [string, string]>) {
     super();
@@ -10,7 +15,9 @@ export class VariableAttributes extends Map<string, string> {
     const previous = this.get(name);
     super.set(name, attributes);
     if (previous) this.activeCount--;
+    if (needsAttributeValidation(previous)) this.validationCount--;
     if (attributes) this.activeCount++;
+    if (needsAttributeValidation(attributes)) this.validationCount++;
     return this;
   }
 
@@ -18,11 +25,13 @@ export class VariableAttributes extends Map<string, string> {
     const previous = this.get(name);
     const deleted = super.delete(name);
     if (previous) this.activeCount--;
+    if (needsAttributeValidation(previous)) this.validationCount--;
     return deleted;
   }
 
   override clear(): void {
     super.clear();
     this.activeCount = 0;
+    this.validationCount = 0;
   }
 }

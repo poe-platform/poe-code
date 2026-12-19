@@ -74,6 +74,7 @@ interface CachedParsedUnit {
   nextCached?: CachedParsedUnit | undefined;
 }
 interface SourceParseCache {
+  readonly source: string;
   readonly byteLength: number;
   readonly maxSyntaxDepth: number;
   first0?: CachedParsedUnit | undefined;
@@ -142,6 +143,7 @@ export function getOrParseUnitFromCache(
     budget.parsing.admit(cached.unitsCharged);
     return cached.unit;
   }
+  source = sourceCache?.source ?? source;
   const beforeLineIdx = budget.parsing.admittedUnits;
   if (!parseState.lineIndex && source.includes("\n")) {
     parseState.lineIndex = new SourceLineIndex(source, budget.parsing);
@@ -369,7 +371,9 @@ export class Shell implements PluginHost {
         const oldest = this.#parsedSourceCache.keys().next().value;
         if (oldest !== undefined) this.#parsedSourceCache.delete(oldest);
       }
-      entry = { byteLength: utf8ByteLength(source), maxSyntaxDepth };
+      // Own both the key and parser input: short slices can retain large host records.
+      source = source.split("").join("");
+      entry = { source, byteLength: utf8ByteLength(source), maxSyntaxDepth };
       this.#parsedSourceCache.set(source, entry);
     }
     return entry;

@@ -15625,6 +15625,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             || ["n", "nb_out_samples", "p", "pad"].includes(action!) && (target === "asetnsamples" || target?.startsWith("asetnsamples@"))
                             || target === "silenceremove" || target?.startsWith("silenceremove@")
                             || ["sigma", "softness", "profile", "adaptive", "percent"].includes(action!) && (target === "afwtdn" || target?.startsWith("afwtdn@"))
+                            || action === "expr" && (target === "asetpts" || target?.startsWith("asetpts@"))
                             || action === "tempo" && (target === "atempo" || target?.startsWith("atempo@"))
                             || action === "volume" && (target === "volume" || target?.startsWith("volume@"))
                             || action === "m" && (target === "extrastereo" || target?.startsWith("extrastereo@"))
@@ -21085,7 +21086,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           audioMetadata = selectedMetadata;
                           continue;
                         }
-                        const transform = createAudioTimestampTransform(expression, origRate, timeBase);
+                        const commands = audioCommands.filter(command => command.target === "asetpts" || command.target === filterTarget)
+                          .sort((a, b) => a.sample - b.sample);
+                        audioCommands = audioCommands.filter(command => command.target !== "asetpts" && command.target !== filterTarget);
+                        const transform = createAudioTimestampTransform(expression, origRate, timeBase, commands);
                         // Validate even an empty stream; expressions use the current filter time base.
                         if (audioTimestamps.length === 0) transform({ start: 0, end: 0, pts: 0 });
                         for (const frame of audioTimestamps) {

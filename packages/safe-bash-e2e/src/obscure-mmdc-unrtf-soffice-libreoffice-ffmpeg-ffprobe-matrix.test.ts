@@ -481,15 +481,27 @@ ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_
 ffmpeg -i /workspace/source.mp4 -an -frames:v 10 /workspace/tenframes.mp4
 ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /workspace/tenframes.mp4
 
-# -n refuses to overwrite existing output
-ffmpeg -n -i /workspace/source.mp4 /workspace/tenframes.mp4 2>/dev/null && rc_no_overwrite=0 || rc_no_overwrite=$?
+# Explicit -n refuses overwrite with status 0 in the pinned FFmpeg 7.0.2 profile.
+cp /workspace/tenframes.mp4 /workspace/tenframes-before.mp4
+set +e
+ffmpeg -n -i /workspace/source.mp4 /workspace/tenframes.mp4 2>/workspace/no-overwrite.err
+rc_no_overwrite=$?
+set -e
 printf "no_overwrite=%d\n" "$rc_no_overwrite"
+ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 /workspace/tenframes.mp4
+ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 /workspace/tenframes.mp4
+cmp /workspace/tenframes-before.mp4 /workspace/tenframes.mp4
 `,
       );
       assert.equal(r.exitCode, 0, `stderr: ${r.stderr}`);
       assert.equal(
         r.stdout,
-        ["1.500000", "30", "0.500000", "no_overwrite=1", ""].join("\n"),
+        ["1.500000", "30", "0.500000", "no_overwrite=0", "0.500000", "10", ""].join("\n"),
+      );
+      assert.equal(
+        await h.readText("/workspace/no-overwrite.err"),
+        "File '/workspace/tenframes.mp4' already exists. Exiting.\n" +
+          "Error opening output file /workspace/tenframes.mp4.\n",
       );
     });
   });

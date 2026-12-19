@@ -28,6 +28,7 @@ export const exiftoolRegistry = Object.freeze({
   version: 8,
   source: Object.freeze({ version: "13.59", commit: "2200871d9cef988051d2a99d67df3bda6cbb30a8", archiveSha256: "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5" }),
   formats: Object.freeze({
+    BMP: Object.freeze({ extensions: Object.freeze(["BMP"]), description: "Windows bitmap (V3)", reader: "dib-header-dimensions" }),
     DOCX: Object.freeze({ extensions: Object.freeze(["DOCX"]), description: "Office Open XML document", reader: "selected-zip-metadata" }),
     EPUB: Object.freeze({ extensions: Object.freeze(["EPUB"]), description: "Electronic Publication", reader: "selected-zip-metadata" }),
     GIF: Object.freeze({ extensions: Object.freeze(["GIF"]), description: "Graphics Interchange Format", reader: "logical-screen-dimensions" }),

@@ -3338,7 +3338,7 @@ async function applyVideoFilterChain(
       const comparison = named.function ?? "same_str";
       if (mode === "select") {
         if (!key) throw new Error("metadata: mode=select requires key");
-        if (comparison !== "same_str" && comparison !== "greater") throw new Error(`metadata: unsupported function ${comparison}`);
+        if (comparison !== "same_str" && comparison !== "greater" && comparison !== "equal") throw new Error(`metadata: unsupported function ${comparison}`);
       }
       if (named.direct !== undefined) parseFilterBoolean(named.direct, "metadata: invalid direct");
       const lookupKey = key?.toLowerCase();
@@ -3371,7 +3371,10 @@ async function applyVideoFilterChain(
             } else if (mode === "select") {
               const tag = Object.entries(frame.filterMetadata ?? {}).find(([name]) => name.toLowerCase() === lookupKey);
               if (tag && (value === undefined || (comparison === "greater"
-                ? Number.parseFloat(tag[1]) > Number.parseFloat(value) : tag[1] === value))) yield frame;
+                ? Number.parseFloat(tag[1]) > Number.parseFloat(value)
+                : comparison === "equal" ? Math.abs(Math.fround(
+                    Math.fround(parseFilterFloat(tag[1])) - Math.fround(parseFilterFloat(value)))) < 2 ** -23
+                : tag[1] === value))) yield frame;
             } else {
               const entries = Object.entries(frame.filterMetadata ?? {}).filter(([name]) => !key || name === key);
               if (entries.length && (file || diagnostics.logLevel >= 32)) {

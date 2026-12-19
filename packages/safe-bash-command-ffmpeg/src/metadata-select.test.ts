@@ -24,7 +24,8 @@ async function run(filter: string, level = "info") {
 }
 
 for (const options of ["select:key=lavfi.signalstats.YMIN:value=200",
-  "mode=select:key=lavfi.signalstats.YMIN:value=100:function=greater"]) {
+  "mode=select:key=lavfi.signalstats.YMIN:value=100:function=greater",
+  "mode=select:key=lavfi.signalstats.YMIN:value=200.0:function=equal"]) {
   it(`selects the three native reference frames with ${options}`, async () => {
     const { result, output, error } = await run(`signalstats,metadata=${options},metadata=print:key=lavfi.signalstats.YMIN`);
     assert.equal(result.exitCode, 0, error);
@@ -35,6 +36,8 @@ for (const options of ["select:key=lavfi.signalstats.YMIN:value=200",
 }
 for (const [filter, indices] of [
   ["metadata=select:key=nonexistent", []],
+  ["signalstats,metadata=select:key=nonexistent:value=200:function=equal", []],
+  ["signalstats,metadata=select:key=lavfi.signalstats.YMIN:function=equal", [0,1,2,3,4,5,6,7]],
   ["signalstats,metadata=select:key=nonexistent:value=100:function=greater", []],
   ["signalstats,metadata=select:key=lavfi.signalstats.YMIN", [0,1,2,3,4,5,6,7]],
   ["signalstats,metadata=select:key=lavfi.signalstats.YMIN:value=0200", []],

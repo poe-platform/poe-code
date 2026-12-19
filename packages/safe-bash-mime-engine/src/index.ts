@@ -23,14 +23,21 @@ export function sniffMimeType(path: string, bytes: Uint8Array): string {
     if (ascii(8, "WAVE")) return "audio/wav";
     if (ascii(8, "AVI ")) return "video/x-msvideo";
   }
-  if (ascii(0, "fLaC")) return "audio/flac";
+  let audioOffset = 0;
+  if (bytes.length >= 10 && ascii(0, "ID3") && bytes[3]! >= 2 && bytes[3]! <= 4 && bytes[4] !== 255 &&
+      (bytes[6]! | bytes[7]! | bytes[8]! | bytes[9]!) < 128) {
+    // ID3 sizes exclude the header and optional v2.4 footer; skip without copying or scanning the tag.
+    audioOffset = 10 + (bytes[6]! << 21 | bytes[7]! << 14 | bytes[8]! << 7 | bytes[9]!);
+    if (bytes[3] === 4 && (bytes[5]! & 0x10) !== 0) audioOffset += 10;
+  }
+  if (ascii(audioOffset, "fLaC")) return "audio/flac";
+  if (bytes.length >= audioOffset + 2 && bytes[audioOffset] === 255 && (bytes[audioOffset + 1]! & 0xf6) === 0xf0) return "audio/aac";
   if (ascii(0, "OggS")) {
     const packet = 27 + (bytes[26] ?? 0);
     if (bytes[26] && bytes[packet] === 0x80 && ascii(packet + 1, "theora")) return "video/ogg";
     return "audio/ogg";
   }
   if (ascii(0, "ID3") || bytes.length >= 2 && bytes[0] === 255 && (bytes[1]! & 0xe0) === 0xe0 && (bytes[1]! & 0x06) !== 0) return "audio/mpeg";
-  if (bytes.length >= 2 && bytes[0] === 255 && (bytes[1]! & 0xf6) === 0xf0) return "audio/aac";
   if (ascii(0, "FORM") && (ascii(8, "AIFF") || ascii(8, "AIFC"))) return "audio/aiff";
   if (bytes.length >= 16 && ascii(4, "ftyp")) {
     const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);

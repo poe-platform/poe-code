@@ -1,0 +1,146 @@
+[
+  {
+    "space": "sRGB",
+    "coder": "rgba",
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1zUkdCIGNvbXByZXNzaW9uPU5vbmUKDAo6GgA9egAlYp9VSofEqm+s6f+U0Q4AufYzVQ==",
+    "transparentInput": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTEgcm93cz0xIGRlcHRoPTgKY29sb3JzcGFjZT1zUkdCIGNvbXByZXNzaW9uPU5vbmUKDAo6GiVinwA=",
+    "cases": [
+      {
+        "options": "-alpha Associate",
+        "depth": 8,
+        "hex": "000000ff0c2135ff315a83ff6face9ff000000ff3e5211ff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 8,
+        "hex": "00ffff006fffff556fcbffaa6face9ffffffff00ffff9955"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 8,
+        "hex": "003d7aff25629fff4a87c4ff6face9ff94d10effb9f633ff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 8,
+        "hex": "0000000025629f554a87c4aa6face9ff00000000b9f63355"
+      },
+      {
+        "options": "-alpha Associate",
+        "depth": 16,
+        "hex": "000000000000ffff0c6220cb3535ffff31875a5a832dffff6f6facace9e9ffff000000000000ffff3de852521111ffff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 16,
+        "hex": "0000ffffffff00006f6fffffffff55556f6fcb4bffffaaaa6f6facace9e9ffffffffffffffff0000ffffffff99995555"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 16,
+        "hex": "00003d3d7a7affff252562629f9fffff4a4a8787c4c4ffff6f6facace9e9ffff9494d1d10e0effffb9b9f6f63333ffff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 16,
+        "hex": "0000000000000000252562629f9f55554a4a8787c4c4aaaa6f6facace9e9ffff0000000000000000b9b9f6f633335555"
+      }
+    ]
+  },
+  {
+    "space": "Gray",
+    "coder": "graya",
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1HcmF5IGNvbXByZXNzaW9uPU5vbmUKDAo6GgAAJVVKqm//lAC5VQ==",
+    "transparentInput": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTEgcm93cz0xIGRlcHRoPTgKY29sb3JzcGFjZT1HcmF5IGNvbXByZXNzaW9uPU5vbmUKDAo6GiUA",
+    "cases": [
+      {
+        "options": "-alpha Associate",
+        "depth": 8,
+        "hex": "00ff0cff31ff6fff00ff3eff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 8,
+        "hex": "00006f556faa6fffff00ff55"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 8,
+        "hex": "00ff25ff4aff6fff94ffb9ff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 8,
+        "hex": "000025554aaa6fff0000b955"
+      },
+      {
+        "options": "-alpha Associate",
+        "depth": 16,
+        "hex": "0000ffff0c62ffff3187ffff6f6fffff0000ffff3de8ffff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 16,
+        "hex": "000000006f6f55556f6faaaa6f6fffffffff0000ffff5555"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 16,
+        "hex": "0000ffff2525ffff4a4affff6f6fffff9494ffffb9b9ffff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 16,
+        "hex": "00000000252555554a4aaaaa6f6fffff00000000b9b95555"
+      }
+    ]
+  },
+  {
+    "space": "CMYK",
+    "coder": "cmyka",
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTgKY29sb3JzcGFjZT1DTVlLIGNvbXByZXNzaW9uPU5vbmUKDAo6GgA9ercAJWKf3FVKh8QBqm+s6Sb/lNEOSwC59jNwVQ==",
+    "transparentInput": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTEgcm93cz0xIGRlcHRoPTgKY29sb3JzcGFjZT1DTVlLIGNvbXByZXNzaW9uPU5vbmUKDAo6GiVin9wA",
+    "cases": [
+      {
+        "options": "-alpha Associate",
+        "depth": 8,
+        "hex": "00000000ff0c213549ff315a8301ff6face926ff00000000ff3e521125ff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 8,
+        "hex": "00ffffff006fffffff556fcbff02aa6face926ffffffffff00ffff99ff55"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 8,
+        "hex": "003d7ab7ff25629fdcff4a87c401ff6face926ff94d10e4bffb9f63370ff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 8,
+        "hex": "000000000025629fdc554a87c401aa6face926ff0000000000b9f6337055"
+      },
+      {
+        "options": "-alpha Associate",
+        "depth": 16,
+        "hex": "0000000000000000ffff0c6220cb3535499fffff31875a5a832d00abffff6f6facace9e92626ffff0000000000000000ffff3de852521111257bffff"
+      },
+      {
+        "options": "-alpha Disassociate",
+        "depth": 16,
+        "hex": "0000ffffffffffff00006f6fffffffffffff55556f6fcb4bffff0182aaaa6f6facace9e92626ffffffffffffffffffff0000ffffffff9999ffff5555"
+      },
+      {
+        "options": "-alpha Deactivate",
+        "depth": 16,
+        "hex": "00003d3d7a7ab7b7ffff252562629f9fdcdcffff4a4a8787c4c40101ffff6f6facace9e92626ffff9494d1d10e0e4b4bffffb9b9f6f633337070ffff"
+      },
+      {
+        "options": "-alpha Associate -alpha Disassociate",
+        "depth": 16,
+        "hex": "00000000000000000000252562629f9fdcdc55554a4a8787c4c40101aaaa6f6facace9e92626ffff00000000000000000000b9b9f6f6333370705555"
+      }
+    ]
+  }
+]

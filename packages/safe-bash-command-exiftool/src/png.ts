@@ -204,6 +204,25 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false, c
       instances.set(name, instance + 1);
       tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length, value, raw: new Uint8Array(raw), instance, offset: position, group, ...details }));
     };
+    if (type === "cHRM" && !stripMetadata) {
+      if (size !== 32) throw new Error("Invalid PNG cHRM length");
+      // Eight uint32 / 100000 values need at most 11 characters each.
+      // Admit strings, owned field bytes and tag records before allocation.
+      resources.admit("decoded", 176);
+      resources.admit("retained", 3072);
+      resources.admit("work", 256);
+      const chromaticities = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const names = ["WhitePointX", "WhitePointY", "RedX", "RedY", "GreenX", "GreenY", "BlueX", "BlueY"];
+      for (const [index, name] of names.entries()) {
+        const position = index * 4;
+        const value = String(chromaticities.getUint32(position) / 100000);
+        const instance = instances.get(name) ?? 0;
+        instances.set(name, instance + 1);
+        tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length,
+          group: "PNG-cHRM", instance, id: position, offset: offset + 8 + position, value,
+          raw: data.slice(position, position + 4) }));
+      }
+    }
     if (type === "pHYs") {
       if (size !== 9) throw new Error("Invalid PNG pHYs length");
       // Two uint32 strings, a byte string and its label: at most 36 characters.

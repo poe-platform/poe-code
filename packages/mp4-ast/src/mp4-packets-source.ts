@@ -4,7 +4,7 @@ import { decodeMp4Timecode } from "./mp4-timecode-sample.js";
 import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream, type ProbeSampleStats } from './probe-stream.js';
 import { Mp4FrameRate } from './mp4-frame-rate.js';
-import { mp4SourceText, probeMp4MetadataSource } from './mp4-metadata-source.js';
+import { mp4ChapterTrackIds, mp4SourceText, probeMp4MetadataSource } from './mp4-metadata-source.js';
 import { scanMp4CodecDescriptions } from './mp4-codec-source.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import { BinaryReader, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
@@ -97,6 +97,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       movieMatrix = Array.from({ length: 9 }, () => movie.readI32BE());
     }
   }
+  const chapterTrackIds = await mp4ChapterTrackIds(source, moov, work);
   const mvex = await first(moov, 'mvex');
   let trackIndex = 0, maxDuration = movieDuration / Math.max(1, movieTimescale), formatStart = Infinity, formatEnd = -Infinity;
   for await (const trak of scanMp4Boxes(source, { ...moov.children, ...work })) {
@@ -118,7 +119,8 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     }
     const hdlr = await first(mdia, 'hdlr'), handler = await read(hdlr, 12); handler.skip(8);
     const handlerType = (hdlr?.payloadSize ?? 0) >= 12 ? handler.readFourCC() : 'vide';
-    const type: MediaTrackType = handlerType === 'vide' ? 'video' : handlerType === 'soun' ? 'audio' : ['sbtl', 'text', 'subp'].includes(handlerType) ? 'subtitle' : 'data';
+    const isChapterTrack = handlerType !== 'vide' && chapterTrackIds.has(id);
+    const type: MediaTrackType = isChapterTrack ? 'data' : handlerType === 'vide' ? 'video' : handlerType === 'soun' ? 'audio' : ['sbtl', 'text', 'subp'].includes(handlerType) ? 'subtitle' : 'data';
     const stbl = await first(await first(mdia, 'minf'), 'stbl'), tables: Mp4SampleTables = {};
     if (stbl?.children) for await (const box of scanMp4Boxes(source, { ...stbl.children, ...work })) {
       if (['stts', 'ctts', 'stsc', 'stsz', 'stco', 'co64', 'stss'].includes(box.type)) { const name = box.type as keyof Mp4SampleTables; tables[name] ??= box; }
@@ -128,6 +130,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       const stsd = await first(stbl, 'stsd');
       if (stsd) for await (const description of scanMp4CodecDescriptions(source, stsd, work)) { codec = description; break; }
     }
+    if (isChapterTrack && codec) codec = { ...codec, codecName: 'bin_data' };
     let handlerName: MediaProbeText | undefined;
     if (mode === 'streams' && hdlr && hdlr.payloadSize > 24) {
       let offset = hdlr.payloadOffset + 24, length = hdlr.payloadSize - 24;

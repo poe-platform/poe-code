@@ -520,13 +520,15 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
     const stbl = findBox(minf?.children, "stbl");
 
     const stsd = findBox(stbl?.children, "stsd");
-    const codecDescriptions = stsd ? parseStsdBox(stsd.payload) : [];
+    const isChapterTrack = handlerType !== "vide" && chapterTrackIds.has(trackId);
+    const codecDescriptions = (stsd ? parseStsdBox(stsd.payload) : []).map(description =>
+      isChapterTrack ? { ...description, codecName: "bin_data" } : description);
     const firstCodec = codecDescriptions[0];
     // Sample descriptions contain pixel dimensions; tkhd contains display dimensions.
     if (firstCodec?.width) width = firstCodec.width;
     if (firstCodec?.height) height = firstCodec.height;
 
-    const type: MediaTrackType =
+    const type: MediaTrackType = isChapterTrack ? "data" :
       handlerType === "vide"
         ? "video"
         : handlerType === "soun"

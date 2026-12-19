@@ -104,15 +104,7 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
     if (values[key]) tags[mp4ProbeMetadataKeys[key]] = values[key]!;
   }
   const chpl = await first(udta, 'chpl');
-  const ids = new Set<number>();
-  for await (const trak of scanMp4Boxes(source, { ...moov!.children, ...work })) {
-    if (trak.type !== 'trak') continue;
-    const reference = await first(await first(trak, 'tref'), 'chap');
-    if (!reference) continue;
-    for (let at = 0; at + 4 <= reference.payloadSize; at += 4) {
-      ids.add(new BinaryReader(await read(reference.payloadOffset + at, 4)).readU32BE());
-    }
-  }
+  const ids = await mp4ChapterTrackIds(source, moov, work);
   async function* chapters(): AsyncGenerator<MediaProbeSourceChapter> {
     work.signal?.throwIfAborted();
     if (ids.size) for await (const trak of scanMp4Boxes(source, { ...moov!.children, ...work })) {
@@ -179,6 +171,24 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
     if (previous) yield row(previous, Math.max(previous.start, durationSeconds));
   }
   return { ...(coverArt ? { coverArt } : {}), tags, chapters: { [Symbol.asyncIterator]: chapters } };
+}
+
+/** Read chapter references independently of the referenced track's handler or codec. */
+export async function mp4ChapterTrackIds(source: MediaProbeSource, moov: Mp4BoxSpan, options: MetadataOptions): Promise<Set<number>> {
+  const ids = new Set<number>();
+  for await (const trak of scanMp4Boxes(source, { ...moov.children, ...options })) {
+    if (trak.type !== 'trak') continue;
+    for await (const child of scanMp4Boxes(source, { ...trak.children, ...options })) {
+      if (child.type !== 'tref') continue;
+      for await (const reference of scanMp4Boxes(source, { ...child.children, ...options })) {
+        if (reference.type !== 'chap') continue;
+        for (let at = 0; at + 4 <= reference.payloadSize; at += 4) {
+          ids.add(new BinaryReader(await readMp4SampleRange(source, reference.payloadOffset + at, 4, options)).readU32BE());
+        }
+      }
+    }
+  }
+  return ids;
 }
 
 export function mp4SourceText(source: MediaProbeSource, offset: number, length: number, work: MetadataOptions, latin1 = false): MediaProbeText {

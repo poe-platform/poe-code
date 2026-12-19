@@ -14,7 +14,7 @@ for (const options of [{ faststart: true }, { faststart: false }, { fragmented: 
     assert.ok(chapterTrack);
     assert.equal(chapterTrack.samples.length, 260);
     const last = chapterTrack.samples[259]!.data;
-    const title = options.fragmented ? last.subarray(2) : last;
+    const title = last.subarray(2);
     assert.equal(new TextDecoder().decode(title), chapters[259]!.title);
     const moov = result.boxes!.find(box => box.type === 'moov')!;
     const traks = moov.children!.filter(box => box.type === 'trak');

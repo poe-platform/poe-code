@@ -1,0 +1,33 @@
+--- a/MagickCore/constitute.c
++++ b/MagickCore/constitute.c
+@@ -1382,6 +1382,30 @@
+       image_info->filename);
+   assert(image->signature == MagickCoreSignature);
+   assert(exception != (ExceptionInfo *) NULL);
++#if !defined(MAGICKCORE_LIBOPENJP2_DELEGATE)
++  {
++    char
++      magick[MagickPathExtent];
++
++    /* Refuse unavailable JPEG 2000 writers before format fallback or opening
++       the destination. An explicit coder takes precedence over the suffix. */
++    GetPathComponent(image->filename,MagickPath,magick);
++    if (*magick == '\0')
++      GetPathComponent(image->filename,ExtensionPath,magick);
++    if ((LocaleCompare(magick,"JP2") == 0) ||
++        (LocaleCompare(magick,"J2K") == 0) ||
++        (LocaleCompare(magick,"J2C") == 0) ||
++        (LocaleCompare(magick,"JPC") == 0) ||
++        (LocaleCompare(magick,"JPM") == 0))
++      {
++        LocaleUpper(magick);
++        (void) ThrowMagickException(exception,GetMagickModule(),
++          MissingDelegateError,"NoEncodeDelegateForThisImageFormat","`%s'",
++          magick);
++        return(MagickFalse);
++      }
++  }
++#endif
+   sans_exception=AcquireExceptionInfo();
+   write_info=CloneImageInfo(image_info);
+   (void) CopyMagickString(write_info->filename,image->filename,

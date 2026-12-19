@@ -86,7 +86,7 @@ impl Clip {
         }
         let (mut ticks, mut count) = (0u64, 0usize);
         let mut ends = Vec::new();
-        super::gif::packets(input, |delay, end| {
+        super::gif::packets(input, |delay, end, _| {
             ticks += u64::from(delay);
             if records {
                 if count >= limit / size_of::<(u64, usize)>() {

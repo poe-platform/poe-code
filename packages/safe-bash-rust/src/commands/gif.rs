@@ -24,7 +24,7 @@ pub(super) fn encode_first_frame(
     limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
     let mut first = None;
-    let repeat = packets(input, |delay, _| {
+    let repeat = packets(input, |delay, _, _| {
         first.get_or_insert(delay);
         Ok(())
     })
@@ -337,7 +337,7 @@ pub(super) fn edit_frames(
 ) -> Result<Option<Vec<u8>>, &'static str> {
     let (w, h) = dimensions(bytes)?;
     let mut delays = Vec::new();
-    let repeat = packets(bytes, |delay, _| {
+    let repeat = packets(bytes, |delay, _, _| {
         if delays.len() >= limit / size_of::<u16>() {
             return Err("image exceeds memory budget");
         }
@@ -382,9 +382,10 @@ pub(super) fn edit_frames(
 
 // A GIF packet starts after the preceding image and includes every extension
 // before the next image. The final packet also owns the trailer.
+// The visitor receives delay, packet end, and [left, top, width, height].
 pub(super) fn packets(
     bytes: &[u8],
-    mut frame: impl FnMut(u16, usize) -> Result<(), &'static str>,
+    mut frame: impl FnMut(u16, usize, [u16; 4]) -> Result<(), &'static str>,
 ) -> Result<Option<u16>, &'static str> {
     let mut input = bytes.get(13..).ok_or("Invalid GIF header")?;
     palette(&mut input, bytes[10]);
@@ -392,7 +393,9 @@ pub(super) fn packets(
     let mut repeat = None;
     let mut frames = 0;
     while let Some((&marker, rest)) = input.split_first() {
+        mcp_protocol_rust::cooperate::block_on(mcp_protocol_rust::cooperate::yield_now());
         input = rest;
+        let mut geometry = [0; 4];
         match marker {
             59 => break,
             33 => {
@@ -420,6 +423,7 @@ pub(super) fn packets(
             44 => {
                 let h = input.get(..9).ok_or("Truncated GIF image descriptor")?;
                 let flags = h[8];
+                geometry = std::array::from_fn(|i| u16::from_le_bytes([h[i * 2], h[i * 2 + 1]]));
                 input = &input[9..];
                 palette(&mut input, flags);
                 byte(&mut input);
@@ -427,6 +431,7 @@ pub(super) fn packets(
             _ => return Err("Invalid GIF block"),
         }
         loop {
+            mcp_protocol_rust::cooperate::block_on(mcp_protocol_rust::cooperate::yield_now());
             let (&len, rest) = input.split_first().ok_or("Truncated GIF data block")?;
             input = rest.get(len as usize..).ok_or("Truncated GIF data block")?;
             if len == 0 {
@@ -435,7 +440,7 @@ pub(super) fn packets(
         }
         if marker == 44 {
             frames += 1;
-            frame(delay, bytes.len() - input.len())?;
+            frame(delay, bytes.len() - input.len(), geometry)?;
             delay = 10;
         }
     }
@@ -471,7 +476,7 @@ impl Animation {
         let size = width.saturating_mul(height).saturating_mul(4);
         let mut ticks = 0;
         let mut frames = Vec::new();
-        packets(bytes, |delay, end| {
+        packets(bytes, |delay, end, _| {
             *remaining = remaining
                 .checked_sub(size.saturating_add(size_of::<Frame>()))
                 .ok_or("image exceeds memory budget")?;
@@ -604,7 +609,7 @@ mod tests {
         )
         .unwrap();
         let mut delays = Vec::new();
-        let repeat = packets(&encoded, |delay, _| {
+        let repeat = packets(&encoded, |delay, _, _| {
             delays.push(delay);
             Ok(())
         })

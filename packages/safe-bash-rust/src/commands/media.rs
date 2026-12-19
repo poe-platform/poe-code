@@ -15474,7 +15474,7 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             && png_pixels::still_format(bytes) == Some("gif")
         {
             let mut count = 0;
-            let _ = gif::packets(bytes, |_, _| {
+            let _ = gif::packets(bytes, |_, _, _| {
                 count += 1;
                 Ok(())
             });
@@ -15709,11 +15709,42 @@ fn cmd_identify(
         } else {
             None
         };
-        let frames = match (&directories, modifier) {
-            (Some(directories), magick_stack::Modifier::Pages(spec)) => {
+        let gif_frames = if gif::signature(&bytes) && !bytes[6..].starts_with(b"\n__IMG__:") {
+            let mut headers = Vec::new();
+            let result = terminal_png_rust::gif::dimensions(&bytes).and_then(|_| {
+                gif::packets(&bytes, |_, _, geometry| {
+                    if headers.len() >= budget.limits.max_input_bytes / size_of::<[u16; 4]>() {
+                        return Err("frame index exceeds memory budget");
+                    }
+                    if geometry[2] == 0 || geometry[3] == 0 {
+                        return Err("Invalid GIF frame dimensions");
+                    }
+                    headers.push(geometry);
+                    Ok(())
+                })
+            });
+            if let Err(reason) = result.and(if headers.is_empty() {
+                Err("GIF has no frames")
+            } else {
+                Ok(())
+            }) {
+                err_buf.push_str(&format!("identify: improper image header '{f}': {reason}\n"));
+                exit_code = 1;
+                continue;
+            }
+            Some(headers)
+        } else {
+            None
+        };
+        let frame_count = directories
+            .as_ref()
+            .map(Vec::len)
+            .or_else(|| gif_frames.as_ref().map(Vec::len));
+        let frames = match (frame_count, modifier) {
+            (Some(count), magick_stack::Modifier::Pages(spec)) => {
                 match magick_stack::indices(
                     spec,
-                    directories.len(),
+                    count,
                     budget.limits.max_input_bytes,
                     false,
                 ) {
@@ -15721,11 +15752,11 @@ fn cmd_identify(
                         if spec.split(',').any(|part| {
                             part.trim().parse::<f64>().is_ok_and(|n| {
                                 let index = if n < 0. {
-                                    directories.len() as f64 + n
+                                    count as f64 + n
                                 } else {
                                     n
                                 };
-                                !(0. ..directories.len() as f64).contains(&index)
+                                !(0. ..count as f64).contains(&index)
                             })
                         }) {
                             err_buf.push_str(&format!("identify: invalid image index '{f}'\n"));
@@ -15741,7 +15772,7 @@ fn cmd_identify(
                     }
                 }
             }
-            (Some(directories), _) => (0..directories.len()).collect(),
+            (Some(count), _) => (0..count).collect(),
             (None, _) => vec![0],
         };
         for &frame in &frames {
@@ -15766,6 +15797,20 @@ fn cmd_identify(
                         header.resolution,
                     )
                 })
+            } else if let Some(ref headers) = gif_frames {
+                let [_, _, width, height] = headers[frame];
+                Ok((
+                    ImageMeta {
+                        fmt: "GIF".into(),
+                        w: u32::from(width),
+                        h: u32::from(height),
+                        cs: "sRGB".into(),
+                        exif: BTreeMap::new(),
+                    },
+                    8,
+                    4,
+                    magick_density::Resolution::default(),
+                ))
             } else {
                 inspect_raster(&bytes, &full, budget.limits.max_input_bytes).map(
                     |(meta, depth, channels, dpi)| {
@@ -15788,7 +15833,7 @@ fn cmd_identify(
                     break;
                 }
             };
-            let display_name = if directories.is_some() && (frames.len() > 1 || frame != 0) {
+            let display_name = if frame_count.is_some() && (frames.len() > 1 || frame != 0) {
                 format!("{}[{frame}]", operand.0)
             } else {
                 f.clone()
@@ -15799,6 +15844,13 @@ fn cmd_identify(
             {
                 std::mem::swap(&mut meta.w, &mut meta.h);
             }
+            let (page_width, page_height, left, top) = if let Some(ref headers) = gif_frames {
+                let [left, top, _, _] = headers[frame];
+                let (width, height) = gif::dimensions(&bytes).unwrap();
+                (width, height, left, top)
+            } else {
+                (meta.w, meta.h, 0, 0)
+            };
             let display_depth = if depth < 8 { 1 } else { depth };
             let space = if depth == 16 && matches!(meta.fmt.as_str(), "PNG" | "TIFF" | "TIFF64") {
                 "sRGB"
@@ -15810,7 +15862,7 @@ fn cmd_identify(
                     fmt_str,
                     (
                         operand.0,
-                        if directories.is_some() {
+                        if frame_count.is_some() {
                             frame as f64
                         } else {
                             operand.1
@@ -15837,6 +15889,13 @@ fn cmd_identify(
                             )
                             .and_then(|image| image.decode())
                             .map(png_pixels::Raster::from)
+                        } else if let Some(ref headers) = gif_frames {
+                            gif::decode(&bytes, frame + 1, budget.limits.max_input_bytes, |_, _| Ok(()))
+                                .map(|mut image| {
+                                    let [left, top, width, height] = headers[frame];
+                                    image.crop_region(left.into(), top.into(), width.into(), height.into());
+                                    image
+                                })
                         } else {
                             png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes)
                         };
@@ -15869,10 +15928,8 @@ fn cmd_identify(
             ));
             } else {
                 out.push_str(&format!(
-                "{display_name} {} {}x{} {}x{}+0+0 {display_depth}-bit {} {}B 0.000u 0:00.000\n",
+                "{display_name} {} {}x{} {page_width}x{page_height}+{left}+{top} {display_depth}-bit {} {}B 0.000u 0:00.000\n",
                 meta.fmt,
-                meta.w,
-                meta.h,
                 meta.w,
                 meta.h,
                 space,

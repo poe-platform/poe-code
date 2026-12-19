@@ -526,7 +526,7 @@ pub(super) fn evaluate(
                 let format = super::png_pixels::still_format(bytes);
                 if format == Some("gif") {
                     let mut delays = Vec::new();
-                    let repeat = match gif::packets(bytes, |delay, _| {
+                    let repeat = match gif::packets(bytes, |delay, _, _| {
                         if delays.len() >= limit / size_of::<u16>() {
                             return Err("image exceeds memory budget");
                         }

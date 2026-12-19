@@ -13,6 +13,11 @@ const enums: Readonly<Record<string, readonly string[]>> = {
   MeteringMode: ["Unknown", "Average", "Center-weighted average", "Spot", "Multi-spot", "Multi-segment", "Partial"],
   GPSAltitudeRef: ["Above Sea Level", "Below Sea Level"], GPSDifferential: ["No Correction", "Differential Corrected"],
 };
+const interopIndexes: Readonly<Record<string, string>> = {
+  R98: "R98 - DCF basic file (sRGB)",
+  R03: "R03 - DCF option file (Adobe RGB)",
+  THM: "THM - DCF thumbnail file",
+};
 const decimal = (value: number): string => String(Number(value.toPrecision(15)));
 
 export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0): void {
@@ -151,6 +156,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ThumbnailOffset") { thumbnailOffset = numbers[0] ?? 0; value = String(base + thumbnailOffset); }
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
       let printValue = enums[name]?.[Number(value)];
+      if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];
       if (name === "ExposureTime") {
         const seconds = Number(value);
         if (seconds > 0 && seconds < 0.25001) printValue = "1/" + Math.round(1 / seconds);

@@ -181,6 +181,8 @@ const compatibilitySetOptionNames = new Set([
 export const shellKeywords = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "{", "}", "!", "[[", "]]", "time", "select", "coproc"]);
 type Discovery = { kind: "alias" | "keyword" | "function" | "builtin" | "command" | "interpreter" | "file"; name: string };
 const subshellCommandTexts = new WeakMap<Command, string>();
+// Display text follows immutable syntax without retaining retired lists or job state.
+const backgroundListTexts = new WeakMap<AndOr, string>();
 const commandSpellingSymbol = Symbol("safe-bash.commandSpelling");
 export function commandSpelling(command: Extract<Command, { kind: "simple" | "arithmetic" | "conditional" }>): string {
   const cached = (command as unknown as Record<symbol, string | undefined>)[commandSpellingSymbol];
@@ -5178,13 +5180,18 @@ export class Runtime {
         io = this.persistentIO(state, io);
         const hook = state.extensions?.listTerminators.get(list.terminator.operator);
         if (!hook) throw new TypeError("Missing captured shell list terminator handler");
+        let description = backgroundListTexts.get(list);
+        if (description === undefined) {
+          description = scriptText({ lists: [list] }, "");
+          backgroundListTexts.set(list, description);
+        }
         let admissionOpen = true;
         let preparation: Promise<PreparedShellChild> | undefined;
         let failure: { reason: unknown } | undefined;
         let status = 0;
         try {
           status = validateExitCode(await hook.execute({
-            ...this.extensionContext(state, io), commandText: scriptText({ ...script, lists: [list] }, ""), prepareChild: options => {
+            ...this.extensionContext(state, io), commandText: description, prepareChild: options => {
               if (!admissionOpen || preparation) return Promise.reject(this.commandSignal.aborted ? this.commandSignal.reason : new TypeError("Shell child preparation is single-use and dispatch-scoped"));
               preparation = this.prepareListChild(list, script, state, io, options);
               void preparation.catch(() => undefined);

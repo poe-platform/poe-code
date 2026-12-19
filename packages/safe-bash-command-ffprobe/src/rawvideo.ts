@@ -17,14 +17,7 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
   const frameBytes = pixelFormat === "rgb24" ? width * height * 3
     : width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
-  const rate = (videoRateAliases.get(frameRate ?? "") ?? frameRate ?? "25").split("/").map(Number);
-  let numerator = rate[0]!, denominator = rate[1] ?? 1;
-  if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0 || !Number.isFinite(numerator / denominator))
-    throw new Error("rawvideo input requires a positive integer or fraction for -framerate");
-  let divisor = numerator, remainder = denominator;
-  while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
-  numerator /= divisor;
-  denominator /= divisor;
+  const [numerator, denominator] = parseRawVideoRate(videoRateAliases.get(frameRate ?? "") ?? frameRate ?? "25");
   const fps = numerator / denominator;
   const packets = Math.ceil(bytes.length / frameBytes), frames = Math.floor(bytes.length / frameBytes);
   budget.checkSamples(packets);
@@ -60,4 +53,50 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
       bit_rate: String(durationTicks ? Math.floor(bytes.length * 8 * fps / durationTicks) : 0), probe_score: 0 },
     chapters: [], packets: packetRows(), frames: frameRows()
   };
+}
+
+function parseRawVideoRate(input: string): [number, number] {
+  const invalid = new Error("rawvideo input requires a positive numeric rate for -framerate");
+  if (input.length > 128) throw invalid;
+  const terms = input.split(input.includes(":") ? ":" : "/");
+  if (terms.length > 2) throw invalid;
+  const values = terms.map(term => {
+    term = term.trim();
+    for (const character of term) {
+      if (!"0123456789.eE+-".includes(character)) throw invalid;
+    }
+    const value = Number(term);
+    if (!Number.isFinite(value) || value <= 0 || value > Number.MAX_SAFE_INTEGER) throw invalid;
+    return value;
+  });
+  const rate = values[0]! / (values[1] ?? 1);
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 2147483647) throw invalid;
+
+  // Continued fractions choose the nearest bounded rational, as av_parse_video_rate does.
+  // Retry with the signed 32-bit bound if the normal bound rounds a tiny rate to zero.
+  for (const limit of [1001000, 2147483647]) {
+    let value = rate, numerator = 1, denominator = 0, previousNumerator = 0, previousDenominator = 1;
+    for (let step = 0; step < 64; step++) {
+      let whole = Math.floor(value);
+      const nextNumerator = whole * numerator + previousNumerator;
+      const nextDenominator = whole * denominator + previousDenominator;
+      if (nextNumerator > limit || nextDenominator > limit) {
+        whole = Math.min(numerator ? Math.floor((limit - previousNumerator) / numerator) : Infinity,
+          denominator ? Math.floor((limit - previousDenominator) / denominator) : Infinity);
+        const boundedNumerator = whole * numerator + previousNumerator;
+        const boundedDenominator = whole * denominator + previousDenominator;
+        if (Math.abs(boundedNumerator / boundedDenominator - rate) < Math.abs(numerator / denominator - rate)) {
+          numerator = boundedNumerator;
+          denominator = boundedDenominator;
+        }
+        break;
+      }
+      [previousNumerator, numerator] = [numerator, nextNumerator];
+      [previousDenominator, denominator] = [denominator, nextDenominator];
+      if (numerator / denominator === rate) break;
+      value = 1 / (value - whole);
+    }
+    if (numerator > 0 && denominator > 0) return [numerator, denominator];
+  }
+  throw invalid;
 }

@@ -28,7 +28,7 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
   const runtime = await createRuntime({ noInitialRun: true, thisProgram: start.command, wasmMemory: memory,
     workerSource: start.source,
     mainScriptUrlOrBlob: new Blob([start.source], { type: 'text/javascript' }),
-    preRun: [(module: any) => Object.assign(module.ENV, start.env, { HOME: start.cwd, TMPDIR: start.env.TMPDIR ?? start.cwd })],
+    preRun: [(module: any) => Object.assign(module.ENV, start.env, { HOME: start.env.HOME ?? start.cwd, TMPDIR: start.env.TMPDIR ?? start.cwd })],
     instantiateWasm(imports: WebAssembly.Imports, receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void) {
       const getdents = imports.env?.__syscall_getdents64;
       if (typeof getdents === 'function') imports.env!.__syscall_getdents64 = (fd: number, pointer: number, length: number) => {

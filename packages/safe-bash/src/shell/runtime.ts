@@ -5945,6 +5945,10 @@ export class Runtime {
               finally { await directory.fs.forget(child.ino, 1); }
             } } : {}),
             ...(state.xtrace ? { trace: async (expression: string) => this.trace(`[[ ${expression} ]]`, state, io) } : {}),
+            descriptorExists: number => {
+              const descriptor = io.descriptors?.get(number);
+              return descriptor !== undefined && !descriptor.closed;
+            },
             shellPredicates: { sameFile: (left, right) => sameDescriptorFile(this.fs, io, left, right, this.signal), descriptorStat: async number => {
               const descriptor = io.descriptors?.get(number);
               if (!descriptor || descriptor.closed) return undefined;

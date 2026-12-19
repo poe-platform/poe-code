@@ -6,6 +6,7 @@ import type { CommandContext } from "../contracts/index.js";
 import { isFsError } from "../contracts/index.js";
 import { pathOf } from "../commands/internal.js";
 import type { Word } from "./parser.js";
+import { descriptorPath } from "./descriptor-filesystem.js";
 import { matchesPattern, patternText } from "./pattern.js";
 import { cCollation, utf8Locale } from "./locale.js";
 import type { StringWork } from "./string-operations.js";
@@ -51,6 +52,7 @@ export interface ConditionalCollationCache {
 interface ConditionalContext {
   readonly fs: FuseFileSystem;
   readonly shellPredicates?: Pick<NonNullable<CommandContext["shellPredicates"]>, "descriptorStat" | "sameFile">;
+  readonly descriptorExists?: (descriptor: number) => boolean;
   readonly cwd: string;
   readonly statCwdChild?: (name: Uint8Array) => Promise<FuseStat>;
   readonly signal: AbortSignal;
@@ -104,6 +106,10 @@ async function unary(operator: string, value: string, operand: Word, context: Co
   }
   if (!["-e", "-a", "-f", "-d", "-c", "-s", "-L", "-h", "-r", "-w", "-x"].includes(operator)) unsupported(operator);
   if (value === "") return false;
+  if ((operator === "-e" || operator === "-a") && context.descriptorExists) {
+    const descriptor = descriptorPath(value);
+    if (descriptor !== undefined) return context.descriptorExists(descriptor);
+  }
   const access = ["-r", "-w", "-x"].includes(operator);
   try {
     if (access) {

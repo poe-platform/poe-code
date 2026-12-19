@@ -207,13 +207,13 @@ describe("obscure [[ ... ]] conditionals, [ / test predicates, tilde ~+ expansio
     });
   });
 
-  it("12) [[ ... ]] /dev/fd and /dev/stdin descriptor predicates fail with status 2 and unsupported conditional profile", async () => {
-    await withE2EHarness(async (h) => {
+  it("12) [[ ... ]] recognizes open descriptors while refusing unavailable stream metadata", async () => {
+    await withE2EHarness({ includeExtendedCommands: false }, async (h) => {
       const res = await h.exec(
         [
           "[[ ! -e /dev/fd/0 ]] 2>fd0.err",
           "rc1=$?",
-          "[[ -r /dev/stdin ]] 2>stdin.err",
+          "[[ -s /dev/stdin ]] 2>stdin.err",
           "rc2=$?",
           'printf "rc=%d:%d|e1=%s|e2=%s\\n" "$rc1" "$rc2" "$(cat fd0.err)" "$(cat stdin.err)"',
         ].join("\n"),
@@ -222,7 +222,7 @@ describe("obscure [[ ... ]] conditionals, [ / test predicates, tilde ~+ expansio
       assert.equal(res.stderr, "");
       assert.equal(
         stripLinePrefix(res.stdout),
-        "rc=2:2|e1=[[ descriptor predicate: unsupported conditional profile|e2=[[ descriptor predicate: unsupported conditional profile\n",
+        "rc=1:2|e1=|e2=[[ filesystem capability: unsupported conditional profile\n",
       );
     });
   });
@@ -361,7 +361,7 @@ describe("obscure [[ ... ]] conditionals, [ / test predicates, tilde ~+ expansio
   });
 
   it("19) process substitution <(...) inside [[ ... ]] works as a conditional operand", async () => {
-    await withE2EHarness(async (h) => {
+    await withE2EHarness({ includeExtendedCommands: false }, async (h) => {
       const res = await h.exec(
         [
           '[[ -e <(echo proc_ok) && "$(cat <(echo proc_val))" == "proc_val" ]]',

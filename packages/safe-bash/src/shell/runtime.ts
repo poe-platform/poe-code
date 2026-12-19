@@ -7996,9 +7996,9 @@ export class Runtime {
             const value = Object.hasOwn(context.env, key) ? context.env[key] : undefined;
             if (baselineEnv[key] === value) continue;
             const saved = { ...saveVariable(state, key), overlay: value };
-            await this.prepareVariable(state, key, saved);
-            if (value !== undefined) await textToken(store.owner, value, this.signal);
             prevMap.set(key, saved);
+            await this.prepareVariable(state, key, saved);
+            if (value !== undefined) await textToken(typedSavedVariables.get(saved)!.owner, value, this.signal);
             publications.set(key, store.tickets(key));
           }
           const cwdPublication = store.tickets();

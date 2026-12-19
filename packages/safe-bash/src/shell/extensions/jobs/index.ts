@@ -223,20 +223,18 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       }
     }
     const listed = jobs!.snapshot().filter(entry => entry.listed);
-    const removeHandle = (handle: JobHandle): void => {
-      if (runningOnly && listed.find(entry => entry.handle === handle)?.state === "done") return;
-      jobs!.disown(handle, nohupOnly);
+    const removeHandles = (handles: ReadonlySet<JobHandle>): void => {
+      for (const handle of handles) jobs!.disown(handle, nohupOnly);
       if (nohupOnly) return;
       for (const [pid, child] of children) {
-        if (child === handle) children.delete(pid);
+        if (handles.has(child)) children.delete(pid);
       }
     };
     if (offset === context.args.length) {
       if (all || runningOnly) {
-        for (const entry of listed) {
-          if (runningOnly && entry.state === "done") continue;
-          removeHandle(entry.handle);
-        }
+        removeHandles(new Set(listed
+          .filter(entry => !runningOnly || entry.state !== "done")
+          .map(entry => entry.handle)));
         return 0;
       }
       const current = listed.at(-1)?.handle;
@@ -244,7 +242,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         await context.diagnostic("disown: current: no such job");
         return 1;
       }
-      removeHandle(current);
+      removeHandles(new Set([current]));
       return 0;
     }
     let statusCode = 0;
@@ -258,7 +256,8 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         statusCode = 1;
         continue;
       }
-      removeHandle(handle);
+      if (runningOnly && listed.find(entry => entry.handle === handle)?.state === "done") continue;
+      removeHandles(new Set([handle]));
     }
     return statusCode;
   };

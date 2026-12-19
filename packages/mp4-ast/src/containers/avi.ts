@@ -848,6 +848,8 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   };
   const videoSamples: MediaSample[] = [];
   const audioSamples: MediaSample[] = [];
+  let firstVideoTag = Infinity;
+  let firstAudioTag = Infinity;
   let width = 320;
   let height = 240;
   let title: string | undefined;
@@ -867,6 +869,8 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     if (tagType === 18) {
       title = readFlvTitle(tagData) ?? title;
     } else if (tagType === 9 && tagData.byteLength >= 2) {
+      // Configuration tags also establish stream discovery order.
+      firstVideoTag = Math.min(firstVideoTag, offset);
       // Video tag
       const frameAndCodec = tagData[0]!;
       const frameType = (frameAndCodec >>> 4) & 0x0f;
@@ -928,6 +932,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         }
       }
     } else if (tagType === 8 && tagData.byteLength >= 2) {
+      firstAudioTag = Math.min(firstAudioTag, offset);
       // Audio tag
       const soundFormat = (tagData[0]! >>> 4) & 0x0f;
       if (soundFormat === 10) {
@@ -1045,6 +1050,8 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     });
   }
 
+  if (firstAudioTag < firstVideoTag) tracks.reverse();
+
   let maxSec = 0;
   for (const t of tracks) {
     const sec = t.duration / Math.max(1, t.timescale);
@@ -1056,7 +1063,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     timescale: 1000,
     duration: Math.round(maxSec * 1000),
     durationSeconds: maxSec,
-    tracks,
+    tracks: tracks.map((track, index) => ({ ...track, id: index + 1 })),
     metadata: title === undefined ? {} : { title },
     byteLength: bytes.byteLength
   };

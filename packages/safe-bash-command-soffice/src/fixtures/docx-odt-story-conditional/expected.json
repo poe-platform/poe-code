@@ -1,0 +1,50 @@
+[
+  {
+    "name": "less-true-header-simple",
+    "story": "header",
+    "attributes": {
+      "condition": "ooow:1 < 2",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result",
+    "storyText": "Decision: Old result End.",
+    "txt": "Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "less-true-footer-complex",
+    "story": "footer",
+    "attributes": {
+      "condition": "ooow:1 < 2",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result",
+    "storyText": "Decision: Old result End.",
+    "txt": "Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "less-false-header-simple",
+    "story": "header",
+    "attributes": {
+      "condition": "ooow:2 < 1",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result",
+    "storyText": "Decision: Old result End.",
+    "txt": "Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "less-false-footer-complex",
+    "story": "footer",
+    "attributes": {
+      "condition": "ooow:2 < 1",
+      "string-value-if-true": "Approved branch",
+      "string-value-if-false": "Rejected branch"
+    },
+    "cache": "Old result",
+    "storyText": "Decision: Old result End.",
+    "txt": "Body page one.\nBody page two.\n"
+  }
+]

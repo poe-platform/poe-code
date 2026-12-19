@@ -6,6 +6,7 @@ export const textTags: Readonly<Record<string, number>> = { description: 270, ma
 const pngTextKeys: Readonly<Record<string, string>> = { creation: "Creation Time", software: "Software", description: "Description", copyright: "Copyright", artist: "Author" };
 const encoder = new TextEncoder();
 const limit = 65500;
+const legacyKeyword = "safe-bash-sips";
 type Range = { position: number; length: number };
 type Edit = { start: number; end: number; bytes: Uint8Array };
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -41,14 +42,13 @@ export function textProperty(meta: ImageMetadata, key: string): string | undefin
 }
 
 /** Relocate IFD0 only: existing EXIF, GPS and thumbnail offsets remain valid. */
-function directory(header: Uint8Array, table: Uint8Array, at: number, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata): Uint8Array {
+function directory(header: Uint8Array, table: Uint8Array, at: number, properties: ReadonlyMap<string, string | null>, meta: ImageMetadata, values: Map<number, Uint8Array>): Uint8Array {
   const little = header[0] === 73, source = view(table), entries = new Map<number, Uint8Array>();
   for (let offset = 2; offset < table.length - 4; offset += 12) entries.set(source.getUint16(offset, little), table.slice(offset, offset + 12));
-  const values = new Map<number, Uint8Array>();
   for (const [key, value] of properties) {
     const tag = textTags[key];
     if (tag === undefined) continue;
-    entries.delete(tag);
+    entries.delete(tag); values.delete(tag);
     if (value === null) continue;
     if (value.length > limit) throw new Error("sips metadata byte limit exceeded");
     if (value.includes("\0")) throw new Error("Invalid sips metadata value");
@@ -98,9 +98,58 @@ function exif(properties: ReadonlyMap<string, string | null>, meta: ImageMetadat
   if (start < 8 || start + 2 > raw.length) throw new Error("Invalid EXIF directory");
   const end = start + 2 + data.getUint16(start, little) * 12 + 4;
   if (end > raw.length) throw new Error("Truncated EXIF directory");
-  const at = raw.length + raw.length % 2, table = directory(raw, raw.subarray(start, end), at, properties, meta);
+  // Rebuild IFD0 and its editable values, keeping opaque metadata at its original
+  // offsets. Protect shared values, child directories and thumbnail bytes before
+  // reclaiming space so replacing one property cannot damage another reader.
+  const reclaim = new Uint8Array(raw.length), protectedBytes = new Uint8Array(raw.length);
+  protectedBytes.fill(1, 0, 8);
+  const values = new Map<number, Uint8Array>();
+  const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
+  const pending = [start], visited = new Set<number>();
+  const protect = (position: number, length: number) => {
+    checkedRange(raw.length, { position, length });
+    protectedBytes.fill(1, position, position + length);
+  };
+  while (pending.length) {
+    const position = pending.pop()!;
+    if (!position || visited.has(position)) continue;
+    visited.add(position);
+    if (position < 8) throw new Error("Invalid EXIF directory");
+    checkedRange(raw.length, { position, length: 2 });
+    const count = data.getUint16(position, little), end = position + 6 + count * 12;
+    checkedRange(raw.length, { position, length: end - position });
+    (position === start ? reclaim : protectedBytes).fill(1, position, end);
+    let thumbnail = 0, thumbnailLength = 0;
+    for (let offset = position + 2; offset < end - 4; offset += 12) {
+      const tag = data.getUint16(offset, little), type = data.getUint16(offset + 2, little), count = data.getUint32(offset + 4, little);
+      const width = widths[type];
+      if (!width) throw new Error("Unsupported EXIF field type");
+      const length = count * width, valueStart = length <= 4 ? offset + 8 : data.getUint32(offset + 8, little);
+      checkedRange(raw.length, { position: valueStart, length });
+      const editable = position === start && (Object.values(textTags).includes(tag) || tag === 282 || tag === 283);
+      if (editable) {
+        values.set(tag, raw.subarray(valueStart, valueStart + length));
+        if (length > 4) {
+          reclaim.fill(1, valueStart, valueStart + length);
+          if (length % 2 && raw[valueStart + length] === 0) reclaim[valueStart + length] = 1;
+        }
+      } else if (length > 4) protect(valueStart, length);
+      if ([34665, 34853, 40965, 330].includes(tag) && (type === 4 || type === 13)) {
+        for (let index = 0; index < count; index++) pending.push(data.getUint32(valueStart + index * 4, little));
+      }
+      if (tag === 513 && type === 4 && count === 1) thumbnail = data.getUint32(valueStart, little);
+      if (tag === 514 && type === 4 && count === 1) thumbnailLength = data.getUint32(valueStart, little);
+    }
+    if (thumbnailLength) protect(thumbnail, thumbnailLength);
+    pending.push(data.getUint32(end - 4, little));
+  }
+  let retained = raw.length;
+  while (retained > 8 && reclaim[retained - 1] && !protectedBytes[retained - 1]) retained--;
+  const at = retained + retained % 2, table = directory(raw, raw.subarray(start, end), at, properties, meta, values);
   if (at + table.length > limit) throw new Error("sips metadata byte limit exceeded");
-  const result = new Uint8Array(at + table.length); result.set(raw); result.set(table, at); view(result).setUint32(4, at, little);
+  const result = new Uint8Array(at + table.length);
+  for (let offset = 0; offset < retained; offset++) if (!reclaim[offset] || protectedBytes[offset]) result[offset] = raw[offset]!;
+  result.set(table, at); view(result).setUint32(4, at, little);
   return result;
 }
 
@@ -122,7 +171,7 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
     if (data.getUint16(2, little) !== 42) throw new Error("sips metadata editing does not support BigTIFF");
     const position = data.getUint32(4, little), count = view(yield { position, length: 2 }).getUint16(0, little), length = 2 + count * 12 + 4;
     if (length > limit) throw new Error("sips metadata byte limit exceeded");
-    const table = yield { position, length }, at = size + size % 2, replacement = directory(header, table, at, properties, meta), pointer = new Uint8Array(4);
+    const table = yield { position, length }, at = size + size % 2, replacement = directory(header, table, at, properties, meta, new Map()), pointer = new Uint8Array(4);
     view(pointer).setUint32(0, at, little);
     const tail = new Uint8Array(size % 2 + replacement.length); tail.set(replacement, size % 2);
     return [{ start: 4, end: 8, bytes: pointer }, { start: size, end: size, bytes: tail }];
@@ -166,7 +215,7 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
       if (["tEXt", "zTXt", "iTXt"].includes(type)) {
         const prefix = yield { position: position + 8, length: Math.min(80, length) }, endKey = prefix.indexOf(0);
         const key = new TextDecoder().decode(prefix.subarray(0, endKey < 0 ? prefix.length : endKey)).toLowerCase();
-        if (properties.has(key === "comment" ? "description" : key === "author" ? "artist" : key)) changes.push({ start: position, end, bytes: new Uint8Array() });
+        if (key === legacyKeyword || properties.has(key === "comment" ? "description" : key === "author" ? "artist" : key)) changes.push({ start: position, end, bytes: new Uint8Array() });
       }
       if (changes.length > 4096) throw new Error("sips metadata chunk limit exceeded");
       position = end;
@@ -181,7 +230,10 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
       if (header[0] !== 255 || header[1] === 218 || header[1] === 217) break;
       const length = view(header).getUint16(2), end = position + length + 2;
       if (length < 2 || end > size) throw new Error("Invalid JPEG metadata segment");
-      if (header[1] === 254 && properties.has("description")) changes.push({ start: position, end, bytes: new Uint8Array() });
+      if (header[1] === 254) {
+        const prefix = yield { position: position + 4, length: Math.min(legacyKeyword.length + 1, length - 2) };
+        if (properties.has("description") || new TextDecoder().decode(prefix) === `${legacyKeyword}\0`) changes.push({ start: position, end, bytes: new Uint8Array() });
+      }
       if ((header[1] === 225 && length >= 8) || (header[1] === 224 && length >= 16)) {
         const prefix = yield { position: position + 4, length: 6 };
         if (header[1] === 225 && new TextDecoder().decode(prefix) === "Exif\0\0") changes.push({ start: position, end, bytes: new Uint8Array() });

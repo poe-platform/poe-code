@@ -228,6 +228,39 @@ export interface Script {
 const scriptSeparators = new WeakMap<readonly AndOr[], readonly boolean[]>();
 const functionLayouts = new WeakMap<Script, ReadonlyMap<Command, number> | undefined>();
 
+const detachedFunctionSyntax = new WeakSet<object>();
+
+// Functions outlive their defining script, including through session AST caches.
+// Keep node identities (and private syntax metadata), but own their source text.
+function detachFunctionSyntax(command: Command): void {
+  const pending: object[] = [command];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (detachedFunctionSyntax.has(node)) continue;
+    detachedFunctionSyntax.add(node);
+    const spelling = expansionSpellings.get(node as WordPart);
+    if (spelling) {
+      spelling.source = spelling.source.slice(spelling.start, spelling.end);
+      spelling.start = 0;
+      spelling.end = spelling.source.length;
+      pending.push(spelling);
+    }
+    const substitution = substitutionSources.get(node as Script);
+    if (substitution) pending.push(substitution);
+    const entryWord = compoundEntryWords.get(node as ArrayEntry);
+    if (entryWord) pending.push(entryWord);
+    // Array assignments and selectors are non-enumerable syntax properties.
+    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(node))) {
+      const value: unknown = descriptor.value;
+      if (typeof value === "string" && descriptor.writable) {
+        (node as Record<string, unknown>)[key] = value.split("").join("");
+      } else if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
+        pending.push(value);
+      }
+    }
+  }
+}
+
 export function functionReprintedLines(script: Script): ReadonlyMap<Command, number> | undefined {
   if (functionLayouts.has(script)) return functionLayouts.get(script);
   const lines = new Map<Command, number>();
@@ -1742,7 +1775,10 @@ class Parser {
       this.budget.admit();
       command.line ??= line;
       // Function quotes are decoded when parsed, even if execution changes locale.
-      if (command.kind === "function") command.body.byteLocale = this.lexer.byteLocale;
+      if (command.kind === "function") {
+        command.body.byteLocale = this.lexer.byteLocale;
+        detachFunctionSyntax(command);
+      }
       return command;
     } finally {
       this.nesting--;

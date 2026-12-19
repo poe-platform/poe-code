@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
+import { soxCommands } from "../../safe-bash/src/commands/sox/index.js";
+import { Shell } from "../../safe-bash/src/shell/index.js";
+import { createMemoryFuseFileSystem } from "../../safe-bash/src/fs/memory/index.js";
 
 describe("obscure graphviz, svgo, rsvg-convert, pdf tools, qrencode, sox, media, and crypto deep parity matrix", () => {
   it("1. rsvg-convert rejects unsupported SVG constructs and suppresses fill=none / hidden / display=none text in PDF output", async () => {
@@ -203,7 +206,30 @@ NEATO
     });
   });
 
-  it("6. sox and soxi synthesize waveforms, enforce Nyquist and header overrides, and run trim/pad/remix/fade/rate/norm/stat/stats", async () => {
+  it("6. sox accepts oscillator frequencies above Nyquist and soxi reports 100 mono frames", async () => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs, cwd: "/" }).use(soxCommands());
+    try {
+      const r = await shell.exec(`
+        set -euo pipefail
+        for frequency in 400 600; do
+          sox -r 1000 -c 1 -n /tone.wav synth 0.1 sine "$frequency"
+          soxi -r /tone.wav
+          soxi -c /tone.wav
+          soxi -s /tone.wav
+          soxi -D /tone.wav
+        done
+      `);
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.equal(r.stderr, "");
+      assert.equal(r.stdout, "1000\n1\n100\n0.100000\n1000\n1\n100\n0.100000\n");
+    } finally {
+      await shell.dispose();
+      await fs.destroy();
+    }
+  });
+
+  it("6b. sox and soxi synthesize waveforms, enforce header overrides, and run trim/pad/remix/fade/rate/norm/stat/stats", async () => {
     await withE2EHarness(async (h) => {
       const r = await h.exec(`
         set -euo pipefail
@@ -221,13 +247,10 @@ NEATO
         grep -E '^Samples read:|^Maximum amplitude:' /workspace/stat.txt
 
         set +e
-        sox -r 1000 -c 1 -n /workspace/bad.wav synth 0.1 sine 600 2>/workspace/nyq.err
-        rc_nyq=$?
         sox -c 1 /workspace/stereo.wav /workspace/bad2.wav 2>/workspace/ovr.err
         rc_ovr=$?
         set -e
-        printf 'rc_nyq=%d rc_ovr=%d\\n' "$rc_nyq" "$rc_ovr"
-        grep -Fq 'Frequency exceeds Nyquist limit' /workspace/nyq.err
+        printf 'rc_ovr=%d\\n' "$rc_ovr"
         grep -Fq 'Input channel override disagrees with WAV header' /workspace/ovr.err
       `);
       assert.equal(r.exitCode, 0, r.stderr);
@@ -244,7 +267,7 @@ NEATO
           "32",
           "Samples read:               300",
           "Maximum amplitude:     0.501187",
-          "rc_nyq=1 rc_ovr=1",
+          "rc_ovr=1",
           "",
         ].join("\n"),
       );

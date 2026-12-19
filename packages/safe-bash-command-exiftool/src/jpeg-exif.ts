@@ -175,6 +175,24 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           if (printValue.endsWith(".0")) printValue = printValue.slice(0, -2);
         }
       }
+      if (name === "ExposureCompensation") {
+        // Exif.pm PrintFraction biases toward integers before testing halves/thirds.
+        const bias = Number(value) * 1.00001;
+        printValue = "0";
+        if (bias) {
+          const sign = bias < 0 ? "-" : "+", magnitude = Math.abs(bias);
+          const denominator = [1, 2, 3].find(part => Math.trunc(magnitude * part) / (magnitude * part) > 0.999);
+          if (denominator) {
+            printValue = sign + Math.trunc(magnitude * denominator) + (denominator === 1 ? "" : "/" + denominator);
+          } else {
+            const rounded = Number(magnitude.toPrecision(3));
+            if (rounded < 0.0001) {
+              const [mantissa, exponent] = rounded.toExponential().split("e-");
+              printValue = sign + mantissa + "e-" + exponent!.padStart(2, "0");
+            } else printValue = sign + rounded;
+          }
+        }
+      }
       if (name === "ApertureValue" || name === "MaxApertureValue") printValue = Number(value).toFixed(1);
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
       if (name === "SubjectDistance") printValue = value + " m";

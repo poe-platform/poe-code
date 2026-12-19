@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { writeFuseFile } from "@poe-code/safe-fs";
 import { Shell } from "../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { ffprobeCommands } from "../src/commands/ffprobe/portable.js";
+import { ffprobeCommands } from "../src/commands/ffprobe/index.js";
 
 test("bundled ffprobe counts visible MP4 frames while retaining preroll packets", async () => {
   // Recorded native ffprobe: a 0.2s stream-copy trim of ten 32x24 color frames

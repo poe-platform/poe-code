@@ -6707,6 +6707,26 @@ async function applyVideoFilterChain(
           ![0, 1, 2, 3, 4, 5, 6, 7].includes(roundToEven(mode))) {
         throw new Error("tinterlace: unsupported mode or options");
       }
+      // tinterlace accepts YUV/gray planes; planar GBR negotiates limited-range YUV444.
+      if (pixelFormat === "gbrp") {
+        current = await mapWork(current, async frame => {
+          budget.checkCpu();
+          const outputBytes = frame.width * frame.height * 7;
+          // YUV planes and RGBA preview are also copied into the converter runtime.
+          const scratchBytes = outputBytes + 128;
+          let completed = false;
+          try {
+            budget.allocateMemory(outputBytes + scratchBytes);
+            const converted = await formatYuv(frame, "yuv444p", signal);
+            budget.checkCpu();
+            completed = true;
+            return converted;
+          } finally {
+            budget.releaseMemory(scratchBytes + (completed ? 0 : outputBytes));
+          }
+        }, signal);
+        pixelFormat = diagnostics.pixelFormat = "yuv444p";
+      }
       // tinterlace forwards input EOF even when selected frames have longer durations.
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;
       const doubleRate = roundToEven(mode) === 6;

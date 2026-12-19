@@ -6,11 +6,11 @@ function readTimestamp(line: string): number | undefined {
   if (line.length !== 10 || line[0] !== "[" || line[9] !== "]" || line[3] !== ":" || line[6] !== ":") return undefined;
   const parts = [line.slice(1, 3), line.slice(4, 6), line.slice(7, 9)];
   if (!parts.every(part => [...part].every(char => char >= "0" && char <= "9"))) return undefined;
-  return (Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2])) * 1000;
+  return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
 }
 
 function parseSubviewer1(bytes: Uint8Array): MediaDocument {
-  const timescale = 1000;
+  const timescale = 1;
   const samples: MediaSample[] = [];
   let start: number | undefined;
   let lines: string[] = [];
@@ -35,7 +35,7 @@ function parseSubviewer1(bytes: Uint8Array): MediaDocument {
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
   return { containerFormat: "subviewer1", timescale, duration, durationSeconds: duration / timescale,
     tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale, duration,
-      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "text" }], samples }],
+      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "subviewer1" }], samples }],
     metadata: {}, byteLength: bytes.length };
 }
 

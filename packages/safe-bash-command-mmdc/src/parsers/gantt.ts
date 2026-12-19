@@ -108,7 +108,7 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
     const label = statement.text.slice(0, colon).trim();
     const fields = statement.text.slice(colon + 1).split(',').map(value => value.trim());
     const tags: string[] = [];
-    while (['done', 'active', 'crit', 'milestone'].includes(fields[0]!)) tags.push(fields.shift()!);
+    while (['done', 'active', 'crit', 'milestone', 'vert'].includes(fields[0]!)) tags.push(fields.shift()!);
     let id: string | undefined;
     if (fields.length === 3 || (fields.length === 2 && ganttDate(fields[0]!, dateFormat) === undefined && !fields[0]!.startsWith('after '))) id = fields.shift();
     if (fields.length < 1 || fields.length > 2 || fields.some(field => !field)) throw new MermaidError('E_SYNTAX', 'Invalid Gantt schedule', { span: statement });

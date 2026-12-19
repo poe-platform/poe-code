@@ -50,12 +50,12 @@ for (const options of [[], ['--no-header-row'], ['--reset-dimensions']]) test(`X
   assert.equal(writes.get('/work/input_Data.csv'), options.includes('--no-header-row') ? 'a,b\nk,v\nx,1\n' : 'k,v\nx,True\n');
 });
 
-for (const skip of [3, 999]) test(`XLSX skip-lines ${skip} retains the empty table header`, async () => {
+for (const skip of [3, 999]) test(`XLSX skip-lines ${skip} emits a zero-column header`, async () => {
   const bytes = readFileSync(new URL('../../safe-bash-rust/tests/fixtures/skip-rows.xlsx', import.meta.url));
   const result = await invoke({ argv: ['--skip-lines', String(skip), '--no-header-row', '/work/input.xlsx'], files: {}, binaries: {}, stdin: '', stdout: '', stderr: '', status: 0, effects: {} }, false, {
     fs: { readFile: async () => bytes, writeFile: async () => { throw new Error('unexpected write'); } }
   });
-  assert.deepEqual(result, { stdout: 'a,b\n', stderr: '', status: 0, effects: {} });
+  assert.deepEqual(result, { stdout: '\n', stderr: '', status: 0, effects: {} });
 });
 
 test('GeoJSON rejects an oversized header even when there are no data rows', async () => {

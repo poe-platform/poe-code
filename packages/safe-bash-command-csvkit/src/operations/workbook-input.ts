@@ -154,6 +154,7 @@ export class WorkbookInput {
     const end = rangeEnd ? rangeEnd.row + 1 : 0;
     if (width > r.context.limits.maxColumns || end > r.context.limits.maxRows) throw new CsvkitBlocked('workbook dimensions exceed row/column budget');
     const start = Math.max(0, Number(r.options.skip_lines));
+    if (this.format === 'xlsx' && start >= end) return [name, inputTable(r, [], [])];
     const headers = r.options.no_header_row ? defaultHeaders(width) : await normalizeHeaders(Array.from({ length: width }, (_, column) => {
       const address = formatA1(start, column, workbookAddressBounds);
       const cell = sheet[address] as CsvkitWorkbookCell | undefined;

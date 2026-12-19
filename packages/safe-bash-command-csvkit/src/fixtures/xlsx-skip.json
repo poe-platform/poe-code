@@ -1,0 +1,21 @@
+[
+  {"args": ["--skip-lines", "0"], "stdout": "Left,Right\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "0", "--no-inference"], "stdout": "Left,Right\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "0", "--no-header-row"], "stdout": "a,b\nLeft,Right\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "0", "--no-header-row", "--no-inference"], "stdout": "a,b\nLeft,Right\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "1"], "stdout": "A,B\nC,D\n"},
+  {"args": ["--skip-lines", "1", "--no-inference"], "stdout": "A,B\nC,D\n"},
+  {"args": ["--skip-lines", "1", "--no-header-row"], "stdout": "a,b\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "1", "--no-header-row", "--no-inference"], "stdout": "a,b\nA,B\nC,D\n"},
+  {"args": ["--skip-lines", "3"], "stdout": "\n"},
+  {"args": ["--skip-lines", "3", "--no-inference"], "stdout": "\n"},
+  {"args": ["--skip-lines", "3", "--no-header-row"], "stdout": "\n"},
+  {"args": ["--skip-lines", "3", "--no-header-row", "--no-inference"], "stdout": "\n"},
+  {"args": ["--skip-lines", "999"], "stdout": "\n"},
+  {"args": ["--skip-lines", "999", "--no-inference"], "stdout": "\n"},
+  {"args": ["--skip-lines", "999", "--no-header-row"], "stdout": "\n"},
+  {"args": ["--skip-lines", "999", "--no-header-row", "--no-inference"], "stdout": "\n"},
+  {"args": ["--sheet", "Values", "--skip-lines", "999", "--linenumbers", "--add-bom"], "stdout": "\ufeffline_number\n"},
+  {"args": ["--sheet", "Empty", "--skip-lines", "999"], "stdout": "\n"},
+  {"args": ["--sheet", "Empty", "--skip-lines", "0", "--no-header-row"], "stdout": "\n"}
+]

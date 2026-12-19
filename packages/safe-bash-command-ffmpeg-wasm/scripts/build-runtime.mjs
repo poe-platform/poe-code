@@ -88,6 +88,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Keep at least one unsharp slice when a frame is smaller than the luma kernel overlap.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./unsharp-small-frames.patch', import.meta.url))]);
+// Allocate full-width alpha filter state before processing YUVA planes.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./unsharp-alpha.patch', import.meta.url))]);
 // Collapse WAV track aliases before FFmpeg's multikey metadata conversion.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./wav-track.patch', import.meta.url))]);

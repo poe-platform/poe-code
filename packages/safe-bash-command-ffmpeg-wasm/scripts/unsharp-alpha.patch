@@ -1,0 +1,22 @@
+--- a/libavfilter/vf_unsharp.c
++++ b/libavfilter/vf_unsharp.c
+@@ -309,6 +309,11 @@
+     ret = init_filter_param(inlink->dst, &s->chroma, "chroma", AV_CEIL_RSHIFT(inlink->w, s->hsub));
+     if (ret < 0)
+         return ret;
++    if (s->nb_planes == 4) {
++        ret = init_filter_param(inlink->dst, &s->alpha, "alpha", inlink->w);
++        if (ret < 0)
++            return ret;
++    }
+ 
+     return 0;
+ }
+@@ -331,6 +336,7 @@
+ 
+     free_filter_param(&s->luma, s->nb_threads);
+     free_filter_param(&s->chroma, s->nb_threads);
++    free_filter_param(&s->alpha, s->nb_threads);
+ }
+ 
+ static int filter_frame(AVFilterLink *link, AVFrame *in)

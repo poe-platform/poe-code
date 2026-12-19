@@ -93,10 +93,10 @@ it("retains many independent names and field occurrences across counter digit bo
   assert.deepEqual(text, [...names.map(() => "1"), ...names.map(() => "2"), ...Array.from({length: 9}, (_, index) => String(index + 3))]);
 });
 
-it("keeps unsupported switches opaque without advancing the supported counter", async () => {
-  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\* ARABIC'];
-  const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), false) + run(" ")).join("")}</w:p>`));
-  assert.equal(pdf.getPage(0).extractText().trim(), "1 7 Cache Cache 8");
+for (const complex of [false, true]) it(`keeps unsupported switches opaque without advancing the supported counter (${complex})`, async () => {
+  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* ROMAN', 'SEQ Figure \\r 12 \\* roman', 'SEQ Figure \\* ARABIC'];
+  const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), complex) + run(" ")).join("")}</w:p>`));
+  assert.equal(pdf.getPage(0).extractText().trim(), "1 7 Cache Cache Cache 8");
 });
 
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)

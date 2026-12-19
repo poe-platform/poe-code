@@ -7,8 +7,8 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-odt-sequence-restart/expected.json" with {type: "json"};
-
 import repeats from "./fixtures/docx-odt-sequence-repeat/expected.json" with {type: "json"};
+import formats from "./fixtures/docx-odt-sequence-format/expected.json" with {type: "json"};
 
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.name === name)?.value;
@@ -25,8 +25,11 @@ function text(node: XmlElement): string {
 // writers lose these switches, so those routes cannot qualify preservation.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx FIELD_SEQ and txtflde.cxx FIELD_ID_SEQUENCE.
-for (const reference of [...references, ...repeats]) it(`preserves the explicit SEQ restart/repeat formula: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-${reference.name.split("-")[0]}/${reference.name}.docx`, import.meta.url)));
+// Recorded formatted increments keep I/i/A on the same Figure+1 formula and
+// original caches. Actual reference ODT-to-PDF gives I/ii/C; DOCX rereads retain
+// each ROMAN/roman/ALPHABETIC switch independently.
+for (const reference of [...references, ...repeats, ...formats]) it(`preserves the explicit SEQ formula and per-occurrence format: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-${reference.name.startsWith("roman-") ? "format" : reference.name.split("-")[0]}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {

@@ -94,7 +94,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; sequenceValue?: number; mergefield?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; numberFormat?: string; sequenceValue?: number; mergefield?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -117,7 +117,7 @@ export const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic
 /** Pagination fields stay live; custom, conditional, merge and sequence fields retain identity and cache. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
-  private field: { fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; mergefield?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
+  private field: { fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height, 0, false, retainedStoryWidth); }
   align(alignment: "left" | "center" | "right", lineSpacing?: DocxLineSpacing): void {
@@ -168,14 +168,14 @@ export class DocxStoryContent<Image = never> {
     this.bounds.addField(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});
   }
-  get sequenceFormula(): {sequence: string; formula: string} | undefined {
+  get sequenceFormula(): {sequence: string; formula: string; numberFormat?: string} | undefined {
     return this.field ? docxSequenceFormulaInstruction(this.field.instruction) : undefined;
   }
   get customProperty(): {property: string; fixed: boolean} | undefined {
     const property = this.field && docxPropertyInstruction(this.field.instruction);
     return property === undefined ? undefined : {property, fixed: this.field!.fixed};
   }
-  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula: string}): void {
+  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula: string; numberFormat?: string}): void {
     if (type === "begin" && !this.field) this.field = {fixed, instruction: "", result: false, style: {...style}, styled: false, cache: ""};
     else if (type === "separate" && this.field && !this.field.result) {
       this.field.result = true;
@@ -184,13 +184,14 @@ export class DocxStoryContent<Image = never> {
       this.field.mergefield = docxMergefieldInstruction(this.field.instruction);
       this.field.sequence = sequence?.sequence ?? docxSequenceInstruction(this.field.instruction);
       this.field.formula = sequence?.formula;
+      this.field.numberFormat = sequence?.numberFormat;
     } else if (type === "end" && this.field) {
       const field = this.field; this.field = undefined;
       // Real closing runs supply their resolved style; fldSimple keeps its cached-run style.
       if (field.custom) this.parts.push({text: field.cache, custom: field.custom, ...style ?? field.style});
       else if (field.conditional) this.parts.push({text: field.cache, conditional: field.conditional, ...style ?? field.style});
       else if (field.mergefield) this.parts.push({text: field.cache, mergefield: field.mergefield, ...style ?? field.style});
-      else if (field.sequence) this.parts.push({text: field.cache, sequence: field.sequence, ...(field.formula === undefined ? {} : {formula: field.formula}), ...style ?? field.style});
+      else if (field.sequence) this.parts.push({text: field.cache, sequence: field.sequence, ...(field.formula === undefined ? {} : {formula: field.formula}), ...(field.numberFormat ? {numberFormat: field.numberFormat} : {}), ...style ?? field.style});
       else this.simple(field.instruction, style ?? field.style);
     } else throw new Error("Invalid or nested DOCX header/footer field");
   }

@@ -169,3 +169,12 @@ it("rejects an unsafe sequence restart without replacing existing PDF output", a
   assert.ok(result.stderr.includes("Unsupported DOCX sequence value"), result.stderr);
   assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
 });
+
+for (const name of ["roman-header-simple", "roman-footer-complex"]) it(`keeps ODT sequence number-format support out of direct PDF: ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-sequence-format/${name}.docx`, import.meta.url)));
+  const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Unsupported DOCX header/footer field instruction"), result.stderr);
+  assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
+});

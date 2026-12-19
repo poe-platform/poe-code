@@ -8,7 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
-  {name: "sequence"; sequence: string; formula?: string} |
+  {name: "sequence"; sequence: string; formula?: string; numberFormat?: string} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
 
@@ -74,20 +74,25 @@ export function docxSequenceInstruction(instruction: string): string | undefined
   return name;
 }
 
-/** ODT retains restart/repeat formulas without evaluating the cached display. */
-export function docxSequenceFormulaInstruction(instruction: string): {sequence: string; formula: string} | undefined {
-  const words = docxFieldWords(instruction), repeat = words.indexOf("\\c", 2);
+/** ODT retains formulas and per-occurrence formats without evaluating the cached display. */
+export function docxSequenceFormulaInstruction(instruction: string): {sequence: string; formula: string; numberFormat?: string} | undefined {
+  const words = docxFieldWords(instruction), formatIndex = words.indexOf("\\*", 2);
+  const formats: Record<string, string> = {ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"};
+  const format = words[formatIndex + 1];
+  const numberFormat = formatIndex >= 0 && format && Object.hasOwn(formats, format) ? formats[format] : undefined;
+  const repeat = words.indexOf("\\c", 2);
   const index = repeat < 0 ? words.indexOf("\\r", 2) : repeat;
-  if (index !== 2 && index !== 4) return;
+  if (index === -1 && !numberFormat || index !== -1 && index !== 2 && index !== 4) return;
   const formula = words[index + 1];
-  if (repeat < 0) {
+  if (index >= 0 && repeat < 0) {
     if (!formula) return;
     const digits = formula[0] === "+" || formula[0] === "-" ? formula.slice(1) : formula;
     if (!digits || [...digits].some(character => character < "0" || character > "9")) return;
   }
-  words.splice(index, repeat < 0 ? 2 : 1);
+  if (index >= 0) words.splice(index, repeat < 0 ? 2 : 1);
+  if (numberFormat && words.length === 4 && words[2] === "\\*") words.splice(2, 2);
   const sequence = docxSequenceInstruction(words.join(" "));
-  return sequence === undefined ? undefined : {sequence, formula: repeat < 0 ? formula! : sequence};
+  return sequence === undefined ? undefined : {sequence, formula: index < 0 ? `${sequence}+1` : repeat < 0 ? formula! : sequence, ...(numberFormat ? {numberFormat} : {})};
 }
 
 /** The first numeric switch controls display; retain its case independently of identity. */

@@ -1,0 +1,106 @@
+[
+  {
+    "name": "roman-body-simple",
+    "story": "body",
+    "inputSHA256": "755c4999c7e807b3575a313c545cd6ae6e77e6d1d58a4bec42922902487656f5",
+    "referenceODTSHA256": "0d1e6d5d455eb667230a95497fcaa0fb26fea29d58bc2534a01bf6a7d5ef46ef",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "i",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "A",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "roman-body-complex",
+    "story": "body",
+    "inputSHA256": "ddd1dfc9187e5c2668b2dfe54debbdfa188123850f38bf138123711560c3003b",
+    "referenceODTSHA256": "486e0490dcd1eef5f60210314c57564349a4af230555d363a87cb38b9f28a3b9",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "i",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "A",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "roman-header-simple",
+    "story": "header",
+    "inputSHA256": "204db22873b0888abba5d9f5ed22498f615a602596e64a6bb2d41599c8421c8c",
+    "referenceODTSHA256": "c6de147a7c3c5388dc7f9813a194baa3533c2a2b60e0f255ff70fbb2d27b2a25",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "i",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "A",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "roman-footer-complex",
+    "story": "footer",
+    "inputSHA256": "8abd2b61f2ee669c0d87e827c359881b68a83f03aef2ba53582a002f25fce774",
+    "referenceODTSHA256": "d2e591e01d4502b6e205c2195ad5b2fbc84593361c68e615dcde10fafc31197c",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "77"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "i",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "A",
+        "cache": "99"
+      }
+    ]
+  }
+]

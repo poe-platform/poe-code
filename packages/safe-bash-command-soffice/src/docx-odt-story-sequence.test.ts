@@ -89,7 +89,7 @@ function source(complex: boolean, instruction = 'SEQ Figure \\* ARABIC', cache =
   });
 }
 for (const complex of [false, true]) for (const formula of ["7", "Figure"]) it(`retains adjacent SEQ boundaries, split caches and closure formatting (${complex}, ${formula})`, async () => {
-  const files = new Map([["/source.docx", source(complex, formula === "7" ? 'SEQ Figure \\r 7 \\* ARABIC' : 'SEQ Figure \\* ARABIC \\c'.padEnd(256))]]);
+  const files = new Map([["/source.docx", source(complex, formula === "7" ? 'SEQ Figure \\r 7 \\* roman' : 'SEQ Figure \\* roman \\c'.padEnd(256))]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const {nodes, story, fields} = inspect(files.get("/source.odt")!, "header");
@@ -100,6 +100,7 @@ for (const complex of [false, true]) for (const formula of ["7", "Figure"]) it(`
     assert.equal(field.children.length, 0);
     assert.equal(attr(field, "text:name"), "Figure");
     assert.equal(attr(field, "text:formula"), `ooow:${formula}`);
+    assert.equal(attr(field, "style:num-format"), "i");
     const span = nodes.find(node => node.children.includes(field))!;
     const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
     const properties = style.children.find(node => node.name === "style:text-properties")!;
@@ -109,7 +110,7 @@ for (const complex of [false, true]) for (const formula of ["7", "Figure"]) it(`
 });
 
 for (const complex of [false, true]) it(`preserves empty and whitespace-sensitive story caches (${complex})`, async () => {
-  for (const cache of ["", " A  & <B> Ω "]) for (const instruction of [' SEQ Figure \\r 0 \\* ARABIC ', ' SEQ Figure \\c ']) {
+  for (const cache of ["", " A  & <B> Ω "]) for (const instruction of [' SEQ Figure \\r 0 \\* ALPHABETIC ', ' SEQ Figure \\c \\* ALPHABETIC ']) {
     const files = new Map([["/source.docx", source(complex, instruction.padEnd(256), cache)]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -156,14 +157,14 @@ it(`keeps sequence story export atomic and releases scratch storage (${mode})`, 
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-repeat/repeat-footer-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-sequence-format/roman-footer-complex.docx", import.meta.url)));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes('text:formula="ooow:Figure"')) {
+    if (decode(bytes).includes('style:num-format="I"')) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -194,7 +195,7 @@ it(`keeps sequence story export atomic and releases scratch storage (${mode})`, 
 });
 
 for (const complex of [false, true]) it(`rejects unsupported and oversized story sequence instructions atomically (${complex})`, async () => {
-  for (const instruction of ['SEQ', 'SEQ Figure \\r 7+1 \\* ARABIC', 'SEQ Figure \\r', 'SEQ Figure \\r 7.5', 'SEQ Figure \\r -', 'SEQ Figure \\r 7 \\r 8', 'SEQ Figure \\r 7 \\c', 'SEQ Figure \\r 7 \\* ARABIC'.padEnd(257), 'SEQ Figure \\c extra', 'SEQ Figure \\c \\c', 'SEQ Figure \\c \\r 7', 'SEQ Figure \\c \\* ROMAN', 'SEQ Figure+1 \\c', 'SEQ Figure \\c'.padEnd(257), 'SEQ Figure \\* ROMAN', 'SEQ Figure extra', 'SEQ Figure+1 \\* ARABIC', 'SEQ Figure \\* ARABIC'.padEnd(257)]) {
+  for (const instruction of ['SEQ', 'SEQ Figure \\r 7+1 \\* ARABIC', 'SEQ Figure \\r', 'SEQ Figure \\r 7.5', 'SEQ Figure \\r -', 'SEQ Figure \\r 7 \\r 8', 'SEQ Figure \\r 7 \\c', 'SEQ Figure \\r 7 \\* ARABIC'.padEnd(257), 'SEQ Figure \\c extra', 'SEQ Figure \\c \\c', 'SEQ Figure \\c \\r 7', 'SEQ Figure \\c \\* Roman', 'SEQ Figure+1 \\c', 'SEQ Figure \\c'.padEnd(257), 'SEQ Figure \\* Roman', 'SEQ Figure \\* __proto__', 'SEQ Figure \\* roman \\* ROMAN', 'SEQ Figure \\* ROMAN'.padEnd(257), 'SEQ Figure extra', 'SEQ Figure+1 \\* ARABIC', 'SEQ Figure \\* ARABIC'.padEnd(257)]) {
     const input = source(complex, instruction), saved = encode("previous ODT");
     const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -206,7 +207,7 @@ for (const complex of [false, true]) it(`rejects unsupported and oversized story
 });
 
 it("bounds sequence story caches during collection", async () => {
-  const input = source(true, 'SEQ Figure \\c \\* ARABIC', "cache ".repeat(10000));
+  const input = source(true, 'SEQ Figure \\c \\* ROMAN', "cache ".repeat(10000));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 1);

@@ -1,3 +1,4 @@
+import { pngPixelFormat } from "./png-pixel-format.js";
 import { pngFrameTags } from "./png-text.js";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
@@ -2427,17 +2428,8 @@ export function image2Ast(): MediaAstPlugin {
       const exrInput = isExrBytes(bytes) || options?.filename?.toLowerCase().endsWith(".exr");
       let native: MediaVideoFrame["native"];
       let sarWidth: number | undefined, sarHeight: number | undefined;
-      let pixFmt = "rgb24";
-      if (isPngSignature(bytes) && bytes.byteLength >= 29) {
-        const depth = bytes[24];
-        switch (bytes[25]) {
-          case 0: pixFmt = depth === 16 ? "gray16be" : depth === 1 ? "monob" : "gray"; break;
-          case 2: pixFmt = depth === 16 ? "rgb48be" : "rgb24"; break;
-          case 3: pixFmt = "pal8"; break;
-          case 4: pixFmt = depth === 16 ? "ya16be" : "ya8"; break;
-          case 6: pixFmt = depth === 16 ? "rgba64be" : "rgba"; break;
-        }
-      }
+      let pixFmt = isPngSignature(bytes) && bytes.byteLength >= 29
+        ? pngPixelFormat(bytes) ?? "rgb24" : "rgb24";
       try {
         const exr = exrInput ? decodeExr(bytes, options) : undefined;
         const img = pngMetadata ? {

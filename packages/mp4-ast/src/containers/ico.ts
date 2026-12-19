@@ -1,3 +1,4 @@
+import { pngPixelFormat } from "./png-pixel-format.js";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { buildProbeResultFromDoc, concatMp4, sliceMp4 } from "../mp4.js";
 import type { MediaAstPlugin, MediaTrack } from "../types.js";
@@ -29,7 +30,7 @@ export function icoAst(): MediaAstPlugin {
         const codecName = packet[0] === 137 ? "png" : "bmp";
         tracks.push({ id: page + 1, type: "video", handlerType: "vide", timescale: 25, duration: 1,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt: "rgba" }],
+          codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt: codecName === "png" ? pngPixelFormat(packet) ?? "rgba" : "rgba" }],
           samples: [{ data: packet, dts: 0, pts: 0, cts: 0, duration: 1, size: packet.length,
             ...(codecName === "png" ? { offset } : {}),
             isKeyframe: true, sampleDescriptionIndex: 1 }],

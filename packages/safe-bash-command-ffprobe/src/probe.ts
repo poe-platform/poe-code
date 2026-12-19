@@ -204,7 +204,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
           };
           channelLayout = layouts[stream.channelMask] ?? `${stream.channels} channels (${speakers.join("+")})`;
         }
-      } else if (["flac", "mp3", "vorbis", "opus", "aac"].includes(stream.codec) && stream.channels <= 2) {
+      } else if (stream.channelMask === undefined && ["flac", "mp3", "vorbis", "opus", "aac"].includes(stream.codec) && stream.channels <= 2) {
         channelLayout = stream.channels === 1 ? "mono" : "stereo";
       }
       const row = filter("stream", {

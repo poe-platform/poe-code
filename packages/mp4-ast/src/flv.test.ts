@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createSyntheticMp4, parseFlv, parseMp4, serializeFlv } from "./index.js";
+import { createSyntheticMp4, parseFlv, parseMp4, probeFlv, serializeFlv } from "./index.js";
 
 it("discovers and copies native FLV MP3 packets without AAC headers", () => {
   // ffmpeg -f lavfi -i testsrc2=s=64x48:r=5:d=2 -f lavfi -i sine=f=880:r=44100:d=2
@@ -17,7 +17,12 @@ it("discovers and copies native FLV MP3 packets without AAC headers", () => {
   assert.ok(Math.abs(audio.samples[0]!.duration - 1152 / 44100 * 1000) < 0.001);
   const output = serializeFlv({ ...doc, tracks: [audio] });
   assert.equal(output[24]! >>> 4, 2, "first audio tag is MP3, without a sequence header");
-  assert.deepEqual(parseFlv(output).tracks[0], { ...audio, id: 1 });
+  const copied = parseFlv(output).tracks[0]!;
+  // Removing the metadata and video tags changes the physical packet positions.
+  assert.deepEqual(
+    { ...copied, samples: copied.samples.map(sample => ({ ...sample, offset: undefined })) },
+    { ...audio, id: 1, samples: audio.samples.map(sample => ({ ...sample, offset: undefined })) }
+  );
 });
 
 for (const streams of ["both", "video", "audio"] as const) {
@@ -42,6 +47,7 @@ for (const streams of ["both", "video", "audio"] as const) {
     let previous = 0;
     let packets = 0;
     const headers = new Set<number>();
+    const positions = new Map<number, number[]>();
     for (let offset = 13; offset < bytes.length;) {
       const type = bytes[offset]!;
       const size = view.getUint32(offset) & 0xffffff;
@@ -52,6 +58,9 @@ for (const streams of ["both", "video", "audio"] as const) {
       if (packetType === 0) headers.add(type);
       if (packetType === 1) {
         assert.ok(headers.has(type), "codec header precedes packets");
+        const offsets = positions.get(type) ?? [];
+        offsets.push(offset);
+        positions.set(type, offsets);
         packets++;
       }
       assert.equal(view.getUint32(offset + 11 + size), 11 + size);
@@ -59,8 +68,13 @@ for (const streams of ["both", "video", "audio"] as const) {
     }
     assert.equal(packets, doc.tracks.reduce((count, track) => count + track.samples.length, 0));
     const parsed = parseFlv(bytes);
+    const probe = probeFlv(bytes, { showPackets: true });
+    assert.ok(probe.packets);
     for (const expected of doc.tracks) {
       const actual = parsed.tracks.find(track => track.type === expected.type)!;
+      const offsets = positions.get(actual.type === "video" ? 9 : 8)!;
+      assert.deepEqual(actual.samples.map(sample => sample.offset), offsets);
+      assert.deepEqual(probe.packets.filter(packet => packet.codec_type === actual.type).map(packet => packet.pos), offsets.map(String));
       assert.deepEqual(actual.samples.map(sample => [...sample.data]), expected.samples.map(sample => [...sample.data]));
       assert.deepEqual(actual.samples.map(sample => sample.dts), expected.samples.map(sample => Math.round(sample.dts / expected.timescale * 1000)));
       assert.deepEqual(actual.samples.map(sample => sample.cts), expected.samples.map(sample => Math.round(sample.cts / expected.timescale * 1000)));

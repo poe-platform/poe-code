@@ -849,6 +849,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   let title: string | undefined;
 
   while (reader.remaining >= 11) {
+    const offset = reader.offset;
     const tagType = reader.readU8();
     const dataSize = reader.readU24BE();
     const tsLow = reader.readU24BE();
@@ -890,6 +891,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           }
         }
         videoSamples.push({
+          offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
           duration: 33, size: payload.byteLength, isKeyframe: frameType === 1,
           sampleDescriptionIndex: 1
@@ -909,6 +911,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           }
         } else if (avcPacketType === 1 && payload.byteLength > 0) {
           videoSamples.push({
+            offset,
             data: payload,
             dts: timestampMs,
             pts: timestampMs + ctsMs,
@@ -935,6 +938,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           };
         } else if (aacPacketType === 1 && payload.byteLength > 0) {
           audioSamples.push({
+            offset,
             data: payload,
             dts: timestampMs,
             pts: timestampMs,
@@ -954,6 +958,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           sampleRate: 8000, channels, bitsPerSample: 8
         };
         audioSamples.push({
+          offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
           duration: payload.byteLength / channels / 8000 * 1000, size: payload.byteLength,
           isKeyframe: true, sampleDescriptionIndex: 1
@@ -967,6 +972,7 @@ export function parseFlv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           channels: frame.channels, bitsPerSample: 16
         };
         audioSamples.push({
+          offset,
           data: payload, dts: timestampMs, pts: timestampMs, cts: 0,
           duration: frame.count / frame.rate * 1000, size: payload.byteLength,
           isKeyframe: true, sampleDescriptionIndex: 1

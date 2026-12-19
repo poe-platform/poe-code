@@ -41,7 +41,9 @@ Use retained-source probes when you need metadata without loading the full media
 The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
 ASF, MXF, NUT, AIFF, and Ogg. ASF and MXF expose stream metadata and encoded
-packets; NUT probing also accepts compressed audio and video codecs.
+packets; NUT probing also accepts compressed audio and video codecs. AVI stream
+probes report the encoded scale/rate clock and declared tick duration, including
+empty video chunks, while parsed samples retain their internal timestamps.
 RealText probes retain time tags, markup, and whitespace in packet sizes and
 payloads. VPlayer probes likewise retain encoded line separators (`|`) and original
 packet bytes. Parsing still returns decoded captions by default; use

@@ -2,7 +2,7 @@ import { gcd, IDENTITY_MATRIX } from './binary.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import type { MediaTrack, MediaProbeStream, MediaProbeText } from './types.js';
 
-export type ProbeStreamTrack<T> = Pick<MediaTrack, 'id' | 'type' | 'timescale' | 'duration' | 'width' | 'height' | 'language' | 'rotation' | 'matrix' | 'enabled' | 'declaredSampleCount' | 'metadata' | 'disposition'> & { handlerName?: T | undefined };
+export type ProbeStreamTrack<T> = Pick<MediaTrack, 'id' | 'type' | 'timescale' | 'duration' | 'aviTiming' | 'width' | 'height' | 'language' | 'rotation' | 'matrix' | 'enabled' | 'declaredSampleCount' | 'metadata' | 'disposition'> & { handlerName?: T | undefined };
 export interface ProbeSampleStats { totalBytes: number; count: number; ticks: number; firstPts: number; initialPadding?: number; hasReorderedSamples: boolean }
 const CODEC_LONG_NAMES: Record<string, string> = {
   h264: "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
@@ -58,7 +58,10 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
       .join("");
 
-  const durationSec = track.duration / Math.max(1, track.timescale);
+  const aviTiming = containerFormat === "avi" ? track.aviTiming : undefined;
+  const aviClockDivisor = aviTiming ? gcd(aviTiming.scale, aviTiming.rate) : 1;
+  const durationSec = aviTiming ? aviTiming.length * aviTiming.scale / aviTiming.rate
+    : track.duration / Math.max(1, track.timescale);
   const totalBytes = stats.totalBytes;
   const bitRate =
     containerFormat === "aiff" && codecName.startsWith("pcm_") && desc?.sampleRate && desc.channels && desc.bitsPerSample
@@ -159,10 +162,10 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     bits_per_sample: track.type === "audio" ? (codecName === 'aac' ? 0 : desc?.bitsPerSample ?? 16) : undefined,
     r_frame_rate: avgFrameRate,
     avg_frame_rate: timecodeFrameRate ?? avgFrameRate,
-    time_base: `1/${track.timescale}`,
-    start_pts: stats.firstPts,
+    time_base: aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
+    start_pts: aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
     start_time: ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
-    duration_ts: matroska || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : track.duration,
+    duration_ts: matroska || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
     duration: matroska || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
     bit_rate: containerFormat === "webvtt" ? undefined : bitRate,
     nb_frames: adts || matroska || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0

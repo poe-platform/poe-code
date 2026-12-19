@@ -397,6 +397,8 @@ export interface MediaTrack {
   readonly timecodeTrackId?: number | undefined;
   readonly timescale: number;
   readonly duration: number; // in track timescale
+  /** AVI strh clock and declared length, before internal timestamp normalization. */
+  readonly aviTiming?: { readonly scale: number; readonly rate: number; readonly length: number } | undefined;
   /** Matroska decoder delay and seek preroll, in nanoseconds. */
   readonly codecDelayNs?: number | undefined;
   /** Matroska encoded default frame duration, in nanoseconds. */

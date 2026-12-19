@@ -88,6 +88,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     fccHandler: string;
     scale: number;
     rate: number;
+    length: number;
     width?: number;
     height?: number;
     compression?: number;
@@ -139,7 +140,8 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         const fccHandler = decodeFourCC(bytes, payloadStart + 4);
         const scale = view.getUint32(payloadStart - pos + 20, true) || 1;
         const rate = view.getUint32(payloadStart - pos + 24, true) || 30;
-        streamInfos.push({ fccType, fccHandler, scale, rate });
+        const length = view.getUint32(payloadStart - pos + 32, true);
+        streamInfos.push({ fccType, fccHandler, scale, rate, length });
       } else if (fourcc === "strn" && listType === "strl") {
         const cur = streamInfos[streamInfos.length - 1];
         if (cur) {
@@ -218,6 +220,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     const rawSamples = samplesByStream.get(i) ?? [];
     if (info.fccType === "vids") {
       const fps = info.rate / Math.max(1, info.scale) || Math.round(1_000_000 / microSecPerFrame);
+      const aviTiming = { scale: info.scale, rate: info.rate, length: info.length };
       const timescale = 90000;
       const frameDur = Math.max(1, Math.round(timescale / Math.max(1, fps)));
       const w = info.width ?? width;
@@ -252,7 +255,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           frames.push({ width: w, height: h, data, ptsSeconds: index / fps, durationSeconds: 1 / fps, keyframe: true });
         }
         tracks.push({
-          id: i + 1, type: "video", handlerType: "vide", timescale,
+          id: i + 1, type: "video", handlerType: "vide", timescale, aviTiming,
           duration: rawSamples.length * frameDur, language: "und", enabled: true,
           width: w, height: h,
           codecDescriptions: [{ formatFourCC: "raw ", codecName: "rawvideo", width: w, height: h, sarWidth: info.sarWidth, sarHeight: info.sarHeight, pixFmt: "bgr24", rawAviBitmapBytes: info.bitmapHeader }],
@@ -347,6 +350,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         type: "video",
         handlerType: "vide",
         timescale,
+        aviTiming,
         duration: curDts,
         language: "und",
         enabled: true,

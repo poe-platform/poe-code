@@ -14544,10 +14544,47 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           ((position.y + y) * w + position.x) * 4);
                       }
                     }
+                    let native: MediaVideoFrame["native"];
+                    const source = first.native;
+                    if (framepack && source && [0, 4, 5, 12, 13, 14].includes(source.format) && frames.every(frame =>
+                        frame.native?.rgba === frame.data && frame.native.width === frame.width &&
+                        frame.native.height === frame.height && frame.native.format === source.format &&
+                        frame.native.colorspace === source.colorspace && frame.native.fullRange === source.fullRange)) {
+                      const hsub = [0, 4, 12, 13].includes(source.format) ? 2 : 1;
+                      const vsub = [0, 12].includes(source.format) ? 2 : 1;
+                      if (placements.every(position => position.x % hsub === 0 && position.y % vsub === 0)) {
+                        const size = w * h + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub);
+                        budget.allocateMemory(size);
+                        const pixels = new Uint8Array(size);
+                        let sourceOffset = 0;
+                        let outputOffset = 0;
+                        // Pack native planes directly; an RGB roundtrip clips valid YUV samples.
+                        for (let plane = 0; plane < 3; plane++) {
+                          const sx = plane === 0 ? 1 : hsub;
+                          const sy = plane === 0 ? 1 : vsub;
+                          const width = Math.ceil(first.width / sx);
+                          const height = Math.ceil(first.height / sy);
+                          const stride = Math.ceil(w / sx);
+                          for (const [index, frame] of frames.entries()) {
+                            const position = placements[index]!;
+                            for (let row = 0; row < height; row++) {
+                              if (row % 32 === 0) { await yieldTurn(context.signal); budget.checkCpu(); }
+                              const start = sourceOffset + row * width;
+                              pixels.set(frame.native!.pixels.subarray(start, start + width),
+                                outputOffset + (position.y / sy + row) * stride + position.x / sx);
+                            }
+                          }
+                          sourceOffset += width * height;
+                          outputOffset += stride * Math.ceil(h / sy);
+                        }
+                        native = { ...source, pixels, rgba: outData, width: w, height: h };
+                      }
+                    }
                     stacked.push({
                       width: w,
                       height: h,
                       data: outData,
+                      ...(native ? { native } : {}),
                       ptsSeconds: framepack ? first.ptsSeconds : timestamp,
                       durationSeconds: framepack ? first.durationSeconds : duration,
                       keyframe: true

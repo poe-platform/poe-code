@@ -48,7 +48,7 @@ Opaque, same-size YUV overlays at the origin retain native samples. The default 
 
 Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including repeated split branches. Filters before concat apply to their branch; filters after concat apply to the joined frames.
 
-`framepack=format=frameseq` alternates left and right input frames at twice the input frame rate, preserving each view's dimensions and native samples. `sbs` and `tab` pack the views side by side or vertically.
+`framepack=format=frameseq` alternates left and right input frames at twice the input frame rate, preserving each view's dimensions and native samples. `sbs` and `tab` pack the views side by side or vertically, preserving matching native YUV samples without an RGB roundtrip.
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
 

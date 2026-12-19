@@ -185,7 +185,8 @@ import {
   extendImage,
   extractImage,
   flipImage,
-  flopImage,
+  flipImageSteps,
+  flopImageSteps,
   resizeImage,
   rotateImage,
   type ImageFormat,
@@ -529,6 +530,7 @@ async function writeMediaOutput(
   bytes: Uint8Array,
   budget: MediaBudgetTracker
 ): Promise<void> {
+  budget.checkCpu();
   if (target.startsWith("md5:")) {
     const hash = hashes.md5.create();
     try {
@@ -4364,8 +4366,17 @@ async function applyVideoFilterChain(
           parseFilterExpression(enable, `${name} enable`, variables, undefined, registers);
           if (!(Math.abs(parseFilterExpression(enable, `${name} enable`, variables, undefined, registers)) >= 0.5)) return f;
         }
+        budget.checkCpu();
         const image = makeRgbaImg(f.width, f.height, f.data);
-        const out = name === "hflip" ? flopImage(image) : flipImage(image);
+        const steps = name === "hflip" ? flopImageSteps(image) : flipImageSteps(image);
+        let step = steps.next();
+        while (!step.done) {
+          await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+          step = steps.next();
+        }
+        const out = step.value;
         const native = f.native;
         if (native?.rgba === f.data && native.width === f.width && native.height === f.height &&
             [0, 4, 5, 12, 13, 14, 29, 30, 33, 34, 45, 49, 62, 68, 104].includes(native.format)) {
@@ -4379,6 +4390,7 @@ async function applyVideoFilterChain(
               ...(native.format === 33 ? [[f.width, f.height] as const] : [])] as const;
           for (const [width, height] of planes) {
             for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+              if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
               const input = offset + ((name === "vflip" ? height - 1 - y : y) * width +
                 (name === "hflip" ? width - 1 - x : x)) * sampleBytes;
               const output = offset + (y * width + x) * sampleBytes;
@@ -10341,7 +10353,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     runtimeIdentity: commandRuntimeIdentity,
     description: "Multimedia converter, merger, and stream processor powered by pluggable ASTs",
     async execute(context: CommandContext) {
-      const budget = new MediaBudgetTracker(options.limits);
+      let parentFailure: { reason: unknown } | undefined;
+      const budget = new class extends MediaBudgetTracker {
+        override checkCpu(): void {
+          if (parentFailure) throw parentFailure.reason;
+          try { context.checkBudget?.(); }
+          catch (reason) { parentFailure = { reason }; throw reason; }
+          super.checkCpu();
+        }
+      }(options.limits);
+      const rethrowExecutionError = (error: unknown): void => {
+        if (parentFailure) throw parentFailure.reason;
+        rethrowRuntimeError(context, error);
+      };
       let silenceDetectorIndex = 0;
       const readSource = createInputReader(context, budget);
       try {
@@ -12603,7 +12627,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   encodeUtf8(`File '${outputTarget}' already exists. Exiting.\nError opening output file ${outputTarget}.\n`), context.signal);
                 return { exitCode: overwrite === false ? 0 : 1 };
               } catch (error) {
-                rethrowRuntimeError(context, error);
+                rethrowExecutionError(error);
                 if ((error as { code?: string }).code !== "ENOENT") throw error;
                 // File does not exist, proceed
               }
@@ -12721,7 +12745,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       try {
                         entries = await readFuseDirectory(context.fs, directory, { signal: context.signal });
                       } catch (error) {
-                        rethrowRuntimeError(context, error);
+                        rethrowExecutionError(error);
                         if (["ENOENT", "ENOTDIR"].includes((error as { code?: string }).code ?? "")) continue;
                         throw error;
                       }
@@ -12789,7 +12813,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     try {
                       imgBytes = await readInput(resolved);
                     } catch (error) {
-                      rethrowRuntimeError(context, error);
+                      rethrowExecutionError(error);
                       if ((error as { code?: string }).code !== "ENOENT") throw error;
                       if (globPaths || literalImage) throw error;
                       if (frames.length === 0 && idx - startNumber < startNumberRange - 1) continue;
@@ -12974,7 +12998,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   try {
                     itemDoc = await loadSingleDocument(segment.path, undefined, undefined, undefined, segment.ignoreEditList);
                   } catch (error) {
-                    rethrowRuntimeError(context, error);
+                    rethrowExecutionError(error);
                     if (!concatDocs.some(doc => doc.tracks.some(track => track.samples.length > 0))) throw error;
                     const message = (error as { code?: string }).code === "ENOENT"
                       ? "No such file or directory" : error instanceof Error ? error.message : String(error);
@@ -13264,7 +13288,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         let exists = true;
                         try { await statFusePath(context.fs, path, { signal: context.signal }); }
                         catch (error) {
-                          rethrowRuntimeError(context, error);
+                          rethrowExecutionError(error);
                           if ((error as { code?: string }).code !== "ENOENT") throw error;
                           exists = false;
                         }
@@ -15080,7 +15104,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     try {
                       bytes = await readInput(resolvePath(context.cwd, filename));
                     } catch (error) {
-                      rethrowRuntimeError(context, error);
+                      rethrowExecutionError(error);
                       throw new Error(`asendcmd: Cannot read file '${filename}': ${error instanceof Error ? error.message : String(error)}`);
                     }
                     audioFilters[index] = `${item.slice(0, equals)}=c=${new TextDecoder().decode(bytes)}`;
@@ -21456,7 +21480,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       await statFusePath(context.fs, path, { signal: context.signal });
                       throw new Error(`File '${slave.target}' already exists. Exiting.`);
                     } catch (error) {
-                      rethrowRuntimeError(context, error);
+                      rethrowExecutionError(error);
                       if ((error as { code?: string }).code !== "ENOENT") throw error;
                     }
                   }
@@ -21476,7 +21500,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
                   successful++;
                 } catch (error) {
-                  rethrowRuntimeError(context, error);
+                  rethrowExecutionError(error);
                   if (!slave.ignore) throw error;
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: tee destination '${slave.target}' failed: ${(error as Error).message}\n`), context.signal);
                 }
@@ -21566,7 +21590,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     await statFusePath(context.fs, path, { signal: context.signal });
                     exists = true;
                   } catch (error) {
-                    rethrowRuntimeError(context, error);
+                    rethrowExecutionError(error);
                     if ((error as { code?: string }).code !== "ENOENT") throw error;
                   }
                   if (exists) throw new Error(`File '${path}' already exists. Exiting.`);
@@ -21703,7 +21727,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     await statFusePath(context.fs, masterPath, { signal: context.signal });
                     throw new Error(`File '${masterPath}' already exists. Exiting.`);
                   } catch (error) {
-                    rethrowRuntimeError(context, error);
+                    rethrowExecutionError(error);
                     if ((error as { code?: string }).code !== "ENOENT") throw error;
                   }
                 }
@@ -21726,7 +21750,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 try {
                   playlist = await readInput(outResolved);
                 } catch (error) {
-                  rethrowRuntimeError(context, error);
+                  rethrowExecutionError(error);
                   if ((error as { code?: string }).code !== "ENOENT") throw error;
                 }
                 if (playlist) {
@@ -21942,7 +21966,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       await statFusePath(context.fs, singleFilePath, { signal: context.signal });
                       throw new Error(`File '${singleFilePath}' already exists. Exiting.`);
                     } catch (error) {
-                      rethrowRuntimeError(context, error);
+                      rethrowExecutionError(error);
                       if ((error as { code?: string }).code !== "ENOENT") throw error;
                     }
                   }
@@ -22522,7 +22546,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             options.onMetrics?.(budget.getStats());
             return { exitCode: decodeExitCode };
           } catch (err) {
-            rethrowRuntimeError(context, err);
+            rethrowExecutionError(err);
             const msg = err instanceof Error ? err.message : String(err);
             await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${msg}\n`), context.signal);
             if (msg === "Cannot write filename by pts of the frames.") return { exitCode: 234 };
@@ -22909,7 +22933,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           if (result) return result;
         }
       } catch (error) {
-        rethrowRuntimeError(context, error);
+        rethrowExecutionError(error);
         await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
         return { exitCode: 1 };
       }
@@ -22939,7 +22963,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               writeFuseFile(context.fs, resolvePath(context.cwd, progressTarget), bytes, { signal: context.signal }));
           }
         } catch (err) {
-          rethrowRuntimeError(context, err);
+          rethrowExecutionError(err);
           const msg = err instanceof Error ? err.message : String(err);
           await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${msg}\n`), context.signal);
           return { exitCode: 1 };
@@ -22956,6 +22980,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         return { exitCode: 234 };
       }
       return { exitCode: exitOnError && inputReadFailed ? 1 : 0 };
+      } catch (error) {
+        if (parentFailure) throw parentFailure.reason;
+        throw error;
       } finally { readSource.dispose(); }
     }
   };

@@ -14738,6 +14738,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (!b) { overlaid.push(a); continue; }
                   const variables = {
                     main_w: a.width, main_h: a.height, overlay_w: b.width, overlay_h: b.height,
+                    pos: a.offset !== undefined && a.offset >= 0 ? a.offset : NaN,
                     W: a.width, H: a.height, w: b.width, h: b.height, t: timing.ptsSeconds
                   };
                   // FFmpeg rounds integer positions down to the output chroma grid, including negatives.

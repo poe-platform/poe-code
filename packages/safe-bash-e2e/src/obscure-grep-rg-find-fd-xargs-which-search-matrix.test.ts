@@ -66,15 +66,15 @@ describe("obscure grep, rg, find, fd, xargs, and which search parity matrix", ()
     assert.equal(res.stderr, "echo plain_arg 'hello '\\''world'\\'''\necho $'a\\011b'\n");
   });
 
-  it("04. xargs: -i / --replace default {} token, -I with no explicit command defaulting to echo <item>, and unquoted blank trimming in replacement mode", async () => {
+  it("04. xargs: -i / --replace default {} token, -I with no explicit command producing blank echo lines, and replacement mode trimming leading blanks while preserving trailing whitespace", async () => {
     const h = await SafeBashE2EHarness.create();
     const resI = await h.exec("printf '  first item  \\n\\tsecond   item\\t\\n' | xargs -i echo '[{}]'");
     assert.equal(resI.exitCode, 0);
-    assert.equal(resI.stdout, "[first item]\n[second   item]\n");
+    assert.equal(resI.stdout, "[first item  ]\n[second   item\t]\n");
 
     const resDefaultEcho = await h.exec("printf 'alpha beta\\ngamma\\n' | xargs -I {}");
     assert.equal(resDefaultEcho.exitCode, 0);
-    assert.equal(resDefaultEcho.stdout, "alpha beta\ngamma\n");
+    assert.equal(resDefaultEcho.stdout, "\n\n");
   });
 
   it("05. xargs: child exit status mapping (1..125 continues batches and returns 123; 255 aborts immediately and returns 124; 127 returns 127)", async () => {

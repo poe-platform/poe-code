@@ -38,6 +38,26 @@ for (const transition of ["wipeup", "wipetl"]) {
   });
 }
 
+test("bundled ffmpeg rectcrop keeps the black border at PTS 6 and 7 before forwarding B", async () => {
+  const frameBytes = 32 * 32 * 3;
+  const first = Buffer.from(Array.from({ length: 8 * frameBytes }, (_, i) => (19 * i + 11) % 256));
+  const second = Buffer.from(Array.from({ length: 8 * frameBytes }, (_, i) => (13 * i + 95) % 256));
+  // Recorded FFmpeg n7.0.2 visible square bounds [start, end) for every frame.
+  // The endpoint pairs still exclude the top row and left column; only PTS 8
+  // starts forwarding B unchanged. PTS 4 is entirely black.
+  const bounds = [[0, 32], [0, 32], [1, 32], [9, 24], [16, 16],
+    [9, 24], [1, 32], [1, 32], [0, 32], [0, 32]] as const;
+  const expected = Buffer.concat(bounds.map(([start, end], frame) => {
+    const source = frame < 5 ? first : second;
+    const offset = (frame < 5 ? frame : frame - 2) * frameBytes;
+    return source.subarray(offset, offset + frameBytes).map((value, i) => {
+      const x = i % 32, y = Math.floor(i / 32) % 32;
+      return x >= start && x < end && y >= start && y < end ? value : 0;
+    });
+  }));
+  await checkTransition(first, second, "gbrp", "32x32", "rectcrop", "0.5", expected);
+});
+
 async function checkTransition(first: Buffer, second: Buffer, format: string, size: string,
   transition: string, offset: string, expected: Buffer) {
   const fs = createMemoryFuseFileSystem();

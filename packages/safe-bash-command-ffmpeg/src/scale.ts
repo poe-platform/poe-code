@@ -8,7 +8,7 @@ function scaleKernelSize(source: number, target: number, algorithm: "bicubic" | 
   return source === target ? 1 : Math.max(1, Math.min(source - 2, 1 + Math.ceil(support * Math.max(1, source / target))));
 }
 
-export function scaleWeights(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos") {
+export function scaleWeights(source: number, target: number, algorithm: "bicubic" | "bilinear" | "area" | "lanczos", b = 0, c = 0.6) {
   const step = Math.round(source * 65536 / target);
   const size = scaleKernelSize(source, target, algorithm);
   return Array.from({ length: target }, (_, destination) => {
@@ -24,13 +24,13 @@ export function scaleWeights(source: number, target: number, algorithm: "bicubic
     const start = Math.trunc(center - (size - 2) / 2);
     const weights = Array.from({ length: size }, (_, tap) => {
       const distance = Math.abs(start + tap - center) * Math.min(1, target / source);
-      // FFmpeg's default bicubic parameters are B=0, C=0.6.
+      // Mitchell-Netravali bicubic kernel; FFmpeg defaults to B=0, C=0.6.
       const weight = algorithm === "bilinear" || algorithm === "area" ? Math.max(0, 1 - distance)
         : algorithm === "lanczos" ? (distance === 0 ? 1 : distance < 3
           ? Math.sin(Math.PI * distance) * Math.sin(Math.PI * distance / 3) / (Math.PI * Math.PI * distance * distance / 3) : 0)
         : distance < 1
-        ? 1 + distance * distance * (1.4 * distance - 2.4)
-        : distance < 2 ? 0.6 * (4 + distance * (-8 + distance * (5 - distance))) : 0;
+        ? (6 - 2 * b + distance * distance * ((12 - 9 * b - 6 * c) * distance - 18 + 12 * b + 6 * c)) / 6
+        : distance < 2 ? (8 * b + 24 * c + distance * (-12 * b - 48 * c + distance * (6 * b + 30 * c + distance * (-b - 6 * c)))) / 6 : 0;
       return { index: Math.max(0, Math.min(source - 1, start + tap)), weight };
     });
     const sum = weights.reduce((total, tap) => total + tap.weight, 0);
@@ -41,7 +41,8 @@ export function scaleWeights(source: number, target: number, algorithm: "bicubic
 
 export async function scaleFrame(
   data: Uint8Array, width: number, height: number,
-  targetWidth: number, targetHeight: number, budget: MediaBudgetTracker, signal?: AbortSignal, algorithm: "bicubic" | "bilinear" | "area" | "lanczos" = "bicubic"
+  targetWidth: number, targetHeight: number, budget: MediaBudgetTracker, signal?: AbortSignal, algorithm: "bicubic" | "bilinear" | "area" | "lanczos" = "bicubic",
+  b = 0, c = 0.6
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
   budget.checkCpu();
@@ -59,8 +60,8 @@ export async function scaleFrame(
   try {
     // allocateMemory records the charge even when it rejects the reservation.
     budget.allocateMemory(outputBytes + workingBytes);
-    const horizontal = scaleWeights(width, targetWidth, algorithm);
-    const vertical = scaleWeights(height, targetHeight, algorithm);
+    const horizontal = scaleWeights(width, targetWidth, algorithm, b, c);
+    const vertical = scaleWeights(height, targetHeight, algorithm, b, c);
     signal?.throwIfAborted();
     budget.checkCpu();
     const output = new Uint8Array(outputBytes);

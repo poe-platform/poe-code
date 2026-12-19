@@ -3592,7 +3592,7 @@ async function applyVideoFilterChain(
       endTimeSeconds = undefined;
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
-        if (!["w", "width", "h", "height", "s", "size", "flags", "eval", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
+        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
           throw new Error(`scale: unsupported option ${key}`);
         }
       }
@@ -3602,6 +3602,15 @@ async function applyVideoFilterChain(
       if (named.flags !== undefined && !["neighbor", "lanczos", "bicubic", "bilinear", "area"].includes(named.flags)) {
         throw new Error("scale: unsupported flags");
       }
+      for (const key of ["param0", "param1"]) {
+        const value = named[key];
+        if (value !== undefined && (!value.trim() || !Number.isFinite(Number(value)))) {
+          throw new Error(`scale: invalid ${key}`);
+        }
+      }
+      // swscale uses 123456 as the independently defaulted parameter sentinel.
+      const b = named.param0 === undefined || Number(named.param0) === 123456 ? 0 : Number(named.param0);
+      const c = named.param1 === undefined || Number(named.param1) === 123456 ? 0.6 : Number(named.param1);
       const aspect = named.force_original_aspect_ratio ?? "disable";
       if (!["disable", "decrease", "increase", "0", "1", "2"].includes(aspect)) {
         throw new Error("scale: invalid force_original_aspect_ratio");
@@ -3684,7 +3693,8 @@ async function applyVideoFilterChain(
             ...f,
             width: targetW,
             height: targetH,
-            data: scaleVideoPicture(f, targetW, targetH) ?? await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal)
+            data: (b === 0 && c === 0.6 ? scaleVideoPicture(f, targetW, targetH) : undefined)
+              ?? await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, "bicubic", b, c)
           };
         }
         if (named.flags === "bilinear" || named.flags === "area" || named.flags === "lanczos") {

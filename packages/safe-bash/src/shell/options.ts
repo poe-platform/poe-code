@@ -54,14 +54,37 @@ export function shellOptions(state: State, setNamespace: boolean): Map<string, {
 
 export function installOptionVariables(state: State): void {
   for (const name of ["SHELLOPTS", "BASHOPTS"]) {
+    const setNamespace = name === "SHELLOPTS";
+    const names = Object.keys(setNamespace ? setOptionDefaults : shoptOptionDefaults);
+    const enabled = new Set<string>();
+    let value = "";
     Object.defineProperty(state.variables, name, {
       configurable: true,
       enumerable: true,
-      get: () => [...shellOptions(state, name === "SHELLOPTS")]
-        .filter(([, option]) => option.enabled)
-        .map(([option]) => option)
-        .sort()
-        .join(":"),
+      get() {
+        // Read live values so direct state changes and scope restoration stay visible.
+        let changed = false;
+        for (const option of enabled) {
+          if (!shellOptionEnabled(state, option, setNamespace)) {
+            enabled.delete(option);
+            changed = true;
+          }
+        }
+        for (const option of names) {
+          if (!enabled.has(option) && shellOptionEnabled(state, option, setNamespace)) {
+            enabled.add(option);
+            changed = true;
+          }
+        }
+        for (const [option, setting] of (setNamespace ? state.extensions?.options : state.extensions?.shoptOptions) ?? []) {
+          if (!enabled.has(option) && setting.enabled) {
+            enabled.add(option);
+            changed = true;
+          }
+        }
+        if (changed) value = [...enabled].sort().join(":");
+        return value;
+      },
     });
     (state.readonlyVariables ??= new Set()).add(name);
   }

@@ -79,6 +79,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Consume the pending clean/main pair before acknowledging either input's EOF.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./fieldmatch-ppsrc.patch', import.meta.url))]);
+// Pack a pending view before forwarding its input's EOF.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./framepack-eof.patch', import.meta.url))]);
 // Keep high-depth hue processing in the original planar sample depth.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./hue-depth.patch', import.meta.url))]);

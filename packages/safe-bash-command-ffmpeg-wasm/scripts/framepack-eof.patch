@@ -1,0 +1,15 @@
+--- a/libavfilter/vf_framepack.c
++++ b/libavfilter/vf_framepack.c
+@@ -397,8 +397,10 @@
+     if (s->input_views[0] && s->input_views[1])
+         return try_push_frame(ctx);
+ 
+-    FF_FILTER_FORWARD_STATUS(ctx->inputs[0], outlink);
+-    FF_FILTER_FORWARD_STATUS(ctx->inputs[1], outlink);
++    if (!s->input_views[0])
++        FF_FILTER_FORWARD_STATUS(ctx->inputs[0], outlink);
++    if (!s->input_views[1])
++        FF_FILTER_FORWARD_STATUS(ctx->inputs[1], outlink);
+ 
+     if (ff_outlink_frame_wanted(ctx->outputs[0]) &&
+         !s->input_views[0]) {

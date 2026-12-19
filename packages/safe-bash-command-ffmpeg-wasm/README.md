@@ -25,6 +25,11 @@ Use `hue=s=0` to neutralize chroma while preserving every luma bit.
 Use `[0:v][1:v]fieldmatch=ppsrc=1[out]` to choose field matches from a
 preprocessed video while retaining pixels from the clean second input.
 
+Use `[0:v][1:v]framepack=format=lines[out]` (or `format=columns`) to
+interleave stereo views with native YUV plane layout and unchanged frame timing.
+Numeric formats `6` and `7` select the same modes. Packing stops when the shorter
+input has no remaining frame.
+
 Network protocols and host device inputs are disabled. Lavfi sources are
 available. Text and subtitle filters include a fallback font; custom fonts can be
 read from the virtual filesystem. Native worker threads are terminated on cancellation; file, stream,

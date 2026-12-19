@@ -11785,7 +11785,7 @@ export class Runtime {
       }
       let status = 0;
       for (let argument = offset; argument < args.length; argument++) {
-        if ((argument - offset) % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
+        if ((argument - offset + 1) % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
         let name = args[argument]!;
         const fallbackFunction = !variables && dereference && hasShellFunction(state, name)
           && !Object.hasOwn(state.variables, name) && !arrayStore(state)?.get(name)

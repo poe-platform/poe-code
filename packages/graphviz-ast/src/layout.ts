@@ -43,6 +43,7 @@ export interface LayoutEdge {
   attributes: Attributes;
   reversed: boolean;
   points: Point[];
+  splines?: { points: Point[]; markers: { kind: string; point: Point }[] }[];
   path: string;
   label: Point;
   endpointLabels?: EndpointLabel[];

@@ -182,22 +182,36 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
           e.attributes
         )
       );
-      if (
+      const head =
         ((layout.directed && e.attributes.dir !== "none" && e.attributes.dir !== "back") ||
           e.attributes.dir === "both" ||
           e.attributes.dir === "forward") &&
-        e.attributes.arrowhead !== "none"
-      )
-        append(
-          `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes)}</g>`
-        );
-      if (
+        e.attributes.arrowhead !== "none";
+      const tail =
         (e.attributes.dir === "back" || e.attributes.dir === "both") &&
-        e.attributes.arrowtail !== "none"
-      )
-        append(
-          `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes)}</g>`
-        );
+        e.attributes.arrowtail !== "none";
+      if (e.splines) {
+        for (const spline of e.splines) {
+          for (const marker of spline.markers) {
+            const isHead = marker.kind === "e";
+            if (!(isHead ? head : tail)) continue;
+            const kind = isHead ? "arrowhead" : "arrowtail";
+            const previous = isHead ? spline.points.at(-1)! : spline.points[0]!;
+            append(
+              `<g class="${kind}">${hyperlink(arrow(marker.point, previous, e.attributes, e.attributes[kind]), e.attributes)}</g>`
+            );
+          }
+        }
+      } else {
+        if (head)
+          append(
+            `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes)}</g>`
+          );
+        if (tail)
+          append(
+            `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes)}</g>`
+          );
+      }
     }
     const connector = decoration(e);
     if (connector.length)

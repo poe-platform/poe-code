@@ -5,9 +5,28 @@ import { decodeAacTrack } from "../aac.js";
 import { decodeMp3Track } from "../mp3.js";
 import { decodeVorbisTrack } from "../vorbis.js";
 
-const formats = ["s8", "u8", "s16le", "s16be", "s24le", "s24be", "s32le", "s32be",
-  "u16le", "u16be", "u24le", "u24be", "u32le", "u32be",
-  "f32le", "f32be", "f64le", "f64be", "mulaw", "alaw"];
+const formats = {
+  s8: "PCM signed 8-bit",
+  u8: "PCM unsigned 8-bit",
+  s16le: "PCM signed 16-bit little-endian",
+  s16be: "PCM signed 16-bit big-endian",
+  s24le: "PCM signed 24-bit little-endian",
+  s24be: "PCM signed 24-bit big-endian",
+  s32le: "PCM signed 32-bit little-endian",
+  s32be: "PCM signed 32-bit big-endian",
+  u16le: "PCM unsigned 16-bit little-endian",
+  u16be: "PCM unsigned 16-bit big-endian",
+  u24le: "PCM unsigned 24-bit little-endian",
+  u24be: "PCM unsigned 24-bit big-endian",
+  u32le: "PCM unsigned 32-bit little-endian",
+  u32be: "PCM unsigned 32-bit big-endian",
+  f32le: "PCM 32-bit floating-point little-endian",
+  f32be: "PCM 32-bit floating-point big-endian",
+  f64le: "PCM 64-bit floating-point little-endian",
+  f64be: "PCM 64-bit floating-point big-endian",
+  alaw: "PCM A-law",
+  mulaw: "PCM mu-law"
+};
 
 // FFmpeg maps PCM16 through a 14-bit G.711 table using midpoint thresholds.
 function compandingTable(alaw: boolean): Uint8Array {
@@ -115,10 +134,10 @@ export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseM
 
 /** Headerless audio requires an explicit format; it cannot be detected from bytes. */
 export function rawAudioAsts(): MediaAstPlugin[] {
-  return formats.map(format => ({
+  return Object.entries(formats).map(([format, formatLongName]) => ({
     id: format,
     formatName: format,
-    formatLongName: `Raw ${format} audio`,
+    formatLongName,
     extensions: [],
     mimeTypes: [],
     canDemux: true,
@@ -128,7 +147,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
     detect: () => false,
     parse(bytes, options) { return parseRawAudio(bytes, format, options); },
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseRawAudio(bytes, format, options), bytes.length, options.filename, { ...options, formatName: format });
+      return buildProbeResultFromDoc(parseRawAudio(bytes, format, options), bytes.length, options.filename, { ...options, formatName: format, formatLongName });
     },
     serialize(doc, options = {}) {
       const track = doc.tracks.find(t => t.type === "audio");
@@ -141,7 +160,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
       // Like FFmpeg, the muxer selects a default codec; an explicit PCM codec overrides it.
       const codec = options.audioCodec?.slice(4) ?? format;
       if (options.audioCodec && !options.audioCodec.startsWith("pcm_") ||
-          !formats.includes(codec)) {
+          !Object.hasOwn(formats, codec)) {
         throw new Error(`Unsupported raw audio encoder '${options.audioCodec}'`);
       }
       const sourceCodec = track.codecDescriptions[0]?.codecName;

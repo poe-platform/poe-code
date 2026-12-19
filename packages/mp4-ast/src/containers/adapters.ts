@@ -3425,7 +3425,7 @@ export function allMediaAsts(): MediaAstPlugin[] {
       canDemux: true,
       parse(bytes, options) { return parseRawAudio(bytes, "vidc", options); },
       probe(bytes, options = {}) {
-        return buildProbeResultFromDoc(parseRawAudio(bytes, "vidc", options), bytes.length, options.filename, { ...options, formatName: "vidc" });
+        return buildProbeResultFromDoc(parseRawAudio(bytes, "vidc", options), bytes.length, options.filename, { ...options, formatName: "vidc", formatLongName: "PCM Archimedes VIDC" });
       }
     },
     mp3Ast(),

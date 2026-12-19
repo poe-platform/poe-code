@@ -53,12 +53,8 @@ export function stlAst(): MediaAstPlugin {
     id: "stl", formatName: "stl", formatLongName: "Spruce STL subtitle",
     extensions: [], mimeTypes: [], canDemux: true, canMux: false,
     supportedVideoCodecs: [], supportedAudioCodecs: [],
-    detect(bytes) {
-      for (const line of decodeUtf8(bytes.subarray(0, 4096)).replaceAll("\r", "\n").split("\n")) {
-        if (!line.trim() || line.startsWith("$") || line.startsWith("//")) continue;
-        const cue = readLine(line);
-        return cue !== undefined && cue.text.trim().length > 0;
-      }
+    detect() {
+      // Bare STL clocks also match VPlayer; native probing rejects the tie.
       return false;
     },
     parse: parseStl,

@@ -7,11 +7,12 @@ const bytes = new TextEncoder().encode(
   "00:00:01:25,00:00:02:75,First|line\n00:00:03:00,00:00:04:50,Last & final\n"
 );
 
-test("bundled ffprobe preserves Spruce STL codec identity and centisecond packets", async () => {
+test("bundled ffprobe probes explicit Spruce STL and rejects ambiguous STL/VPlayer clocks", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
+    await writeFuseFile(fs, "/input", bytes);
     await writeFuseFile(fs, "/input.stl", bytes);
-    for (const input of ["/input.stl", "pipe:0"]) for (const forced of [true, false]) {
+    for (const input of ["/input", "/input.stl", "pipe:0"]) for (const forced of [true, false]) {
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", args: ["-v", "error", ...(forced ? ["-f", "stl"] : []),
@@ -28,7 +29,8 @@ test("bundled ffprobe preserves Spruce STL codec identity and centisecond packet
       });
       const label = `${input}, forced=${forced}`;
       if (!forced) {
-        // Spruce STL has no automatic format detector in upstream FFmpeg.
+        // STL and VPlayer both score 100 for this clock syntax.
+        // Upstream format selection rejects their tied probe scores.
         assert.notEqual(result.exitCode, 0, label);
         assert.match(stderr, /Invalid data found when processing input/, label);
         continue;

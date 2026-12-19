@@ -7,7 +7,8 @@ it("registers Spruce STL for explicit input and probes hundredth-second clocks",
   const registry = createMediaAstRegistry(allMediaAsts());
   const plugin = registry.findByFormatName("stl")!;
   assert.equal(plugin.id, "stl");
-  assert.equal(registry.detect(bytes)?.id, "stl");
+  assert.equal(registry.detect(bytes), undefined);
+  assert.equal(registry.detect(bytes, "clock.stl"), undefined);
   const doc = plugin.parse(bytes);
   assert.equal(doc.durationSeconds, 3.15);
   assert.deepEqual(doc.tracks[0]!.samples.map(sample => [sample.pts, sample.duration, new TextDecoder().decode(sample.data)]), [

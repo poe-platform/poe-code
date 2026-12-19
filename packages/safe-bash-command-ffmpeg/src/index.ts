@@ -14030,6 +14030,133 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (features.filterGraph === false) {
                 throw new Error("Filtergraph processing is disabled by consumer feature configuration");
               }
+              const resolveVideoInputs = async (graph: string, filter: string, inputCount: number) => {
+                const inputs: MediaVideoFrame[][] = [];
+                const inputTracks: MediaTrack[] = [];
+                const branches = new Map<string, { input: string; expression: string }>();
+                const prefix = graph.slice(0, graph.indexOf(filter));
+                let branchStart = 0;
+                let quoted = false;
+                for (let pos = 0; pos < prefix.length; pos++) {
+                  const char = prefix[pos];
+                  if (char === "'") quoted = !quoted;
+                  else if (!quoted && char === "\\") pos++;
+                  else if (!quoted && char === ";") {
+                    const chain = prefix.slice(branchStart, pos).trim();
+                    const inputEnd = chain.indexOf("]");
+                    if (!chain.startsWith("[") || !chain.endsWith("]") || inputEnd < 0) {
+                      throw new Error(`${filter}: unsupported input branch ${chain}`);
+                    }
+                    let expression = chain.slice(inputEnd + 1).trim();
+                    const labels: string[] = [];
+                    while (expression.endsWith("]")) {
+                      const start = expression.lastIndexOf("[");
+                      if (start < 0) throw new Error(`${filter}: invalid input branch ${chain}`);
+                      const label = expression.slice(start + 1, -1);
+                      if (!label || labels.includes(label) || branches.has(label)) {
+                        throw new Error(`${filter}: invalid or duplicate input label ${label}`);
+                      }
+                      labels.unshift(label);
+                      expression = expression.slice(0, start).trim();
+                    }
+                    const filters = parseFilterChain(expression);
+                    const last = filters.at(-1) ?? "";
+                    let outputCount = 1;
+                    if (last.split("=", 1)[0]!.split("@", 1)[0] === "split") {
+                      const equals = last.indexOf("=");
+                      const argument = equals < 0 ? "" : last.slice(equals + 1).trim();
+                      outputCount = Number((argument.startsWith("outputs=") ? argument.slice(8) : argument) || 2);
+                      if (!Number.isSafeInteger(outputCount) || outputCount < 1) {
+                        throw new Error("split: outputs must be a positive integer");
+                      }
+                      filters.pop();
+                      expression = serializeFilterChain(filters);
+                    }
+                    if (labels.length !== outputCount) throw new Error(`${filter}: input branch requires ${outputCount} output labels`);
+                    for (const label of labels) {
+                      branches.set(label, { input: chain.slice(1, inputEnd), expression });
+                    }
+                    branchStart = pos + 1;
+                  }
+                }
+                const usedTracks = new Set<MediaTrack>();
+                const decoded = new Map<MediaTrack, MediaVideoFrame[]>();
+                const resolve = async (label: string, visiting = new Set<string>()): Promise<{ track: MediaTrack; frames: MediaVideoFrame[] }> => {
+                  const branch = branches.get(label);
+                  if (branch) {
+                    if (visiting.has(label)) throw new Error(`${filter}: cyclic input label ${label}`);
+                    visiting.add(label);
+                    const source = await resolve(branch.input, visiting);
+                    const description = source.track.codecDescriptions[0];
+                    const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
+                      frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
+                      timescale: source.track.timescale,
+                      sarWidth: description?.sarWidth ?? 1,
+                      sarHeight: description?.sarHeight || 1,
+                      sar: (description?.sarWidth || 1) / (description?.sarHeight || 1),
+                      pixelFormat: description?.pixFmt,
+                      chromaLocation: description?.chromaLocation,
+                      logLevel,
+                      write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal),
+                      writeReport: async (file, text) => {
+                        if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
+                        else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
+                      }
+                    };
+                    const frames = await applyVideoFilterChain(source.frames, branch.expression, budget, diagnostics,
+                      filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                    return { track: { ...source.track, decodedVideoFrames: frames,
+                      codecDescriptions: source.track.codecDescriptions.map(description => ({
+                        ...description, pixFmt: diagnostics.pixelFormat,
+                        sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight
+                      }))
+                    }, frames };
+                  }
+                  const [input, selector, ordinal, ...extra] = label.split(":");
+                  const numeric = selector === "v" ? [input, ordinal ?? "0"] : [input, selector ?? "0"];
+                  if (extra.length > 0 || (selector !== "v" && ordinal !== undefined) ||
+                      !numeric.every(value => value !== undefined && value.length > 0 &&
+                        [...value].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(value)))) {
+                    throw new Error(`${filter}: invalid input label ${label}`);
+                  }
+                  const doc = loadedDocs[Number(input)];
+                  const track = selector === undefined || selector === "v"
+                    ? doc?.tracks.filter(t => t.type === "video")[Number(ordinal ?? "0")]
+                    : doc?.tracks[Number(selector)];
+                  if (!doc || !track || track.type !== "video") throw new Error(`${filter}: input ${label} is unavailable`);
+                  usedTracks.add(track);
+                  let frames = decoded.get(track);
+                  if (!frames) {
+                    frames = await ensureDecodedFrames(track, doc.timescale, budget, context.signal);
+                    decoded.set(track, frames);
+                  }
+                  return { track, frames };
+                };
+                let pads = prefix.slice(branchStart).trim();
+                for (let i = 0; i < inputCount; i++) {
+                  let label: string | undefined;
+                  if (pads.startsWith("[")) {
+                    const end = pads.indexOf("]");
+                    if (end < 0) throw new Error(`${filter}: invalid input labels ${pads}`);
+                    label = pads.slice(1, end);
+                    pads = pads.slice(end + 1).trim();
+                  } else {
+                    for (const [inputIndex, doc] of loadedDocs.entries()) {
+                      const streamIndex = doc.tracks.filter(track => track.type === "video")
+                        .findIndex(track => !usedTracks.has(track));
+                      if (streamIndex < 0) continue;
+                      label = `${inputIndex}:v:${streamIndex}`;
+                      break;
+                    }
+                  }
+                  if (label === undefined) throw new Error(`${filter}: unused video input is unavailable`);
+                  const { track, frames } = await resolve(label);
+                  inputTracks.push(track);
+                  inputs.push(frames);
+                }
+                if (pads) throw new Error(`${filter}: unsupported input labels ${pads}`);
+                return { inputs, inputTracks };
+              };
               const concat = filterComplex.includes("concat=") ? parseConcatOptions(
                 parseFilterChain(filterComplex.slice(filterComplex.indexOf("concat=")).split("[", 1)[0]!.split(";", 1)[0]!)[0]!
               ) : undefined;
@@ -14433,124 +14560,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (!Number.isInteger(inputCount) || inputCount < (videoConcat ? 1 : 2)) {
                   throw new Error(`${filter}: inputs must specify at least two available inputs`);
                 }
-                const inputs: MediaVideoFrame[][] = [];
-                const inputTracks: MediaTrack[] = [];
-                const branches = new Map<string, { input: string; expression: string }>();
-                const prefix = filterComplex.slice(0, filterComplex.indexOf(filter));
-                let branchStart = 0;
-                let quoted = false;
-                for (let pos = 0; pos < prefix.length; pos++) {
-                  const char = prefix[pos];
-                  if (char === "'") quoted = !quoted;
-                  else if (!quoted && char === "\\") pos++;
-                  else if (!quoted && char === ";") {
-                    const chain = prefix.slice(branchStart, pos).trim();
-                    const inputEnd = chain.indexOf("]");
-                    if (!chain.startsWith("[") || !chain.endsWith("]") || inputEnd < 0) {
-                      throw new Error(`${filter}: unsupported input branch ${chain}`);
-                    }
-                    let expression = chain.slice(inputEnd + 1).trim();
-                    const labels: string[] = [];
-                    while (expression.endsWith("]")) {
-                      const start = expression.lastIndexOf("[");
-                      if (start < 0) throw new Error(`${filter}: invalid input branch ${chain}`);
-                      const label = expression.slice(start + 1, -1);
-                      if (!label || labels.includes(label) || branches.has(label)) {
-                        throw new Error(`${filter}: invalid or duplicate input label ${label}`);
-                      }
-                      labels.unshift(label);
-                      expression = expression.slice(0, start).trim();
-                    }
-                    const filters = parseFilterChain(expression);
-                    const last = filters.at(-1) ?? "";
-                    let outputCount = 1;
-                    if (last.split("=", 1)[0]!.split("@", 1)[0] === "split") {
-                      const equals = last.indexOf("=");
-                      const argument = equals < 0 ? "" : last.slice(equals + 1).trim();
-                      outputCount = Number((argument.startsWith("outputs=") ? argument.slice(8) : argument) || 2);
-                      if (!Number.isSafeInteger(outputCount) || outputCount < 1) {
-                        throw new Error("split: outputs must be a positive integer");
-                      }
-                      filters.pop();
-                      expression = serializeFilterChain(filters);
-                    }
-                    if (labels.length !== outputCount) throw new Error(`${filter}: input branch requires ${outputCount} output labels`);
-                    for (const label of labels) {
-                      branches.set(label, { input: chain.slice(1, inputEnd), expression });
-                    }
-                    branchStart = pos + 1;
-                  }
-                }
-                const usedTracks = new Set<MediaTrack>();
-                const resolve = async (label: string, visiting = new Set<string>()): Promise<{ track: MediaTrack; frames: MediaVideoFrame[] }> => {
-                  const branch = branches.get(label);
-                  if (branch) {
-                    if (visiting.has(label)) throw new Error(`${filter}: cyclic input label ${label}`);
-                    visiting.add(label);
-                    const source = await resolve(branch.input, visiting);
-                    const description = source.track.codecDescriptions[0];
-                    const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
-                      frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
-                      timescale: source.track.timescale,
-                      sarWidth: description?.sarWidth ?? 1,
-                      sarHeight: description?.sarHeight || 1,
-                      sar: (description?.sarWidth || 1) / (description?.sarHeight || 1),
-                      pixelFormat: description?.pixFmt,
-                      chromaLocation: description?.chromaLocation,
-                      logLevel,
-                      write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal),
-                      writeReport: async (file, text) => {
-                        if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
-                        else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
-                      }
-                    };
-                    const frames = await applyVideoFilterChain(source.frames, branch.expression, budget, diagnostics,
-                      filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
-                    return { track: { ...source.track, decodedVideoFrames: frames,
-                      codecDescriptions: source.track.codecDescriptions.map(description => ({
-                        ...description, pixFmt: diagnostics.pixelFormat,
-                        sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight
-                      }))
-                    }, frames };
-                  }
-                  const [input, selector, ordinal, ...extra] = label.split(":");
-                  const numeric = selector === "v" ? [input, ordinal ?? "0"] : [input, selector ?? "0"];
-                  if (extra.length > 0 || (selector !== "v" && ordinal !== undefined) ||
-                      !numeric.every(value => value !== undefined && value.length > 0 &&
-                        [...value].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(value)))) {
-                    throw new Error(`${filter}: invalid input label ${label}`);
-                  }
-                  const doc = loadedDocs[Number(input)];
-                  const track = selector === undefined || selector === "v"
-                    ? doc?.tracks.filter(t => t.type === "video")[Number(ordinal ?? "0")]
-                    : doc?.tracks[Number(selector)];
-                  if (!doc || !track || track.type !== "video") throw new Error(`${filter}: input ${label} is unavailable`);
-                  usedTracks.add(track);
-                  return { track, frames: await ensureDecodedFrames(track, doc.timescale, budget, context.signal) };
-                };
-                let pads = prefix.slice(branchStart).trim();
-                for (let i = 0; i < inputCount; i++) {
-                  let label: string | undefined;
-                  if (pads.startsWith("[")) {
-                    const end = pads.indexOf("]");
-                    if (end < 0) throw new Error(`${filter}: invalid input labels ${pads}`);
-                    label = pads.slice(1, end);
-                    pads = pads.slice(end + 1).trim();
-                  } else {
-                    for (const [inputIndex, doc] of loadedDocs.entries()) {
-                      const streamIndex = doc.tracks.filter(track => track.type === "video")
-                        .findIndex(track => !usedTracks.has(track));
-                      if (streamIndex < 0) continue;
-                      label = `${inputIndex}:v:${streamIndex}`;
-                      break;
-                    }
-                  }
-                  if (label === undefined) throw new Error(`${filter}: unused video input is unavailable`);
-                  const { track, frames } = await resolve(label);
-                  inputTracks.push(track);
-                  inputs.push(frames);
-                }
-                if (pads) throw new Error(`${filter}: unsupported input labels ${pads}`);
+                const { inputs, inputTracks } = await resolveVideoInputs(filterComplex, filter, inputCount);
                 if (videoConcat) {
                   const frames: MediaVideoFrame[] = [];
                   let offset = 0;
@@ -14810,15 +14820,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     workingDoc = rescaleVideoTracks(workingDoc, timescale, budget);
                   }
                 }
-              } else if (filterComplex.includes("overlay") && loadedDocs.length >= 2) {
-                const f0 = await ensureDecodedFrames(
-                  loadedDocs[0]!.tracks.find((t) => t.type === "video")!,
-                  loadedDocs[0]!.timescale, budget
-                , context.signal);
-                const f1 = await ensureDecodedFrames(
-                  loadedDocs[1]!.tracks.find((t) => t.type === "video")!,
-                  loadedDocs[1]!.timescale, budget
-                , context.signal);
+              } else if (filterComplex.includes("overlay")) {
+                const { inputs, inputTracks } = await resolveVideoInputs(filterComplex, "overlay", 2);
+                const [f0, f1] = [inputs[0]!, inputs[1]!];
                 const overlaySpec = parseFilterChain(filterComplex.slice(filterComplex.indexOf("overlay") + "overlay".length)
                   .split("[")[0]!.split(";")[0]!)[0] ?? "";
                 const positional = (overlaySpec.startsWith("=") ? overlaySpec.slice(1) : "").split(":");
@@ -14937,7 +14941,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 workingDoc = {
                   ...loadedDocs[0]!,
                   tracks: loadedDocs[0]!.tracks.map((t) =>
-                    t.type === "video" ? { ...t, samples: [], decodedVideoFrames: overlaid } : t
+                    t.type === "video" ? { ...inputTracks[0]!, samples: [], decodedVideoFrames: overlaid } : t
                   )
                 };
               } else {

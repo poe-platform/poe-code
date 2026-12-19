@@ -35,10 +35,19 @@ test("QR pipelines, virtual script files and binary redirection", async () => {
     assert.equal(script.exitCode, 0, script.stderr);
     assert.equal(script.stdout, "");
     assert.equal(script.stderr, "");
-    assert.deepEqual(
-      [...(await readFuseFile(fs, "/qr.png")).slice(0, 8)],
-      [137, 80, 78, 71, 13, 10, 26, 10]
-    );
+    const png = Buffer.from(await readFuseFile(fs, "/qr.png"));
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    const chunks = new Map<string, Buffer>();
+    for (let offset = 8; offset < png.length;) {
+      const length = png.readUInt32BE(offset);
+      chunks.set(png.toString("ascii", offset + 4, offset + 8), png.subarray(offset + 8, offset + 8 + length));
+      offset += length + 12;
+    }
+    const phys = chunks.get("pHYs");
+    assert.ok(phys, "bundled PNG32 must preserve default resolution through redirection");
+    assert.equal(phys.readUInt32BE(0), 2834);
+    assert.equal(phys.readUInt32BE(4), 2834);
+    assert.equal(phys[8], 1);
     shell.use(qrencodeCommands());
     await assert.rejects(shell.exec("true"), /already registered/);
   } finally {

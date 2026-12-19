@@ -5,7 +5,7 @@ import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags,
 export type AddJpegTag = (name: string, value: string, group: string, offset: number,
   details?: Partial<Pick<MetadataTag, "id" | "raw" | "binary" | "printValue" | "listValues">>) => void;
 const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
-const enums: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+export const exifPrintConversions: Readonly<Record<string, Readonly<Record<number, string>>>> = {
   Flash: {
     0x00: "No Flash",
     0x01: "Fired",
@@ -198,9 +198,9 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (group === "GPS") { gps.set(id, { value, numbers, start }); continue; }
       if (name === "ThumbnailOffset") { thumbnailOffset = numbers[0] ?? 0; value = String(base + thumbnailOffset); }
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
-      let printValue = enums[name]?.[Number(value)];
+      let printValue = exifPrintConversions[name]?.[Number(value)];
       if (name === "ISO") printValue = value.replaceAll(" ", ", ");
-      if (names === exifTags && enums[name] && printValue === undefined) {
+      if (names === exifTags && exifPrintConversions[name] && printValue === undefined) {
         printValue = `Unknown (${name === "Flash" ? "0x" + Number(value).toString(16) : value})`;
       }
       if (name === "InteropIndex" && Object.hasOwn(interopIndexes, value)) printValue = interopIndexes[value];
@@ -244,7 +244,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       add(name, value, group, base + start, { id, ...(printValue === undefined ? {} : { printValue }) });
     }
     for (const [id, tag] of gps) {
-      let value = tag.value, printValue = enums[gpsTags[id]!]?.[Number(value)];
+      let value = tag.value, printValue = exifPrintConversions[gpsTags[id]!]?.[Number(value)];
       if ([2, 4, 20, 22].includes(id) && tag.numbers.length === 3) {
         const [degrees, minutes, seconds] = tag.numbers as [number, number, number];
         const ref = gps.get(id - 1)?.value;

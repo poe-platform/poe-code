@@ -129,6 +129,16 @@ export function* parseGantt(statements: readonly ScannedStatement[], budget: Mer
       }
     }
     let end = length === undefined ? ganttDate(rawEnd, dateFormat) : start === undefined ? undefined : start + length;
+    if (rawEnd.startsWith('until ')) {
+      end = Infinity;
+      for (const dependency of rawEnd.slice(6).split(' ').filter(Boolean)) {
+        yield;
+        budget.chargeWork(1);
+        const task = byId.get(dependency);
+        if (!task) throw new MermaidError('E_SYNTAX', 'Unknown Gantt dependency', { span: statement });
+        end = Math.min(end, task.start);
+      }
+    }
     if (start !== undefined && end !== undefined && length !== undefined && excludes.length) {
       for (let current = start; current < end; current += day) {
         yield;

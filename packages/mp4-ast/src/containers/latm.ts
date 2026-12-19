@@ -17,7 +17,13 @@ export function latmAst(): MediaAstPlugin {
         options?.filename ?? "input.latm", { ...options, formatName: "loas", formatLongName: "LOAS AudioSyncStream" });
       return { ...result,
         packetData: new Map(doc.tracks[0]!.samples.map(sample => [`${sample.offset}:${sample.size}`, sample.data])),
-        streams: result.streams.map(stream => ({ ...stream, codec_long_name: "AAC LATM (Advanced Audio Coding LATM syntax)" })),
+        // Raw LOAS declares no track ID, language, frame count or default stream.
+        streams: result.streams.map(stream => ({ ...stream,
+          codec_long_name: "AAC LATM (Advanced Audio Coding LATM syntax)",
+          id: undefined, tags: undefined, nb_frames: undefined,
+          nb_read_packets: String(doc.tracks[stream.index]!.samples.length),
+          nb_read_frames: String(doc.tracks[stream.index]!.samples.length),
+          disposition: { ...stream.disposition, default: 0 } })),
         frames: result.frames?.map(frame => ({ ...frame, nb_samples: 1024,
           duration: frame.pkt_duration!, duration_time: frame.pkt_duration_time! })) };
     },

@@ -25,6 +25,14 @@ it("preserves all 31 physical LOAS packets for probing and stream copy", () => {
   assert.equal(probe.streams[0]!.codec_name, "aac_latm");
   assert.equal(probe.streams[0]!.sample_rate, "48000");
   assert.equal(probe.streams[0]!.channels, 1);
+  const stream = probe.streams[0]!;
+  assert.equal(stream.profile, "LC");
+  assert.equal(stream.time_base, "1/28224000");
+  assert.equal(stream.id, undefined);
+  assert.equal(stream.tags, undefined);
+  assert.equal(stream.nb_frames, undefined);
+  assert.equal(stream.disposition.default, 0);
+  assert.equal(stream.nb_read_packets, "31");
   assert.equal(probe.packets!.length, 31);
   let offset = 0;
   for (const packet of probe.packets!) {

@@ -15563,13 +15563,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           if (["vibrato", "flanger", "compensationdelay", "aeval", "aemphasis", "asubboost", "virtualbass",
                             "deesser", "dynaudnorm", "compand"].includes(name!)) {
                             if (!formats || formats.includes("dblp")) formats = ["dblp"];
-                          } else if (["asoftclip", "aphaseshift", "afreqshift", "crystalizer", "speechnorm", "atilt"].includes(name!)) {
+                          } else if (["acontrast", "asoftclip", "aphaseshift", "afreqshift", "crystalizer", "speechnorm", "atilt"].includes(name!)) {
                             const compatible = (formats ?? ["fltp", "dblp"]).filter(format => format === "fltp" || format === "dblp");
                             if (compatible.length > 0) formats = compatible;
                           } else if (name === "dcshift") {
                             if (!formats || formats.includes("s32p")) formats = ["s32p"];
-                          } else if (name === "acontrast") {
-                            if (!formats || formats.includes("fltp")) formats = ["fltp"];
                           } else if (name === "volume") {
                             let precision = "float";
                             for (const [index, option] of argument.split(":").entries()) {
@@ -17431,14 +17429,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           }
                           contrast = Math.fround(value);
                         }
-                        filteredSampleFormat = "flt";
+                        const double = filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp";
+                        if (!double && filteredSampleFormat !== "fltp") filteredSampleFormat = "flt";
+                        panSampleFormat = filteredSampleFormat;
                         const amount = Math.fround(contrast / 750);
                         for (const channel of stretched) {
                           for (let i = 0; i < channel.length; i++) {
                             if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
-                            // Native PCM uses the float transfer, including intermediate rounding.
-                            const angle = Math.fround(channel[i]! * Math.PI / 2);
-                            channel[i] = Math.fround(Math.sin(Math.fround(angle + Math.fround(amount * Math.fround(Math.sin(angle * 4))))));
+                            if (double) {
+                              const angle = channel[i]! * Math.PI / 2;
+                              channel[i] = Math.sin(angle + amount * Math.sin(angle * 4));
+                            } else {
+                              // Native PCM uses the float transfer, including intermediate rounding.
+                              const angle = Math.fround(channel[i]! * Math.PI / 2);
+                              channel[i] = Math.fround(Math.sin(Math.fround(angle + Math.fround(amount * Math.fround(Math.sin(angle * 4))))));
+                            }
                           }
                         }
                       } else if (trimmed === "dcshift" || trimmed.startsWith("dcshift=")) {

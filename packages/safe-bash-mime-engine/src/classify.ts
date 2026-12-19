@@ -105,6 +105,10 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
         yield result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit${bytes[25] === 2 || bytes[25] === 6 ? "/color" : ""} ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
       }
     }
+    if (bytes.length >= 3 && bytes[0] === 80 && bytes[1]! >= 52 && bytes[1]! <= 54 && [32, 9, 12, 13, 10].includes(bytes[2]!)) {
+      const kind = ["bitmap", "greymap", "pixmap"][bytes[1]! - 52]!;
+      yield result(`Netpbm image data, rawbits, ${kind}`, `image/x-portable-${kind}`);
+    }
     if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) yield result("GIF image data", "image/gif");
     if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) yield result("JPEG image data", "image/jpeg");
     if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) yield result("WebP image data", "image/webp");

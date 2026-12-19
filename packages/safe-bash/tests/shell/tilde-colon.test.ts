@@ -10,6 +10,12 @@ const cases = [
   ["assignment colons", 'paths=~:~/bin; echo "$paths"', "/home/me:/home/me/bin\n"],
   ["protected home", String.raw`HOME='/home/a b*'; printf '<%s>\n' ~:~/bin`, "</home/a b*:~/bin>\n"],
   ["live home in repeated calls", 'f() { echo ~:~/bin; }; for HOME in /first /second; do f; done', "/first:~/bin\n/second:~/bin\n"],
+  ["live home in repeated assignments", 'for HOME in /first /second; do paths=~/bin:/opt/bin:~; echo "$paths"; done', "/first/bin:/opt/bin:/first\n/second/bin:/opt/bin:/second\n"],
+  ["later markers after unknown prefixes", 'paths=~unknown/bin:/opt/bin:~/bin:~missing:~; echo "$paths"', "~unknown/bin:/opt/bin:/home/me/bin:~missing:/home/me\n"],
+  ["markers after quoted continuations", 'paths=~"":~/bin:"~":~; echo "$paths"', "~:/home/me/bin:~:/home/me\n"],
+  ["literal assignment prefix", 'paths=/opt/bin:~/bin:~; echo "$paths"', "/opt/bin:/home/me/bin:/home/me\n"],
+  ["ordinary literal prefix", "echo /opt/bin:~/bin", "/opt/bin:~/bin\n"],
+  ["unset home before stack marker", 'unset HOME; paths=~:~0:~missing:~+; echo "$paths"', "~:/:~missing:/\n"],
 ] as const;
 
 for (const [name, source, stdout] of cases) {

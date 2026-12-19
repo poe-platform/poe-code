@@ -25,8 +25,12 @@ export function expandTildes(parts: readonly WordPart[], state: State, budget: B
     const part = parts[index]!;
     if (part.kind !== "text" || part.quoted || part.byteValue || !part.value.includes("~")) { result.push(part); continue; }
     let retained = 0;
-    for (let offset = 0; offset < part.value.length; offset++) {
-      if (offset % 1024 === 0) budget.cpuCheckpoint();
+    // The first candidate is lexical; assignments can also expand after colons.
+    for (let offset = index === 0 ? (assignmentStart ?? 0) : 0;
+      offset >= 0 && offset < part.value.length;
+      offset = assignmentStart === undefined ? -1 : part.value.indexOf(":~", offset)) {
+      budget.cpuCheckpoint();
+      if (part.value[offset] === ":") offset++;
       if (part.value[offset] !== "~") continue;
       const initial = index === 0 && offset === (assignmentStart ?? 0);
       if (!initial && !(assignmentStart !== undefined && offset > 0 && part.value[offset - 1] === ":")) continue;
@@ -45,6 +49,8 @@ export function expandTildes(parts: readonly WordPart[], state: State, budget: B
       retained = end;
       offset = end - 1;
     }
+    // Account for the final native search even when it found no further marker.
+    budget.cpuCheckpoint();
     if (retained === 0) result.push(part);
     else if (retained < part.value.length) result.push({ ...part, value: part.value.slice(retained) });
   }

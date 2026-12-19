@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, FsError } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandDefinition } from 'safe-bash-contracts';
 import { createQpdfCommand, preloadQpdfWasm } from './index.js';
@@ -55,6 +55,72 @@ test('QPDF rejects malformed input with a nonzero status', async () => {
   try {
     await writeFuseFile(fs, '/bad.pdf', new TextEncoder().encode('not a PDF'));
     assert.equal((await run(createQpdfCommand(), ['--check', '/bad.pdf'], fs)).exitCode, 2);
+  } finally { await fs.destroy(); }
+});
+
+for (const pages of [1, 160]) test(`QPDF emits complete ${pages}-page JSON with bounded stdout writes`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const context = { command: 'qpdf', fs, cwd: '/', env: {}, stdin: toByteSource(''),
+    stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } };
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    const copied = await run(createQpdfCommand(), ['/input.pdf', '--pages', '.', Array(pages).fill('1').join(','), '--', '/source.pdf'], fs);
+    assert.equal(copied.exitCode, 0, copied.stderr);
+    const source = await readFuseFile(fs, '/source.pdf');
+    const args = ['--json', '/source.pdf'];
+    const result = await createQpdfCommand().execute({ ...context, args, signal: AbortSignal.timeout(5000) });
+    assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    const complete = Buffer.concat(stdout);
+    const metadata = JSON.parse(complete.toString());
+    assert.equal(metadata.pages.length, pages);
+    for (const page of metadata.pages) {
+      assert.equal(metadata.qpdf[1]['obj:' + page.object].value['/Type'], '/Page');
+      assert.ok(page.contents.length > 0);
+    }
+    assert.ok(stdout.length <= 16, `QPDF used ${stdout.length} writes for ${complete.length} bytes`);
+    stdout.length = 0;
+    const limited = await createQpdfCommand({ limits: { maxOutputBytes: 1024 } }).execute({ ...context, args, signal: AbortSignal.timeout(5000) });
+    assert.equal(limited.exitCode, 1);
+    assert.match(Buffer.concat(stderr).toString(), /output limit exceeded/);
+    const reason = new FsError('EPIPE');
+    await assert.rejects(Promise.resolve(createQpdfCommand().execute({ ...context, args, signal: AbortSignal.timeout(5000),
+      stdout: { async write() { throw reason; } } })), error => error === reason);
+    stdout.length = 0;
+    stderr.length = 0;
+    const recovery = await createQpdfCommand().execute({ ...context, args, signal: AbortSignal.timeout(5000) });
+    assert.equal(recovery.exitCode, 0);
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    assert.deepEqual(Buffer.concat(stdout), complete);
+    assert.deepEqual(await readFuseFile(fs, '/source.pdf'), source);
+  } finally { await fs.destroy(); }
+});
+
+test('QPDF flushes complete binary stdout and recovers after a failed input', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const context = { command: 'qpdf', fs, cwd: '/', env: {}, stdin: toByteSource(''),
+    stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } };
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    const version = await run(createQpdfCommand(), ['--version'], fs);
+    assert.equal(version.exitCode, 0);
+    assert.equal(version.stderr, '');
+    assert.equal(version.stdout, 'qpdf version 12.4.3\nRun qpdf --copyright to see copyright and license information.\n');
+    const file = await run(createQpdfCommand(), ['--deterministic-id', '/input.pdf', '/output.pdf'], fs);
+    assert.equal(file.exitCode, 0, file.stderr);
+    const missing = await createQpdfCommand().execute({ ...context, args: ['--json', '/missing.pdf'], signal: AbortSignal.timeout(5000) });
+    assert.equal(missing.exitCode, 2);
+    assert.match(Buffer.concat(stderr).toString(), /No such file/);
+    assert.equal(Buffer.concat(stdout).length, 0);
+    stderr.length = 0;
+    const piped = await createQpdfCommand().execute({ ...context, args: ['--deterministic-id', '/input.pdf', '-'], signal: AbortSignal.timeout(5000) });
+    assert.equal(piped.exitCode, 0, Buffer.concat(stderr).toString());
+    assert.equal(Buffer.concat(stderr).toString(), '');
+    assert.deepEqual(Buffer.concat(stdout), Buffer.from(await readFuseFile(fs, '/output.pdf')));
   } finally { await fs.destroy(); }
 });
 

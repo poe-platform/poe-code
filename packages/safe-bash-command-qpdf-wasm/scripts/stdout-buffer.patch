@@ -1,0 +1,12 @@
+--- a/qpdf/qpdf.cc
++++ b/qpdf/qpdf.cc
+@@ -29,7 +29,8 @@
+ realmain(int argc, char* argv[])
+ {
+     whoami = QUtil::getWhoami(argv[0]);
+-    QUtil::setLineBuf(stdout);
++    static char stdout_buffer[65536];
++    setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
+ 
+     QPDFJob j;
+     try {

@@ -58,7 +58,7 @@ for (const [interlace, fieldOrder] of [["p", "progressive"], ["t", "tt"], ["b", 
   });
 }
 
-for (const rate of ["", " F0:0", " Fbad", " F25:1"]) {
+for (const rate of ["", " F0:0", " F0:1001", " F30000:0", " F0:2", " F30:0", " F-1:2", " F30:-1", " Fbad", " F25:1"]) {
   it(`uses 25 fps for Y4M rate ${rate || "omitted"}`, () => {
     const bytes = concatBytes([encodeUtf8(`YUV4MPEG2 W2 H2${rate} C420jpeg\nFRAME\n`), samples]);
     const doc = parseY4m(bytes);

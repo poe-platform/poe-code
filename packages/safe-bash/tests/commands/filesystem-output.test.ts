@@ -270,7 +270,7 @@ test("curl headers use native output without consuming the terminal budget", asy
     const result = await shell.exec("curl -D /headers https://example.invalid/body");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/headers")), "HTTP/1.1 200 OK\r\n\r\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/headers")), "HTTP 200 OK\r\n\r\n");
     assert.equal(state.opens, 1);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }

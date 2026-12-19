@@ -134,15 +134,17 @@ export function compandAudio(
         offset = db - segment.x;
       gains[c] = 10 ** ((gain + segment.y + offset * (segment.a * offset + segment.b)) / 20);
     }
+    // compand.c casts each emission to signed PCM32 without rounding. Keep
+    // envelope/gain state floating and leave clipping to the effect pipeline.
     if (i >= delay)
       for (let c = 0; c < output.length; c++)
         output[c]![i - delay] =
-          pcm.channels[c]![i - delay]! * gains[envelopes.length === 1 ? 0 : c]!;
+          Math.trunc(pcm.channels[c]![i - delay]! * gains[envelopes.length === 1 ? 0 : c]! * 2 ** 31) / 2 ** 31;
   }
   for (let c = 0; c < output.length; c++)
     for (let i = Math.max(0, length - delay); i < length; i++) {
       if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
-      output[c]![i] = pcm.channels[c]![i]! * gains[envelopes.length === 1 ? 0 : c]!;
+      output[c]![i] = Math.trunc(pcm.channels[c]![i]! * gains[envelopes.length === 1 ? 0 : c]! * 2 ** 31) / 2 ** 31;
     }
   signal?.throwIfAborted();
   charge(0);

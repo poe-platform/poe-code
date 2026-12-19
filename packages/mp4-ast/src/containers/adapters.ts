@@ -731,6 +731,7 @@ export function parseWav(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   const bytesPerFrame = formatTag === 0x45 ? bitsPerSample / 8 : formatTag === 32 ? channels / 2 : Math.max(1, bitsPerSample ? channels * (bitsPerSample >>> 3) : header.blockAlign);
   const totalPcmSamples = header.dataChunks
     ? chunks.reduce((sum, chunk) => sum + wavFrames({ ...header, dataSize: chunk.size }), 0) : wavFrames(header);
+  if (!compressed) (options.budget ?? new MediaBudgetTracker(options.limits)).checkDuration(totalPcmSamples / sampleRate);
   let decodedAudio: MediaAudioData | undefined;
   if (options.decodeAudio !== false && (formatTag === 85 || formatTag === 255)) {
     decodedAudio = decodeCompressedWav(bytes, header);

@@ -150,3 +150,31 @@ it("applies opacity only to timeline-enabled frames while retaining frame histor
   assert.deepEqual(await run("tblend=all_mode=difference:all_opacity=0.5:enable='eq(n,2)'"),
     planes([[120, 180, 60], [60, 90, 30], [80, 140, 190]]));
 });
+
+// FFmpeg n7.0.2 blend_modes.c/vf_blend.c scalar float results, before integer conversion.
+for (const [mode, amount, previous, current, expected] of [
+  ["normal", 0.1, 41, 1, 36],
+  ["normal", 0.3, 90, 0, 63],
+  ["normal", 0.7, 1, 11, 8],
+  ["addition", 0.7, 90, 0, 63],
+  ["average", 0.7, 180, 0, 63],
+  ["difference", 0.7, 90, 0, 63],
+  ["normal", 0.5, 90, 0, 45],
+  ["difference", 0.5, 90, 0, 45]
+] as const) {
+  for (const component of ["all", "c0", "c1", "c2"]) {
+    it(`uses native float arithmetic for ${mode} ${component}_opacity=${amount}`, async () => {
+      const source = planes([[previous, previous, previous], [current, current, current]]);
+      const options = component === "all" ? `all_mode=${mode}:all_opacity=${amount}`
+        : `${component}_mode=${mode}:${component}_opacity=${amount}`;
+      const output = [0, 1, 2].map(plane => component === "all" || component === `c${plane}` ? expected : current);
+      assert.deepEqual(await run(`tblend=${options}`, source, "yuv444p", false, "yuv444p"), planes([output]));
+    });
+  }
+}
+
+it("keeps tblend expressions in double precision independently of opacity", async () => {
+  const source = planes([[90, 90, 90], [0, 0, 0]]);
+  assert.deepEqual(await run("tblend=all_mode=normal:all_opacity=0.3:c1_expr='A*0.3+B*(1-0.3)'",
+    source, "yuv444p", false, "yuv444p"), planes([[63, 62, 63]]));
+});

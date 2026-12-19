@@ -6799,7 +6799,7 @@ async function applyVideoFilterChain(
           const component = useNative ? (offset < lumaSize ? 0 : offset < lumaSize + chromaSize ? 1 : 2) : [2, 0, 1, 3][offset % 4]!;
           const mode = modes[component]!;
           const expression = expressions[component];
-          const amount = opacity[component]!;
+          const amount = Math.fround(opacity[component]!);
           if (([6, 13].includes(mode) || fractionalOpacity || hasExpressions) && !useNative && offset % 4 === 3 && packedAlpha) {
             // swscale rounds packed alpha when converting to planar GBR for tblend.
             first = Math.min(255, Math.round(first * 257 / 256));
@@ -6808,8 +6808,9 @@ async function applyVideoFilterChain(
           const maximum = sampleBytes === 1 ? 255 : native!.format === 68 ? 1023 : 65535;
           const calculated = mode === 13 ? Math.floor(first * second / maximum) : mode === 0 ? first : mode === 1 ? Math.min(maximum, first + second) : mode === 3 ? Math.floor((first + second) / 2) :
             !useNative && offset % 4 === 3 && !hasAlpha ? 255 : Math.abs(first - second);
-          let value = mode === 0 ? first * amount + second * (1 - amount)
-            : first + (calculated - first) * amount;
+          // Native blend kernels round each opacity operation to float before integer conversion.
+          let value = mode === 0 ? Math.fround(Math.fround(first * amount) + Math.fround(second * Math.fround(1 - amount)))
+            : Math.fround(first + Math.fround((calculated - first) * amount));
           if (expression !== undefined) {
             const pixel = useNative ? (offset - (component === 0 ? 0 : lumaSize + (component - 1) * chromaSize)) / sampleBytes : Math.floor(offset / 4);
             variables.W = useNative && component > 0 ? chromaWidth : frame.width;

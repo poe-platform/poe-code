@@ -1,0 +1,83 @@
+[
+  {
+    "name": "pgm/1/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pgm"
+    ],
+    "inputHex": "50350a3420320a3235350a00070e151c232a31",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "gray"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "gray"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pgm/1/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pgm"
+    ],
+    "inputHex": "50350a3420320a36353533350a000004c109820e43130417c51c862147",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "gray16le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "gray16le"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "pbm/1/1/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.pbm"
+    ],
+    "inputHex": "50340a3420320a50a0",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "monow"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "monow"
+        }
+      ],
+      "stream_groups": []
+    }
+  }
+]

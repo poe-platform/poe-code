@@ -2469,6 +2469,7 @@ export function image2Ast(): MediaAstPlugin {
             : { 1: "gray", 3: "rgb24", 4: "rgba" };
           pixFmt = formats[img.channels] ?? pixFmt;
         }
+        if (img.format === "pgm" && "depth" in img) pixFmt = img.depth === "ushort" ? "gray16le" : "gray";
         if (img.format === "pbm") pixFmt = "monow";
         if (img.format === "qoi") pixFmt = bytes[12] === 4 ? "rgba" : "rgb24";
         if (img.format === "pam" && "hasAlpha" in img) pixFmt = img.hasAlpha ? "rgba" : "rgb24";

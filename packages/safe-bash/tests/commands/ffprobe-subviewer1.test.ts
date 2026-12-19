@@ -5,7 +5,7 @@ import { createFfprobeCommand } from "../../src/commands/ffprobe/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 // FFmpeg's SubViewer v1 demuxer identifies AV_CODEC_ID_SUBVIEWER1.
-test("bundled ffprobe identifies SubViewer v1 for files and chunked stdin", async t => {
+test("bundled ffprobe identifies SubViewer v1 and preserves packet seconds for files and chunked stdin", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const bytes = new TextEncoder().encode([
@@ -17,8 +17,8 @@ test("bundled ffprobe identifies SubViewer v1 for files and chunked stdin", asyn
     for (const format of [[], ["-f", "subviewer1"]]) {
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", args: ["-v", "error", ...format, "-show_entries",
-          "stream=codec_name,codec_type,time_base:format=format_name", "-of", "json", input],
+        command: "ffprobe", args: ["-v", "error", ...format, "-show_packets", "-show_entries",
+          "stream=codec_name,codec_type,time_base:format=format_name:packet=pts,dts,duration,pts_time,duration_time", "-of", "json", input],
         fs, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {
           assert.equal(input, "pipe:0", "file input must not consume stdin");
@@ -31,6 +31,10 @@ test("bundled ffprobe identifies SubViewer v1 for files and chunked stdin", asyn
       assert.equal(stderr, "");
       assert.deepEqual(JSON.parse(stdout), {
         programs: [], stream_groups: [],
+        packets: [
+          { pts: 1, dts: 1, duration: 2, pts_time: "1.000000", duration_time: "2.000000" },
+          { pts: 3, dts: 3, duration: 2, pts_time: "3.000000", duration_time: "2.000000" }
+        ],
         streams: [{ codec_name: "subviewer1", codec_type: "subtitle", time_base: "1/1" }],
         format: { format_name: "subviewer1" }
       });

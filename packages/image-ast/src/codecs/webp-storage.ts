@@ -55,7 +55,7 @@ export async function* encodeWebpFromStorage(
         if (at % 65536 === 0) await defaultRuntime.yieldTurn(signal);
       }
       signal.throwIfAborted();
-      frames.push(encodeLossyWebp({ width: image.width, height, data }, { filterSharpness: options.filterSharpness ?? 0, filterType: options.filterType ?? 1, filterStrength: options.filterStrength ?? 60, smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
+      frames.push(encodeLossyWebp({ width: image.width, height, data }, { filterSharpness: options.filterSharpness ?? 0, filterType: options.filterType ?? 1, filterStrength: options.filterStrength ?? 60, preprocessing: options.preprocessing ?? 0, smartSubsample: options.smartSubsample ?? false, alphaCompression: options.alphaCompression ?? 1, alphaQuality: options.alphaQuality ?? 100, quality: options.quality ?? 80, effort: options.effort ?? 4 }));
       delays.push(typeof options.delay === "number" ? options.delay : options.delay?.[frame] ?? await image.storedDelay?.at(frame, { signal }) ?? image.delay?.[frame] ?? 0);
     }
     const bytes = assembleLossyWebp(image, frames, height, delays, options);

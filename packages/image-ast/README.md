@@ -38,6 +38,7 @@ try {
 | Encode an image                | Output-format methods such as `.png()`                 |
 
 Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, FITS, and DDS.
+Lossy WebP accepts `preprocessing: 2` for deterministic color-conversion dithering (default 0); bit 4 selects sharp YUV conversion, which takes precedence over dithering.
 Lossy WebP accepts `filterStrength` (0–100, default 60); use 0 to disable deblocking.
 Lossy WebP accepts `filterType`: 0 selects simple luma filtering; 1 (the default) selects normal luma and chroma filtering.
 Lossy WebP accepts `filterSharpness` (0–7, default 0) to preserve sharper edges during deblocking.

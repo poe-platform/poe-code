@@ -1,6 +1,7 @@
 // Adapted from @stacksjs/ts-webp 0.1.7 (MIT) and libwebp. See ../../../LICENSE.webp.
 import type { WebpImageData } from '@stacksjs/ts-webp';
 import { sharpRgbToYuv420 } from './sharp-yuv.js';
+import { createDither } from './dither.js';
 import { BoolEncoder } from './bool-encoder.js';
 import { fwht4x4 } from './fdct.js';
 import { idct4x4Add, iwht4x4 } from './idct.js';
@@ -19,6 +20,7 @@ export interface VP8EncodeOptions {
     filterType?: 0 | 1;
     filterStrength?: number;
     smartSubsample?: boolean;
+    dithering?: number;
 }
 export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, probabilities = DEFAULT_COEF_PROBS): Uint8Array {
     const { width, height, data } = image;
@@ -49,7 +51,8 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const Y = new Uint8Array(ySize);
     const U = new Uint8Array(uvSize);
     const V = new Uint8Array(uvSize);
-    (options.smartSubsample ? sharpRgbToYuv420 : rgbToYuv420)(data, width, height, mbW * 16, mbH * 16, Y, U, V);
+    if (options.smartSubsample) sharpRgbToYuv420(data, width, height, mbW * 16, mbH * 16, Y, U, V);
+    else rgbToYuv420(data, width, height, mbW * 16, mbH * 16, Y, U, V, options.dithering ?? 0);
     const Yrec = new Uint8Array(ySize);
     const Urec = new Uint8Array(uvSize);
     const Vrec = new Uint8Array(uvSize);
@@ -228,16 +231,28 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     }
     return out;
 }
-function rgbToYuv420(rgba: Uint8Array, width: number, height: number, paddedW: number, paddedH: number, Y: Uint8Array, U: Uint8Array, V: Uint8Array): void {
+function rgbToYuv420(rgba: Uint8Array, width: number, height: number, paddedW: number, paddedH: number, Y: Uint8Array, U: Uint8Array, V: Uint8Array, dithering: number): void {
+    const random = dithering > 0 ? createDither(dithering) : undefined;
     for (let y = 0; y < paddedH; y++) {
         const sy = y < height ? y : height - 1;
         for (let x = 0; x < paddedW; x++) {
             const sx = x < width ? x : width - 1;
+            // Replicate converted borders; padding must not consume random values.
+            if (x >= width || y >= height) {
+                Y[y * paddedW + x] = Y[sy * paddedW + sx]!;
+                if ((y & 1) === 0 && (x & 1) === 0) {
+                    const at = (y >> 1) * (paddedW >> 1) + (x >> 1);
+                    const source = (sy >> 1) * (paddedW >> 1) + (sx >> 1);
+                    U[at] = U[source]!;
+                    V[at] = V[source]!;
+                }
+                continue;
+            }
             const o = (sy * width + sx) * 4;
             const r = rgba[o]!;
             const g = rgba[o + 1]!;
             const b = rgba[o + 2]!;
-            const yv = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
+            const yv = ((66 * r + 129 * g + 25 * b + (random?.() ?? 128)) >> 8) + 16;
             Y[y * paddedW + x]! = yv < 0 ? 0 : yv > 255 ? 255 : yv;
             if ((y & 1) === 0 && (x & 1) === 0) {
                 // Extend the final chroma block into padding, not its last RGB pixel.
@@ -252,8 +267,8 @@ function rgbToYuv420(rgba: Uint8Array, width: number, height: number, paddedW: n
                 const avgR = (rgba[topLeft]! + rgba[topRight]! + rgba[bottomLeft]! + rgba[bottomRight]!) / 4;
                 const avgG = (rgba[topLeft + 1]! + rgba[topRight + 1]! + rgba[bottomLeft + 1]! + rgba[bottomRight + 1]!) / 4;
                 const avgB = (rgba[topLeft + 2]! + rgba[topRight + 2]! + rgba[bottomLeft + 2]! + rgba[bottomRight + 2]!) / 4;
-                const uv = ((-38 * avgR - 74 * avgG + 112 * avgB + 128) >> 8) + 128;
-                const vv = ((112 * avgR - 94 * avgG - 18 * avgB + 128) >> 8) + 128;
+                const uv = ((-38 * avgR - 74 * avgG + 112 * avgB + (random?.() ?? 128)) >> 8) + 128;
+                const vv = ((112 * avgR - 94 * avgG - 18 * avgB + (random?.() ?? 128)) >> 8) + 128;
                 U[(y >> 1) * (paddedW >> 1) + (x >> 1)]! = uv < 0 ? 0 : uv > 255 ? 255 : uv;
                 V[(y >> 1) * (paddedW >> 1) + (x >> 1)]! = vv < 0 ? 0 : vv > 255 ? 255 : vv;
             }

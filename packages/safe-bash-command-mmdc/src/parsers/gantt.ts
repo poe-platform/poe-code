@@ -20,7 +20,7 @@ function duration(raw: string, start: number | undefined): number | undefined {
   }
   const unit = units[name];
   if (!unit) return undefined;
-  const value = count * unit;
+  const value = name === 'w' ? Math.round(count * 7) * day : name === 'd' ? Math.round(count) * day : count * unit;
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 

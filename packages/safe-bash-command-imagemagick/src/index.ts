@@ -642,7 +642,7 @@ function parseMagickSketchGeometry(raw: string): { width?: number; height?: numb
     return { width, height, x };
 }
 
-function parseDelay(value: string, ticksPerSecond = 100, current?: number): { milliseconds: number; ticksPerSecond: number; delayTicks: number } {
+function parseDelay(value: string, ticksPerSecond = 100, currentTicks?: number): { milliseconds: number; ticksPerSecond: number; delayTicks: number } {
   const geometry = [...value].filter(character => !"%!^<>@()#".includes(character)).join("");
   const fields: string[] = [];
   let start = 0;
@@ -669,11 +669,10 @@ function parseDelay(value: string, ticksPerSecond = 100, current?: number): { mi
   // A pair of signed offsets has no duration; a single signed number still does.
   let next = parts.length === 1 && fields.length > 1 && "+-".includes(geometry.trimStart().charAt(0))
     ? 0 : Math.round(Number(delay));
-  if (current !== undefined) {
-    const previous = Math.round(current * ticksPerSecond / 1000);
-    if (value.includes(">")) next = Math.min(previous, next);
+  if (currentTicks !== undefined) {
+    if (value.includes(">")) next = Math.min(currentTicks, next);
     // Native SetImageProperty uses sigma (zero when omitted) for the '<' assignment.
-    else if (value.includes("<")) next = previous < next ? Math.round(Number(ticks ?? 0)) : previous;
+    else if (value.includes("<")) next = currentTicks < next ? Math.round(Number(ticks ?? 0)) : currentTicks;
   }
   if (ticks) ticksPerSecond = Math.round(Number(ticks)) || 1;
   return { milliseconds: Math.floor(next * 1000 / ticksPerSecond), ticksPerSecond, delayTicks: next };
@@ -15401,7 +15400,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
                 const expanded = yield* formatMagickPropertyStringSteps(value, image, () => image, { ...(image as MagickImage)[magickInput], listIndex: sceneIdx++, optionProperties: state.optionProperties });
                 const source = (image as MagickImage)[magickInput];
-                const delay = parseDelay(expanded, source?.ticksPerSecond ?? image.ticksPerSecond, image.delay?.[source?.sceneIdx ?? 0] ?? 0);
+                const ticksPerSecond = source?.ticksPerSecond ?? image.ticksPerSecond ?? 100;
+                const currentTicks = source?.delayTicks ?? image.delayTicks ?? Math.round((image.delay?.[source?.sceneIdx ?? 0] ?? 0) * ticksPerSecond / 1000);
+                const delay = parseDelay(expanded, ticksPerSecond, currentTicks);
                 delay.milliseconds ||= 0;
                 return { ...image, ticksPerSecond: delay.ticksPerSecond, delayTicks: delay.delayTicks, [magickInput]: { ...source, ticksPerSecond: delay.ticksPerSecond, delayTicks: delay.delayTicks },
                     delay: Array(image.delay?.length ?? 1).fill(delay.milliseconds) };
@@ -19339,8 +19340,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const image = (await stack.get(sceneIdx))!;
                     const expanded = await formatRetainedIdentify(value, image, { ...image[magickInput], listIndex: sceneIdx, optionProperties }, async () => ({ image, storage: backend.storage }), signal);
                     const source = image[magickInput], scene = source?.sceneIdx ?? 0;
-                    const current = await image.storedDelay?.at(scene, { signal }) ?? image.delay?.[scene] ?? 0;
-                    const delay = parseDelay(expanded, source?.ticksPerSecond ?? image.ticksPerSecond, current);
+                    const ticksPerSecond = source?.ticksPerSecond ?? image.ticksPerSecond ?? 100;
+                    const currentTicks = source?.delayTicks ?? image.delayTicks ?? Math.round((await image.storedDelay?.at(scene, { signal }) ?? image.delay?.[scene] ?? 0) * ticksPerSecond / 1000);
+                    const delay = parseDelay(expanded, ticksPerSecond, currentTicks);
                     delay.milliseconds ||= 0;
                     await stack.set(sceneIdx, {
                         ...image, ticksPerSecond: delay.ticksPerSecond, delayTicks: delay.delayTicks, [magickInput]: { ...image[magickInput], ticksPerSecond: delay.ticksPerSecond, delayTicks: delay.delayTicks },

@@ -4367,6 +4367,7 @@ async function applyVideoFilterChain(
           if (!(Math.abs(parseFilterExpression(enable, `${name} enable`, variables, undefined, registers)) >= 0.5)) return f;
         }
         budget.checkCpu();
+        budget.allocateMemory(f.data.byteLength);
         const image = makeRgbaImg(f.width, f.height, f.data);
         const steps = name === "hflip" ? flopImageSteps(image) : flipImageSteps(image);
         let step = steps.next();
@@ -4380,6 +4381,7 @@ async function applyVideoFilterChain(
         const native = f.native;
         if (native?.rgba === f.data && native.width === f.width && native.height === f.height &&
             [0, 4, 5, 12, 13, 14, 29, 30, 33, 34, 45, 49, 62, 68, 104].includes(native.format)) {
+          budget.allocateMemory(native.pixels.byteLength);
           const pixels = new Uint8Array(native.pixels);
           const sampleBytes = native.format === 104 ? 8 : native.format === 34 ? 6 : [29, 30, 45, 49, 62, 68].includes(native.format) ? 2 : 1;
           const chromaWidth = Math.ceil(f.width / ([5, 14, 49, 68].includes(native.format) ? 1 : 2));
@@ -10353,6 +10355,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     runtimeIdentity: commandRuntimeIdentity,
     description: "Multimedia converter, merger, and stream processor powered by pluggable ASTs",
     async execute(context: CommandContext) {
+      const reservations: (() => void)[] = [];
+      let reservedBytes = 0;
       let parentFailure: { reason: unknown } | undefined;
       const budget = new class extends MediaBudgetTracker {
         override checkCpu(): void {
@@ -10360,6 +10364,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           try { context.checkBudget?.(); }
           catch (reason) { parentFailure = { reason }; throw reason; }
           super.checkCpu();
+        }
+        override allocateMemory(bytes: number): void {
+          if (parentFailure) throw parentFailure.reason;
+          super.allocateMemory(bytes);
+          if (!context.memoryBudget) return;
+          const required = this.getStats().currentMemoryBytes;
+          if (required <= reservedBytes) return;
+          try {
+            reservations.push(context.memoryBudget.reserve(required - reservedBytes));
+            // Retain the admitted peak until execution ends, reusing capacity
+            // when filter scratch is released by the local tracker.
+            reservedBytes = required;
+          } catch (reason) {
+            super.releaseMemory(bytes);
+            parentFailure = { reason };
+            throw reason;
+          }
         }
       }(options.limits);
       const rethrowExecutionError = (error: unknown): void => {
@@ -22983,7 +23004,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       } catch (error) {
         if (parentFailure) throw parentFailure.reason;
         throw error;
-      } finally { readSource.dispose(); }
+      } finally {
+        try { readSource.dispose(); }
+        finally { while (reservations.length) reservations.pop()!(); }
+      }
     }
   };
 }

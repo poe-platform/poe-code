@@ -5604,7 +5604,7 @@ async function applyVideoFilterChain(
         if (key !== "pix_fmts") throw new Error(`format: unsupported option ${part}`);
         const values = (separator < 0 ? part : part.slice(separator + 1)).trim().split("|");
         for (const value of values) {
-          if (!["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgb48be", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuva444p"].includes(value)) {
+          if (!["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"].includes(value)) {
             throw new Error(`format: unsupported pixel format ${value}`);
           }
         }
@@ -5622,7 +5622,7 @@ async function applyVideoFilterChain(
             budget.checkCpu();
             return converted;
           }, signal);
-        } else if (!["gray", "gray8", "ya8", "gray16be", "gray16le"].includes(pixelFormat)) {
+        } else if (pixelFormat !== previousPixelFormat && !["gray", "gray8", "ya8", "gray16be", "gray16le"].includes(pixelFormat)) {
           current = current.map(({ native: _native, ...frame }) => frame);
         }
         if (pixelFormat === "monob" && previousPixelFormat !== "monob") {

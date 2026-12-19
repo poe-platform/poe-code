@@ -757,6 +757,7 @@ interface MagickState {
   stroke: RgbaColor;
   strokeWidth: number;
   antialias?: boolean;
+  render?: boolean;
   borderColor: RgbaColor;
   matteColor: RgbaColor;
   kerning: number;
@@ -7804,7 +7805,7 @@ function* applyMagickDrawingSteps(im: RgbaImage, drawSpec: string, state: Magick
     let clip: RgbaImage | undefined;
     const canvases: { name: string; image: RgbaImage; clip: RgbaImage | undefined }[] = [];
     for (const step of magickDrawSteps(im, drawSpec, state)) {
-        if (!step) { yield; continue; }
+        if (!step || state.render === false) { yield; continue; }
         if (step.kind === "pattern-start") {
             canvases.push({ name: step.name, image: im, clip });
             clip = undefined;
@@ -7882,7 +7883,7 @@ async function applyStoredMagickDrawing(image: StoredRgbaImage, drawing: string,
     let clip: StoredRgbaImage | undefined;
     const canvases: { name: string; image: StoredRgbaImage; clip: StoredRgbaImage | undefined }[] = [];
     for (const step of magickDrawSteps(image, drawing, settings)) {
-        if (!step) { await yieldTurn(signal); continue; }
+        if (!step || settings.render === false) { await yieldTurn(signal); continue; }
         if (step.kind === "pattern-start") {
             canvases.push({ name: step.name, image: image, clip });
             clip = undefined;
@@ -14466,6 +14467,9 @@ if (t === "-intent" || t === "+intent") {
         else if (t === "+undercolor" || t === "+box") {
             delete state.undercolor;
         }
+        else if (t === "-render" || t === "+render") {
+            state.render = t === "+render";
+        }
         else if (t === "-antialias" || t === "+antialias") {
             state.antialias = t === "-antialias";
         }
@@ -17465,7 +17469,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const hasExplicitOffset = hasAnnotationOffset(offsetOrText);
             const offset = hasExplicitOffset ? offsetOrText : "+0+0";
             const text = hasExplicitOffset ? (tokens[++i] ?? "") : offsetOrText;
-            stack = yield* mapMagickImagesSteps(stack, function* (im) {
+            if (state.render !== false) stack = yield* mapMagickImagesSteps(stack, function* (im) {
                 return (yield* applyMagickRasterSteps({ ...im, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(im, offset, text, state, state.font === undefined ? undefined : files.get(state.font), signal), signal));
             });
         }
@@ -20850,7 +20854,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         } else if (!operandsOnly && token === "-annotate") {
             const offsetOrText = tokens[++i] ?? "+0+0", explicit = hasAnnotationOffset(offsetOrText);
             const offset = explicit ? offsetOrText : "+0+0", text = explicit ? (tokens[++i] ?? "") : offsetOrText, settings = { ...state };
-            steps.push(async (image, backend) => image ? transformStoredMagickRaster({ ...image, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(image, offset, text, settings, await readStoredAnnotationFont(settings.font, backend, signal), signal), signal) : undefined);
+            if (settings.render !== false) steps.push(async (image, backend) => image ? transformStoredMagickRaster({ ...image, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(image, offset, text, settings, await readStoredAnnotationFont(settings.font, backend, signal), signal), signal) : undefined);
         } else if (!operandsOnly && token === "-fx") {
             const expression = tokens[++i] ?? "u", channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true, k: true }, virtualPixel = state.virtualPixel, background = state.background, interpolation = state.interpolation;
             stackStep(async (stack, backend) => {
@@ -22581,7 +22585,7 @@ const flagsWithoutArgs = new Set([
     "+affine", "-transform", "+word-break",
     "-matte", "+matte",
     "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
-    "-enhance", "-antialias", "+antialias", "+stroke",
+    "-enhance", "-antialias", "+antialias", "+stroke", "-render", "+render",
     "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
     "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",
     "-auto-level", "-auto-gamma", "-white-balance", "-normalize", "-equalize", "-monochrome", "+monochrome", "-strip", "-unique-colors", "-sort-pixels",
@@ -24637,6 +24641,9 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
                 return { exitCode: 1, stdout: "", stderr: `montage: invalid argument '${value}' for -scenes\n` };
             // Scene settings do not change already loaded inputs or completed page numbering.
         }
+        else if (t === "-render" || t === "+render") {
+            state.render = t === "+render";
+        }
         else if (t === "-density" || t === "+density") {
             if (t === "-density" && argv[i + 1] === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -density\n" };
             try { i = applyMagickReadSetting(argv, state, i)!; }
@@ -24713,7 +24720,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (geometry === undefined || text === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -annotate\n" };
             try { validateMagickTransformGeometry(geometry, t); }
             catch (error) { return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` }; }
-            queuedTransforms.push({ kind: "annotate", geometry, text, state: { ...state, gravity: inputGravity } });
+            if (state.render !== false) queuedTransforms.push({ kind: "annotate", geometry, text, state: { ...state, gravity: inputGravity } });
         }
         else if (t === "-extent") {
             const geometry = argv[++i];

@@ -1,0 +1,102 @@
+[
+  {
+    "size": [
+      7,
+      5
+    ],
+    "args": [
+      "/in.pam",
+      "+render",
+      "-fill",
+      "red",
+      "-draw",
+      "rectangle 1,1 3,2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h",
+      "info:/out.meta"
+    ],
+    "input": "50370a574944544820370a48454947485420350a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a02db005b044fffff403c1086361effff7d9d20b167edffffbafe30dc99bcfffff85f4107cb8bffff35c05132fd5affff7321615d2f29ffff295643f241feffff66b7541d73cdffffa4186448a59cffffe1797473d76bffff1eda849e093affff5c3b94c93b09ffff999ca4f46cd8ffff4fd187897fadffff8d3297b4b17cffffca93a7dfe34bffff07f4b80a151affff4555c83546e9ffff82b6d86078b8ffffc017e88baa87ffff764ccb20bd5cffffb3addb4bef2bfffff10eeb7620faffff2e6ffba152c9ffff6bd00bcc8498ffffa9311bf7b667ffffe6922c22e836ffff9cc70eb7fb0bffffda281ee22cdaffff17892f0d5ea9ffff54ea3f389078ffff924b4f63c247ffffcfac5f8ef416ffff0d0d6fb925e5ffff",
+    "hash": "167de576ad24dd2c73e8556d797e9b27fe310f73db59f2ca24384b0339833102"
+  },
+  {
+    "size": [
+      7,
+      5
+    ],
+    "args": [
+      "/in.pam",
+      "-render",
+      "-fill",
+      "red",
+      "-draw",
+      "rectangle 1,1 3,2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h",
+      "info:/out.meta"
+    ],
+    "input": "50370a574944544820370a48454947485420350a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a02db005b044fffff403c1086361effff7d9d20b167edffffbafe30dc99bcfffff85f4107cb8bffff35c05132fd5affff7321615d2f29ffff295643f241feffff66b7541d73cdffffa4186448a59cffffe1797473d76bffff1eda849e093affff5c3b94c93b09ffff999ca4f46cd8ffff4fd187897fadffff8d3297b4b17cffffca93a7dfe34bffff07f4b80a151affff4555c83546e9ffff82b6d86078b8ffffc017e88baa87ffff764ccb20bd5cffffb3addb4bef2bfffff10eeb7620faffff2e6ffba152c9ffff6bd00bcc8498ffffa9311bf7b667ffffe6922c22e836ffff9cc70eb7fb0bffffda281ee22cdaffff17892f0d5ea9ffff54ea3f389078ffff924b4f63c247ffffcfac5f8ef416ffff0d0d6fb925e5ffff",
+    "hash": "caa2484160334855f996e285e2f9bbe43cb2e9c47dc3505c71e5c2a3bf0e69c9"
+  },
+  {
+    "size": [
+      17,
+      13
+    ],
+    "args": [
+      "/in.pam",
+      "+render",
+      "-fill",
+      "red",
+      "-draw",
+      "rectangle 1,1 3,2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h",
+      "info:/out.meta"
+    ],
+    "input": "50370a57494454482031370a4845494748542031330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a02db005b044fffff403c1086361effff7d9d20b167edffffbafe30dc99bcfffff85f4107cb8bffff35c05132fd5affff7321615d2f29ffffb082718860f8ffffede381b392c7ffff2b4491dec496ffff68a5a209f665ffffa606b2342834ffffe367c25f5a03ffff20c8d28a8bd2ffff5e29e2b5bda1ffff9b8af2e0ef70ffffd8eb030b213fffff295643f241feffff66b7541d73cdffffa4186448a59cffffe1797473d76bffff1eda849e093affff5c3b94c93b09ffff999ca4f46cd8ffffd6fdb51f9ea7ffff145ec54ad076ffff51bfd5750245ffff8f20e5a03414ffffcc81f5cb65e3ffff09e205f697b2ffff47431621c981ffff84a4264cfb50ffffc20536772d1fffffff6646a25eeeffff4fd187897fadffff8d3297b4b17cffffca93a7dfe34bffff07f4b80a151affff4555c83546e9ffff82b6d86078b8ffffc017e88baa87fffffd78f8b6dc56ffff3ad908e10e25ffff783a190c3ff4ffffb59b293771c3fffff2fc3962a392ffff305d498dd561ffff6dbe59b80730ffffab1f69e338ffffffe8807a0e6aceffff25e18a399c9dffff764ccb20bd5cffffb3addb4bef2bfffff10eeb7620faffff2e6ffba152c9ffff6bd00bcc8498ffffa9311bf7b667ffffe6922c22e836ffff23f33c4d1a05ffff61544c784bd4ffff9eb55ca37da3ffffdc166cceaf72ffff19777cf9e141ffff56d88d241310ffff94399d4f44dfffffd19aad7a76aeffff0efbbda5a87dffff4c5ccdd0da4cffff9cc70eb7fb0bffffda281ee22cdaffff17892f0d5ea9ffff54ea3f389078ffff924b4f63c247ffffcfac5f8ef416ffff0d0d6fb925e5ffff4a6e7fe457b4ffff87cf900f8983ffffc530a03abb52ffff0291b065ed21ffff3ff2c0901ef0ffff7d53d0bb50bfffffbab4e0e6828efffff815f111b45dffff3576013ce62cffff72d7116717fbffffc342524e38baffff00a362796a89ffff3e0472a49c58ffff7b6582cfce27ffffb8c692fafff6fffff627a32531c5ffff3388b3506394ffff70e9c37b9563ffffae4ad3a6c732ffffebabe3d1f901ffff290cf3fc2ad0ffff666d04275c9fffffa3ce14528e6effffe12f247dc03dffff1e9034a8f20cffff5bf144d323dbffff995254fe55aaffffe9bd95e57669ffff271ea610a838ffff647fb63bda07ffffa1e0c6660bd6ffffdf41d6913da5ffff1ca2e6bc6f74ffff5a03f6e7a143ffff97640712d312ffffd4c5173d04e1ffff1226276836b0ffff4f873793687fffff8ce847be9a4effffca4957e9cc1dffff07aa6814fdecffff450b783f2fbbffff826c886a618affffbfcd98959359ffff1038d97cb418ffff4d99e9a7e5e7ffff8afaf9d217b6ffffc85b09fd4985ffff05bc1a287b54ffff431d2a53ad23ffff807e3a7edef2ffffbddf4aa910c1fffffb405ad44290ffff38a16aff745fffff76027b2aa62effffb3638b55d7fdfffff0c49b8009ccffff2e25abab3b9bffff6b86bbd66d6affffa8e7cc019f39ffffe648dc2cd108ffff36b31d13f1c7ffff74142d3e2396ffffb1753d695565ffffeed64d948734ffff2c375dbfb903ffff69986deaead2ffffa6f97e151ca1ffffe45a8e404e70ffff21bb9e6b803fffff5f1cae96b20effff9c7dbec1e3ddffffd9deceec15acffff173fdf17477bffff54a0ef42794affff9201ff6dab19ffffcf620f98dce8ffff0cc31fc30eb7ffff5d2e60aa2f76ffff9a8f70d56145ffffd7f081009314ffff1551912bc4e3ffff52b2a156f6b2ffff9013b1812881ffffcd74c1ac5a50ffff0ad5d1d78c1fffff4836e202bdeeffff8597f22defbdffffc2f80258218cffff00591283535bffff3dba22ae852affff7b1b32d9b6f9ffffb87c4304e8c8fffff5dd532f1a97ffff333e635a4c66ffff83a9a4416d25ffffc10ab46c9ef4fffffe6bc497d0c3ffff3bccd4c20292ffff792de4ed3461ffffb68ef5186630fffff3ef054397ffffff3150156ec9ceffff6eb12599fb9dffffac1235c42d6cffffe97345ef5f3bffff26d4561a910affff64356645c2d9ffffa1967670f4a8ffffdef7869b2677ffff1c5896c65846ffff59b9a6f18a15ffffaa24e7d8aad4ffffe785f803dca3ffff24e6082e0e72ffff624718594041ffff9fa828847210ffffdd0938afa3dfffff1a6a48dad5aeffff57cb5905077dffff952c6930394cffffd28d795b6b1bffff0fee89869ceaffff4d4f99b1ceb9ffff8ab0a9dc0088ffffc811ba073257ffff0572ca326426ffff42d3da5d95f5ffff8034ea88c7c4ffffd09f2b6fe883ffff0e003b9a1a52ffff4b614bc54c21ffff88c25bf07df0ffffc6236c1bafbfffff03847c46e18effff40e58c71135dffff7e469c9c452cffffbba7acc776fbfffff908bcf2a8caffff3669cd1dda99ffff73cadd480c68ffffb12bed733e37ffffee8cfd9e7006ffff2bed0dc9a1d5ffff694e1df4d3a4ffffa6af2e1f0573ffff",
+    "hash": "e06bd200debc6bec452713370d184ec99c035c1e8cd46b42353f96573862cab3"
+  },
+  {
+    "size": [
+      17,
+      13
+    ],
+    "args": [
+      "/in.pam",
+      "-render",
+      "-fill",
+      "red",
+      "-draw",
+      "rectangle 1,1 3,2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h",
+      "info:/out.meta"
+    ],
+    "input": "50370a57494454482031370a4845494748542031330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a02db005b044fffff403c1086361effff7d9d20b167edffffbafe30dc99bcfffff85f4107cb8bffff35c05132fd5affff7321615d2f29ffffb082718860f8ffffede381b392c7ffff2b4491dec496ffff68a5a209f665ffffa606b2342834ffffe367c25f5a03ffff20c8d28a8bd2ffff5e29e2b5bda1ffff9b8af2e0ef70ffffd8eb030b213fffff295643f241feffff66b7541d73cdffffa4186448a59cffffe1797473d76bffff1eda849e093affff5c3b94c93b09ffff999ca4f46cd8ffffd6fdb51f9ea7ffff145ec54ad076ffff51bfd5750245ffff8f20e5a03414ffffcc81f5cb65e3ffff09e205f697b2ffff47431621c981ffff84a4264cfb50ffffc20536772d1fffffff6646a25eeeffff4fd187897fadffff8d3297b4b17cffffca93a7dfe34bffff07f4b80a151affff4555c83546e9ffff82b6d86078b8ffffc017e88baa87fffffd78f8b6dc56ffff3ad908e10e25ffff783a190c3ff4ffffb59b293771c3fffff2fc3962a392ffff305d498dd561ffff6dbe59b80730ffffab1f69e338ffffffe8807a0e6aceffff25e18a399c9dffff764ccb20bd5cffffb3addb4bef2bfffff10eeb7620faffff2e6ffba152c9ffff6bd00bcc8498ffffa9311bf7b667ffffe6922c22e836ffff23f33c4d1a05ffff61544c784bd4ffff9eb55ca37da3ffffdc166cceaf72ffff19777cf9e141ffff56d88d241310ffff94399d4f44dfffffd19aad7a76aeffff0efbbda5a87dffff4c5ccdd0da4cffff9cc70eb7fb0bffffda281ee22cdaffff17892f0d5ea9ffff54ea3f389078ffff924b4f63c247ffffcfac5f8ef416ffff0d0d6fb925e5ffff4a6e7fe457b4ffff87cf900f8983ffffc530a03abb52ffff0291b065ed21ffff3ff2c0901ef0ffff7d53d0bb50bfffffbab4e0e6828efffff815f111b45dffff3576013ce62cffff72d7116717fbffffc342524e38baffff00a362796a89ffff3e0472a49c58ffff7b6582cfce27ffffb8c692fafff6fffff627a32531c5ffff3388b3506394ffff70e9c37b9563ffffae4ad3a6c732ffffebabe3d1f901ffff290cf3fc2ad0ffff666d04275c9fffffa3ce14528e6effffe12f247dc03dffff1e9034a8f20cffff5bf144d323dbffff995254fe55aaffffe9bd95e57669ffff271ea610a838ffff647fb63bda07ffffa1e0c6660bd6ffffdf41d6913da5ffff1ca2e6bc6f74ffff5a03f6e7a143ffff97640712d312ffffd4c5173d04e1ffff1226276836b0ffff4f873793687fffff8ce847be9a4effffca4957e9cc1dffff07aa6814fdecffff450b783f2fbbffff826c886a618affffbfcd98959359ffff1038d97cb418ffff4d99e9a7e5e7ffff8afaf9d217b6ffffc85b09fd4985ffff05bc1a287b54ffff431d2a53ad23ffff807e3a7edef2ffffbddf4aa910c1fffffb405ad44290ffff38a16aff745fffff76027b2aa62effffb3638b55d7fdfffff0c49b8009ccffff2e25abab3b9bffff6b86bbd66d6affffa8e7cc019f39ffffe648dc2cd108ffff36b31d13f1c7ffff74142d3e2396ffffb1753d695565ffffeed64d948734ffff2c375dbfb903ffff69986deaead2ffffa6f97e151ca1ffffe45a8e404e70ffff21bb9e6b803fffff5f1cae96b20effff9c7dbec1e3ddffffd9deceec15acffff173fdf17477bffff54a0ef42794affff9201ff6dab19ffffcf620f98dce8ffff0cc31fc30eb7ffff5d2e60aa2f76ffff9a8f70d56145ffffd7f081009314ffff1551912bc4e3ffff52b2a156f6b2ffff9013b1812881ffffcd74c1ac5a50ffff0ad5d1d78c1fffff4836e202bdeeffff8597f22defbdffffc2f80258218cffff00591283535bffff3dba22ae852affff7b1b32d9b6f9ffffb87c4304e8c8fffff5dd532f1a97ffff333e635a4c66ffff83a9a4416d25ffffc10ab46c9ef4fffffe6bc497d0c3ffff3bccd4c20292ffff792de4ed3461ffffb68ef5186630fffff3ef054397ffffff3150156ec9ceffff6eb12599fb9dffffac1235c42d6cffffe97345ef5f3bffff26d4561a910affff64356645c2d9ffffa1967670f4a8ffffdef7869b2677ffff1c5896c65846ffff59b9a6f18a15ffffaa24e7d8aad4ffffe785f803dca3ffff24e6082e0e72ffff624718594041ffff9fa828847210ffffdd0938afa3dfffff1a6a48dad5aeffff57cb5905077dffff952c6930394cffffd28d795b6b1bffff0fee89869ceaffff4d4f99b1ceb9ffff8ab0a9dc0088ffffc811ba073257ffff0572ca326426ffff42d3da5d95f5ffff8034ea88c7c4ffffd09f2b6fe883ffff0e003b9a1a52ffff4b614bc54c21ffff88c25bf07df0ffffc6236c1bafbfffff03847c46e18effff40e58c71135dffff7e469c9c452cffffbba7acc776fbfffff908bcf2a8caffff3669cd1dda99ffff73cadd480c68ffffb12bed733e37ffffee8cfd9e7006ffff2bed0dc9a1d5ffff694e1df4d3a4ffffa6af2e1f0573ffff",
+    "hash": "531ebca09346e29f489e05abe2af8bfe41815813276cf3b680381f16be0ffcb8"
+  }
+]

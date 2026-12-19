@@ -27,6 +27,11 @@ Packed `bgra64le`, `bgra64be`, `rgba64le`, and `rgba64be` raw video retain every
 16-bit color and alpha sample when copying, passing through `null`, or changing
 channel order and endianness at the same dimensions.
 
+Use `[0:v][1:v][2:v]mix=inputs=3:weights='1 2 1'[out]` with `-map '[out]'`
+to blend matching video streams. Weights repeat their final value for omitted
+inputs; nonzero `scale` overrides normalization and `planes` selects planes to mix.
+Gray8, Gray16 and 10-bit YUV retain native sample precision and nearest-even rounding.
+
 The `hue` filter processes 10-bit and 16-bit planar YUV at native depth.
 Use `hue=s=0` to neutralize chroma while preserving every luma bit.
 

@@ -148,7 +148,7 @@ import { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { evalSyncFfprobe } from "safe-bash-command-ffprobe/media";
 import { isStdin, rethrowRuntimeError, createInputReader, loadManifestResources, resolvePath,
-  formatIntrospectionOutput, audioGraphFilterNames, getDefaultMediaRegistry, parseConcatManifest, parseHlsDuration,
+  formatIntrospectionOutput, audioGraphFilterNames, parseConcatManifest, parseHlsDuration,
   type MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 export type { MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -9433,7 +9433,8 @@ export function evalSyncFfmpeg(
   const inBytes = Array.isArray(inBytesOrArgs) ? undefined : (inBytesOrArgs as Uint8Array | undefined);
   const args = (Array.isArray(inBytesOrArgs) ? inBytesOrArgs : (maybeArgs ?? [])) as readonly string[];
   if (args.length === 0) return undefined;
-  const { astPlugins, registry } = getDefaultMediaRegistry();
+  const astPlugins = allMediaAsts();
+  const registry = createMediaAstRegistry(astPlugins);
   try {
     const budget = new MediaBudgetTracker();
     let logLevel = 32;
@@ -10245,7 +10246,7 @@ export function evalSyncFfmpeg(
         if (!plugin || !plugin.canDemux) return undefined;
         if (plugin.id === "au" && rawBytes.length >= 12 &&
           new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).getUint32(8) === 0) return undefined;
-        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
+        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
         if (audioCodec !== "copy" && plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)) {
           doc = { ...doc, tracks: doc.tracks.map(track => {
             const channels = track.codecDescriptions[0]?.channels ?? 0;
@@ -13522,7 +13523,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const document = plugin.parse(rawBytes, {
                 seekable: !isStdin(filePath),
                 decodeSubtitles: subtitleCodec !== "copy",
-                decodeAudio: features.audioTranscode !== false && (audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`))),
+                decodeAudio: features.audioTranscode !== false && (audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`))),
                 resolveResource,
                 webvttKind: input?.webvttKind,
                 subtitleFrameRate: input?.subtitleFrameRate,

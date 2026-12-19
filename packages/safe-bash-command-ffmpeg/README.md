@@ -52,7 +52,7 @@ Before `-i`, `-c` and `-codec` select the next input decoder without changing ou
 
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.
 
-Packet dropping accepts deterministic expressions such as `-bsf:v "noise=drop='gte(n,2)'"` and negative probabilistic intervals such as `-bsf:v noise=drop=-2`. Negative values use FFmpeg’s repeatable packet-byte state; retained payloads and timestamps stay unchanged. Negative intervals must truncate to a nonzero signed 32-bit integer.
+Packet dropping accepts deterministic expressions such as `-bsf:v "noise=drop='gte(n,2)'"` and negative probabilistic intervals such as `-bsf:v noise=drop=-2`. Expressions can use the zero-based packet number `n`, presentation timestamp `pts`, and decode timestamp `dts`; timestamps use the input track’s time-base units. Negative values use FFmpeg’s repeatable packet-byte state; retained payloads and timestamps stay unchanged. Negative intervals must truncate to a nonzero signed 32-bit integer.
 
 `-fflags` accepts `bitexact` and `autobsf` together: `+bitexact+autobsf` enables both, `-bitexact` restores normal output tags, and an unsigned value replaces the flag set. Signed flags preserve the other flag. Input flags do not change output flags, and each output starts with automatic bitstream filtering enabled.
 

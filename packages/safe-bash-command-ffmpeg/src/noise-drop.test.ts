@@ -1,10 +1,54 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
-import { createSyntheticMp4, parseMp4, MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { createSyntheticMp4, parseMp4, serializeMp4, MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 import { filterBitstream } from "./bitstream.js";
+
+const gray = readFileSync(new URL("./fixtures/gray-encode.mp4", import.meta.url));
+const source = parseMp4(createSyntheticMp4({ width: 16, height: 16, fps: 4, frameCount: 4 }));
+const reordered = serializeMp4({ ...source, tracks: source.tracks.map(track => ({
+  ...track, timescale: 4000, duration: 4000, editList: undefined,
+  samples: track.samples.map((sample, n) => {
+    const pts = [0, 3000, 1000, 2000][n]!;
+    return { ...sample, pts, dts: n * 1000, cts: pts - n * 1000, duration: 1000 };
+  })
+})) });
+
+for (const [name, input, cases] of [
+  // Recorded FFmpeg packet selections for gray-encode.mp4.
+  ["gray", gray, [["eq(pts,0)", [1]], ["eq(dts,0)", [1]], ["eq(n,1)", [0]]]],
+  ["reordered", reordered, [["eq(pts,3000)", [0, 2, 3]], ["eq(dts,3000)", [0, 1, 2]]]]
+] as const) {
+  for (const [expression, retained] of cases) {
+    const filter = `noise=drop='${expression}'`;
+    it(`selects ${name} packets with ${expression} without copying or mutating samples`, () => {
+      const tracks = parseMp4(new Uint8Array(input)).tracks;
+      const before = structuredClone(tracks);
+      const output = filterBitstream(tracks, filter, new MediaBudgetTracker());
+      assert.equal(output[0]!.samples.length, retained.length);
+      output[0]!.samples.forEach((sample, n) => assert.equal(sample, tracks[0]!.samples[retained[n]!]));
+      assert.deepEqual(tracks, before);
+    });
+    for (const sync of [false, true]) it(`copies ${name} packets selected by ${expression} (sync=${sync})`, async () => {
+      const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
+      const args = ["-y", "-v", "error", "-i", "/in.mp4", "-c", "copy", "-bsf:v", filter, "/out.mp4"];
+      if (sync) {
+        assert.equal(evalSyncFfmpeg(args, undefined, path => volume.readFileSync(path) as Buffer,
+          (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
+      } else {
+        const result = await run(volume, args);
+        assert.equal(result.exitCode, 0, result.stderr);
+      }
+      const original = parseMp4(input).tracks[0]!.samples;
+      const output = parseMp4(volume.readFileSync("/out.mp4") as Buffer).tracks[0]!.samples;
+      assert.deepEqual(output.map(sample => Array.from(sample.data)),
+        retained.map(n => Array.from(original[n]!.data)));
+    });
+  }
+}
 
 for (const sync of [false, true]) {
   for (const type of ["video", "audio"] as const) {
@@ -43,7 +87,7 @@ for (const sync of [false, true]) {
 }
 
 for (const flag of ["-bsf:v", "-bsf:a"]) {
-  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
+  for (const filter of ["noise=drop=", "noise=drop=unknown", "noise=drop='eq(pts,0)+eq(dts,unknown)'", "noise=drop=1,", "noise=drop='1", "noise=drop=-0.5", "noise=drop=-2147483649"]) {
     it(`preserves output for invalid ${flag} ${filter}`, async () => {
       const volume = Volume.fromJSON({
         "/in.mp4": Buffer.from(createSyntheticMp4({ width: 16, height: 16, frameCount: 4, includeAudio: true })),

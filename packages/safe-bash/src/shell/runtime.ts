@@ -1007,12 +1007,73 @@ export class LocalVariables extends Map<string, SavedVariable> {
   // Saved binding edits invalidate indexes even when the active frame is unchanged.
   static revision = 0;
   declare private exportedValues: Map<string, SavedVariable> | undefined;
+  // Names with an unset outer binding need no mutable restoration record until
+  // accessed. Forks share their insertion order and detach it on structural edits.
+  declare private names: Set<string> | undefined;
+  declare private sharedNames: boolean | undefined;
+
+  setUnset(name: string): void {
+    this.names ??= new Set(super.keys());
+    if (this.sharedNames) {
+      this.names = new Set(this.names);
+      this.sharedNames = false;
+    }
+    this.names.add(name);
+    super.delete(name);
+    this.exportedValues?.delete(name);
+    LocalVariables.revision++;
+  }
+
+  override get size(): number { return this.names?.size ?? super.size; }
+  override has(name: string): boolean { return this.names?.has(name) ?? super.has(name); }
+
+  override get(name: string): SavedVariable | undefined {
+    let saved = super.get(name);
+    if (!saved && this.names?.has(name)) {
+      saved = { value: undefined, exported: false };
+      super.set(name, saved);
+    }
+    return saved;
+  }
+
+  override keys(): MapIterator<string> { return this.names?.keys() ?? super.keys(); }
+  override *entries(): MapIterator<[string, SavedVariable]> {
+    for (const name of this.keys()) yield [name, this.get(name)!];
+  }
+  override *values(): MapIterator<SavedVariable> {
+    for (const name of this.keys()) yield this.get(name)!;
+  }
+  override [Symbol.iterator](): MapIterator<[string, SavedVariable]> { return this.entries(); }
+  override forEach(callback: (value: SavedVariable, key: string, map: Map<string, SavedVariable>) => void, thisArg?: unknown): void {
+    for (const [name, saved] of this) callback.call(thisArg, saved, name, this);
+  }
+
+  get materialized(): MapIterator<[string, SavedVariable]> { return super.entries(); }
+
+  clone(): LocalVariables {
+    const copied = new LocalVariables();
+    for (const [name, saved] of super.entries()) {
+      copied.set(name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) });
+    }
+    if (this.names) {
+      copied.names = this.names;
+      copied.sharedNames = this.sharedNames = true;
+    }
+    return copied;
+  }
 
   get exported(): ReadonlyMap<string, SavedVariable> {
     return this.exportedValues ?? emptySavedVariables;
   }
 
   override set(name: string, saved: SavedVariable): this {
+    if (this.names && !this.names.has(name)) {
+      if (this.sharedNames) {
+        this.names = new Set(this.names);
+        this.sharedNames = false;
+      }
+      this.names.add(name);
+    }
     super.set(name, saved);
     LocalVariables.revision++;
     if (saved.exported) (this.exportedValues ??= new Map()).set(name, saved);
@@ -1022,7 +1083,15 @@ export class LocalVariables extends Map<string, SavedVariable> {
 
   override delete(name: string): boolean {
     this.exportedValues?.delete(name);
-    const removed = super.delete(name);
+    const removed = this.has(name);
+    if (removed && this.names) {
+      if (this.sharedNames) {
+        this.names = new Set(this.names);
+        this.sharedNames = false;
+      }
+      this.names.delete(name);
+    }
+    super.delete(name);
     if (removed) LocalVariables.revision++;
     return removed;
   }
@@ -1030,6 +1099,8 @@ export class LocalVariables extends Map<string, SavedVariable> {
   override clear(): void {
     this.exportedValues?.clear();
     if (this.size) LocalVariables.revision++;
+    this.names = undefined;
+    this.sharedNames = false;
     super.clear();
   }
 }
@@ -1832,7 +1903,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
         ? {
             entries: [...raw.directoryStack.entries], head: raw.directoryStack.head, bytes: raw.directoryStack.bytes, }
         : undefined, locals: hasLocals
-        ? raw.locals.map((scope) => new LocalVariables([...scope].map(([name, saved]) => [name, { ...saved, ...(saved.getopts ? { getopts: { cursor: cloneGetoptsState(saved.getopts.cursor) } } : {}) }])))
+        ? raw.locals.map((scope) => (scope instanceof LocalVariables ? scope : new LocalVariables(scope)).clone())
         : [], }, );
   const prefixes = hasLocals ? functionPrefixFrames.get(raw.locals) : undefined;
   if (prefixes?.length) {
@@ -1871,7 +1942,7 @@ async function cloneState(state: State, signal: AbortSignal, scope?: InvocationS
     for (let index = 0; index < destination.locals.length; index++) {
       const sourceFrame = state.locals[index]!;
       const copiedFrame = destination.locals[index]!;
-      for (const [name, saved] of sourceFrame) {
+      for (const [name, saved] of sourceFrame instanceof LocalVariables ? sourceFrame.materialized : sourceFrame) {
         const typed = typedSavedVariables.get(saved);
         if (typed) {
           const copied = copiedFrame.get(name);
@@ -1896,7 +1967,7 @@ async function cloneState(state: State, signal: AbortSignal, scope?: InvocationS
     }
   } : undefined, scope);
   try {
-    for (const frame of destination.locals) for (const saved of frame.values()) {
+    for (const frame of destination.locals) for (const [, saved] of frame instanceof LocalVariables ? frame.materialized : frame) {
       if (saved.heldValue) saved.heldValue = stateMonitor(destination)!.values.scope.hold(saved.heldValue.value);
     }
     return destination;
@@ -11318,7 +11389,10 @@ export class Runtime {
               await released;
             } finally { try { await shadow?.release(); await operation.close(); } finally { holding.release(); } }
           } else if (guestArrays(state)) await this.prepareVariable(state, name, saved);
-          locals!.set(name, saved);
+          if (locals instanceof LocalVariables && !assignments.has(name) && !typedSavedVariables.has(saved)
+            && saved.value === undefined && saved.attributes === undefined && !saved.exported && !saved.readOnly && !saved.getopts) {
+            locals.setUnset(name);
+          } else locals!.set(name, saved);
           if (shadowReadonly) state.readonlyVariables?.delete(name);
           if (!inheritLocal) state.variableAttributes?.delete(name);
           else if (state.variableAttributes?.has(name)) state.variableAttributes.set(name, state.variableAttributes.get(name)!.split("n").join(""));

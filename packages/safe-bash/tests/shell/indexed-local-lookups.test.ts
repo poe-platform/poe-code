@@ -10,7 +10,7 @@ for (const depth of [1, 40]) {
     const get = Map.prototype.get;
     let lookups = 0;
     let scans = 0;
-    const entries = Map.prototype[Symbol.iterator];
+    const entries = LocalVariables.prototype[Symbol.iterator];
     Object.defineProperty(LocalVariables.prototype, Symbol.iterator, {
       configurable: true,
       value(this: LocalVariables) { scans++; return entries.call(this); },
@@ -26,7 +26,7 @@ for (const depth of [1, 40]) {
       assert.equal(result.stdout, "99\n");
     } finally {
       Map.prototype.get = get;
-      Reflect.deleteProperty(LocalVariables.prototype, Symbol.iterator);
+      Object.defineProperty(LocalVariables.prototype, Symbol.iterator, { configurable: true, writable: true, value: entries });
     }
     assert.ok(scans <= 4 * (depth + 1), `${scans} local-frame scans for 100 indexed writes`);
     assert.ok(lookups <= 300 + 6 * depth, `${lookups} empty-map lookups for 100 indexed writes`);

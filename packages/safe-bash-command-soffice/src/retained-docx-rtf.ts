@@ -2,6 +2,7 @@ import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import { docxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocxText } from "./retained-docx-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { SpanMap } from "./retained-office-xml.js";
@@ -77,6 +78,30 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await append(`{\\f${id}\\fnil ${escape(name)};}`);
   }
   await append("}\n");
+  if (document.docxCustomProperties) {
+    const text = async (source: AsyncIterable<Uint8Array>) => {
+      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+      for await (const bytes of source) await append(escape(decoder.decode(bytes, {stream: true})));
+      await append(escape(decoder.decode()));
+    };
+    let started = false;
+    for await (const property of docxCustomProperties(storage, document.docxCustomProperties, context)) {
+      if (!started) {await append("{\\*\\userprops"); started = true;}
+      await append("{\\propname ");
+      await text(property.name);
+      const type = property.type === "string" ? 30 : property.type === "integer" ? 3 : property.type === "float" ? 5 : property.type === "boolean" ? 11 : 64;
+      await append(`}\\proptype${type}{\\staticval `);
+      if (typeof property.value !== "string") await text(property.value);
+      else {
+        // The recorded Writer RTF format keeps only the calendar day for dates.
+        const value = property.type === "date" ? property.value.slice(0, 10).split("-").join(". ") + "."
+          : property.type === "boolean" ? property.value === "true" ? "1" : "0" : property.value;
+        await append(escape(value));
+      }
+      await append("}");
+    }
+    if (started) await append("}");
+  }
   // Writer derives paragraph-end and picture-line metrics from the paragraph
   // style, even when the visible text has its own character formatting.
   await append("{\\stylesheet");

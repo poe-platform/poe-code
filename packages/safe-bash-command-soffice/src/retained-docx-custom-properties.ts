@@ -3,8 +3,8 @@ import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {escapeHtmlText} from "./html-escape.js";
 import type {RetainedSofficeContext, SofficeSnapshot} from "./retained-input.js";
 
-/** Retain typed ODF metadata fragments, like retained character-style definitions. */
-export async function retainDocxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
+/** Stream typed custom properties without normalizing integer types for an output format. */
+export async function* docxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext) {
   const {signal} = context;
   const xml = await openRetainedXmlDocument((async function* () {
     for (let at = 0; at < source.size; at += 16384) {
@@ -20,6 +20,39 @@ export async function retainDocxCustomProperties(storage: PagedStorage, source: 
     }
     return value;
   };
+  try {
+    const namespace = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+    if (await small(xml.raw(xml.root.localName)) !== "Properties" || await small(xml.namespace(xml.root)) !== namespace) return;
+    for await (const property of xml.children(xml.root)) {
+      signal.throwIfAborted();
+      if (property.kind !== "element" || await small(xml.raw(property.localName)) !== "property" || await small(xml.namespace(property)) !== namespace) continue;
+      let name;
+      for await (const attribute of xml.attributes(property)) if (await small(xml.raw(attribute.name)) === "name") name = attribute;
+      if (!name) continue;
+      for await (const value of xml.children(property)) {
+        if (value.kind !== "element" || await small(xml.namespace(value)) !== "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes") continue;
+        const type = await small(xml.raw(value.localName));
+        const propertyType = ["lpwstr", "lpstr", "bstr"].includes(type) ? "string"
+          : ["i1", "i2", "i4", "i8", "int", "ui1", "ui2", "ui4", "ui8", "uint"].includes(type) ? "integer"
+          : ["r4", "r8", "decimal"].includes(type) ? "float"
+          : type === "bool" ? "boolean" : type === "filetime" || type === "date" ? "date" : undefined;
+        if (!propertyType) continue;
+        let scalar = propertyType === "string" ? "" : (await small(xml.text(value))).trim();
+        if (propertyType !== "string" && !scalar) continue;
+        if (propertyType === "boolean") {
+          if (!["true", "false", "1", "0"].includes(scalar)) continue;
+          scalar = scalar === "true" || scalar === "1" ? "true" : "false";
+        }
+        yield {name: xml.text(name), type: propertyType, value: propertyType === "string" ? xml.text(value) : scalar};
+        break;
+      }
+    }
+  } finally {await xml.close();}
+}
+
+/** Retain typed ODF metadata fragments, like retained character-style definitions. */
+export async function retainDocxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
+  const {signal} = context;
   const result = {position: storage.allocate(0), size: 0}, encoder = new TextEncoder();
   const append = async (text: string) => {
     const bytes = encoder.encode(text);
@@ -38,39 +71,18 @@ export async function retainDocxCustomProperties(storage: PagedStorage, source: 
     for await (const bytes of source) await append(escape(decoder.decode(bytes, {stream: true})));
     await append(escape(decoder.decode()));
   };
-  try {
-    const namespace = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
-    if (await small(xml.raw(xml.root.localName)) !== "Properties" || await small(xml.namespace(xml.root)) !== namespace) return result;
-    for await (const property of xml.children(xml.root)) {
-      signal.throwIfAborted();
-      if (property.kind !== "element" || await small(xml.raw(property.localName)) !== "property" || await small(xml.namespace(property)) !== namespace) continue;
-      let name;
-      for await (const attribute of xml.attributes(property)) if (await small(xml.raw(attribute.name)) === "name") name = attribute;
-      if (!name) continue;
-      for await (const value of xml.children(property)) {
-        if (value.kind !== "element" || await small(xml.namespace(value)) !== "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes") continue;
-        const type = await small(xml.raw(value.localName));
-        const odfType = ["lpwstr", "lpstr", "bstr"].includes(type) ? "string"
-          : ["i1", "i2", "i4", "i8", "int", "ui1", "ui2", "ui4", "ui8", "uint", "r4", "r8", "decimal"].includes(type) ? "float"
-          : type === "bool" ? "boolean" : type === "filetime" || type === "date" ? "date" : undefined;
-        if (!odfType) continue;
-        let scalar = odfType === "string" ? "" : (await small(xml.text(value))).trim();
-        if (odfType !== "string" && !scalar) continue;
-        if (odfType === "boolean") {
-          if (!["true", "false", "1", "0"].includes(scalar)) continue;
-          scalar = scalar === "true" || scalar === "1" ? "true" : "false";
-        }
-        // Keep numeric precision in the XML value; ODF normalizes the type to float.
-        if (odfType === "date" && scalar.endsWith("Z")) scalar = scalar.slice(0, -1);
-        await append('<meta:user-defined meta:name="');
-        await escaped(xml.text(name), true);
-        await append(`"${odfType === "string" ? "" : ` meta:value-type="${odfType}"`}>`);
-        if (odfType === "string") await escaped(xml.text(value));
-        else await append(escapeHtmlText(scalar));
-        await append("</meta:user-defined>");
-        break;
-      }
+  for await (const property of docxCustomProperties(storage, source, context)) {
+    const odfType = property.type === "integer" ? "float" : property.type;
+    await append('<meta:user-defined meta:name="');
+    await escaped(property.name, true);
+    await append(`"${odfType === "string" ? "" : ` meta:value-type="${odfType}"`}>`);
+    if (typeof property.value !== "string") await escaped(property.value);
+    else {
+      // Keep numeric precision in the XML value; only ODF normalizes the type to float.
+      const scalar = odfType === "date" && property.value.endsWith("Z") ? property.value.slice(0, -1) : property.value;
+      await append(escapeHtmlText(scalar));
     }
-    return result;
-  } finally {await xml.close();}
+    await append("</meta:user-defined>");
+  }
+  return result;
 }

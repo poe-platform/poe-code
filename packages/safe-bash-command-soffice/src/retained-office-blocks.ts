@@ -80,6 +80,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   bodyTextOriginOffset?: number;
   characterStyleDefinitions?: SofficeSnapshot | undefined;
   documentCustomProperties?: SofficeSnapshot | undefined;
+  docxCustomProperties?: SofficeSnapshot | undefined;
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentDescription?: SofficeSnapshot | undefined;

@@ -124,7 +124,7 @@ Floating PNG/JPEG pictures with explicit page- or paragraph-relative vertical of
 Original-author and last-editor metadata remain independent and preserve Unicode, XML-special characters, and significant spaces; absent or empty values stay absent.
 Document keywords become separate ODT entries in their original order, splitting spaces, commas, semicolons, colons, and tabs; repeated separators do not create blank entries. Unicode and literal nonseparator whitespace are preserved.
 Document language metadata preserves authored language, script, and region tags; absent or empty values stay absent.
-DOCX custom document properties retain their names and string, number, boolean, and timestamp values in ODT metadata, independently of core properties. Integer properties use ODT float values; UTC custom timestamps omit the trailing `Z`.
+DOCX custom document properties retain their names and string, number, boolean, and timestamp values in ODT metadata, independently of core properties. Integer properties use ODT float values; UTC custom timestamps omit the trailing `Z`. DOCX-to-RTF also retains custom properties without requiring visible fields, preserving string, integer, float, boolean, and date types. RTF dates retain the calendar day, matching Writer’s date-only metadata representation.
 Document-title fields (`TITLE` and `DOCPROPERTY Title`), subject fields (`SUBJECT` and
 `DOCPROPERTY Subject`), and description fields (`COMMENTS` and `DOCPROPERTY Comments`)
 remain linked to their document metadata, including simple and

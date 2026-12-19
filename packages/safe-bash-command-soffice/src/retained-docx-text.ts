@@ -120,6 +120,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     documentBlocks.writerPageGeometry = true;
     documentBlocks.bodyTextOriginOffset = 0.1;
     const custom = await names.get(await literal("docProps/custom.xml"));
+    documentBlocks.docxCustomProperties = custom;
     if (custom) documentBlocks.documentCustomProperties = await retainDocxCustomProperties(storage, custom, context);
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {

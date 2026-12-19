@@ -2460,6 +2460,15 @@ export function image2Ast(): MediaAstPlugin {
             pixFmt = ({ 1: "pal8", 4: "pal8", 8: "pal8", 16: "rgb555le", 24: "bgr24", 32: "bgra" } as Record<number, string>)[depth] ?? pixFmt;
           }
         }
+        if (img.format === "tiff" && "channels" in img && (img.bitsPerSample === 8 || img.bitsPerSample === 16)
+            && ["b-w", "grey16", "srgb", "rgb16"].includes(img.space)) {
+          // The decoded raster is RGBA; probe the retained TIFF layout and header byte order.
+          const endian = bytes[0] === 0x49 ? "le" : "be";
+          const formats: Record<number, string> = img.bitsPerSample === 16
+            ? { 1: `gray16${endian}`, 3: `rgb48${endian}`, 4: `rgba64${endian}` }
+            : { 1: "gray", 3: "rgb24", 4: "rgba" };
+          pixFmt = formats[img.channels] ?? pixFmt;
+        }
         if (img.format === "pbm") pixFmt = "monow";
         if (img.format === "qoi") pixFmt = bytes[12] === 4 ? "rgba" : "rgb24";
         if (img.format === "pam" && "hasAlpha" in img) pixFmt = img.hasAlpha ? "rgba" : "rgb24";

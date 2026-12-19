@@ -2188,8 +2188,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const crop = await docxImageCrop(xml, drawing);
             let colorMode: RetainedImage["colorMode"];
             for await (const blip of xml.elements(drawing.open + 1, drawing.end, ["blip"]))
-              for await (const ignoredEffect of xml.elements(blip.open + 1, blip.end, ["grayscl"], true)) {
-                colorMode = "greyscale";
+              for await (const effect of xml.elements(blip.open + 1, blip.end, ["grayscl", "biLevel"], true)) {
+                colorMode = await xml.name(effect.name) === "biLevel" ? "mono" : "greyscale";
                 break;
               }
             const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;

@@ -1,10 +1,12 @@
 import { Parser } from "htmlparser2";
-import { decodeUtf8, encodeUtf8 } from "../binary.js";
+import { decodeLatin1, decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
-function parseSami(bytes: Uint8Array): MediaDocument {
-  const source = decodeUtf8(bytes);
+function parseSami(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
+  const raw = options?.decodeSubtitles === false;
+  // Raw parsing needs byte indices, including for non-UTF8 caption text.
+  const source = raw ? decodeLatin1(bytes) : decodeUtf8(bytes);
   const samples: MediaSample[] = [];
   const decodeErrors: string[] = [];
   let suppressed = false;
@@ -12,7 +14,16 @@ function parseSami(bytes: Uint8Array): MediaDocument {
   let paragraph = false;
   let text = "";
   let lastCharacter = "";
-  const flush = (end?: number) => {
+  let packetStart = 0;
+  const flush = (end?: number, boundary = source.length) => {
+    if (raw) {
+      const data = bytes.subarray(packetStart, boundary);
+      if (start !== undefined) samples.push({ pts: start, dts: start, cts: 0,
+        duration: end === undefined ? 0xffffffff : Math.max(0, end - start),
+        data, size: data.length, offset: packetStart, isKeyframe: true, sampleDescriptionIndex: 1 });
+      packetStart = boundary;
+      return;
+    }
     if (start !== undefined && suppressed) {
       decodeErrors.push("Error decoding subtitles: Operation not permitted");
       text = "";
@@ -36,9 +47,11 @@ function parseSami(bytes: Uint8Array): MediaDocument {
         if (!value || ![...value].every(c => c >= "0" && c <= "9")) return;
         const next = Number(value);
         if (!Number.isSafeInteger(next)) return;
-        flush(next);
+        flush(next, parser.startIndex);
         start = next;
         paragraph = false;
+      } else if (raw) {
+        return;
       } else if (name === "p") {
         // The literal marker immediately after any paragraph suppresses this SYNC.
         let offset = parser.endIndex + 1;
@@ -60,7 +73,15 @@ function parseSami(bytes: Uint8Array): MediaDocument {
         text += color === undefined ? "<font>" : `<font color="${color}">`;
       }
     },
-    onclosetag(name) {
+    onclosetag(name, isImplied) {
+      if (raw) {
+        if (name === "body" && !isImplied) {
+          flush(undefined, parser.startIndex);
+          start = undefined;
+          parser.pause();
+        }
+        return;
+      }
       if (paragraph && ["b", "i", "u", "font"].includes(name)) text += `</${name}>`;
       if (name === "p" || name === "body") paragraph = false;
     },
@@ -107,9 +128,12 @@ export function samiAst(): MediaAstPlugin {
       throw new Error("SAMI output is not supported");
     },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseSami(bytes), bytes.length, options?.filename ?? "input.smi", {
+      const doc = parseSami(bytes, { decodeSubtitles: false });
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.smi", {
         ...options, formatName: "sami", formatLongName: "SAMI subtitle"
       });
+      return { ...probe, packetData: probe.packets && new Map(doc.tracks[0]!.samples.map(sample =>
+        [`${sample.offset}:${sample.size}`, sample.data])) };
     }
   };
 }

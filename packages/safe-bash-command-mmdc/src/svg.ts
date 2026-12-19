@@ -206,6 +206,12 @@ export function* serializeSceneToSvgSteps(
   budget?: MermaidBudget,
   svgId?: string
 ): Generator<void, string> {
+  // Admit the retained fragments and joined SVG before serialization. XML escaping
+  // expands source text; each scene record also emits markup and numeric geometry.
+  budget?.chargeMemoryBytes(8192 + 8192 * (
+    scene.nodes.length + scene.edges.length + scene.groups.length + scene.notes.length +
+    scene.lifelines.length + scene.activations.length + (scene.slices?.length ?? 0)
+  ));
   const { theme } = scene;
   const idPrefix = svgId === undefined ? "" : `svg-${Array.from(svgId, ch => ch.codePointAt(0)!.toString(16)).join("-")}-`;
   const parts: string[] = [];

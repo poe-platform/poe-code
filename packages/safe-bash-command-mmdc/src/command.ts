@@ -17,7 +17,7 @@ import {
   type CommandDefinition
 } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
-import { readFuseFile, resolveFusePath, resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, resolveFusePath, resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { FuseEntry } from "@poe-code/safe-fs";
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
@@ -327,6 +327,8 @@ export function* prepareSceneSteps(source: string, options?: MermaidPngRenderOpt
   const limits = admitMermaidLimits(options?.limits, hostCeiling);
   const budget = options?.budget ?? new MermaidBudget(limits, options?.signal);
 
+  // Source copies, scanner text and labels retained through parsing and layout.
+  budget.chargeMemoryBytes(source.length * 8);
   const doc = (yield* parseMermaidSteps(source, { budget, limits, signal: options?.signal }));
   options = resolveRenderOptions(options, doc.config);
   const mergedDoc =
@@ -354,6 +356,8 @@ export function* renderMermaidSvgSteps(
   options?: MermaidRenderOptions
 ): Generator<void, MermaidSvgResult, void> {
   const { scene, budget } = yield* prepareSceneSteps(source, options);
+  // XML escaping plus retained fragments and the joined output text.
+  budget.chargeMemoryBytes(source.length * 32);
   const svg = yield* serializeSceneToSvgSteps(scene, budget, options?.svgId);
 
   return {
@@ -402,42 +406,32 @@ export function renderMermaidPng(source: string, options?: MermaidPngRenderOptio
   return drainWork(renderMermaidPngSteps(source, options));
 }
 
-async function readVfsBytes(
-  context: CommandContext,
-  path: string,
+async function readInputBytes(
+  input: AsyncIterable<Uint8Array>,
   maxBytes: number,
   signal: AbortSignal,
-  chargeInput: (bytes: number) => void
-): Promise<Uint8Array> {
-  const bytes = await readFuseFile(context.fs, path, Number.isFinite(maxBytes) ? { signal, maxBytes } : { signal });
-  chargeInput(bytes.byteLength);
-  return bytes;
-}
-
-async function readStdinBytes(
-  context: CommandContext,
-  maxBytes: number,
-  signal: AbortSignal,
-  chargeInput: (bytes: number) => void
+  chargeInput: (bytes: number) => void,
+  budget: MermaidBudget
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for await (const chunk of context.stdin) {
+  for await (const chunk of input) {
     signal.throwIfAborted();
     total += chunk.byteLength;
     chargeInput(chunk.byteLength);
     if (total > maxBytes) {
-      throw new MermaidError("E_LIMIT", "Input byte limit exceeded", {
-        limit: "maxSourceBytes"
-      });
+      throw new MermaidError("E_LIMIT", "Input byte limit exceeded", { limit: "maxSourceBytes" });
     }
+    budget.chargeMemoryBytes(chunk.byteLength);
     chunks.push(chunk.slice());
   }
+  // The retained chunks coexist with the merged bytes and decoded UTF-16 text.
+  budget.chargeMemoryBytes(total * 3);
   const merged = new Uint8Array(total);
   let offset = 0;
-  for (const c of chunks) {
-    merged.set(c, offset);
-    offset += c.byteLength;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
   }
   return merged;
 }
@@ -452,11 +446,20 @@ export async function runMmdc(
   const signal = controller.signal;
   inheritYieldCheckpoint(context.signal, signal);
   const onContextAbort = (): void => controller.abort(context.signal.reason);
+  const memoryReleases: (() => void)[] = [];
   const budget = new MermaidBudget(hostLimits, signal, () => {
     try {
       context.checkBudget?.();
     } catch (error) {
       // Owner refusals must bypass command diagnostics, including MermaidError/FsError.
+      controller.abort(error);
+      throw error;
+    }
+  }, bytes => {
+    try {
+      const release = context.memoryBudget?.reserve(bytes);
+      if (release) memoryReleases.push(release);
+    } catch (error) {
       controller.abort(error);
       throw error;
     }
@@ -478,7 +481,9 @@ export async function runMmdc(
       controller.abort(new MermaidError("E_CANCELLED", "mmdc invocation closed"));
       context.signal.removeEventListener("abort", onContextAbort);
       await Promise.allSettled([stdout?.close(), stderr?.close()]);
-      await fs.destroy();
+      try { await fs.destroy(); } finally {
+        for (const release of memoryReleases.splice(0).reverse()) release();
+      }
     })();
     return closing;
   };
@@ -580,7 +585,7 @@ export async function runMmdc(
     let mermaidConfig = options.mermaidConfig;
     if (parsedArgs.configFile !== undefined) {
       const cfgPath = normalizeVfsPath(context.cwd, parsedArgs.configFile);
-      const rawBytes = await readVfsBytes(context, cfgPath, 65536, signal, chargeInput);
+      const rawBytes = await readInputBytes(readFuseFileStream(fs, cfgPath, { signal, maxBytes: 65536 }), 65536, signal, chargeInput, budget);
       let cfgText: string;
       try {
         cfgText = fatalUtf8Decoder.decode(rawBytes);
@@ -588,6 +593,7 @@ export async function runMmdc(
         throw new MermaidError("E_CONFIG", "Configuration file must be valid UTF-8");
       }
       let config: unknown;
+      budget.chargeMemoryBytes(cfgText.length * 8);
       try { config = JSON.parse(cfgText); } catch {
         throw new MermaidError("E_CONFIG", "Invalid JSON in configuration file");
       }
@@ -625,9 +631,8 @@ export async function runMmdc(
 
     // Read input UTF-8 bytes
     const rawInputBytes =
-      inPath === "-"
-        ? await readStdinBytes(context, hostLimits.maxSourceBytes, signal, chargeInput)
-        : await readVfsBytes(context, inPath, hostLimits.maxSourceBytes, signal, chargeInput);
+      await readInputBytes(inPath === "-" ? context.stdin : readFuseFileStream(fs, inPath, { signal }),
+        hostLimits.maxSourceBytes, signal, chargeInput, budget);
 
     let sourceText: string;
     try {
@@ -709,20 +714,27 @@ export async function runMmdc(
       let bytes: Uint8Array;
       let title: string | undefined;
       let description: string | undefined;
-      if (parsedArgs.outputFormat === "svg") {
-        const result = await renderMermaidSvgAsync(diagram.source, renderOptions);
-        bytes = encoder.encode(result.svg);
-        ({ title, description } = result);
-      } else if (parsedArgs.outputFormat === "pdf") {
-        const result = await runWork((await import("./pdf.js")).renderMermaidPdfSteps(diagram.source, { ...renderOptions, pdfFit: parsedArgs.pdfFit }), signal);
-        bytes = result.pdf;
-        ({ title, description } = result);
-      } else {
-        const result = await renderMermaidPngAsync(diagram.source, renderOptions);
-        bytes = result.png;
-        ({ title, description } = result);
+      const retainedMemory = memoryReleases.length;
+      try {
+        if (parsedArgs.outputFormat === "svg") {
+          const result = await renderMermaidSvgAsync(diagram.source, renderOptions);
+          budget.chargeMemoryBytes(result.svg.length * 3);
+          bytes = encoder.encode(result.svg);
+          ({ title, description } = result);
+        } else if (parsedArgs.outputFormat === "pdf") {
+          const result = await runWork((await import("./pdf.js")).renderMermaidPdfSteps(diagram.source, { ...renderOptions, pdfFit: parsedArgs.pdfFit }), signal);
+          bytes = result.pdf;
+          ({ title, description } = result);
+        } else {
+          const result = await renderMermaidPngAsync(diagram.source, renderOptions);
+          bytes = result.png;
+          ({ title, description } = result);
+        }
+        await publish(targets[index]!, bytes);
+      } finally {
+        // A published diagram is no longer retained while rendering the next fence.
+        for (const release of memoryReleases.splice(retainedMemory).reverse()) release();
       }
-      await publish(targets[index]!, bytes);
       if (markdown) await report(` ✅ ./${relativePath(dirname(outPath), targets[index]!.path)}`);
       if (markdown && documentOutput) {
         const text = sourceText.slice(previous, diagram.start) + markdownImage(outPath, targets[index]!.path, title, description);
@@ -737,6 +749,7 @@ export async function runMmdc(
       budget.chargeOutputBytes(encoder.encode(tail).byteLength);
       budget.chargeMemoryBytes(tail.length * 2);
       rewritten.push(tail);
+      budget.chargeMemoryBytes(rewritten.reduce((length, part) => length + part.length, 0) * 5);
       await publish(documentOutput, encoder.encode(rewritten.join("")));
       await report(` ✅ ${parsedArgs.output}`);
     }

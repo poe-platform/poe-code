@@ -36,7 +36,8 @@ export function adler32(data: Uint8Array): number {
   return drainWork(adler32Steps(data));
 }
 
-function* compressZlibDeflateSteps(raw: Uint8Array): Generator<void, Uint8Array, void> {
+function* compressZlibDeflateSteps(raw: Uint8Array, budget?: MermaidBudget): Generator<void, Uint8Array, void> {
+  budget?.chargeMemoryBytes(16384);
   const codec = new RustDeflater(15);
   const output = new Uint8Array(16384), chunks: Uint8Array[] = [];
   let offset = 0, length = 0;
@@ -45,22 +46,24 @@ function* compressZlibDeflateSteps(raw: Uint8Array): Generator<void, Uint8Array,
       yield;
       const step = codec.push(raw.subarray(offset, offset + 16384), output, offset + 16384 >= raw.length);
       offset += step.read;
-      if (step.written) { chunks.push(output.slice(0, step.written)); length += step.written; }
+      if (step.written) { budget?.chargeMemoryBytes(step.written); chunks.push(output.slice(0, step.written)); length += step.written; }
       if (step.status === 1) break;
       if (step.status < 0 || !step.read && !step.written) throw new MermaidError("E_IO", step.message || "Unable to compress PNG data");
     }
   } finally { codec.close(); }
+  budget?.chargeMemoryBytes(length);
   const compressed = new Uint8Array(length);
   let written = 0;
   for (const bytes of chunks) { compressed.set(bytes, written); written += bytes.length; yield; }
   return compressed;
 }
 
-function* makeChunkSteps(type: string, data: Uint8Array): Generator<void, Uint8Array, void> {
+function* makeChunkSteps(type: string, data: Uint8Array, budget?: MermaidBudget): Generator<void, Uint8Array, void> {
   yield;
 
 
 
+  budget?.chargeMemoryBytes(16 + data.length);
   const typeBytes = new Uint8Array(4);
   for (let i = 0; i < 4; i++) typeBytes[i] = type.charCodeAt(i);
   const out = new Uint8Array(12 + data.length);
@@ -92,8 +95,8 @@ export function* encodeRgbaToPngSteps(
 
   const rowStride = width * 4;
   const filteredBytes = (rowStride + 1) * height;
-  budget?.chargeMemoryBytes(filteredBytes);
   const canFilterInPlace = rgba.byteOffset === 0 && rgba.buffer.byteLength >= filteredBytes;
+  budget?.chargeMemoryBytes(canFilterInPlace ? rowStride : filteredBytes);
   const filtered = canFilterInPlace ? new Uint8Array(rgba.buffer, 0, filteredBytes) : new Uint8Array(filteredBytes);
   const rowScratch = canFilterInPlace ? new Uint8Array(rowStride) : undefined;
 
@@ -120,7 +123,7 @@ export function* encodeRgbaToPngSteps(
     }
   }
 
-  const compressed = (yield* compressZlibDeflateSteps(filtered));
+  const compressed = (yield* compressZlibDeflateSteps(filtered, budget));
   if (typeof (filtered.buffer as unknown as { transfer?: (n: number) => ArrayBuffer }).transfer === "function") {
     try { (filtered.buffer as unknown as { transfer: (n: number) => ArrayBuffer }).transfer(0); } catch { /* Releasing the scratch buffer is only an optimization. */ }
   }
@@ -128,6 +131,7 @@ export function* encodeRgbaToPngSteps(
     try { (globalThis as { gc?: () => void }).gc!(); } catch { /* Optional collection must not change encoded output. */ }
   }
 
+  budget?.chargeMemoryBytes(13);
   const ihdr = new Uint8Array(13);
   const ihdrView = new DataView(ihdr.buffer);
   ihdrView.setUint32(0, width);
@@ -138,13 +142,13 @@ export function* encodeRgbaToPngSteps(
   ihdr[11] = 0; // filter 0
   ihdr[12] = 0; // interlace 0
 
-  const ihdrChunk = (yield* makeChunkSteps("IHDR", ihdr));
-  const idatChunk = (yield* makeChunkSteps("IDAT", compressed));
-  const iendChunk = (yield* makeChunkSteps("IEND", new Uint8Array(0)));
+  const ihdrChunk = (yield* makeChunkSteps("IHDR", ihdr, budget));
+  const idatChunk = (yield* makeChunkSteps("IDAT", compressed, budget));
+  const iendChunk = (yield* makeChunkSteps("IEND", new Uint8Array(0), budget));
 
   const totalLen = PNG_SIGNATURE.length + ihdrChunk.length + idatChunk.length + iendChunk.length;
-  if (destination === "intermediate") budget?.chargeMemoryBytes(totalLen);
-  else budget?.chargeOutputBytes(totalLen);
+  budget?.chargeMemoryBytes(totalLen);
+  if (destination === "output") budget?.chargeOutputBytes(totalLen);
 
   const png = new Uint8Array(totalLen);
   let offset = 0;

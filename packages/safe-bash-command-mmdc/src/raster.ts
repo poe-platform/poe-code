@@ -1157,7 +1157,7 @@ export function* rasterizeSceneSteps(
   const height = Math.max(1, Math.ceil(scene.height * userScale));
   const totalPixels = width * height;
   options?.budget?.chargePixels(totalPixels);
-  options?.budget?.chargeMemoryBytes(totalPixels * 4);
+  options?.budget?.chargeMemoryBytes(totalPixels * 4 + height);
 
   const rgba = new Uint8Array(new ArrayBuffer(totalPixels * 4 + height), 0, totalPixels * 4);
   const bg = parseCssColor(scene.backgroundColor);

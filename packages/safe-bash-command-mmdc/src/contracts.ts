@@ -167,7 +167,8 @@ export class MermaidBudget {
   constructor(
     limits: MermaidLimits = defaultMermaidLimits,
     signal?: AbortSignal,
-    private readonly checkBudget?: () => void
+    private readonly checkBudget?: () => void,
+    private readonly reserveMemory?: (bytes: number) => void
   ) {
     this.limits = limits;
     this.signal = signal;
@@ -196,6 +197,8 @@ export class MermaidBudget {
     if (this.tokensUsed > this.limits.maxTokens) {
       throw new MermaidError("E_LIMIT", "Token limit exceeded", { limit: "maxTokens" });
     }
+    // Conservative storage for retained parser/layout records and their indexes.
+    this.chargeMemoryBytes(amount * 128);
   }
 
   enterDepth(depth: number): void {
@@ -212,6 +215,8 @@ export class MermaidBudget {
     if (this.nodesUsed > this.limits.maxNodes) {
       throw new MermaidError("E_LIMIT", "Node limit exceeded", { limit: "maxNodes" });
     }
+    // Conservative storage for retained parser/layout records and their indexes.
+    this.chargeMemoryBytes(amount * 1024);
   }
 
   chargeEdges(amount = 1): void {
@@ -220,6 +225,8 @@ export class MermaidBudget {
     if (this.edgesUsed > this.limits.maxEdges) {
       throw new MermaidError("E_LIMIT", "Edge limit exceeded", { limit: "maxEdges" });
     }
+    // Conservative storage for retained parser/layout records and their indexes.
+    this.chargeMemoryBytes(amount * 1024);
   }
 
   checkLabelBytes(byteLength: number, span?: MermaidSourceSpan): void {
@@ -254,6 +261,7 @@ export class MermaidBudget {
     if (this.memoryBytesUsed > this.limits.maxMemoryBytes) {
       throw new MermaidError("E_LIMIT", "Memory byte budget exceeded", { limit: "maxMemoryBytes" });
     }
+    if (bytes > 0) this.reserveMemory?.(bytes);
   }
 
   chargeOutputBytes(bytes: number): void {

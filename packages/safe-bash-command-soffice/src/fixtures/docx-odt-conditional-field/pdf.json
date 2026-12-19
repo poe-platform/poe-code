@@ -1,0 +1,38 @@
+[
+  {
+    "name": "less-true-body-simple",
+    "inputSHA256": "6d7602e141758497f64fbfc525e17fe53353371a704bcea18ddd5cca92523daf",
+    "pages": [
+      "Decision: Approved branch End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old result End.\nBody page two.\n"
+  },
+  {
+    "name": "less-true-body-complex",
+    "inputSHA256": "0695a5c924df9465d5258dd97fbabefc1f9bb14eb5102325952c9df7b81a5de9",
+    "pages": [
+      "Decision: Approved branch End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old result End.\nBody page two.\n"
+  },
+  {
+    "name": "less-false-body-simple",
+    "inputSHA256": "d0e317caf6887caf913586c1d542ea00acbf3ff94bc12ad197f04b59cdae04e2",
+    "pages": [
+      "Decision: Rejected branch End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old result End.\nBody page two.\n"
+  },
+  {
+    "name": "less-false-body-complex",
+    "inputSHA256": "bd8c60255da2005c036fc3428bd1e591ab818008768d3709362b5c7fc4c79fc4",
+    "pages": [
+      "Decision: Rejected branch End.",
+      "Body page two."
+    ],
+    "txt": "\ufeffDecision: Old result End.\nBody page two.\n"
+  }
+]

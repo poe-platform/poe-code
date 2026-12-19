@@ -477,6 +477,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
+    let evaluatedConditional: number | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
@@ -572,7 +573,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
-      if (fieldEnd) span = {position: 0, size: 0};
+      // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
+      if (pdf && documentField?.name === "conditional-text") {
+        if (evaluatedConditional === documentField.id) continue;
+        evaluatedConditional = documentField.id;
+        const {condition, whenTrue, whenFalse} = documentField.conditional;
+        const [left, right] = condition.split("<");
+        span = await literal(Number(left) < Number(right) ? whenTrue : whenFalse);
+      }
+      else if (fieldEnd) span = {position: 0, size: 0};
       else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");

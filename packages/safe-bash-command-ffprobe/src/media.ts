@@ -1560,8 +1560,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
               });
               if (plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
               const stream = probe.streams[0];
-              if (!explicitFormat && plugin.id === "image2" && stream?.codec_name === "png") {
-                probe = { ...probe, format: { ...probe.format, format_name: "png_pipe", format_long_name: "piped png sequence" } };
+              if (!explicitFormat && plugin.id === "image2" && (stream?.codec_name === "png" || stream?.codec_name === "tiff")) {
+                probe = { ...probe, format: { ...probe.format, format_name: `${stream.codec_name}_pipe`, format_long_name: `piped ${stream.codec_name} sequence` } };
               }
               if (readIntervals && plugin.id === "aiff" && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels) {
                 intervalPcm = { sampleRate: Number(stream.sample_rate), blockAlign: stream.channels * stream.bits_per_sample / 8 };
@@ -1701,8 +1701,9 @@ export function evalSyncFfprobe(
       showFrames: showFrames || countFrames,
     });
     if (plugin?.id === "image2" && frameRate !== undefined) probeResult = applyImageFrameRate(probeResult, frameRate);
-    if (!explicitFormat && plugin?.id === "image2" && probeResult.streams[0]?.codec_name === "png") {
-      probeResult = { ...probeResult, format: { ...probeResult.format, format_name: "png_pipe", format_long_name: "piped png sequence" } };
+    const codec = probeResult.streams[0]?.codec_name;
+    if (!explicitFormat && plugin?.id === "image2" && (codec === "png" || codec === "tiff")) {
+      probeResult = { ...probeResult, format: { ...probeResult.format, format_name: `${codec}_pipe`, format_long_name: `piped ${codec} sequence` } };
     }
     if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "mp3", "flac", "mp4", "mov"].includes(plugin!.id)) return undefined;
     const packets = showData || showDataHash ? probeResult.packets?.map(packet => {

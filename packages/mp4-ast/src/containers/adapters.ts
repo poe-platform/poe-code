@@ -427,10 +427,11 @@ export function y4mAst(): MediaAstPlugin {
       });
       const track = doc.tracks[0]!;
       const sample = track.samples[0];
-      // Seekable duration assumes a bare "FRAME\n" header, even when frame
-      // tags make the actual records larger. Counts still come from samples.
-      const ticks = options?.seekable !== false && sample
-        ? Math.floor((bytes.byteLength - bytes.indexOf(0x0a) - 1) / (sample.size + 6)) * sample.duration
+      // FFmpeg assumes bare "FRAME\n" records. Linux avio_size(pipe) returns
+      // -ENOSYS (-38); signed division truncates toward zero. Counts use samples.
+      const size = options?.seekable === false ? -38 : bytes.byteLength;
+      const ticks = sample
+        ? (Math.trunc((size - bytes.indexOf(0x0a) - 1) / (sample.size + 6)) || 0) * sample.duration
         : track.duration;
       const duration = (ticks / track.timescale).toFixed(6);
       return { ...probe,

@@ -34,6 +34,9 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Lossy WebP supports `-define webp:filter-sharpness=0` through `7` to preserve
+sharper edges during deblocking. `+define webp:filter-sharpness` restores 0.
+
 JPEG output automatically optimizes Huffman tables when the image fits the available
 memory budget. `-define jpeg:optimize-coding=false` selects standard tables;
 `true` requests optimization, and `+define jpeg:optimize-coding` restores automatic

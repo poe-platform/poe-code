@@ -18,10 +18,24 @@
          if (err < 0)
 --- a/fftools/ffmpeg_mux.c
 +++ b/fftools/ffmpeg_mux.c
-@@ -559,6 +559,17 @@
+@@ -559,6 +559,31 @@
      AVFormatContext *fc = mux->fc;
      int ret;
  
++    // Reject MOV audio without a container tag before opening the output.
++    if (!strcmp(fc->oformat->name, "mov")) {
++        for (unsigned i = 0; i < fc->nb_streams; i++) {
++            const AVCodecParameters *par = fc->streams[i]->codecpar;
++            if (par->codec_type == AVMEDIA_TYPE_AUDIO &&
++                avformat_query_codec(fc->oformat, par->codec_id, fc->strict_std_compliance) == 0) {
++                av_log(mux, AV_LOG_ERROR, "Could not find tag for codec %s in stream #%u, "
++                       "codec not currently supported in container\n",
++                       avcodec_get_name(par->codec_id), i);
++                return AVERROR(EINVAL);
++            }
++        }
++    }
++
 +    // Encoders and bitstream filters must initialize before truncating output.
 +    if (!(fc->oformat->flags & AVFMT_NOFILE)) {
 +        ret = avio_open2(&fc->pb, fc->url, AVIO_FLAG_WRITE,

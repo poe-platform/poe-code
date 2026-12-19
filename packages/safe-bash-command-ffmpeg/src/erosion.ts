@@ -31,14 +31,14 @@ export async function erosion(
 
   const output: MediaVideoFrame[] = [];
   const registers = new Float64Array(10);
-  const thresholds = [options.threshold0, options.threshold1, options.threshold2];
+  const thresholds = [options.threshold0, options.threshold1, options.threshold2, options.threshold3];
   for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const retained = frame.native;
     const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height
       ? retained : undefined;
     const gray = native ? native.format === 8 : pixelFormat === "gray" || pixelFormat === "gray8";
-    if (native ? ![0, 4, 5, 8, 12, 13, 14].includes(native.format) : !gray) {
+    if (native ? ![0, 4, 5, 8, 12, 13, 14, 79].includes(native.format) : !gray) {
       throw new Error("erosion: requires 8-bit grayscale or retained planar YUV input");
     }
     if (enable !== undefined) {
@@ -51,7 +51,8 @@ export async function erosion(
         continue;
       }
     }
-    if (!options.coordinates || !thresholds.slice(0, gray ? 1 : 3).some(Boolean)) { output.push(frame); continue; }
+    const planeCount = gray ? 1 : native?.format === 79 ? 4 : 3;
+    if (!options.coordinates || !thresholds.slice(0, planeCount).some(Boolean)) { output.push(frame); continue; }
     const input = native?.pixels ?? frame.data;
     budget.allocateMemory(input.length + (native ? frame.data.length : 0));
     const pixels = new Uint8Array(input.length);
@@ -62,7 +63,7 @@ export async function erosion(
     const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
     const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
     let offset = 0;
-    for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
+    for (let plane = 0; plane < planeCount; plane++) {
       const width = Math.ceil(frame.width / (plane ? hsub : 1));
       const height = Math.ceil(frame.height / (plane ? vsub : 1));
       const start = offset;

@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`erosion` preserves native 8-bit grayscale and planar YUV samples, including all four YUVA444P planes. `threshold0` through `threshold3` independently limit Y, U, V, and alpha changes; `threshold3=0` preserves alpha, and `coordinates` selects the neighboring pixels.
+
 `deband` smooths 8/16-bit grayscale and 8-bit YUV444P/YUVA444P frames while preserving native samples. For YUVA444P, `4thr` controls alpha smoothing; `coupling=1` replaces a pixel only when all four planes pass their thresholds.
 
 `drawtext` uses a built-in bitmap font. Supplying `fontfile` fails explicitly, including missing or empty paths; custom font files are not supported by this portable implementation.

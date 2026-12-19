@@ -584,7 +584,7 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
   const numEntries = big ? readTiffUint64(view, ifdOffset, le) : view.getUint16(ifdOffset, le);
   let width = 0;
   let height = 0;
-  let bitsPerSample = 8;
+  let bitsPerSample = 1;
   let fillOrder = 1;
   let faxOptions = 0;
   let sampleFormat = 1;
@@ -694,6 +694,7 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
   const rowByteWidth = width * bytesPerPixel;
   const planeBytes = height * rowByteWidth;
   const totalExpectedBytes = planeBytes * (planar ? samplesPerPixel : 1);
+  const packedStride = Math.ceil((tileWidth > 0 && tileLength > 0 && tileOffsets.length > 0 ? tileWidth : width) * chunkSamples * bitsPerSample / 8);
   if (compression === 34676) {
     const tiled = tileWidth > 0 && tileLength > 0 && tileOffsets.length > 0;
     const chunks = tiled ? Math.ceil(width / tileWidth) * Math.ceil(height / tileLength) : Math.ceil(height / (rowsPerStrip || height));
@@ -732,11 +733,11 @@ export function readTiffHeader(bytes: Uint8Array, page = 0) {
     properties,
     orientation
   };
-  return {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,hasAlpha,metadata};
+  return {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,packedStride,hasAlpha,metadata};
 }
 
 export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magickColorspace?: "CIELab" } {
-  const {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,hasAlpha,metadata} = readTiffHeader(bytes, page);
+  const {le,width,height,bitsPerSample,fillOrder,faxOptions,sampleFormat,compression,photometric,colorMap,stripOffsets,stripByteCounts,tileWidth,tileLength,tileOffsets,tileByteCounts,rowsPerStrip,samplesPerPixel,predictor,planar,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,bytesPerSample,bytesPerPixel,rowByteWidth,planeBytes,totalExpectedBytes,packedStride,hasAlpha,metadata} = readTiffHeader(bytes, page);
   const combined = new Uint8Array(totalExpectedBytes);
 
   const decompressChunk = (off: number, rawLen: number, expectedBytes: number, rowSamples: number): Uint8Array => {
@@ -816,7 +817,6 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
       }
       return outChunk;
     }
-    const packedStride = Math.ceil(rowSamples * bitsPerSample / 8);
     const expected = packedSamples ? packedStride * (expectedBytes / rowSamples) : expectedBytes;
     let decoded = rawSlice;
     if (compression === 8 || compression === 32946) decoded = transformBytes(rawSlice, { direction: "decode", format: "zlib-or-gzip" });

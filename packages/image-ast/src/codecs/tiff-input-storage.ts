@@ -83,7 +83,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
   exifNext=exifSteps.next(await reader.read(position,length));
  }
  const exif=exifNext.value;
- let width=0,height=0,bits=8,compression=1,photometric:number|undefined,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
+ let width=0,height=0,bits=1,compression=1,photometric:number|undefined,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;
  let xPosition=0,yPosition=0;
  let hasXResolution=false,hasYResolution=false;
  let planar=false;
@@ -163,15 +163,16 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
   if((tiled?tileOffsets:offsets).count!==chunks||(tiled?tileCounts:counts).count!==chunks)throw new Error("Invalid TIFF SGILog strip or tile counts");
  }
  if(tiled&&(!Number.isSafeInteger(tileWidth)||!Number.isSafeInteger(tileHeight)||!Number.isSafeInteger(tileBytes)))throw new RangeError("Invalid TIFF tile dimensions");
+ const packedStride=Math.ceil((tiled?tileWidth:width)*chunkSamples*bits/8);
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
  if(sampleFormat===3)properties["quantum:format"]="floating-point";
  const metadata:RetainedImageMetadata & {magickColorspace?:"CIELab"}={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xmp===undefined?{}:{xmp}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,format:"tiff",...(photometric===8?{magickColorspace:"CIELab" as const}:{}),tiffCompression:compression,...(palette?{isPalette:true}:{}),space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:sampleFormat===3?bits===64?"double":"float":bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasXResolution||hasYResolution?{resolution:{x:hasXResolution?xRes:0,y:hasYResolution?yRes:0,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
- return {tiled,tileStride,tileBytes,reader,byte,le,width,height,bits,compression,photometric,samples,rows,predictor,tileWidth,tileHeight,planar,fillOrder,faxOptions,colorMap,sampleFormat,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,offsets,counts,tileOffsets,tileCounts,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,sampleBytes,pixelBytes,stride,planeBytes,total,hasAlpha,metadata};
+ return {tiled,tileStride,tileBytes,packedStride,reader,byte,le,width,height,bits,compression,photometric,samples,rows,predictor,tileWidth,tileHeight,planar,fillOrder,faxOptions,colorMap,sampleFormat,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,offsets,counts,tileOffsets,tileCounts,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,sampleBytes,pixelBytes,stride,planeBytes,total,hasAlpha,metadata};
 }
 
 /** Classic TIFF and BigTIFF strips/tiles and tags stay in the caller's source and scratch storage. */
 export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageByteStorage,signal:AbortSignal,options?:SharpInputOptions):Promise<StoredRgbaImage & {magickColorspace?:"CIELab"}> {
- const {tiled,tileStride,tileBytes,reader,byte,le,width,height,bits,compression,photometric,samples,rows,predictor,tileWidth,tileHeight,planar,fillOrder,faxOptions,colorMap,sampleFormat,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,offsets,counts,tileOffsets,tileCounts,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,sampleBytes,pixelBytes,stride,planeBytes,total,hasAlpha,metadata}=await readTiffHeaderFromSource(source,signal,options);
+ const {tiled,tileStride,tileBytes,packedStride,reader,byte,le,width,height,bits,compression,photometric,samples,rows,predictor,tileWidth,tileHeight,planar,fillOrder,faxOptions,colorMap,sampleFormat,extraSample,oldJpegStart,oldJpegLength,oldJpegTags,jpegTables,offsets,counts,tileOffsets,tileCounts,palette,paletteSize,cmyk,colorSamples,packedSamples,chunkSamples,sampleBytes,pixelBytes,stride,planeBytes,total,hasAlpha,metadata}=await readTiffHeaderFromSource(source,signal,options);
  const allocate=(length:number)=>{if(!Number.isSafeInteger(length)||length<0)throw new RangeError("Invalid TIFF backing length");const position=storage.allocate(length);if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length))throw new RangeError("Invalid TIFF backing allocation");return position;};
  const write=async(position:number,bytes:Uint8Array)=>{signal.throwIfAborted();await storage.write(position,bytes,{signal});signal.throwIfAborted();};
  const read=async(position:number,length:number)=>{signal.throwIfAborted();const bytes=await storage.read(position,length,{signal});signal.throwIfAborted();if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated TIFF backing storage");return new Uint8Array(bytes);};
@@ -185,7 +186,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const decompress=async(off:number,rawLength:number,expected:number,max:number,rowSamples:number)=>{
   if(!Number.isSafeInteger(off)||off<0||!Number.isSafeInteger(rawLength)||rawLength<0||off>source.size-rawLength)throw new Error("Truncated TIFF strip or tile range");
   const start=off,end=off+rawLength,position=scratch;
-  const packedStride=Math.ceil(rowSamples*bits/8),expectedInput=packedSamples?packedStride*(expected/rowSamples):expected;
+  const expectedInput=packedSamples?packedStride*(expected/rowSamples):expected;
   let length=0,packedAt=0;
   const append=async(bytes:Uint8Array)=>{
    if(packedSamples){

@@ -339,9 +339,19 @@ export function decodeHeifImage(bytes: Uint8Array): RgbaImage {
     checkHeifResult(codec, codec._codec_decode(input, bytes.length));
     const width = codec._codec_width(), height = codec._codec_height(),
       pixels = codec._codec_pixels(), stride = codec._codec_stride(), data = new Uint8Array(width * height * 4);
-    for (let row = 0; row < height; row++)
-      data.set(codec.HEAPU8.subarray(pixels + row * stride, pixels + row * stride + width * 4), row * width * 4);
-    return { ...meta, width, height, data, ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: "uchar" };
+    const data16 = codec._codec_depth() > 8 ? new Uint16Array(data.length) : undefined;
+    for (let row = 0; row < height; row++) {
+      if (data16) {
+        const samples = new DataView(codec.HEAPU8.buffer, pixels + row * stride, width * 8);
+        for (let sample = 0; sample < width * 4; sample++) {
+          const value = samples.getUint16(sample * 2, true), target = row * width * 4 + sample;
+          data16[target] = value;
+          data[target] = Math.round(value / 257);
+        }
+      } else data.set(codec.HEAPU8.subarray(pixels + row * stride, pixels + row * stride + width * 4), row * width * 4);
+    }
+    return { ...meta, width, height, data, ...(data16 ? { data16 } : {}),
+      ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: data16 ? "ushort" : "uchar" };
   } finally {
     codec._codec_close();
     if (input) codec._free(input);

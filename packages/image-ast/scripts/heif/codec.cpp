@@ -44,12 +44,27 @@ int codec_decode(const void* bytes, int length) {
   if (!check(heif_context_read_from_memory_without_copy(context, bytes, length, nullptr)) ||
       !check(heif_context_get_primary_image_handle(context, &handle))) return 0;
   auto* options = heif_decoding_options_alloc();
-  options->convert_hdr_to_8bit = 1;
+  options->convert_hdr_to_8bit = 0;
   options->strict_decoding = 1;
-  auto error = heif_decode_image(handle, &image, heif_colorspace_RGB, heif_chroma_interleaved_RGBA, options);
+  const bool high_depth = heif_image_handle_get_luma_bits_per_pixel(handle) > 8;
+  auto error = heif_decode_image(handle, &image, heif_colorspace_RGB,
+    high_depth ? heif_chroma_interleaved_RRGGBBAA_LE : heif_chroma_interleaved_RGBA, options);
   heif_decoding_options_free(options);
-  return check(error);
+  if (!check(error)) return 0;
+  if (high_depth) {
+    // Match ImageMagick's short import: align source precision to 16 bits.
+    const int shift = 16 - heif_image_get_bits_per_pixel_range(image, heif_channel_interleaved);
+    const bool alpha = heif_image_handle_has_alpha_channel(handle);
+    auto* pixels = heif_image_get_plane(image, heif_channel_interleaved, &stride);
+    for (int y = 0; y < heif_image_get_primary_height(image); y++) {
+      auto* row = reinterpret_cast<uint16_t*>(pixels + y * stride);
+      for (int x = 0; x < heif_image_get_primary_width(image) * 4; x++)
+        row[x] = x % 4 == 3 && !alpha ? 65535 : row[x] << shift;
+    }
+  }
+  return 1;
 }
+int codec_depth() { return heif_image_get_bits_per_pixel_range(image, heif_channel_interleaved); }
 int codec_oriented() {
   const auto id = heif_image_handle_get_item_id(handle);
   return heif_item_get_properties_of_type(context, id, heif_item_property_type_transform_rotation, nullptr, 0) ||

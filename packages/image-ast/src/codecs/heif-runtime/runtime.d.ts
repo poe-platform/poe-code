@@ -5,6 +5,7 @@ export interface HeifRuntime {
   _codec_error(): number;
   _codec_close(): void;
   _codec_decode(pointer: number, length: number): number;
+  _codec_depth(): number;
   _codec_oriented(): number;
   _codec_width(): number;
   _codec_height(): number;

@@ -327,16 +327,28 @@ export async function decodeHeifToStorage(
     checkLimitInputPixels(width, height, options);
     const target = storage.allocate(width * height * 4);
     if (!Number.isSafeInteger(target) || target < 0) throw new RangeError("Invalid HEIF backing allocation");
+    const storedData16 = codec._codec_depth() > 8
+      ? { position: storage.allocate(width * height * 8), length: width * height * 4 } : undefined;
+    if (storedData16 && (!Number.isSafeInteger(storedData16.position) || storedData16.position < 0))
+      throw new RangeError("Invalid HEIF backing allocation");
+    const sampleBytes = storedData16 ? 2 : 1, chunkSamples = windowSize / sampleBytes;
     for (let row = 0; row < height; row++) {
-      for (let offset = 0; offset < width * 4; offset += windowSize) {
+      for (let offset = 0; offset < width * 4; offset += chunkSamples) {
         signal.throwIfAborted();
-        const start = pixels + row * stride + offset;
-        await storage.write(target + row * width * 4 + offset,
-          codec.HEAPU8.subarray(start, start + Math.min(windowSize, width * 4 - offset)), { signal });
+        const start = pixels + row * stride + offset * sampleBytes,
+          count = Math.min(chunkSamples, width * 4 - offset), targetOffset = row * width * 4 + offset,
+          bytes = codec.HEAPU8.subarray(start, start + count * sampleBytes);
+        if (storedData16) {
+          const samples = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), data = new Uint8Array(count);
+          for (let sample = 0; sample < count; sample++) data[sample] = Math.round(samples.getUint16(sample * 2, true) / 257);
+          await storage.write(storedData16.position + targetOffset * 2, bytes, { signal });
+          await storage.write(target + targetOffset, data, { signal });
+        } else await storage.write(target + targetOffset, bytes, { signal });
       }
       await defaultRuntime.yieldTurn(signal);
     }
-    return { ...raster, width, height, position: target, ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: "uchar" };
+    return { ...raster, width, height, position: target, ...(storedData16 ? { storedData16 } : {}),
+      ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: storedData16 ? "ushort" : "uchar" };
   } finally {
     codec._codec_close();
     if (input) codec._free(input);

@@ -436,6 +436,7 @@ class Lexer {
   readonly hasBrace: boolean;
   readonly singleLine: boolean;
   readonly documents: HereDocument[] = [];
+  readonly sourceValueOffsets?: readonly number[];
   constructor(readonly budget: ParseBudget, readonly source: string, readonly depth: number, readonly warnings: string[] = [], readonly lineOffset = 0, readonly byteLocale = false, readonly documentLine?: number, readonly partial = false, readonly lineIndex: SourceLineIndex | undefined = source.includes("\n") ? new SourceLineIndex(source, budget) : undefined, readonly sourceOffset = 0, readonly ordinaryBacktick = false, readonly sourceValues?: ReadonlyMap<number, ByteShellValue>, readonly byteSource = false, readonly syntax: CapturedShellSyntax = defaultSyntax, readonly aliases?: ReadonlyMap<string, string>, readonly extglob = false) {
     if (depth > this.budget.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.maxSyntaxDepth}`, 0);
     // Partial input can acquire braces and newlines on the next read. Keep
@@ -443,6 +444,25 @@ class Lexer {
     // Nested slices share line positions, but have their own brace/newline presence.
     this.hasBrace = partial || (lineIndex?.source === source ? lineIndex.hasBrace : source.includes("{"));
     this.singleLine = !partial && !(lineIndex?.source === source ? lineIndex.hasNewline : source.includes("\n"));
+    if (sourceValues?.size) {
+      this.budget.admit(sourceValues.size);
+      this.sourceValueOffsets = [...sourceValues.keys()].sort((a, b) => a - b);
+    }
+  }
+
+  plainEnd(position: number): number {
+    const offsets = this.sourceValueOffsets;
+    if (!offsets) return this.source.length;
+    // Nested lexers share absolute byte offsets; lookahead can rewind position.
+    const absolute = this.sourceOffset + position;
+    let start = 0;
+    let end = offsets.length;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (offsets[middle]! < absolute) start = middle + 1;
+      else end = middle;
+    }
+    return Math.min(this.source.length, (offsets[start] ?? Infinity) - this.sourceOffset);
   }
 
   lineAt(position: number): number {
@@ -542,16 +562,17 @@ class Lexer {
     }
     const delimiterOperator = this.delimiterOperator;
     this.delimiterOperator = undefined;
-    if (!this.conditionalPattern && !delimiterOperator && !this.braceReplay && !this.sourceValues) {
+    if (!this.conditionalPattern && !delimiterOperator && !this.braceReplay) {
+      const plainEnd = this.plainEnd(offset);
       let pPos = offset;
-      while (pPos < this.source.length) {
+      while (pPos < plainEnd) {
         const c = this.source.charCodeAt(pPos);
         if (c <= 32 || c === 59 || c === 124 || c === 38 || c === 40 || c === 41 || c === 60 || c === 62 || c === 36 || c === 96 || c === 34 || c === 39 || c === 92 || c > 127) break;
         // Extended patterns need the full word scanner to own their parentheses.
         if ((c === 63 || c === 42 || c === 43 || c === 64 || c === 33) && this.source.charCodeAt(pPos + 1) === 40) break;
         pPos++;
       }
-      if (pPos > offset) {
+      if (pPos > offset && (pPos < plainEnd || pPos === this.source.length)) {
         const nextC = pPos < this.source.length ? this.source.charCodeAt(pPos) : 0;
         if (pPos === this.source.length || nextC === 32 || nextC === 9 || nextC === 10 || nextC === 59 || nextC === 124 || nextC === 38 || nextC === 40 || nextC === 41 || ((nextC === 60 || nextC === 62) && this.source.charCodeAt(pPos + 1) !== 40)) {
           this.budget.admit(3);
@@ -562,7 +583,7 @@ class Lexer {
         }
         if (nextC === 36 && this.singleLine && !this.hasBrace && this.source.charCodeAt(pPos - 1) === 61 && this.source.charCodeAt(pPos + 1) === 40 && this.source.charCodeAt(pPos + 2) === 40) {
           const arithEnd = arithmeticEnd(this.source, pPos + 3, true, this.budget.maxSyntaxDepth);
-          if (arithEnd !== -1 && this.source.charCodeAt(arithEnd + 1) === 41) {
+          if (arithEnd !== -1 && arithEnd + 2 <= plainEnd && this.source.charCodeAt(arithEnd + 1) === 41) {
             const afterArith = arithEnd + 2;
             const afterC = afterArith < this.source.length ? this.source.charCodeAt(afterArith) : 0;
             if (afterArith === this.source.length || afterC === 32 || afterC === 9 || afterC === 10 || afterC === 59 || afterC === 124 || afterC === 38 || afterC === 40 || afterC === 41 || ((afterC === 60 || afterC === 62) && this.source.charCodeAt(afterArith + 1) !== 40)) {
@@ -965,10 +986,11 @@ class Lexer {
             if (escaped !== "\n") text(escaped, true, false, this.position, this.position + 2);
             else this.printedNewlineReduction++;
             this.position += 2;
-          } else if (!this.braceReplay && !this.sourceValues) {
+          } else if (!this.braceReplay) {
             const runStart = this.position;
+            const plainEnd = this.plainEnd(runStart);
             this.position++;
-            while (this.position < this.source.length) {
+            while (this.position < plainEnd) {
               const cc = this.source.charCodeAt(this.position);
               if (cc === 34 || cc === 36 || cc === 96 || cc === 92) break;
               this.position++;
@@ -1024,13 +1046,16 @@ class Lexer {
           else if (current === ":" && conditionals > 0) conditionals--;
           text(current, false);
           this.position++;
-        } else if (!conditionalPattern && (!terminator || terminator === "}") && !this.braceReplay && !this.sourceValues && patternParentheses === 0 && this.position > assignmentSubscriptEnd) {
+        } else if (!regexBracket && (!terminator || terminator === "}") && !this.braceReplay && (conditionalPattern || patternParentheses === 0) && this.position > assignmentSubscriptEnd) {
           const runStart = this.position;
+          const plainEnd = this.plainEnd(runStart);
           this.position++;
-          while (this.position < this.source.length) {
+          while (this.position < plainEnd) {
             const c = this.source.charCodeAt(this.position);
             // Shell separators are literal inside a brace-terminated operand.
+            // Conditional groups and regex brackets keep their boundary handling above.
             if (c === 60 || c === 62 || c === 36 || c === 96 || c === 34 || c === 39 || c === 92 || c > 127
+              || (conditionalPattern === "regex" && c === 91)
               || (terminator ? c === 125 : c <= 32 || c === 59 || c === 124 || c === 38 || c === 40 || c === 41)) break;
             this.position++;
           }

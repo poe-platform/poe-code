@@ -10634,15 +10634,55 @@ export class Runtime {
           const callbackAllocation = this.budget.values.scope();
           const nested = mapfileCallbackStates.has(state);
           try {
-            let quoted = shellValueText(await transformParameter(value, "Q", { maximumBytes: this.budget.limits.maxExpansionBytes, byteLocale: byteLocale(state.variables), work, allocation: callbackAllocation }));
             const callbackIndex = String(index | 0);
-            // Bash reserves ten index characters, truncating the closing quote for longer signed indexes.
-            if (callbackIndex.length > 10) quoted = quoted.slice(0, -1);
-            if (shellValueByteLength(source) + shellValueByteLength(quoted) + callbackIndex.length + 2 > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
-            const argumentValues = createCommandArguments([source, callbackIndex, quoted], callbackAllocation);
+            let prepared: Script | undefined;
+            // Keep source-sensitive behavior and finite quote/parse accounting on the eval path.
+            if (callbackIndex.length <= 10 && isShellIdentifier(source)
+              && state.functions.has(source) && !state.verbose && !state.xtrace && !hasActiveExtensions(state)
+              && (!state.expand_aliases || !state.aliases?.size) && isDefaultShellSyntax(state.extensions?.syntax)
+              && this.budget.limits.maxSourceBytes === Infinity && this.budget.limits.maxParseUnits === Infinity
+              && this.budget.limits.maxExpansionBytes === Infinity && this.budget.limits.maxExpansionFields === Infinity) {
+              let template: Script | undefined;
+              try { template = getOrParseEvalUnit(`${source} '' ''`, byteLocale(state.variables), this.budget.parsing, !!state.extglob).script; }
+              catch (error) { if (!(error instanceof ShellSyntaxError)) throw error; }
+              const list = template?.lists[0];
+              const pipeline = list?.pipelines[0];
+              const command = pipeline?.commands[0];
+              // A function name may also be shell syntax, such as time or coproc.
+              if (template?.lists.length === 1 && list?.pipelines.length === 1 && !list.terminator
+                && pipeline?.commands.length === 1 && !pipeline.negate && !pipeline.timing
+                && command?.kind === "simple" && command.words.length === 3 && command.words[0]?.plain === source) {
+                callbackAllocation.reserve(512, 0);
+                const words: Word[] = [command.words[0], ...[callbackIndex, value].map(value => ({
+                  offset: source.length + 1, parts: [{ kind: "text" as const, value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }],
+                }))];
+                prepared = { lists: [{ pipelines: [{ negate: false, commands: [{ kind: "simple", words, redirects: [], line: 1 }] }], operators: [] }] };
+              }
+            }
             mapfileCallbackStates.add(state);
             // Bash evaluates callback errors independently of mapfile's surrounding condition.
-            await this.evalBuiltin({ ...context, args: argumentValues.args, argumentValues }, state, { ...context, execution: { ...context.execution, ignoreErrexit: false } }, false);
+            const callbackIO = { ...context, execution: { ...context.execution, ignoreErrexit: false as const } };
+            if (prepared) {
+              if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
+              const restoration = stateMonitor(state)?.restoration(true);
+              const evalDepth = state.evalDepth ?? 0;
+              try { state.depth++; state.evalDepth = evalDepth + 1; }
+              catch (error) { restoration?.close(); throw error; }
+              try {
+                await this.inputUnit(prepared, state, { ...callbackIO, diagnosticOffset: (context.diagnosticLine ?? 1) - 1, assignmentDiagnosticContext: { name: context.command } });
+              } finally {
+                const restore = () => { state.depth--; state.evalDepth = evalDepth; };
+                if (restoration) restoration.apply(restore);
+                else restore();
+              }
+            } else {
+              let quoted = shellValueText(await transformParameter(value, "Q", { maximumBytes: this.budget.limits.maxExpansionBytes, byteLocale: byteLocale(state.variables), work, allocation: callbackAllocation }));
+              // Bash reserves ten index characters, truncating the closing quote for longer signed indexes.
+              if (callbackIndex.length > 10) quoted = quoted.slice(0, -1);
+              if (shellValueByteLength(source) + shellValueByteLength(quoted) + callbackIndex.length + 2 > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+              const argumentValues = createCommandArguments([source, callbackIndex, quoted], callbackAllocation);
+              await this.evalBuiltin({ ...context, args: argumentValues.args, argumentValues }, state, callbackIO, false);
+            }
             // Local scope restoration can replace the entry while preserving the
             // caller's identity. Unset/recreated arrays have a different identity.
             const restored = store.bindings.get(options.name);

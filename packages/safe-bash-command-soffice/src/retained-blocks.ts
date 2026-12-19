@@ -138,6 +138,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  /** DrawingML contrast in thousandths of a percent. */
+  readonly contrast?: number | undefined;
   /** DrawingML brightness in thousandths of a percent. */
   readonly brightness?: number | undefined;
   readonly colorMode?: "greyscale" | "mono" | undefined;

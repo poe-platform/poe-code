@@ -35,6 +35,8 @@ The root graph’s `layout` attribute selects the layout, taking precedence over
 
 `renderGraph` applies `maxInputBytes` to UTF-8 DOT strings before parsing and `maxOutputBytes` to the returned bytes in every format. Parsed AST inputs use the graph limits; command input bytes are checked before parsing. An aborted signal rejects with the caller’s reason and is forwarded to PDF and raster conversion.
 
+Commands reserve invocation memory before parsing, layout and rendering, including raster codec working storage and overlapping encoded buffers. Working reservations retire after each render; output remains charged until publication finishes. An owner refusal or cancellation leaves existing output files untouched. Text rendering conservatively admits its configured output capacity (and the separate 16 MiB SVG intermediate for converted formats), so reducing `maxOutputBytes` also reduces that reservation. The optional final `renderGraph` callback admits storage before allocation; callers retain its reservations until they have consumed or transferred the returned bytes and release them on failure too.
+
 See [Graphviz AST](../graphviz-ast/README.md) for structured graph editing.
 
 Without `-T`, commands emit attributed DOT. Repeat `-T` and `-o` to pair formats and files in order; unmatched formats go to stdout. `-O` derives output names from each input and format. `-y` inverts coordinates in DOT, xdot, JSON, and plain output. `-q` suppresses warnings (`-q2` also suppresses error text); `-v` reports the layout and output device on stderr.

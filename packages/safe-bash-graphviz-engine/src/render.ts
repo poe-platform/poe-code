@@ -16,7 +16,8 @@ import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
-function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string): number {
+function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string, reserve?: (bytes: number) => void): number {
+  reserve?.(1024);
   const nodes = new Set<string>();
   let edges = 0,
     minlen = 1,
@@ -40,6 +41,11 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
       return visit(sub.statements, nested);
     };
     for (const s of statements) {
+      // AST copies, scope maps and resolved attributes coexist during layout.
+      reserve?.(1024);
+      if ("attributes" in s)
+        for (const [key, value] of Object.entries(s.attributes))
+          reserve?.((key.length + value.length) * 16);
       count++;
       if ("attributes" in s) {
         externalLabels ||= Boolean(s.attributes.xlabel);
@@ -72,6 +78,7 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
             throw new UsageError("endpoint label byte limit exceeded");
           if (labelBytes > limits.maxLayoutCost)
             throw new UsageError("graph layout cost limit exceeded");
+          reserve?.(previous * size * 1024);
           edges += previous * size;
           previous = size;
           for (const id of ids) {
@@ -97,6 +104,8 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
   }
   if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
     throw new UsageError("graph layout cost limit exceeded");
+  // Expanded dummy vertices, routes, rank arrays and spring matrices coexist.
+  reserve?.(expanded * 1024 + nodes.size ** 2 * 64 + labelBytes * 16);
   return cost;
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
@@ -167,9 +176,13 @@ export async function renderGraph(
   signal?: AbortSignal,
   invertY = false,
   noLayout = 0,
-  inputScale = 1
+  inputScale = 1,
+  reserve?: (bytes: number) => void
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
+  // The caller owns these reservations until it retires the rendered bytes.
+  // String parsing includes the UTF-8 check, tokens and the resulting AST.
+  reserve?.(typeof source === "string" ? 1024 + source.length * 128 : 1024);
   if (typeof source === "string" && new TextEncoder().encode(source).length > limits.maxInputBytes)
     throw new UsageError("input byte limit exceeded");
   const output = (bytes: Uint8Array): Uint8Array => {
@@ -195,7 +208,12 @@ export async function renderGraph(
     throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
   const layoutCost = admit(ast, limits,
     layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
-      ? attributes.maxiter ?? "200" : undefined);
+      ? attributes.maxiter ?? "200" : undefined, reserve);
+  // Bound retained fragments, joined UTF-16 text and UTF-8 output together.
+  // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
+  reserve?.(6 * (["pdf", "png", "jpg", "jpeg", "webp"].includes(format)
+    ? 16777216 + limits.maxOutputBytes : limits.maxOutputBytes));
+  signal?.throwIfAborted();
   if (format === "canon")
     return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes)));
   const layoutOptions = {
@@ -231,7 +249,10 @@ export async function renderGraph(
   // Converted devices enforce their byte limit on the encoded output.
   const svg = new TextEncoder().encode(renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined));
   if (format === "svg") return output(svg);
-  if (format === "pdf")
+  if (format === "pdf") {
+    // SVG parsing, paths, PDF objects and their encoded copies remain live together.
+    reserve?.(svg.length * 64 + limits.maxOutputBytes * 2);
+    signal?.throwIfAborted();
     return output(
       await (
         await import("safe-bash-svg-engine")
@@ -241,6 +262,7 @@ export async function renderGraph(
         maxPixels: limits.maxPixels
       })
     );
+  }
   const outputSize = graphOutputSize(graph);
   if (
     !Number.isFinite(outputSize.width * outputSize.height) ||
@@ -250,6 +272,11 @@ export async function renderGraph(
     throw new UsageError("raster pixel limit exceeded");
   if (!["png", "jpg", "jpeg", "webp"].includes(format))
     throw new UsageError(`unknown format: ${format}`);
+  // Own the converter's RGBA planes, scanlines, codec scratch and encoded copies
+  // before entering image-ast; keep them owned until conversion has settled.
+  const pixels = Math.ceil((outputSize.width * 96) / 72) * Math.ceil((outputSize.height * 96) / 72);
+  reserve?.(1048576 + pixels * 64);
+  signal?.throwIfAborted();
   return output(
     await (
       await import("@poe-code/image-ast")

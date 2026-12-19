@@ -36,6 +36,21 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             stdout: operation.child(context.stdout).output
           };
           let quiet = 0;
+          const retained: (() => void)[] = [];
+          let memoryFailure: { reason: unknown } | undefined;
+          const reserve = (bytes: number, releases: (() => void)[]) => {
+            if (!Number.isSafeInteger(bytes) || bytes < 0)
+              throw new UsageError("graph memory size exceeded");
+            if (bytes && context.memoryBudget) {
+              try {
+                releases.push(context.memoryBudget.reserve(bytes));
+              } catch (reason) {
+                memoryFailure = { reason };
+                throw reason;
+              }
+            }
+            context.signal.throwIfAborted();
+          };
           try {
             context.signal.throwIfAborted();
             const args = getCommandArguments(context).args;
@@ -174,45 +189,74 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             let size = 0;
             for (const file of files.length ? files : ["-"]) {
               const source = await read(file);
-              let graphIndex = 0;
-              for (const graph of parseDotGraphs(source)) {
-                for (const job of jobs) {
-                  await yieldTurn(context.signal);
-                  if (verbose)
-                    await writeText(
-                      context.stderr,
-                      `${name}: layout ${layout}; output ${job.device}; input ${file}\n`
-                    );
-                  const bytes = await renderGraph(
-                    graph,
-                    job.format,
-                    layout,
-                    attributes,
-                    limits,
-                    context.signal,
-                    invertY,
-                    noLayout,
-                    inputScale
-                  );
-                  await yieldTurn(context.signal);
-                  size += bytes.length;
-                  if (size > limits.maxOutputBytes)
-                    throw new UsageError("output byte limit exceeded");
-                  if (automatic)
-                    outputs.push({
-                      path: `${file === "-" ? "noname.gv" : file}${graphIndex ? `.${graphIndex + 1}` : ""}.${job.selector.split(":").reverse().join(".")}`,
-                      chunks: [bytes]
-                    });
-                  else if (job.outfile === "-") outputs.push({ path: "-", chunks: [bytes] });
-                  else {
-                    if (!job.chunks.length) outputs.push({ path: job.outfile, chunks: job.chunks });
-                    job.chunks.push(bytes);
+              const parsing: (() => void)[] = [];
+              try {
+                // The shared input reader owns input collection separately. Admit
+                // the retained source, tokenizer and parsed graphs before parsing.
+                reserve(1024 + source.length * 128, parsing);
+                let graphIndex = 0;
+                for (const graph of parseDotGraphs(source)) {
+                  for (const job of jobs) {
+                    await yieldTurn(context.signal);
+                    if (verbose)
+                      await writeText(
+                        context.stderr,
+                        `${name}: layout ${layout}; output ${job.device}; input ${file}\n`
+                      );
+                    const rendering: (() => void)[] = [];
+                    let bytes: Uint8Array;
+                    try {
+                      bytes = await renderGraph(
+                        graph,
+                        job.format,
+                        layout,
+                        attributes,
+                        limits,
+                        context.signal,
+                        invertY,
+                        noLayout,
+                        inputScale,
+                        (bytes) => reserve(bytes, rendering)
+                      );
+                      // Transfer the result while its renderer reservation is live.
+                      reserve(bytes.byteLength, retained);
+                    } finally {
+                      for (const release of rendering) release();
+                    }
+                    await yieldTurn(context.signal);
+                    size += bytes.length;
+                    if (size > limits.maxOutputBytes)
+                      throw new UsageError("output byte limit exceeded");
+                    if (automatic)
+                      outputs.push({
+                        path: `${file === "-" ? "noname.gv" : file}${graphIndex ? `.${graphIndex + 1}` : ""}.${job.selector.split(":").reverse().join(".")}`,
+                        chunks: [bytes]
+                      });
+                    else if (job.outfile === "-") outputs.push({ path: "-", chunks: [bytes] });
+                    else {
+                      if (!job.chunks.length)
+                        outputs.push({ path: job.outfile, chunks: job.chunks });
+                      job.chunks.push(bytes);
+                    }
                   }
+                  graphIndex++;
                 }
-                graphIndex++;
+              } finally {
+                for (const release of parsing) release();
               }
             }
+            // Admit every concatenation before publishing any destination.
+            for (const { chunks } of outputs)
+              if (chunks.length > 1)
+                reserve(
+                  chunks.reduce((total, chunk) => total + chunk.length, 0),
+                  retained
+                );
             for (const { path, chunks } of outputs) {
+              if (chunks.length === 1) {
+                await output(context, chunks[0]!, path, limits);
+                continue;
+              }
               const bytes = new Uint8Array(
                 chunks.reduce((total, chunk) => total + chunk.length, 0)
               );
@@ -225,12 +269,17 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             }
             return { exitCode: 0 };
           } catch (error) {
+            if (memoryFailure) throw memoryFailure.reason;
             return diagnostic(
               quiet >= 2 ? { ...context, stderr: { async write() {} } } : context,
               error
             );
           } finally {
-            await operation.close();
+            try {
+              await operation.close();
+            } finally {
+              for (const release of retained) release();
+            }
           }
         }
       );

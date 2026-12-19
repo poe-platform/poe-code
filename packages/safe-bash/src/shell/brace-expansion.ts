@@ -21,6 +21,13 @@ interface Frame {
 
 export class BraceExpansionFailure extends Error {}
 
+export interface CachedBraceProduct {
+  readonly words: readonly { word: Word; bytes: number }[];
+  readonly expansionBytes: number;
+  readonly allocationBytes: number;
+  readonly parseUnits: number;
+}
+
 function isSimpleUnpaddedInt(s: string): boolean {
   const len = s.length;
   if (len === 0 || len > 10) return false;
@@ -194,6 +201,8 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
   const allocation = budget.values.scope();
   let work = 0;
   let changed = false;
+  let parseUnits = 0;
+  let allocationBytes = 0;
   const checkpoint = async (): Promise<void> => {
     budget.cpuCheckpoint();
     signal.throwIfAborted();
@@ -201,7 +210,9 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
   };
   const admit = (bytes = 64): void => {
     budget.parsing.admit();
+    parseUnits++;
     allocation.reserveBytes(bytes);
+    allocationBytes += bytes;
   };
   const sum = (left: number, right: number, limit: "maxExpansionFields" | "maxExpansionBytes"): number => {
     if (right > budget.limits[limit] - left) budget.fail(limit);
@@ -278,6 +289,23 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
     return { kind: "range", start: start!, step: distance < 0n ? -step : step, width, numeric, count, bytes };
   };
   try {
+    const cached = budget.braceProducts?.get(word);
+    if (cached) {
+      await checkpoint();
+      if (cached.words.length > budget.limits.maxExpansionFields) budget.fail("maxExpansionFields");
+      if (cached.expansionBytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+      budget.parsing.admit(cached.parseUnits);
+      allocation.reserveBytes(cached.allocationBytes);
+      for (const expanded of cached.words) {
+        await checkpoint();
+        const materialized = budget.values.scope();
+        try {
+          materialized.reserveBytes(expanded.bytes);
+          yield expanded.word;
+        } finally { materialized.close(); }
+      }
+      return;
+    }
     admit();
     const frames: Frame[] = [{ branches: [[]] }];
     const append = (node: Node): void => { frames.at(-1)!.branches.at(-1)!.push(node); };
@@ -310,7 +338,7 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
       if (part.kind !== "text" || part.quoted || part.byteValue) { append(partNode(part)); continue; }
       let start = 0;
       for (let offset = 0; offset < part.value.length; offset++) {
-        if (offset % 1024 === 0) { budget.parsing.admit(); await checkpoint(); }
+        if (offset % 1024 === 0) { budget.parsing.admit(); parseUnits++; await checkpoint(); }
         const character = part.value[offset]!;
         if (parameterBraces) {
           if (character === "{") parameterBraces++;
@@ -387,18 +415,30 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
     }
     if (!changed) { yield word; return; }
     const root = await product(frames[0]!.branches[0]!);
+    // Bound both each product and the execution's cache. Only literal syntax is
+    // retained; pathname/tilde expansion still runs on every yielded word.
+    const literal = word.parts.length === 1 ? word.parts[0] : undefined;
+    const reusable = literal?.kind === "text" && !literal.quoted && !literal.byteValue &&
+      literal.value.length <= 1024 && !literal.value.includes("..") &&
+      root.count <= 1024 && root.bytes <= 16 * 1024 && (budget.braceProducts?.size ?? 0) < 16;
+    const words: { word: Word; bytes: number }[] | undefined = reusable ? [] : undefined;
     for (let rank = 0; rank < root.count; rank++) {
       await checkpoint();
       const materialized = budget.values.scope();
+      let materializedBytes = 0;
+      const reserve = (bytes: number): void => {
+        materialized.reserveBytes(bytes);
+        materializedBytes += bytes;
+      };
       try {
-        materialized.reserveBytes(64);
+        reserve(64);
         const parts: WordPart[] = [];
         const generatedSyntax = new WeakSet<WordPart>();
         let textFragments: string[] | undefined;
         let textLength = 0;
         const flushText = (): void => {
           if (!textFragments) return;
-          materialized.reserveBytes(textLength * 2);
+          reserve(textLength * 2);
           parts[parts.length - 1] = { kind: "text", value: textFragments.join(""), quoted: false };
           textFragments = undefined;
           textLength = 0;
@@ -409,7 +449,7 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
           const current = pending.pop()!;
           const node = current.node;
           if (node.kind === "product") {
-            materialized.reserveBytes(node.children.length * 32);
+            reserve(node.children.length * 32);
             let divisor = 1;
             for (let index = node.children.length - 1; index >= 0; index--) {
               await checkpoint();
@@ -436,30 +476,30 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
               index = Math.floor(current.rank / size);
               rank = current.rank % size;
             }
-            materialized.reserveBytes(32);
+            reserve(32);
             pending.push({ node: node.children[index]!, rank });
           } else {
-            materialized.reserveBytes(64);
+            reserve(64);
             let part: WordPart;
             if (node.kind === "part") part = node.part;
             else {
               const value = node.start + BigInt(current.rank) * node.step;
-              materialized.reserveBytes(Math.max(node.width, 32) * 2);
+              reserve(Math.max(node.width, 32) * 2);
               const digits = node.numeric ? (value < 0n ? -value : value).toString() : String.fromCharCode(Number(value));
               const text = node.numeric ? (value < 0n ? "-" : "") + digits.padStart(node.width - Number(value < 0n), "0") : digits;
               part = { kind: "text", value: text, quoted: false };
-              if (!node.numeric && (text === "\\" || text === "`")) { materialized.reserveBytes(32); generatedSyntax.add(part); }
+              if (!node.numeric && (text === "\\" || text === "`")) { reserve(32); generatedSyntax.add(part); }
             }
             const previous = parts.at(-1);
             if (part.kind === "text" && !part.quoted && !part.byteValue && !generatedSyntax.has(part) && previous?.kind === "text" && !previous.quoted && !previous.byteValue && !generatedSyntax.has(previous)) {
               // Keep fragment references as scratch, then reserve the joined
               // string once instead of retaining every intermediate prefix.
               if (!textFragments) {
-                materialized.reserveBytes(32);
+                reserve(32);
                 textFragments = [previous.value];
                 textLength = previous.value.length;
               }
-              materialized.reserveBytes(32);
+              reserve(32);
               textFragments.push(part.value);
               textLength += part.value.length;
             } else { flushText(); parts.push(part); }
@@ -470,7 +510,7 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
           await checkpoint();
           const part = parts[index]!;
           if (!generatedSyntax.has(part) || part.kind !== "text") continue;
-          materialized.reserveBytes(128);
+          reserve(128);
           const fragments: string[] = [];
           const opaque = new Map<number, ShellValue>();
           let length = 0;
@@ -478,37 +518,44 @@ export async function* expandBraces(word: Word, budget: Budget, signal: AbortSig
             await checkpoint();
             const current = parts[position]!;
             const spelling = expansionSpellings.get(current);
-            materialized.reserveBytes(32);
+            reserve(32);
             let fragment: string;
             if (current.kind === "text" && current.byteValue) {
-              materialized.reserveBytes(64);
+              reserve(64);
               opaque.set(length + 1, current.byteValue);
               fragment = "'\0'";
             } else if (current.kind === "text" && spelling?.ansi) {
-              materialized.reserveBytes(current.value.length * 8 + 4);
+              reserve(current.value.length * 8 + 4);
               fragment = "'" + current.value.replaceAll("'", "'\\''") + "'";
             } else if (spelling && (current.kind !== "text" || current.quoted)) {
-              materialized.reserveBytes((spelling.end - spelling.start) * 2);
+              reserve((spelling.end - spelling.start) * 2);
               fragment = spelling.source.slice(spelling.start, spelling.end);
             } else if (current.kind === "text") fragment = current.value;
             else throw new BraceExpansionFailure("Missing lexical provenance in brace expansion");
             length = sum(length, fragment.length, "maxExpansionBytes");
             fragments.push(fragment);
           }
-          materialized.reserveBytes(length * 2);
+          reserve(length * 2);
           let replayed: Word;
           try { replayed = parseBraceWord(fragments.join(""), opaque, budget.parsing); }
           catch (error) {
             if (!(error instanceof ShellSyntaxError)) throw error;
             throw new BraceExpansionFailure(error.reason);
           }
-          materialized.reserveBytes(replayed.parts.length * 32);
+          reserve(replayed.parts.length * 32);
           parts.length = index;
           for (const replayedPart of replayed.parts) parts.push(replayedPart);
           break;
         }
-        yield { parts, offset: word.offset };
+        const expanded = { parts, offset: word.offset };
+        words?.push({ word: expanded, bytes: materializedBytes });
+        yield expanded;
       } finally { materialized.close(); }
     }
+    // Interrupted consumers must never publish a partial product. Parsed words
+    // can outlive execution in the eval cache, so keep these on the budget.
+    if (words && (budget.braceProducts?.size ?? 0) < 16) (budget.braceProducts ??= new Map()).set(word, {
+      words, expansionBytes: root.bytes, allocationBytes, parseUnits,
+    });
   } finally { allocation.close(); }
 }

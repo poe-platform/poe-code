@@ -45,7 +45,7 @@ import { SourceLineIndex } from "./source-line-index.js";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
-import { BraceExpansionFailure, expandBraces, parseNumericBraceRange, tryFastExpandBraceRange, type CachedBraceRange } from "./brace-expansion.js";
+import { BraceExpansionFailure, expandBraces, parseNumericBraceRange, tryFastExpandBraceRange, type CachedBraceRange, type CachedBraceProduct } from "./brace-expansion.js";
 import { createAliasCommand } from "safe-bash-command-alias";
 import { createEnableCommand } from "safe-bash-command-enable";
 import { createCallerCommand, type CallerFrame } from "safe-bash-command-caller";
@@ -429,6 +429,7 @@ export class Budget {
   declare _arraySession: unknown;
   declare private _executionScope: object | undefined;
   declare braceRanges: WeakMap<Word, CachedBraceRange | null> | undefined;
+  declare braceProducts: Map<Word, CachedBraceProduct> | undefined;
   declare private _pathLookup: PathLookup | undefined;
   declare private _pathLookupSuspensions: number;
   declare readonly parsing: ParseBudget;
@@ -608,6 +609,7 @@ export class Budget {
   }
   close(): void {
     this.braceRanges = undefined;
+    this.braceProducts = undefined;
     if (this._hasExternalSignal) releaseCombinedSignal(this.signal);
     const timer = this._wallClockTimer;
     if (timer === undefined) return;

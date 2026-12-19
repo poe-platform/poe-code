@@ -337,6 +337,7 @@ function initializeSyncPrototypes(): void {
   Object.assign(Budget.prototype, {
   resetCountersForWarmReuse(this: any): void {
     this.braceRanges = undefined;
+    this.braceProducts = undefined;
     this.commands = 0;
     this.iterations = 0;
     this.bytes = 0;

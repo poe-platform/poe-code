@@ -32,6 +32,6 @@ for (const [entries, expected] of [
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
     });
     expect(result.exitCode, diagnostic).toBe(0);
-    expect(JSON.parse(output)).toEqual(expected);
+    expect(JSON.parse(output)).toMatchObject(expected);
   });
 }

@@ -97,7 +97,7 @@ export async function* encodeNetpbmFromStorage(image:StoredRgbaImage,storage:Ima
  const cmyk=format==="pam"&&image.space==="cmyk";
  const channels=format==="pam"?(gray?1:cmyk?4:3)+(image.hasAlpha?1:0):format==="ppm"?3:1;
  const comment=netpbmComment(image.properties?.comment);
- const pamHeader=`P7\n${comment}WIDTH ${image.width}\nHEIGHT ${image.height}\nDEPTH ${channels}\nMAXVAL ${maximum}\nTUPLTYPE ${gray?"GRAYSCALE":cmyk?"CMYK":"RGB"}${image.hasAlpha?"_ALPHA":""}\nENDHDR\n`;
+ const pamHeader=`P7\n${comment}WIDTH ${image.width}\nHEIGHT ${image.height}\nDEPTH ${channels}\nMAXVAL ${maximum}\nTUPLTYPE ${gray?(maximum===1?"BLACKANDWHITE":"GRAYSCALE"):cmyk?"CMYK":"RGB"}${image.hasAlpha?"_ALPHA":""}\nENDHDR\n`;
  const {width,height,position}=image;
  const layout=new NetpbmAscii(width,height,channels);
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(width*height*4)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+width*height*4)) throw new RangeError("Invalid Netpbm backing dimensions");

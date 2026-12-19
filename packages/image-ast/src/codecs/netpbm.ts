@@ -172,7 +172,7 @@ export function encodePpm(img: RgbaImage, depth = Math.min(16, img.bitsPerSample
   const text: string[] = [];
   const layout = new NetpbmAscii(img.width, img.height, 3);
   const comment = netpbmComment(img.properties?.comment);
-  const header = pam ? `P7\n${comment}WIDTH ${img.width}\nHEIGHT ${img.height}\nDEPTH ${channels}\nMAXVAL ${maximum}\nTUPLTYPE ${cmyk ? "CMYK" : gray ? "GRAYSCALE" : "RGB"}${img.hasAlpha ? "_ALPHA" : ""}\nENDHDR\n` : `${ascii ? "P3" : "P6"}\n${comment}${img.width} ${img.height}\n${maximum}\n`;
+  const header = pam ? `P7\n${comment}WIDTH ${img.width}\nHEIGHT ${img.height}\nDEPTH ${channels}\nMAXVAL ${maximum}\nTUPLTYPE ${cmyk ? "CMYK" : gray ? (maximum === 1 ? "BLACKANDWHITE" : "GRAYSCALE") : "RGB"}${img.hasAlpha ? "_ALPHA" : ""}\nENDHDR\n` : `${ascii ? "P3" : "P6"}\n${comment}${img.width} ${img.height}\n${maximum}\n`;
   const headerBytes = new TextEncoder().encode(header);
   const out = new Uint8Array(ascii ? 0 : headerBytes.length + img.width * img.height * channels * (depth > 16 ? 4 : depth > 8 ? 2 : 1));
   if (!ascii) out.set(headerBytes, 0);

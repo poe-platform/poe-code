@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
-import { Shell } from "../../src/shell/index.js";
-import { agentCommands } from "../../src/core.js";
+import { basicCommands } from "../../src/commands/basic.js";
+import { setup } from "./helpers.js";
 
 for (const [description, source, stdout] of [
   ["removes the reference itself with -n", 'target=hello; declare -n ref=target; unset -n ref; echo "code=$? target=$target ref=$ref"; [[ ! -R ref ]]', "code=0 target=hello ref=\n"],
@@ -19,8 +18,8 @@ for (const [description, source, stdout] of [
   ["removes every referenced indexed member", 'arr=(a b c); declare -n ref=arr; unset \'ref[@]\'; echo "${#arr[@]}"; [[ -R ref ]]', "0\n"],
 ] as const) {
   test(`unset nameref ${description}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
-    shell.use(agentCommands());
+    const { shell, commands } = setup();
+    for (const command of basicCommands()) commands.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.stderr, "");
@@ -31,8 +30,8 @@ for (const [description, source, stdout] of [
 
 for (const operand of ["ref", "ref[1]"]) {
   test(`unset nameref refuses readonly array target ${operand}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
-    shell.use(agentCommands());
+    const { shell, commands } = setup();
+    for (const command of basicCommands()) commands.register(command);
     context.after(() => shell.dispose());
     const result = await shell.exec(`arr=(a b c); readonly arr; declare -n ref=arr; unset '${operand}'; echo "$?:\${arr[*]}"`);
     assert.equal(result.exitCode, 0);

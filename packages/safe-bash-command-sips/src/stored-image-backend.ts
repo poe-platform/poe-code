@@ -130,28 +130,35 @@ export class StoredSipsImages {
 
  private async oddCanvas(image:StoredRgbaImage,width:number,height:number,destinationWidth:number,destinationHeight:number,background:Parameters<typeof bufferedImageBackend.oddCanvas>[5]):Promise<StoredRgbaImage>{
   // Stored pixels are RGBA, including decoded CMYK and CMYK-alpha sources.
-  const channels=image.channels===1?1:image.hasAlpha?4:3,pad=parseColor(background,channels===4?0:255),bg=pad.r|pad.g<<8|pad.b<<16|pad.a<<24;
-  const pages=new Map<number,Uint8Array>(),pixelCount=image.width*image.height;
-  const sample=async(x:number,y:number):Promise<number|undefined>=>{
+  const high=image.storedData16,depth=high?"ushort":"uchar",bytesPerSample=high?2:1;
+  const channels=image.channels===1?1:high&&image.channels===2?2:image.hasAlpha?4:3,pad=parseColor(background,channels===4?0:255);
+  const bg=[pad.r,pad.g,pad.b,pad.a].map(value=>value*(high?257:1));
+  const pages=new Map<number,Uint8Array|Uint16Array>(),pixelCount=image.width*image.height;
+  const sample=async(x:number,y:number):Promise<readonly number[]|Uint8Array|Uint16Array>=>{
    if(x<0||y<0||x>=width||y>=height)return bg;
-   const index=y*width+x;if(index>=pixelCount)return undefined;
-   const offset=index*4,page=Math.floor(offset/4096);let bytes=pages.get(page);
-   if(!bytes){bytes=await this.pixelStorage.read(image.position+page*4096,Math.min(4096,pixelCount*4-page*4096));if(pages.size===8)pages.delete(pages.keys().next().value!);pages.set(page,bytes);}
-   const local=offset%4096;return bytes[local]!|bytes[local+1]!<<8|bytes[local+2]!<<16|bytes[local+3]!<<24;
+   const index=y*width+x;if(index>=pixelCount)return [NaN,NaN,NaN,NaN];
+   const offset=index*4*bytesPerSample,page=Math.floor(offset/4096);let samples=pages.get(page);
+   if(!samples){
+    const bytes=await this.pixelStorage.read((high?.position??image.position)+page*4096,Math.min(4096,pixelCount*4*bytesPerSample-page*4096));
+    samples=high?new Uint16Array(new Uint8Array(bytes).buffer):bytes;
+    if(pages.size===8)pages.delete(pages.keys().next().value!);pages.set(page,samples);
+   }
+   const local=offset%4096/bytesPerSample;return samples.subarray(local,local+4);
   };
-  const start=this.payloadStorage.allocate(destinationWidth*destinationHeight*channels),buffer=new Uint8Array(4096);let used=0,written=0,work=63;
+  const size=destinationWidth*destinationHeight*channels*bytesPerSample,start=this.payloadStorage.allocate(size);
+  const buffer=high?new Uint16Array(2048):new Uint8Array(4096),bytes=new Uint8Array(buffer.buffer);let used=0,written=0,work=63;
   const offsetX=(destinationWidth-width)/2,offsetY=(destinationHeight-height)/2;
   for(let y=0;y<destinationHeight;y++)for(let x=0;x<destinationWidth;x++){
    this.signal.throwIfAborted();if(++work%4096===0)await yieldTurn(this.signal);
    const sx=x-offsetX,sy=y-offsetY,ix=Math.floor(sx),iy=Math.floor(sy),wx1=sx-ix,wy1=sy-iy,wx0=1-wx1,wy0=1-wy1;
    const a=await sample(ix,iy),b=await sample(ix+1,iy),c=await sample(ix,iy+1),d=await sample(ix+1,iy+1);
    for(let channel=0;channel<channels;channel++){
-    const shift=channel*8;
-    buffer[used++]=canvasSample(a===undefined?NaN:a>>>shift&255,b===undefined?NaN:b>>>shift&255,c===undefined?NaN:c>>>shift&255,d===undefined?NaN:d>>>shift&255,wx0,wx1,wy0,wy1);
-    if(used===buffer.length){await this.payloadStorage.write(start+written,buffer);written+=used;used=0;}
+    const sourceChannel=channels===2&&channel===1?3:channel;
+    buffer[used++]=canvasSample(a[sourceChannel]!,b[sourceChannel]!,c[sourceChannel]!,d[sourceChannel]!,wx0,wx1,wy0,wy1);
+    if(used===buffer.length){await this.payloadStorage.write(start+written,bytes);written+=bytes.length;used=0;}
    }
   }
-  if(used)await this.payloadStorage.write(start+written,buffer.subarray(0,used));
-  return decodeImageToStorage(this.source(start,destinationWidth*destinationHeight*channels),this.pixelStorage,this.signal,{raw:{width:destinationWidth,height:destinationHeight,channels}});
+  if(used)await this.payloadStorage.write(start+written,bytes.subarray(0,used*bytesPerSample));
+  return {...await decodeImageToStorage(this.source(start,size),this.pixelStorage,this.signal,{raw:{width:destinationWidth,height:destinationHeight,channels,depth}}),depth};
  }
 }

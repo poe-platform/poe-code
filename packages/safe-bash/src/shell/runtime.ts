@@ -2307,7 +2307,12 @@ class DirectoryStackWork {
       const point = value.codePointAt(offset)!;
       const width = cdUtf8Width(point);
       if (width > this.limits.maxCdPathBytes - bytes) this.fail(`${kind} byte limit exceeded`);
-      await this.charge(width);
+      // Preserve per-code-point limits; only create promises at work checkpoints.
+      if (width < 128 - this.spent % 128) {
+        this.signal.throwIfAborted();
+        if (width > this.limits.maxCdWork - this.spent) this.fail("helper work limit exceeded");
+        this.spent += width;
+      } else await this.charge(width);
       bytes += width;
       offset += point > 0xffff ? 2 : 1;
     }

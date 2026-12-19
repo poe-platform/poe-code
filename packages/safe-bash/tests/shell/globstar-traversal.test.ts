@@ -25,6 +25,35 @@ for (const depth of [32, 64, 128]) test(`no-match globstar uses linear lookups a
   } finally { await shell.dispose(); }
 });
 
+test("wildcard globstar roots share their type check with directory traversal", async context => {
+  const { fs, shell } = setup({ cwd: "/" });
+  const directories = 500;
+  for (let index = 0; index < directories; index++) await mkdirFusePath(fs, `/d${index}`);
+  const lookup = fs.lookup;
+  let retained = 0;
+  const roots: string[] = [];
+  context.mock.method(fs, "lookup", async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args);
+    retained++;
+    roots.push(new TextDecoder().decode(args[1]));
+    return entry;
+  });
+  const forget = context.mock.method(fs, "forget");
+  const opendir = context.mock.method(fs, "opendir");
+  const releasedir = context.mock.method(fs, "releasedir");
+  try {
+    const result = await shell.exec('shopt -s globstar nullglob; set -- d*/**/*.csv; say "$#"');
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "0\n");
+    assert.equal(result.stderr, "");
+    assert.equal(roots.length, directories, "each wildcard root needs only one lookup");
+    assert.equal(new Set(roots).size, directories);
+    assert.equal(opendir.mock.callCount(), directories + 1);
+  } finally { await shell.dispose(); }
+  assert.equal(forget.mock.calls.reduce((count, call) => count + call.arguments[1], 0), retained);
+  assert.equal(releasedir.mock.callCount(), opendir.mock.callCount());
+});
+
 for (const failure of ["provider", "limit", "cancel"] as const) test(`globstar releases retained traversal references after ${failure} failure`, async context => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, `/work${"/d".repeat(8)}`, { recursive: true });

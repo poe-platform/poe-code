@@ -4453,9 +4453,9 @@ const syncExtraRuntimeMethods = {
                 }
               }
               const ifsVal = monitor?.values.get("IFS", this.ifs(rawState) ?? " ") ?? this.ifs(rawState) ?? " ";
-              if (validElemOp && typeof ifsVal === "string" && (ifsVal.length === 0 || ifsVal.charCodeAt(0) < 128)) {
+              if (validElemOp && typeof ifsVal === "string" && (ifsVal.length === 0 || ifsVal.charCodeAt(0) < 128 || !byteLocale(rawVars))) {
                 const sep = io.nameExpansionContext === "document" && (isKeys || part.substring || part.operator !== undefined)
-                  || (selector.separator as string) === "@" && (ifsVal.length === 0 || !isKeys && part.operator === undefined && !part.substring) ? " " : ifsVal.length > 0 ? ifsVal[0]! : "";
+                  || (selector.separator as string) === "@" && (ifsVal.length === 0 || !isKeys && part.operator === undefined && !part.substring) ? " " : ifsVal.length > 0 ? String.fromCodePoint(ifsVal.codePointAt(0)!) : "";
                 const parameterLine = part.line ?? overrideDiagnosticLine;
                 const evalSliceInt = (w: Word): number | undefined => {
                   if (w.parts.length === 0) return 0;

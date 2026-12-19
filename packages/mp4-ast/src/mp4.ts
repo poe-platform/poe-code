@@ -2795,7 +2795,9 @@ export function buildProbeResultFromDoc(
                   ? (desc.codecName === "amr_nb" ? 160 : 320) - Math.round(skipTicks * (desc.sampleRate ?? track.timescale) / track.timescale)
                   : desc?.codecName === "opus" && (doc.containerFormat === "mp4" || doc.containerFormat === "mov")
                     ? opusPacketDuration(frame.data) - Math.round(skipTicks * 48000 / track.timescale)
-                    : frame.decodedSampleCount ?? frame.duration
+                    : desc?.samplesPerFrame !== undefined
+                      ? desc.samplesPerFrame - Math.round(skipTicks * (desc.sampleRate ?? track.timescale) / track.timescale)
+                      : frame.decodedSampleCount ?? frame.duration
               : undefined,
             channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
             ...(["mp4", "mov", "sln", "wav", "w64", "flac", "ogg", "flv"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`

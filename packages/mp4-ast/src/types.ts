@@ -304,6 +304,7 @@ export interface Mp4AudioSpecificConfig {
   readonly sampleRate: number;
   readonly channelCount: number;
   readonly channelLayout?: string | undefined;
+  readonly samplesPerFrame?: number | undefined;
   readonly maxBitrate: number;
   readonly avgBitrate: number;
   readonly decoderSpecificInfo: Uint8Array;
@@ -358,6 +359,8 @@ export interface MediaCodecDescription {
   readonly sarWidth?: number | undefined;
   readonly sarHeight?: number | undefined;
   readonly sampleRate?: number | undefined;
+  /** Decoded audio transform length, independent of container packet duration. */
+  readonly samplesPerFrame?: number | undefined;
   readonly channelLayout?: string | undefined;
   readonly channels?: number | undefined;
   readonly bitsPerSample?: number | undefined;

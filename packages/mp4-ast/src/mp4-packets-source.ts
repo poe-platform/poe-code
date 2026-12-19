@@ -63,7 +63,7 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
       nb_samples: track.type === 'audio'
         ? record.nbSamples ?? (track.codec?.codecName === 'amr_nb' || track.codec?.codecName === 'amr_wb'
           ? (track.codec.codecName === 'amr_nb' ? 160 : 320) - (record.skipSamples ?? 0)
-          : sample.duration)
+          : track.codec?.samplesPerFrame === undefined ? sample.duration : track.codec.samplesPerFrame - (record.skipSamples ?? 0))
         : undefined, channels: track.type === 'audio' ? (track.codec?.channels ?? 2) : undefined,
       channel_layout: track.type === 'audio' ? probeChannelLayout(track.codec) : undefined };
   }

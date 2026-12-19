@@ -90,6 +90,7 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
       if (child.config.objectTypeIndication === 0x40 && child.config.audioObjectType > 0)
         metadata.mimeCodecString = `mp4a.40.${child.config.audioObjectType}`;
       if (child.config.sampleRate > 0) metadata.sampleRate = child.config.sampleRate;
+      if (child.config.samplesPerFrame !== undefined) metadata.samplesPerFrame = child.config.samplesPerFrame;
       if (child.config.channelCount > 0) metadata.channels = child.config.channelCount;
       if (child.config.channelLayout) metadata.channelLayout = child.config.channelLayout;
       if (child.type === 'esds') {

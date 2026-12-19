@@ -554,6 +554,7 @@ export function* esdsSteps(table: Mp4TableRange, retainDecoderBytes = false): Mp
   }
   const asc = parseAudioSpecificConfig(decoderSpecificInfo);
   return { objectTypeIndication, audioObjectType: asc.audioObjectType, sampleRate: asc.sampleRate,
+    ...(objectTypeIndication === 0x40 && asc.samplesPerFrame !== undefined ? { samplesPerFrame: asc.samplesPerFrame } : {}),
     channelCount: asc.channelCount, ...(objectTypeIndication === 0x40 && asc.channelLayout ? { channelLayout: asc.channelLayout } : {}), maxBitrate, avgBitrate, decoderSpecificInfo, decoderSpecificInfoSize, ...(extraDataRange ? { extraDataRange } : {}) };
 }
 
@@ -574,6 +575,7 @@ export function parseAudioSpecificConfig(asc: Uint8Array): {
   sampleRate: number;
   channelCount: number;
   channelLayout?: string;
+  samplesPerFrame?: number;
 } {
   if (asc.byteLength < 2) {
     return { audioObjectType: 2, sampleRate: 44100, channelCount: 2 };
@@ -595,7 +597,11 @@ export function parseAudioSpecificConfig(asc: Uint8Array): {
   // seven describes eight channels. A count alone does not establish a layout.
   const channelCount = [0, 1, 2, 3, 4, 5, 6, 8][configuration] ?? 0;
   const channelLayout = [undefined, 'mono', 'stereo', '3.0', '4.0', '5.0', '5.1', '7.1'][configuration];
-  return { audioObjectType, sampleRate, channelCount, ...(channelLayout ? { channelLayout } : {}) };
+  // AAC-LC GASpecificConfig starts with frameLengthFlag. A final short packet
+  // still decodes the configured transform; only an edit's priming trims it.
+  const samplesPerFrame = audioObjectType === 2 && bits.bitsRemaining > 0 ? (bits.readBit() ? 960 : 1024) : undefined;
+  return { audioObjectType, sampleRate, channelCount, ...(channelLayout ? { channelLayout } : {}),
+    ...(samplesPerFrame === undefined ? {} : { samplesPerFrame }) };
 }
 
 export function buildAudioSpecificConfig(

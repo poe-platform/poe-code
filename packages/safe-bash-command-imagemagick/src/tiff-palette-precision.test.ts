@@ -1,8 +1,9 @@
 import {readFileSync} from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {decodeImage} from "@poe-code/image-ast/portable";
 
-import { runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // exiftool/exiftool 3d7a0538324e9b04aa8930201b007009491321d2, t/images/GeoTiff.tif.
 const original = readFileSync(new URL("./fixtures/geotiff-palette.tif", import.meta.url));
@@ -51,9 +52,15 @@ const original = readFileSync(new URL("./fixtures/geotiff-palette.tif", import.m
     expect(after).not.toEqual(before);
   });
 
-  it.each(["rgba", "png"])(`quantizes interpolated TIFF palettes through sync to %s`, async format => {
+  for (const retained of [false, true])
+  it.each(["rgba", "png"])(`quantizes interpolated TIFF palettes, retained=${retained}, to %s`, async format => {
     const bytes = new Uint8Array(original);
     for (let i = 0; i < 600; i++) bytes[2060 + i] = i % 256;
+    const filesystem = retained ? createMemoryFuseFileSystem() : undefined;
+    if (filesystem) {
+      onTestFinished(() => filesystem.destroy());
+      await writeFuseFile(filesystem, "/in.tif", bytes);
+    }
     const outputs: Uint8Array[] = [];
     for (const operations of [
       ["-resize", "90x60!"],
@@ -67,10 +74,10 @@ const original = readFileSync(new URL("./fixtures/geotiff-palette.tif", import.m
 
       const args = ["/in.tif", ...operations, ...(format === "rgba" ? ["-depth", "16"] : []), `${format}:/out`];
 
-      const result = runMagickCliSync(args, files);
+      const result = filesystem ? await runMagickCli(args, { filesystem, cwd: "/" }) : runMagickCliSync(args, files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
-      const output = files.get("/out")!;
+      const output = filesystem ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
       const samples = format === "rgba" ? output : decodeImage(output).data;
       const pixelBytes = format === "rgba" ? 8 : 4;
       outputs.push(samples);

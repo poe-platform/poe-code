@@ -15,7 +15,7 @@ test("file distinguishes extensionless CUR and ICO through its public command", 
   try {
     for (const [type, description, mime] of [
       [2, "MS Windows cursor resource", "image/x-win-bitmap"],
-      [1, "MS Windows icon resource", "image/vnd.microsoft.icon"],
+      [1, "MS Windows icon resource - 1 icon, 1x1, 32 bits/pixel", "image/vnd.microsoft.icon"],
     ] as const) {
       const bytes = Buffer.from(cursor);
       bytes[2] = type;

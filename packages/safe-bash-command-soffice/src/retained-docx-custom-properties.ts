@@ -1,0 +1,76 @@
+import {openRetainedXmlDocument} from "@poe-code/office-xml";
+import type {PagedStorage} from "@poe-code/safe-fs/storage";
+import {escapeHtmlText} from "./html-escape.js";
+import type {RetainedSofficeContext, SofficeSnapshot} from "./retained-input.js";
+
+/** Retain typed ODF metadata fragments, like retained character-style definitions. */
+export async function retainDocxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
+  const {signal} = context;
+  const xml = await openRetainedXmlDocument((async function* () {
+    for (let at = 0; at < source.size; at += 16384) {
+      signal.throwIfAborted();
+      yield new Uint8Array(await storage.read(source.position + at, Math.min(16384, source.size - at)));
+    }
+  })(), {signal, workingStorage: {fs: context.fs, directory: context.cwd}});
+  const small = async (source: AsyncIterable<Uint8Array>) => {
+    let value = "";
+    for await (const bytes of source) {
+      if (value.length + bytes.length > 128) return "";
+      value += new TextDecoder().decode(bytes);
+    }
+    return value;
+  };
+  const result = {position: storage.allocate(0), size: 0}, encoder = new TextEncoder();
+  const append = async (text: string) => {
+    const bytes = encoder.encode(text);
+    for (let at = 0; at < bytes.length; at += 16384) {
+      signal.throwIfAborted();
+      const chunk = bytes.subarray(at, at + 16384);
+      await storage.append(chunk); result.size += chunk.length;
+    }
+  };
+  const escaped = async (source: AsyncIterable<Uint8Array>, attribute = false) => {
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const escape = (value: string) => {
+      value = escapeHtmlText(value).replaceAll("\r", "&#13;");
+      return attribute ? value.replaceAll("\n", "&#10;").replaceAll("\t", "&#9;") : value;
+    };
+    for await (const bytes of source) await append(escape(decoder.decode(bytes, {stream: true})));
+    await append(escape(decoder.decode()));
+  };
+  try {
+    const namespace = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+    if (await small(xml.raw(xml.root.localName)) !== "Properties" || await small(xml.namespace(xml.root)) !== namespace) return result;
+    for await (const property of xml.children(xml.root)) {
+      signal.throwIfAborted();
+      if (property.kind !== "element" || await small(xml.raw(property.localName)) !== "property" || await small(xml.namespace(property)) !== namespace) continue;
+      let name;
+      for await (const attribute of xml.attributes(property)) if (await small(xml.raw(attribute.name)) === "name") name = attribute;
+      if (!name) continue;
+      for await (const value of xml.children(property)) {
+        if (value.kind !== "element" || await small(xml.namespace(value)) !== "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes") continue;
+        const type = await small(xml.raw(value.localName));
+        const odfType = ["lpwstr", "lpstr", "bstr"].includes(type) ? "string"
+          : ["i1", "i2", "i4", "i8", "int", "ui1", "ui2", "ui4", "ui8", "uint", "r4", "r8", "decimal"].includes(type) ? "float"
+          : type === "bool" ? "boolean" : type === "filetime" || type === "date" ? "date" : undefined;
+        if (!odfType) continue;
+        let scalar = odfType === "string" ? "" : (await small(xml.text(value))).trim();
+        if (odfType !== "string" && !scalar) continue;
+        if (odfType === "boolean") {
+          if (!["true", "false", "1", "0"].includes(scalar)) continue;
+          scalar = scalar === "true" || scalar === "1" ? "true" : "false";
+        }
+        // Keep numeric precision in the XML value; ODF normalizes the type to float.
+        if (odfType === "date" && scalar.endsWith("Z")) scalar = scalar.slice(0, -1);
+        await append('<meta:user-defined meta:name="');
+        await escaped(xml.text(name), true);
+        await append(`"${odfType === "string" ? "" : ` meta:value-type="${odfType}"`}>`);
+        if (odfType === "string") await escaped(xml.text(value));
+        else await append(escapeHtmlText(scalar));
+        await append("</meta:user-defined>");
+        break;
+      }
+    }
+    return result;
+  } finally {await xml.close();}
+}

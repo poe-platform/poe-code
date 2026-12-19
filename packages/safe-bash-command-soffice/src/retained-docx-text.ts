@@ -6,6 +6,7 @@ import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { noRunBorder, unpackRunBorder } from "./docx-run-border.js";
+import { retainDocxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { readBookmarkRanges, RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
@@ -118,6 +119,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   if (documentBlocks) {
     documentBlocks.writerPageGeometry = true;
     documentBlocks.bodyTextOriginOffset = 0.1;
+    const custom = await names.get(await literal("docProps/custom.xml"));
+    if (custom) documentBlocks.documentCustomProperties = await retainDocxCustomProperties(storage, custom, context);
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {
       documentBlocks.documentKeywords = await retainDocumentProperty(storage, core, context, "keywords", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");

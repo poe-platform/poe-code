@@ -967,7 +967,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
   const properties = [["dc:title", document.documentTitle], ["dc:subject", document.documentSubject], ["dc:description", document.documentDescription], ["meta:initial-creator", document.documentAuthor], ["dc:creator", document.documentLastEditor], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated], ["dc:date", document.documentModified], ["meta:print-date", document.documentLastPrinted], ["dc:language", document.documentLanguage], ["meta:keyword", document.documentKeywords]] as const;
-  const hasMetadata = properties.some(([, value]) => value?.size);
+  const hasMetadata = document.documentCustomProperties?.size || properties.some(([, value]) => value?.size);
   if (hasMetadata) await writer.addSource("meta.xml", (async function* () {
     yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"><office:meta>');
     for (const [name, value] of properties) {
@@ -1003,6 +1003,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if ((name === "meta:creation-date" || name === "dc:date" || name === "meta:print-date") && value.size === 10) yield encoder.encode("T00:00:00");
       yield encoder.encode(`</${name}>`);
     }
+    if (document.documentCustomProperties) yield* read(document.documentCustomProperties);
     yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);
   const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined || document.addParaTableSpacing !== undefined;

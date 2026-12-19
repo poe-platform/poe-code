@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { MediaBudgetTracker } from "./types.js";
 import { it } from "node:test";
 import { encodeImage, decodeImage } from "@poe-code/image-ast/portable";
+import fixtures from "./fixtures/apng-positions.json" with { type: "json" };
 import { allMediaAsts, createMediaAstRegistry, gifAst } from "./containers/adapters.js";
 
 const colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
@@ -28,7 +29,7 @@ it("supports the explicit apng demuxer", () => {
   assert.equal(plugin.parse(bytes).durationSeconds, .8);
 });
 
-for (const limits of [{ maxFrames: 2 }, { maxPixelsPerFrame: 255 }, { maxMemoryBytes: 1024 }, { maxDurationSeconds: .5 }]) {
+for (const limits of [{ maxFrames: 2 }, { maxPixelsPerFrame: 255 }, { maxMemoryBytes: 1024 }, { maxDurationSeconds: .5 }, { maxCpuMs: -1 }]) {
   it(`bounds APNG decoding with ${JSON.stringify(limits)}`, () => {
     const plugin = createMediaAstRegistry(allMediaAsts()).findById("apng")!;
     assert.throws(() => plugin.parse(bytes, { budget: new MediaBudgetTracker(limits) }), /Resource limit exceeded/);
@@ -55,3 +56,22 @@ it("composites partial frames with previous/background disposal and alpha blendi
     [255, 255, 255, 128, 255, 0, 0, 255]
   ]);
 });
+
+// Recorded FFprobe WASM 5.1.4 offsets; FFmpeg 7 adds the clear corruption flag.
+for (const { name, inputHex, positions } of fixtures) {
+  it(`preserves original frame-control offsets for ${name} APNG packets`, () => {
+    // Nonzero byteOffset must not affect positions relative to the input file.
+    const input = Buffer.concat([Buffer.alloc(7), Buffer.from(inputHex, "hex")]).subarray(7);
+    const plugin = createMediaAstRegistry(allMediaAsts()).detect(input, "in.apng")!;
+    const result = plugin.probe(input, { showPackets: true });
+    assert.deepEqual(result.packets!.map(packet => packet.pos), positions);
+    if (name.startsWith("source/") || name.startsWith("background/")) {
+      assert.deepEqual(result.packets!.map(packet => packet.flags), ["K__", "K__"]);
+    }
+    const doc = plugin.parse(input);
+    assert.deepEqual(doc.tracks[0]!.samples.map(sample => sample.offset), positions.map(Number));
+    assert.deepEqual(doc.tracks[0]!.decodedVideoFrames!.map(frame =>
+      [frame.width, frame.height, frame.ptsSeconds, frame.durationSeconds]),
+    [[4, 4, 0, .1], [4, 4, .1, .1]]);
+  });
+}

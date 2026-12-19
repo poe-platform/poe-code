@@ -43,7 +43,7 @@ export function outputPath(format: string, file: string, copy: number, resources
       numbered = true;
       if (separator === ":") throw new Error("Unsupported ExifTool copy format");
       const number = copy + (modifier === "n" ? 1 : 0);
-      const padding = separator ? offset || width || 0 : width ?? 0;
+      const padding = Math.max(width ?? 0, offset);
       resources.admit("retained", padding * 4 + 64);
       resources.admit("work", padding + 64);
       value = String(number);

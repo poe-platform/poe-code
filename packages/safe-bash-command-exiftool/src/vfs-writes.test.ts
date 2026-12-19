@@ -69,6 +69,33 @@ test("multi-file output creates directories and expands file, extension and copy
   for (const name of ["one.png", "two.png"]) assert.equal(title(await readFuseFile(fs, "/" + name)), "old");
 });
 
+for (const format of ["%4.2c", "%2.4c"]) test(`copy numbering uses both widths in ${format}`, async t => {
+  for (const count of [0, 1, 2, 9, 25, 26, 27]) {
+    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+    const original = fixture("source"), existing = fixture("existing");
+    await writeFuseFile(fs, "/Rose.PNG", original);
+    await mkdirFusePath(fs, "/out");
+    const names = Array.from({ length: count }, (_, copy) => "R" + String(copy).padStart(4, "0") + ".png");
+    for (const name of names) await writeFuseFile(fs, "/out/" + name, existing);
+    const result = await invoke(fs, ["-o", "out/R" + format + ".png", "Rose.PNG"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const destination = "R" + String(count).padStart(4, "0") + ".png";
+    assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)).sort(), [...names, destination].sort());
+    assert.deepEqual(await readFuseFile(fs, "/out/" + destination), original);
+    assert.deepEqual(await readFuseFile(fs, "/Rose.PNG"), original);
+    for (const name of names) assert.deepEqual(await readFuseFile(fs, "/out/" + name), existing);
+  }
+});
+
+test("copy numbering admits the larger width before padding", () => {
+  for (const format of ["%1000000.2c", "%2.1000000c"]) {
+    for (const limits of [{ maxRetainedBytes: 100000 }, { maxWork: 100000 }]) {
+      assert.throws(() => outputPath(format, "Rose.PNG", 0, new Resources({ signal, ...limits })), /budget exceeded/);
+    }
+  }
+});
+
 test("existing directories work without trailing slash, and copying needs no assignments", async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   await mkdirFusePath(fs, "/copies");

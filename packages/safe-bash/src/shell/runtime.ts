@@ -6714,6 +6714,7 @@ export class Runtime {
         if (redirect.operator === "<" || redirect.operator === "<>") {
           let resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
           let resourceFs = resource.fs;
+          let descriptorFs = directory?.fs ?? resourceFs;
           let retained = false;
           try {
           const readwrite = redirect.operator === "<>";
@@ -6725,6 +6726,7 @@ export class Runtime {
               await resource.release();
               resource = await this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
               resourceFs = resource.fs;
+              descriptorFs = resourceFs;
               resolved = await resolveFusePath(resourceFs, path, options);
             }
           }
@@ -6765,7 +6767,7 @@ export class Runtime {
           inputOwner.input = input;
           const file = prepared.options.descriptor;
           if (readwrite && file) Object.assign(finalize, { descriptor: file });
-          if (file) descriptorFileSystems.set(file, resourceFs);
+          if (file) descriptorFileSystems.set(file, descriptorFs);
           const output = readwrite && file ? this.budget.sink({ async write(chunk) {
             // Reads can buffer ahead; writes must start at the consumed position.
             const positioned = input.seek !== undefined;

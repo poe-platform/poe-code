@@ -435,7 +435,7 @@ test("workflow 11: YAML architecture spec -> Mermaid diagram generation -> mmdc 
   await withE2EHarness({ files: { "/workspace/arch.yaml": archYaml } }, async (h) => {
     const script = [
       "{ echo 'graph LR'; yq -o json '.edges' /workspace/arch.yaml | jq -r '.[] | \"  \\(.from) --> \\(.to)\"'; } > /workspace/arch.mmd",
-      "mmdc -i /workspace/arch.mmd -o /workspace/arch.png",
+      "mmdc -q -i /workspace/arch.mmd -o /workspace/arch.png",
       "sips -z 60 120 /workspace/arch.png --out /workspace/arch_thumb.png >/dev/null",
       "exiftool -overwrite_original -Artist='ArchBot' /workspace/arch_thumb.png >/dev/null",
       "identify /workspace/arch_thumb.png | awk '{ print $2, $3 }'",

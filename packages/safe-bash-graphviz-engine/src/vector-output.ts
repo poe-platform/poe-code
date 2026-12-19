@@ -153,10 +153,21 @@ export function imageMap(graph: GraphLayout, format: string): string {
     label: string,
     shape: "rect" | "poly" | "circle",
     points: number[][],
-    nodeName = label
+    nodeName = label,
+    edge?: GraphLayout["edges"][number]
   ) => {
     let href = attributes.href ?? attributes.URL ?? attributes.url ?? "";
-    href = href.split("\\N").join(nodeName).split("\\G").join(name).split("\\L").join(label);
+    const substitutions: Record<string, string> = {
+      "\\N": nodeName,
+      "\\G": name,
+      "\\L": edge ? edge.attributes.label ?? "" : label,
+      ...(edge && {
+        "\\T": edge.tail.id,
+        "\\H": edge.head.id,
+        "\\E": `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`
+      })
+    };
+    href = href.replace(/\\[NGLTHE]/g, (escape) => substitutions[escape] ?? escape);
     const title = attributes.tooltip ?? label;
     if ((!href && !attributes.tooltip) || attributes.style?.includes("invis")) return;
     if (rectangles && shape === "poly") {
@@ -242,10 +253,18 @@ export function imageMap(graph: GraphLayout, format: string): string {
       const size = Math.max(1, Number(a.fontsize) || 14);
       const halfWidth = label ? label.length * size * 0.35 : 4;
       const halfHeight = label ? size * 0.6 : 4;
-      add(attributes, `${id}-${kind === "label" ? "label" : `${kind}label`}`, label ?? "", "rect", [
-        [point.x - halfWidth, point.y - halfHeight],
-        [point.x + halfWidth, point.y + halfHeight]
-      ]);
+      add(
+        attributes,
+        `${id}-${kind === "label" ? "label" : `${kind}label`}`,
+        label ?? "",
+        "rect",
+        [
+          [point.x - halfWidth, point.y - halfHeight],
+          [point.x + halfWidth, point.y + halfHeight]
+        ],
+        undefined,
+        edge
+      );
     }
     for (let i = 1; i < edge.points.length; i++) {
       const start = edge.points[i - 1]!,
@@ -263,7 +282,9 @@ export function imageMap(graph: GraphLayout, format: string): string {
         [
           [Math.min(start.x, end.x) - 3, Math.min(start.y, end.y) - 3],
           [Math.max(start.x, end.x) + 3, Math.max(start.y, end.y) + 3]
-        ]
+        ],
+        undefined,
+        edge
       );
     }
   }

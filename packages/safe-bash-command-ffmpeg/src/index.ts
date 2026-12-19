@@ -981,7 +981,7 @@ async function ensureDecodedFrames(
   const ts = track.timescale || 90000;
   const frames: MediaVideoFrame[] = [];
   const decoded = track.decodedVideoFrames ?? (function* (): Generator<MediaVideoFrame> {
-    if (track.codecDescriptions[0]?.codecName === "png") {
+    if (["png", "mjpeg"].includes(track.codecDescriptions[0]?.codecName ?? "")) {
       for (const sample of track.samples) {
         const image = decodeImage(sample.data);
         yield {

@@ -1,0 +1,20 @@
+{
+  "reference": "FFmpeg 5.1.4 WASM: two 16x16 MJPEG frames at 25 fps; RGB24 decode with fps_mode passthrough.",
+  "input": "eJztmMFOwkAQhv9StC2QpiUmoieOnEjRGPWkxqSmoGgEvRMaQhMICZrGow9h4sWDj+AjePDKXfEVfADiwTrbNoRQ7iRkvu10Z6e7s7s9zOG/dmz7dxM4uXWK506j+WMCXXfYa/le9wDA8QumGBqQin0pilBDaPOIXE/04e5+2CMLc/mee3dRvTqbnSfybMW+yD0iC4jpntRofadEfineywjXFRDmkpN7V2/qtQJNSsdjy3LbC47IMAzDMAzDMAzDMMwKI/SBtAQM3H6Pnu5k2QdaIkKn2abeqduXTsNu6iLW8jt7h+Wd/XLFssK/NVmgsjAMs/qICvFG1bI/8D2hpIYK7WfwB4PqRJvqxG5UJ4JvnEJNC9ZC1mdRFEVVVXoLlzxV07Soy2QyuVw2q+u6aW4EH6hBkuaOoCQiMBIRMxEJ3mGqQkGWpTxSech5BGPkZAkpUzZxhOdHmvSFFbvVK8Jbee5DpYhI/RaKuVDDRzPjcTz+B1gJZAQ=",
+  "args": [
+    "-v",
+    "error",
+    "-f",
+    "avi",
+    "-i",
+    "/in",
+    "-pix_fmt",
+    "rgb24",
+    "-fps_mode",
+    "passthrough",
+    "-f",
+    "rawvideo",
+    "/out"
+  ],
+  "rgb": "eJwzMBgFo2DkggOjYBSMYAAAxqfQHw=="
+}

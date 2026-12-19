@@ -15,7 +15,10 @@ for (const depth of [1, 16]) {
     await writeFuseFile(fs, `${cwd}/job`, new TextEncoder().encode("#!/bin/bash\n:\n"), { mode: 0o755 });
     const shell = new Shell({ fs, cwd, env: { PATH: "." } });
     t.after(() => shell.dispose());
-    const counters = (["lookup", "forget", "access", "openSnapshot"] as const).map(method => t.mock.method(fs, method));
+    assert.ok(fs.openSnapshot);
+    const snapshot = t.mock.fn(fs.openSnapshot);
+    fs.openSnapshot = snapshot;
+    const counters = [...(["lookup", "forget", "access"] as const).map(method => t.mock.method(fs, method)), snapshot];
     let baseline: number[] | undefined;
     for (const option of ["shopt -u checkhash", "shopt -s checkhash", "set -o posix"]) {
       for (const counter of counters) counter.mock.resetCalls();

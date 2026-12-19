@@ -90,14 +90,17 @@ static heif_error write_output(heif_context*, const void* data, size_t size, voi
   output.insert(output.end(), bytes, bytes + size);
   return {heif_error_Ok, heif_suberror_Unspecified, "Success"};
 }
-int codec_encode(int av1, int quality, int lossless, int alpha, int orientation) {
+int codec_encode(int av1, int quality, int lossless, int alpha, int orientation, int chroma) {
   if (!check(heif_context_get_encoder_for_format(context, av1 ? heif_compression_AV1 : heif_compression_HEVC, &encoder)) ||
       !check(heif_encoder_set_lossy_quality(encoder, quality)) ||
       !check(heif_encoder_set_lossless(encoder, lossless))) return 0;
   if (av1) {
     if (!check(heif_encoder_set_parameter_integer(encoder, "speed", 8)) ||
         !check(heif_encoder_set_parameter_integer(encoder, "threads", 1))) return 0;
-    if (lossless && !check(heif_encoder_set_parameter_string(encoder, "chroma", "444"))) return 0;
+  }
+  if (chroma || (av1 && lossless)) {
+    const char* sampling = chroma == 420 ? "420" : "444";
+    if (!check(heif_encoder_set_parameter_string(encoder, "chroma", sampling))) return 0;
   }
   auto* options = heif_encoding_options_alloc();
   options->save_alpha_channel = alpha;

@@ -13,7 +13,7 @@ export interface HeifRuntime {
   _codec_stride(): number;
   _codec_create(width: number, height: number): number;
   _codec_profile(pointer: number, length: number): number;
-  _codec_encode(av1: number, quality: number, lossless: number, alpha: number, orientation: number): number;
+  _codec_encode(av1: number, quality: number, lossless: number, alpha: number, orientation: number, chroma: number): number;
   _codec_output(): number;
   _codec_output_size(): number;
 }

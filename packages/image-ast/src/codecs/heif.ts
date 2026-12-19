@@ -273,6 +273,7 @@ export function encodeHeifImage(img: RgbaImage, options?: {
   readonly format?: "heic" | "heif" | "avif";
   readonly quality?: number;
   readonly compression?: "hevc" | "av1";
+  readonly chromaSubsampling?: "4:2:0" | "4:4:4";
   readonly lossless?: boolean;
   readonly density?: number;
   readonly orientation?: number;

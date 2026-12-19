@@ -2174,6 +2174,7 @@ export class SharpInstance extends Duplex {
   heif(options?: {
     readonly quality?: number;
     readonly compression?: "hevc" | "av1";
+    readonly chromaSubsampling?: "4:2:0" | "4:4:4";
     readonly lossless?: boolean;
     readonly force?: boolean;
   }): this {
@@ -2198,6 +2199,7 @@ export class SharpInstance extends Duplex {
       ...this.outputOptions,
       ...(options?.force === false ? {} : { format: "heif" }),
       ...(options?.quality !== undefined ? { quality: options.quality } : {}),
+      ...(options?.chromaSubsampling !== undefined ? { chromaSubsampling: options.chromaSubsampling } : {}),
       ...(options?.compression !== undefined ? { compression: options.compression } : {}),
       ...(options?.lossless !== undefined ? { lossless: options.lossless } : {})
     };
@@ -2207,6 +2209,7 @@ export class SharpInstance extends Duplex {
   heic(options?: {
     readonly quality?: number;
     readonly compression?: "hevc" | "av1";
+    readonly chromaSubsampling?: "4:2:0" | "4:4:4";
     readonly lossless?: boolean;
     readonly force?: boolean;
   }): this {
@@ -2216,12 +2219,13 @@ export class SharpInstance extends Duplex {
       ...(options?.force === false ? {} : { format: "heic" }),
       compression: options?.compression ?? "hevc",
       ...(options?.quality !== undefined ? { quality: options.quality } : {}),
+      ...(options?.chromaSubsampling !== undefined ? { chromaSubsampling: options.chromaSubsampling } : {}),
       ...(options?.lossless !== undefined ? { lossless: options.lossless } : {})
     };
     return this;
   }
 
-  avif(options?: { readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
+  avif(options?: { readonly chromaSubsampling?: "4:2:0" | "4:4:4"; readonly quality?: number; readonly lossless?: boolean; readonly force?: boolean }): this {
     this.validateQuality(options?.quality);
     const anyOpts = options as Record<string, unknown> | undefined;
     if (anyOpts?.lossless !== undefined && typeof anyOpts.lossless !== "boolean") {
@@ -2241,6 +2245,7 @@ export class SharpInstance extends Duplex {
       ...(options?.force === false ? {} : { format: "avif" }),
       compression: "av1",
       ...(options?.quality !== undefined ? { quality: options.quality } : {}),
+      ...(options?.chromaSubsampling !== undefined ? { chromaSubsampling: options.chromaSubsampling } : {}),
       ...(options?.lossless !== undefined ? { lossless: options.lossless } : {})
     };
     return this;

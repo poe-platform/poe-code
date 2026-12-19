@@ -1,0 +1,76 @@
+--- a/libheif/plugins/encoder_kvazaar.cc
++++ b/libheif/plugins/encoder_kvazaar.cc
+@@ -49,6 +49,7 @@
+ 
+   int quality = 75;
+   bool lossless = false;
++  heif_chroma chroma = heif_chroma_420;
+ 
+   // --- input config
+ 
+@@ -116,6 +117,7 @@
+ 
+ #define MAX_NPARAMETERS 10
+ 
++static const char* const chroma_values[] = { "420", "422", "444", nullptr };
+ static heif_encoder_parameter kvazaar_encoder_params[MAX_NPARAMETERS];
+ static const heif_encoder_parameter* kvazaar_encoder_parameter_ptrs[MAX_NPARAMETERS + 1];
+ 
+@@ -146,6 +148,15 @@
+   p->has_default = true;
+   d[i++] = p++;
+ 
++  assert(i < MAX_NPARAMETERS);
++  p->version = 2;
++  p->name = "chroma";
++  p->type = heif_encoder_parameter_type_string;
++  p->string.default_value = "420";
++  p->string.valid_values = chroma_values;
++  p->has_default = true;
++  d[i++] = p++;
++
+   d[i++] = nullptr;
+ }
+ 
+@@ -300,13 +311,27 @@
+ 
+ static heif_error kvazaar_set_parameter_string(void* encoder_raw, const char* name, const char* value)
+ {
+-  return heif_error_unsupported_parameter;
++  if (strcmp(name, "chroma") != 0) return heif_error_unsupported_parameter;
++  auto* encoder = static_cast<encoder_struct_kvazaar*>(encoder_raw);
++  if (strcmp(value, "420") == 0) encoder->chroma = heif_chroma_420;
++  else if (strcmp(value, "422") == 0) encoder->chroma = heif_chroma_422;
++  else if (strcmp(value, "444") == 0) encoder->chroma = heif_chroma_444;
++  else return heif_error_invalid_parameter_value;
++  return heif_error_ok;
+ }
+ 
+ static heif_error kvazaar_get_parameter_string(void* encoder_raw, const char* name,
+                                                char* value, int value_size)
+ {
+-  return heif_error_unsupported_parameter;
++  if (strcmp(name, "chroma") != 0) return heif_error_unsupported_parameter;
++  auto* encoder = static_cast<encoder_struct_kvazaar*>(encoder_raw);
++  const char* chroma = encoder->chroma == heif_chroma_444 ? "444" :
++                      encoder->chroma == heif_chroma_422 ? "422" : "420";
++  if (value_size > 0) {
++    std::strncpy(value, chroma, value_size - 1);
++    value[value_size - 1] = 0;
++  }
++  return heif_error_ok;
+ }
+ 
+ 
+@@ -353,10 +378,7 @@
+   }
+   else {
+     *colorspace = heif_colorspace_YCbCr;
+-    if (*chroma != heif_chroma_420) {
+-      // Encoding to 4:2:2 and 4:4:4 currently does not work with Kvazaar (https://github.com/ultravideo/kvazaar/issues/418).
+-      *chroma = heif_chroma_420;
+-    }
++    *chroma = static_cast<encoder_struct_kvazaar*>(encoder_raw)->chroma;
+   }
+ }
+ 

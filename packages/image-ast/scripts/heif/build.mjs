@@ -24,7 +24,7 @@ assert.ok(run(compiler, ["--version"]).startsWith("emcc (Emscripten gcc/clang-li
 for (const [name, hash] of [
   ["libheif-1.23.7.tar.gz", "f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475"],
   ["libde265-1.0.16.tar.gz", "b92beb6b53c346db9a8fae968d686ab706240099cdd5aff87777362d668b0de7"],
-  ["kvazaar-2.3.1.tar.xz", "ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd"],
+  ["kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73.tar.gz", "b460062a061eed28b4c5919ceef58fed7a3f12c7c80cf336ea4d6e23e3ae22ef"],
   ["libaom-3.12.1.tar.gz", "9e9775180dec7dfd61a79e00bda3809d43891aee6b2e331ff7f26986207ea22e"]
 ]) {
   const archive = join(archives, name);
@@ -32,9 +32,10 @@ for (const [name, hash] of [
   run("tar", ["-xf", archive, "-C", output]);
 }
 run("patch", ["--batch", "--forward", "--directory", join(output, "libheif-1.23.7"), "-p1", "-i", join(root, "scripts/heif/c-api-only.patch")]);
+run("patch", ["--batch", "--forward", "--directory", join(output, "libheif-1.23.7"), "-p1", "-i", join(root, "scripts/heif/kvazaar-chroma.patch")]);
 for (const [name, flags] of [
   ["libde265-1.0.16", ["-DENABLE_SDL=OFF", "-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF"]],
-  ["kvazaar-2.3.1", ["-DBUILD_TESTS=OFF", "-DCMAKE_C_FLAGS=-DKVZ_NO_SIMD", "-DCMAKE_HAVE_LIBC_PTHREAD=1", "-DLINUX=ON"]],
+  ["kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73", ["-DBUILD_TESTS=OFF", "-DBUILD_KVAZAAR_BINARY=OFF", "-DKVZ_BIT_DEPTHS=8", "-DCMAKE_C_FLAGS=-DKVZ_NO_SIMD", "-DCMAKE_HAVE_LIBC_PTHREAD=1", "-DLINUX=ON"]],
   ["libaom-3.12.1", ["-DAOM_TARGET_CPU=generic", "-DENABLE_DOCS=OFF", "-DENABLE_EXAMPLES=OFF", "-DENABLE_TESTS=OFF", "-DENABLE_TOOLS=OFF", "-DCONFIG_MULTITHREAD=0", "-DCONFIG_RUNTIME_CPU_DETECT=0", "-DCONFIG_WEBM_IO=0"]],
   ["libheif-1.23.7", ["-DCMAKE_FIND_ROOT_PATH=" + prefix, "-DWITH_LIBDE265=ON", "-DWITH_KVAZAAR=ON", "-DWITH_AOM_DECODER=ON", "-DWITH_AOM_ENCODER=ON", "-DWITH_X265=OFF", "-DWITH_X264=OFF", "-DWITH_OpenH264_DECODER=OFF", "-DWITH_EXAMPLES=OFF", "-DWITH_GDK_PIXBUF=OFF", "-DWITH_LIBSHARPYUV=OFF", "-DENABLE_PLUGIN_LOADING=OFF", "-DENABLE_MULTITHREADING_SUPPORT=OFF", "-DENABLE_PARALLEL_TILE_DECODING=OFF", "-DENABLE_EXPERIMENTAL_MINI_FORMAT=ON", "-DBUILD_TESTING=OFF"]]
 ]) {
@@ -63,8 +64,8 @@ function check(node) {
 }
 check(entry);
 assert.equal(code.slice(entry.start, entry.start + 6), "async ");
-const licenses = ["libheif-1.23.7/COPYING", "libde265-1.0.16/COPYING", "kvazaar-2.3.1/LICENSE", "libaom-3.12.1/LICENSE", "libaom-3.12.1/PATENTS"].map(name => name + "\n\n" + readFileSync(join(output, name), "utf8")).join("\n\n") +
+const licenses = ["libheif-1.23.7/COPYING", "libde265-1.0.16/COPYING", "kvazaar-96aa3ed05a9a86b422d307b8618c91d12919bc73/LICENSE", "libaom-3.12.1/LICENSE", "libaom-3.12.1/PATENTS"].map(name => name + "\n\n" + readFileSync(join(output, name), "utf8")).join("\n\n") +
   "\n\n" + ["Emscripten", "musl", "compiler-rt"].map(name => readFileSync(join(root, "scripts/heif/LICENSE." + name), "utf8")).join("\n\n");
 writeFileSync(join(root, "LICENSE.heif"), licenses);
-writeFileSync(join(root, "src/codecs/heif-runtime/runtime.js"), "/* eslint-disable */\n/*! Generated libheif 1.23.7 / libde265 1.0.16 / Kvazaar 2.3.1 / AOM 3.12.1. See scripts/heif/build.mjs.\n" + licenses.replaceAll("*/", "* /") + "\n*/\n" + code.slice(0, entry.start) + code.slice(entry.start + 6));
+writeFileSync(join(root, "src/codecs/heif-runtime/runtime.js"), "/* eslint-disable */\n/*! Generated libheif 1.23.7 / libde265 1.0.16 / Kvazaar 96aa3ed / AOM 3.12.1. See scripts/heif/build.mjs.\n" + licenses.replaceAll("*/", "* /") + "\n*/\n" + code.slice(0, entry.start) + code.slice(entry.start + 6));
 console.log("Generated src/codecs/heif-runtime/runtime.js; build inputs retained at " + output);

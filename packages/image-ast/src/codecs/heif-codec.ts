@@ -27,7 +27,7 @@ export function allocateHeifInput(codec: HeifRuntime, length: number): number {
 
 export function finishHeifEncoding(codec: HeifRuntime,
   image: Pick<RgbaImage, "hasAlpha" | "icc" | "orientation">,
-  options: Pick<OutputEncodeOptions, "format" | "compression" | "quality" | "lossless" | "orientation">): void {
+  options: Pick<OutputEncodeOptions, "format" | "compression" | "quality" | "lossless" | "orientation" | "chromaSubsampling">): void {
   if (image.icc) {
     const pointer = allocateHeifInput(codec, image.icc.length);
     try {
@@ -38,5 +38,6 @@ export function finishHeifEncoding(codec: HeifRuntime,
   checkHeifResult(codec, codec._codec_encode(
     Number((options.compression ?? (options.format === "avif" ? "av1" : "hevc")) === "av1"),
     options.quality ?? 50, Number(options.lossless ?? false), Number(image.hasAlpha),
-    options.orientation ?? image.orientation ?? 1));
+    options.orientation ?? image.orientation ?? 1,
+    options.chromaSubsampling === undefined ? 0 : options.chromaSubsampling === "4:4:4" ? 444 : 420));
 }

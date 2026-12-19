@@ -80,6 +80,7 @@ import { minterpolate } from "./minterpolate.js";
 import { meanFrameDifference } from "./select.js";
 import { sceneChangeDifference } from "./scdet.js";
 import { parseDecimateGraph } from "./decimate-graph.js";
+import { blendFrames, blendSample, parseBlendGraph } from "./blend.js";
 import { cutSubAudio } from "./audio-asubcut.js";
 import { boostSubAudio } from "./audio-asubboost.js";
 import { parsePassOptions, passAudio } from "./audio-pass.js";
@@ -7216,8 +7217,8 @@ async function applyVideoFilterChain(
             second = Math.min(255, Math.round(second * 257 / 256));
           }
           const maximum = sampleBytes === 1 ? 255 : [62, 68].includes(native!.format) ? 1023 : 65535;
-          const calculated = mode === 13 ? Math.floor(first * second / maximum) : mode === 0 ? first : mode === 1 ? Math.min(maximum, first + second) : mode === 3 ? Math.floor((first + second) / 2) :
-            !useNative && offset % 4 === 3 && !hasAlpha ? 255 : Math.abs(first - second);
+          const calculated = mode === 6 && !useNative && offset % 4 === 3 && !hasAlpha ? 255 :
+            blendSample(first, second, mode, maximum);
           // Native blend kernels round each opacity operation to float before integer conversion.
           let value = mode === 0 ? Math.fround(Math.fround(first * amount) + Math.fround(second * Math.fround(1 - amount)))
             : Math.fround(first + Math.fround((calculated - first) * amount));
@@ -14026,6 +14027,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             let decimateSource: { doc: MediaDocument; track: MediaTrack } | undefined;
             const alphaInputs = filterComplex ? parseAlphamergeGraph(filterComplex, maps) : undefined;
             const decimateGraph = filterComplex ? parseDecimateGraph(filterComplex, maps) : undefined;
+            const blendGraph = filterComplex ? parseBlendGraph(filterComplex, maps) : undefined;
             const feedback = filterComplex ? parseFeedbackGraph(filterComplex, maps) : undefined;
             if (filterComplex) {
               if (features.filterGraph === false) {
@@ -14190,6 +14192,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 workingDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
                   codecDescriptions: main.track.codecDescriptions.map(description => ({ ...description, pixFmt: "rgba" })),
                   decodedVideoFrames: frames }] };
+              } else if (blendGraph) {
+                if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                if (vfFilters.length) throw new Error("blend: cannot combine simple and complex video filters");
+                const selected = blendGraph.inputs.map(({ input, ordinal }) => {
+                  const doc = loadedDocs[input];
+                  const track = doc?.tracks.filter(track => track.type === "video")[ordinal];
+                  if (!doc || !track) throw new Error(`blend: video input ${input}:v:${ordinal} is unavailable`);
+                  return { doc, track };
+                });
+                const [top, bottom] = [selected[0]!, selected[1]!];
+                const filters = parseFilterChain(blendGraph.expression);
+                const spec = filters.shift()!;
+                const separator = spec.indexOf("=");
+                const frames = await blendFrames(
+                  await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal),
+                  await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal),
+                  separator < 0 ? "" : spec.slice(separator + 1), budget, context.signal);
+                if (filters.length) vfFilters.push(serializeFilterChain(filters));
+                workingDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
               } else if (decimateGraph) {
                 if (vfFilters.length) throw new Error("decimate: cannot combine simple and complex video filters");
                 const selected = decimateGraph.inputs.map(({ input, ordinal }) => {

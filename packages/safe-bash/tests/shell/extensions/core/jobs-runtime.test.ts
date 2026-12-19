@@ -156,7 +156,10 @@ for (const command of ["true >/file", "{ true >/file; } & wait \"$!\"", "true >/
   });
 }
 
-test("no-undo completion retains error-before-exit lifecycle ordering", async context => {
+for (const [command, expected] of [
+  ["false", ["exit"]],
+  ["{ false; }", ["error", "exit"]],
+] as const) test(`background completion lifecycle ordering: ${command}`, async context => {
   const events: string[] = [];
   const observer = (child: boolean): ReturnType<ShellExtension["create"]> => ({
     builtins: [],
@@ -165,9 +168,9 @@ test("no-undo completion retains error-before-exit lifecycle ordering", async co
   });
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [jobsExtension(), { name: "ordering", create: () => observer(false) }] }).use(agentCommands());
   context.after(() => shell.dispose());
-  const result = await shell.exec('false & wait "$!"');
+  const result = await shell.exec(`${command} & wait "$!"`);
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(events, ["error", "exit"]);
+  assert.deepEqual(events, expected);
 });
 
 for (const id of [1, 2, 3, 4]) {

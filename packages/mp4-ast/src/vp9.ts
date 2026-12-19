@@ -1,5 +1,23 @@
 import { BitReader } from "./binary.js";
-import type { MediaTrack } from "./types.js";
+import type { MediaProbeFrame, MediaTrack } from "./types.js";
+
+// VP9 uncompressed_header() starts with at most ten bits needed for picture type.
+export function vp9PictureInfo(bytes: Uint8Array): Pick<MediaProbeFrame,
+  "pict_type" | "key_frame" | "interlaced_frame" | "top_field_first"> | undefined {
+  const bits = new BitReader(bytes);
+  if (bits.bitsRemaining < 8 || bits.readBits(2) !== 2) return undefined;
+  const profile = bits.readBit() | (bits.readBit() << 1);
+  if (profile === 3 && (bits.readBit() !== 0 || bits.bitsRemaining < 4)) return undefined;
+  // A show_existing_frame header refers to decoder state, not a new picture.
+  if (bits.readBit()) return undefined;
+  const keyframe = bits.readBit() === 0;
+  const showFrame = bits.readBit();
+  bits.readBit(); // error_resilient_mode
+  if (!keyframe && !showFrame && bits.bitsRemaining < 1) return undefined;
+  const intraOnly = !keyframe && !showFrame && bits.readBit() !== 0;
+  return { pict_type: keyframe || intraOnly ? "I" : "P", key_frame: keyframe ? 1 : 0,
+    interlaced_frame: 0, top_field_first: 0 };
+}
 
 // VP9 levels by maximum luma sample rate and picture size, as used by FFmpeg.
 const levels = [

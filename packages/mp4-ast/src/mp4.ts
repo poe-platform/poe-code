@@ -13,6 +13,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream } from './probe-stream.js';
 import { Mp4FrameRate } from './mp4-frame-rate.js';
+import { vp9PictureInfo } from "./vp9.js";
 import { mp4TextMetadataKeys, mp4ProbeMetadataKeys } from './mp4-metadata.js';
 import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata, probePictureFormat } from './mp4-codec-metadata.js';
 import { mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
@@ -2771,6 +2772,7 @@ export function buildProbeResultFromDoc(
             // VP8's three-byte frame tag stores I/P in bit zero (RFC 6386, section 9.1).
             pict_type: track.type === "video" && desc?.codecName === "vp8" && frame.data.length >= 3
               ? (frame.data[0]! & 1 ? "P" : "I") : undefined,
+            ...(track.type === "video" && desc?.codecName === "vp9" ? vp9PictureInfo(frame.data) : {}),
             sample_fmt: sampleFormat,
             nb_samples: track.type === "audio"
               ? doc.containerFormat === "matroska" && desc?.codecName?.startsWith("pcm_") && (desc.channels ?? 0) > 0 && (desc.bitsPerSample ?? 0) > 0

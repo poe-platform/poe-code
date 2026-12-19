@@ -65,7 +65,11 @@ export function icoAst(): MediaAstPlugin {
       const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.ico", {
         ...options, formatName: "ico", formatLongName: "Microsoft Windows ICO"
       });
-      return { ...probe, packetData: probe.packets && new Map(probe.packets.map(packet =>
+      return { ...probe,
+        // ICO demuxing supplies stream identity and keyframes, but no packet clock.
+        packets: probe.packets?.map(({ codec_type, stream_index, size, pos, flags }) =>
+          ({ codec_type, stream_index, size, pos, flags })),
+        packetData: probe.packets && new Map(probe.packets.map(packet =>
         [`${packet.stream_index}:${packet.pos}:${packet.size}`, doc.tracks[packet.stream_index]!.samples[0]!.data])) };
     },
     concat: concatMp4,

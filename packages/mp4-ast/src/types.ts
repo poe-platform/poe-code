@@ -585,10 +585,10 @@ export interface MediaProbeFormat {
 export interface MediaProbePacket {
   readonly codec_type: MediaTrackType;
   readonly stream_index: number;
-  readonly pts: number;
-  readonly pts_time: string;
-  readonly dts: number;
-  readonly dts_time: string;
+  readonly pts?: number;
+  readonly pts_time?: string;
+  readonly dts?: number;
+  readonly dts_time?: string;
   readonly duration?: number | undefined;
   readonly duration_time?: string | undefined;
   readonly size: string;

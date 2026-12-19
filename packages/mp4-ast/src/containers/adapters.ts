@@ -648,7 +648,7 @@ export function aacAst(): MediaAstPlugin {
           start_pts: stream.start_pts! * scale, duration_ts: stream.duration_ts! * scale
         })),
         packets: result.packets?.map(packet => ({
-          ...packet, pts: packet.pts * scale, dts: packet.dts * scale,
+          ...packet, pts: packet.pts! * scale, dts: packet.dts! * scale,
           duration: packet.duration! * scale
         })),
         frames: result.frames?.map(frame => ({

@@ -7699,9 +7699,9 @@ async function applyVideoFilterChain(
           throw new RangeError(`reverse: invalid ${key}`);
         }
       }
-      // Reverse pictures while retaining the input's ordered timestamp slots.
+      // Reverse pictures while retaining the input's ordered timestamp and duration slots.
       current = await mapWork([...current].reverse(), (f, index) => ({
-        ...f, ptsSeconds: current[index]!.ptsSeconds
+        ...f, ptsSeconds: current[index]!.ptsSeconds, durationSeconds: current[index]!.durationSeconds
       }), signal);
     } else if (name === "settb") {
       let expression = "intb";

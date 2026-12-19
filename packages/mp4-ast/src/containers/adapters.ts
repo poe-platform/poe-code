@@ -246,56 +246,64 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
   let cursor = newlineIdx + 1;
   let demuxError: MediaTrack["demuxError"];
 
-  while (cursor < bytes.byteLength) {
-    // FFmpeg timestamps use the physical header offset and a nominal bare FRAME\n record.
-    const frameIdx = Math.floor((cursor - newlineIdx - 1) / (frameByteSize + 6));
-    let fEnd = cursor;
-    while (fEnd < bytes.byteLength && fEnd - cursor < 80 && bytes[fEnd] !== 0x0a) fEnd++;
-    if (fEnd - cursor >= 80 || decodeUtf8(bytes.subarray(cursor, cursor + 5)) !== "FRAME") {
-      demuxError = {
-        message: "Error during demuxing: Invalid data found when processing input",
-        timestamp: frameIdx * Math.max(1, fpsDen)
-      };
-      break;
-    }
-    cursor = fEnd + 1;
-    if (cursor + frameByteSize > bytes.byteLength) break;
-    budget.checkSamples(samples.length + 1);
+  let reserved = 0;
+  try {
+    while (cursor < bytes.byteLength) {
+      // FFmpeg timestamps use the physical header offset and a nominal bare FRAME\n record.
+      const frameIdx = Math.floor((cursor - newlineIdx - 1) / (frameByteSize + 6));
+      let fEnd = cursor;
+      while (fEnd < bytes.byteLength && fEnd - cursor < 80 && bytes[fEnd] !== 0x0a) fEnd++;
+      if (fEnd - cursor >= 80 || decodeUtf8(bytes.subarray(cursor, cursor + 5)) !== "FRAME") {
+        demuxError = {
+          message: "Error during demuxing: Invalid data found when processing input",
+          timestamp: frameIdx * Math.max(1, fpsDen)
+        };
+        break;
+      }
+      cursor = fEnd + 1;
+      if (cursor + frameByteSize > bytes.byteLength) break;
+      budget.checkSamples(samples.length + 1);
 
-    const yPlane = bytes.subarray(cursor, cursor + ySize);
-    const uPlane = bytes.subarray(cursor + ySize, cursor + ySize + uvSize);
-    const vPlane = bytes.subarray(
-      cursor + ySize + uvSize,
-      cursor + ySize + uvSize * 2
-    );
-    let rgba: Uint8Array = new Uint8Array(0);
-    const native = { rgba, pixels: bytes.subarray(cursor, cursor + frameByteSize), width, height,
-      format, colorspace: 5, fullRange: colorRange === "pc" ? 1 : 0 };
-    rgba = sampleBytes === 2
-      ? scaleVideoPicture({ data: rgba, width, height, native }, width, height)!
-      : yuv420pToRgba(yPlane, uPlane, vPlane, width, height, horizontalShift, verticalShift, colorRange === "pc");
-    frames.push({
-      width,
-      height,
-      data: rgba,
-      native: { ...native, rgba },
-      ptsSeconds: frameIdx / fps,
-      durationSeconds: 1 / fps,
-      keyframe: true,
-      pictureType: 1
-    });
-    samples.push({
-      data: rgba,
-      offset: cursor,
-      dts: frameIdx * frameTicks,
-      pts: frameIdx * frameTicks,
-      cts: 0,
-      duration: frameTicks,
-      size: frameByteSize,
-      isKeyframe: true,
-      sampleDescriptionIndex: 1
-    });
-    cursor += frameByteSize;
+      const yPlane = bytes.subarray(cursor, cursor + ySize);
+      const uPlane = bytes.subarray(cursor + ySize, cursor + ySize + uvSize);
+      const vPlane = bytes.subarray(
+        cursor + ySize + uvSize,
+        cursor + ySize + uvSize * 2
+      );
+      reserved += width * height * 4;
+      budget.allocateMemory(width * height * 4);
+      let rgba: Uint8Array = new Uint8Array(0);
+      const native = { rgba, pixels: bytes.subarray(cursor, cursor + frameByteSize), width, height,
+        format, colorspace: 5, fullRange: colorRange === "pc" ? 1 : 0 };
+      rgba = sampleBytes === 2
+        ? scaleVideoPicture({ data: rgba, width, height, native }, width, height)!
+        : yuv420pToRgba(yPlane, uPlane, vPlane, width, height, horizontalShift, verticalShift, colorRange === "pc");
+      frames.push({
+        width,
+        height,
+        data: rgba,
+        native: { ...native, rgba },
+        ptsSeconds: frameIdx / fps,
+        durationSeconds: 1 / fps,
+        keyframe: true,
+        pictureType: 1
+      });
+      samples.push({
+        data: rgba,
+        offset: cursor,
+        dts: frameIdx * frameTicks,
+        pts: frameIdx * frameTicks,
+        cts: 0,
+        duration: frameTicks,
+        size: frameByteSize,
+        isKeyframe: true,
+        sampleDescriptionIndex: 1
+      });
+      cursor += frameByteSize;
+    }
+  } catch (error) {
+    budget.releaseMemory(reserved);
+    throw error;
   }
 
   return {
@@ -419,31 +427,37 @@ export function y4mAst(): MediaAstPlugin {
       return serializeY4m(doc);
     },
     probe(bytes, options) {
-      const doc = parseY4m(bytes, options);
-      const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.y4m", {
-        ...options,
-        formatName: "yuv4mpegpipe",
-        formatLongName: "YUV4MPEG pipe"
-      });
-      const track = doc.tracks[0]!;
-      const sample = track.samples[0];
-      // FFmpeg assumes bare "FRAME\n" records. Linux avio_size(pipe) returns
-      // -ENOSYS (-38); signed division truncates toward zero. Counts use samples.
-      const size = options?.seekable === false ? -38 : bytes.byteLength;
-      const ticks = sample
-        ? (Math.trunc((size - bytes.indexOf(0x0a) - 1) / (sample.size + 6)) || 0) * sample.duration
-        : track.duration;
-      const duration = (ticks / track.timescale).toFixed(6);
-      const durationUs = Math.round(ticks * 1_000_000 / track.timescale);
-      return { ...probe,
-        streams: probe.streams.map(stream => ({ ...stream, bit_rate: undefined, nb_frames: undefined, duration_ts: ticks / (sample?.duration ?? 1), duration,
-          nb_read_packets: String(track.samples.length), nb_read_frames: String(track.samples.length) })),
-        format: { ...probe.format,
-          size: options?.seekable === false ? undefined : probe.format.size,
-          duration: options?.seekable === false ? undefined : duration,
-          bit_rate: options?.seekable !== false && durationUs > 0 ? String(Math.trunc(bytes.byteLength * 8_000_000 / durationUs)) : undefined },
-        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
-        [`${packet.pos}:${packet.size}`, doc.tracks[0]!.decodedVideoFrames![index]!.native!.pixels])) };
+      const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
+      const previousMemory = budget.getStats().currentMemoryBytes;
+      try {
+        const doc = parseY4m(bytes, { ...options, budget });
+        const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.y4m", {
+          ...options,
+          formatName: "yuv4mpegpipe",
+          formatLongName: "YUV4MPEG pipe"
+        });
+        const track = doc.tracks[0]!;
+        const sample = track.samples[0];
+        // FFmpeg assumes bare "FRAME\n" records. Linux avio_size(pipe) returns
+        // -ENOSYS (-38); signed division truncates toward zero. Counts use samples.
+        const size = options?.seekable === false ? -38 : bytes.byteLength;
+        const ticks = sample
+          ? (Math.trunc((size - bytes.indexOf(0x0a) - 1) / (sample.size + 6)) || 0) * sample.duration
+          : track.duration;
+        const duration = (ticks / track.timescale).toFixed(6);
+        const durationUs = Math.round(ticks * 1_000_000 / track.timescale);
+        return { ...probe,
+          streams: probe.streams.map(stream => ({ ...stream, bit_rate: undefined, nb_frames: undefined, duration_ts: ticks / (sample?.duration ?? 1), duration,
+            nb_read_packets: String(track.samples.length), nb_read_frames: String(track.samples.length) })),
+          format: { ...probe.format,
+            size: options?.seekable === false ? undefined : probe.format.size,
+            duration: options?.seekable === false ? undefined : duration,
+            bit_rate: options?.seekable !== false && durationUs > 0 ? String(Math.trunc(bytes.byteLength * 8_000_000 / durationUs)) : undefined },
+          packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
+          [`${packet.pos}:${packet.size}`, doc.tracks[0]!.decodedVideoFrames![index]!.native!.pixels])) };
+      } finally {
+        budget.releaseMemory(budget.getStats().currentMemoryBytes - previousMemory);
+      }
     },
     concat(docs, options) {
       return concatMp4(docs, options);

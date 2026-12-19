@@ -14533,20 +14533,28 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const w = Math.max(...frames.map((frame, index) => placements[index]!.x + frame.width));
                     const h = Math.max(...frames.map((frame, index) => placements[index]!.y + frame.height));
                     budget.recordFrame(w, h);
+                    budget.allocateMemory(w * h * 4);
                     const outData = new Uint8Array(w * h * 4);
                     if (fill) {
-                      for (let pixel = 0; pixel < outData.length; pixel += 4) outData.set(fill, pixel);
+                      for (let pixel = 0; pixel < outData.length; pixel += 4) {
+                        if (pixel % 65536 === 0) { await yieldTurn(context.signal); budget.checkCpu(); }
+                        outData.set(fill, pixel);
+                      }
                     }
                     for (const [index, frame] of frames.entries()) {
                       const position = placements[index]!;
                       for (let y = 0; y < frame.height; y++) {
-                        outData.set(frame.data.subarray(y * frame.width * 4, (y + 1) * frame.width * 4),
-                          ((position.y + y) * w + position.x) * 4);
+                        for (let byte = 0; byte < frame.width * 4; byte += 65536) {
+                          await yieldTurn(context.signal); budget.checkCpu();
+                          const start = y * frame.width * 4 + byte;
+                          outData.set(frame.data.subarray(start, start + Math.min(65536, frame.width * 4 - byte)),
+                            ((position.y + y) * w + position.x) * 4 + byte);
+                        }
                       }
                     }
                     let native: MediaVideoFrame["native"];
                     const source = first.native;
-                    if (framepack && source && [0, 4, 5, 12, 13, 14].includes(source.format) && frames.every(frame =>
+                    if (source && [0, 4, 5, 12, 13, 14].includes(source.format) && frames.every(frame =>
                         frame.native?.rgba === frame.data && frame.native.width === frame.width &&
                         frame.native.height === frame.height && frame.native.format === source.format &&
                         frame.native.colorspace === source.colorspace && frame.native.fullRange === source.fullRange)) {
@@ -14556,26 +14564,49 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         const size = w * h + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub);
                         budget.allocateMemory(size);
                         const pixels = new Uint8Array(size);
-                        let sourceOffset = 0;
                         let outputOffset = 0;
-                        // Pack native planes directly; an RGB roundtrip clips valid YUV samples.
-                        for (let plane = 0; plane < 3; plane++) {
-                          const sx = plane === 0 ? 1 : hsub;
-                          const sy = plane === 0 ? 1 : vsub;
-                          const width = Math.ceil(first.width / sx);
-                          const height = Math.ceil(first.height / sy);
-                          const stride = Math.ceil(w / sx);
-                          for (const [index, frame] of frames.entries()) {
-                            const position = placements[index]!;
-                            for (let row = 0; row < height; row++) {
-                              if (row % 32 === 0) { await yieldTurn(context.signal); budget.checkCpu(); }
-                              const start = sourceOffset + row * width;
-                              pixels.set(frame.native!.pixels.subarray(start, start + width),
-                                outputOffset + (position.y / sy + row) * stride + position.x / sx);
+                        // Stack native planes directly; an RGB roundtrip clips valid YUV samples.
+                        if (fill) {
+                          const [kr, kb] = source.colorspace === 1 ? [0.2126, 0.0722]
+                            : source.colorspace === 4 ? [0.3, 0.11] : source.colorspace === 7 ? [0.212, 0.087]
+                              : [9, 10].includes(source.colorspace) ? [0.2627, 0.0593] : [0.299, 0.114];
+                          const y = (kr! * fill[0]! + (1 - kr! - kb!) * fill[1]! + kb! * fill[2]!) / 255;
+                          const u = (fill[2]! / 255 - y) / (2 * (1 - kb!));
+                          const v = (fill[0]! / 255 - y) / (2 * (1 - kr!));
+                          const fullRange = source.fullRange || [12, 13, 14].includes(source.format);
+                          const samples = fullRange ? [y * 255, (u + 0.5) * 255, (v + 0.5) * 255]
+                            : [y * 219 + 16, u * 224 + 128, v * 224 + 128];
+                          for (let plane = 0; plane < 3; plane++) {
+                            const planeSize = plane === 0 ? w * h : Math.ceil(w / hsub) * Math.ceil(h / vsub);
+                            for (let byte = 0; byte < planeSize; byte += 65536) {
+                              await yieldTurn(context.signal); budget.checkCpu();
+                              pixels.fill(Math.round(samples[plane]!), outputOffset + byte,
+                                outputOffset + Math.min(byte + 65536, planeSize));
                             }
+                            outputOffset += planeSize;
                           }
-                          sourceOffset += width * height;
-                          outputOffset += stride * Math.ceil(h / sy);
+                        }
+                        for (const [index, frame] of frames.entries()) {
+                          const position = placements[index]!;
+                          let sourceOffset = 0;
+                          outputOffset = 0;
+                          for (let plane = 0; plane < 3; plane++) {
+                            const sx = plane === 0 ? 1 : hsub;
+                            const sy = plane === 0 ? 1 : vsub;
+                            const width = Math.ceil(frame.width / sx);
+                            const height = Math.ceil(frame.height / sy);
+                            const stride = Math.ceil(w / sx);
+                            for (let row = 0; row < height; row++) {
+                              for (let byte = 0; byte < width; byte += 65536) {
+                                await yieldTurn(context.signal); budget.checkCpu();
+                                const start = sourceOffset + row * width + byte;
+                                pixels.set(frame.native!.pixels.subarray(start, start + Math.min(65536, width - byte)),
+                                  outputOffset + (position.y / sy + row) * stride + position.x / sx + byte);
+                              }
+                            }
+                            sourceOffset += width * height;
+                            outputOffset += stride * Math.ceil(h / sy);
+                          }
                         }
                         native = { ...source, pixels, rgba: outData, width: w, height: h };
                       }

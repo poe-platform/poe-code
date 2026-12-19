@@ -1609,7 +1609,8 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
           pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
           best_effort_timestamp: pts, best_effort_timestamp_time: time, duration,
           duration_time: (duration / 14112000).toFixed(6), pkt_size: String(s.size),
-          sample_fmt: stream.sample_fmt, nb_samples: samples, channels: s.channels };
+          sample_fmt: stream.sample_fmt, nb_samples: samples, channels: s.channels,
+          channel_layout: s.channels === 1 ? "mono" : "stereo" };
       }
     } } : undefined
   };

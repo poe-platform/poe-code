@@ -3092,7 +3092,20 @@ async function applyVideoFilterChain(
     if (current[0]) ({ width, height } = current[0]);
     const lastInputFrame = pending ? undefined : current.at(-1);
     const argStr = eqIdx >= 0 ? filterSpec.slice(eqIdx + 1).trim() : "";
-    const positional = argStr.split(":");
+    const positional = name === "drawtext" ? [] : argStr.split(":");
+    if (name === "drawtext") {
+      let option = "";
+      let quoted = false;
+      for (let i = 0; i < argStr.length; i++) {
+        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        const char = argStr[i]!;
+        if (char === "'") quoted = !quoted;
+        else if (!quoted && char === "\\" && i + 1 < argStr.length) option += argStr[++i]!;
+        else if (!quoted && char === ":") { positional.push(option); option = ""; }
+        else option += char;
+      }
+      positional.push(option);
+    }
     const named: Record<string, string> = {};
     for (const part of positional) {
       if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
@@ -6052,10 +6065,43 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async (f, fIdx) => {
         if (alpha === 0) return f;
 
-        const expanded = named.expansion === "none" ? rawText : rawText
-          .replaceAll("%{frame_num}", String(startNumber + fIdx))
-          .replaceAll("%{n}", String(startNumber + fIdx))
-          .replaceAll("%{pts}", f.ptsSeconds.toFixed(6));
+        let expanded = rawText;
+        if (named.expansion !== "none") {
+          expanded = "";
+          for (let i = 0; i < rawText.length; i++) {
+            if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            if (rawText[i] === "\\" && i + 1 < rawText.length) {
+              expanded += rawText[++i]!;
+            } else if (rawText[i] === "%" && rawText[i + 1] === "{") {
+              const start = i;
+              const args: string[] = [];
+              let argument = "";
+              let quoted = false;
+              for (i += 2; i < rawText.length; i++) {
+                if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                const char = rawText[i]!;
+                if (char === "'") quoted = !quoted;
+                else if (!quoted && char === "\\" && i + 1 < rawText.length) argument += rawText[++i]!;
+                else if (!quoted && char === ":") { args.push(argument); argument = ""; }
+                else if (!quoted && char === "}") break;
+                else argument += char;
+              }
+              args.push(argument);
+              if (i < rawText.length && args.length === 1 && (args[0] === "n" || args[0] === "frame_num")) {
+                expanded += String(startNumber + fIdx);
+              } else if (i < rawText.length && args.length === 1 && args[0] === "pts") {
+                expanded += f.ptsSeconds.toFixed(6);
+              } else if (i < rawText.length && args[0] === "metadata" && (args.length === 2 || args.length === 3)) {
+                expanded += f.filterMetadata && Object.hasOwn(f.filterMetadata, args[1]!)
+                  ? f.filterMetadata[args[1]!]! : args[2] ?? "";
+              } else {
+                expanded += rawText.slice(start, i + 1);
+              }
+            } else {
+              expanded += rawText[i]!;
+            }
+          }
+        }
         return {
           ...f,
           data: await renderBitmapTextToRgba(f.data, f.width, f.height, expanded, budget, {

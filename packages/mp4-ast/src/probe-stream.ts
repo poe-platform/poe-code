@@ -44,10 +44,10 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const codecLongName = CODEC_LONG_NAMES[codecName] ?? codecName;
   const matroska = containerFormat === "matroska" || containerFormat === "webm";
   const adts = containerFormat === "aac";
+  const rawTag = desc?.codecTagString ?? desc?.formatFourCC ?? (track.type === "video" ? "avc1" : "mp4a");
   // Internal MP4/QuickTime aliases are not tags in ADTS, WebVTT or Matroska PCM.
   const noCodecTag = adts || containerFormat === "webvtt" || containerFormat === "matroska" && codecName === "pcm_s16le"
-    || desc?.formatFourCC === "\0\0\0\0";
-  const rawTag = desc?.formatFourCC ?? (track.type === "video" ? "avc1" : "mp4a");
+    || rawTag === "\0\0\0\0";
   const tagFourCC = Array.from(rawTag).map(c => c.charCodeAt(0) < 32 ? `[${c.charCodeAt(0)}]` : c).join("");
   const sampleFormat = probeSampleFormat(track.type, codecName);
   const tagHex = containerFormat === "wav"

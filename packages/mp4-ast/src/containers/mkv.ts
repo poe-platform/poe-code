@@ -168,6 +168,7 @@ interface MkvTrackInfo {
   stereoMode?: number;
   flagInterlaced?: number;
   fieldOrder?: number;
+  codecTagString?: string;
   rawColourBytes?: Uint8Array;
   rawProjectionBytes?: Uint8Array;
   width?: number;
@@ -430,6 +431,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
                 else if (vid.value === 0x9d) info.fieldOrder = readEbmlUint(vPay);
                 else if (vid.value === 0x53b8) info.stereoMode = readEbmlUint(vPay);
                 else if (vid.value === 0x53c0) info.alphaMode = readEbmlUint(vPay);
+                else if (vid.value === 0x2eb524 && vPay.length === 4) info.codecTagString = String.fromCharCode(...vPay);
                 else if (vid.value === 0x55b0) info.rawColourBytes = vPay;
                 else if (vid.value === 0x7670) info.rawProjectionBytes = vPay;
                 vPos += vsz.value;
@@ -720,8 +722,16 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       }
     }
 
+    // Native Matroska CodecIDs have no FOURCC; MP4 aliases remain internal.
+    const codecTagString = type !== "video" ? undefined
+      : info.codecId === "V_MS/VFW/FOURCC" && info.codecPrivate && info.codecPrivate.length >= 40
+        ? String.fromCharCode(...info.codecPrivate.subarray(16, 20))
+      : info.codecId === "V_QUICKTIME" && info.codecPrivate && info.codecPrivate.length >= 21
+        ? String.fromCharCode(...info.codecPrivate.subarray(4, 8))
+      : info.codecTagString ?? "\0\0\0\0";
     const desc: MediaCodecDescription = {
       formatFourCC,
+      codecTagString,
       codecName,
       profile,
       width,

@@ -119,8 +119,10 @@ for (const [chroma, format, hsub, vsub, depth] of [
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(result.output, expected);
       const extracted = Buffer.concat([Buffer.from(`YUV4MPEG2 W4 H2 F6:1 Ip A1:1 C${chroma}\nFRAME\n`), expected]);
-      const rgb = await run(input, `field=${parity},format=rgba`, "rgba", "rawvideo");
-      const control = await run(extracted, "scale=iw:ih,format=rgba", "rgba", "rawvideo");
+      // Resize both paths so they use the same native color conversion; an
+      // unchanged scale now retains the decoder's original RGBA preview.
+      const rgb = await run(input, `field=${parity},scale=iw*2:ih,format=rgba`, "rgba", "rawvideo");
+      const control = await run(extracted, "scale=iw*2:ih,format=rgba", "rgba", "rawvideo");
       assert.equal(rgb.exitCode, 0, rgb.stderr);
       assert.equal(control.exitCode, 0, control.stderr);
       assert.deepEqual(rgb.output, control.output);

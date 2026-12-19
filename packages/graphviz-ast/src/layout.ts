@@ -69,6 +69,7 @@ export interface GraphLayout {
   clusters: LayoutCluster[];
 }
 export interface LayoutOptions {
+  checkBudget?: () => void;
   maxLayoutCost?: number;
   maxOutputBytes?: number;
   positions?: readonly Point[];
@@ -179,6 +180,8 @@ function ports(node: LayoutNode): void {
 }
 
 export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): GraphLayout {
+  const { checkBudget } = options;
+  checkBudget?.();
   const model = resolveGraph(graph, options);
   expandLabels(graph, model, options);
   const positioned = options.positions !== undefined;
@@ -186,6 +189,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const rankdir = attributes.rankdir ?? "TB";
   const horizontal = rankdir === "LR" || rankdir === "RL";
   const nodes: LayoutNode[] = model.nodes.map((n) => {
+    checkBudget?.();
     const attrs = n.attributes;
     const [width, height] = nodeSize(n.id, attrs);
     return { id: n.id, attributes: attrs, width, height, x: 0, y: 0, rank: 0, ports: {} };
@@ -207,6 +211,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const groupOf = nodes.map((_, i) => groupIndex.get(find(i))!);
   const edgeAttributes = model.edges.map((e) => e.attributes);
   const labelSizes = edgeAttributes.map((a) => {
+    checkBudget?.();
     if (a.label !== undefined && isHtmlId(a, "label", a.label)) return htmlLabel(a.label, a);
     const size = numeric(a.fontsize, 14, 1);
     const lines = labelLines(a.label ?? "");
@@ -228,7 +233,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       }
     ];
   });
-  let order = feedbackOrder(representatives.length, originalArcs);
+  let order = feedbackOrder(representatives.length, originalArcs, checkBudget);
   const minGroups = new Set<number>();
   const maxGroups = new Set<number>();
   for (const group of model.ranks) {
@@ -256,7 +261,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   for (const max of maxGroups)
     for (let v = 0; v < representatives.length; v++)
       if (v !== max && !maxGroups.has(v)) arcs.push({ from: v, to: max, minlen: 1, weight: 0 });
-  const ranks = assignRanks(representatives.length, arcs, order);
+  const ranks = assignRanks(representatives.length, arcs, order, checkBudget);
   const rankScale = labelSizes.some((size) => size.height) ? 2 : 1;
   const vertices: Vertex[] = nodes.map((n, i) => ({
     rank: (ranks[groupOf[i]!] ?? 0) * rankScale,
@@ -281,6 +286,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     if (reverse) [from, to] = [to, from];
     const route = [from];
     for (let rank = vertices[from]!.rank + 1; rank < vertices[to]!.rank; rank++) {
+      checkBudget?.();
       const size = labelSizes[i]!;
       const labeled =
         size.height > 0 && rank === Math.floor((vertices[from]!.rank + vertices[to]!.rank) / 2);
@@ -318,13 +324,14 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       (a, b) =>
         (clusterOf.get(nodes[a]?.id ?? "") ?? -1) - (clusterOf.get(nodes[b]?.id ?? "") ?? -1)
     );
-  minimizeCrossings(layers, vertices, segments);
+  minimizeCrossings(layers, vertices, segments, checkBudget);
   assignCoordinates(
     layers,
     vertices,
     segments,
     finite(numeric(attributes.nodesep, 0.25) * 72),
-    finite((numeric(attributes.ranksep?.split(" ")[0], 0.5) * 72) / rankScale + (rankScale === 2 ? 12 : 0))
+    finite((numeric(attributes.ranksep?.split(" ")[0], 0.5) * 72) / rankScale + (rankScale === 2 ? 12 : 0)),
+    checkBudget
   );
   const maxY = Math.max(...vertices.map((v) => v.y), 0);
   const transform = (p: Point): Point => {
@@ -340,6 +347,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   if (positioned) labelVertices.clear();
   nodes.forEach(ports);
   const clusters: LayoutCluster[] = model.clusters.map((c) => {
+    checkBudget?.();
     const members = c.nodes.map((id) => nodes[index.get(id)!]!);
     const margin = numeric(c.attributes.margin, 8);
     const label = c.attributes.label;
@@ -370,6 +378,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const splines = attributes.splines ?? "true";
   const parallels = new Map<string, number>();
   const edges: LayoutEdge[] = model.edges.map((e, i) => {
+    checkBudget?.();
     for (const end of ["tail", "head"] as const) {
       const value = e.attributes[`${end}port`];
       if (value === undefined) continue;
@@ -524,6 +533,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       .sort((a, b) => b.length - a.length);
     let placed = false;
     for (let step = 0; step <= occupied.length && !placed; step++) {
+      checkBudget?.();
       for (const { a, b } of segments) {
         const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const nx = (b.y - a.y) / length,
@@ -669,6 +679,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     c.height = finite(c.height * sy);
   }
   for (const e of edges) {
+    checkBudget?.();
     e.points = e.points.map((p) => ({ x: finite((p.x + dx) * sx), y: finite((p.y + dy) * sy) }));
     e.label = { x: finite((e.label.x + dx) * sx), y: finite((e.label.y + dy) * sy) };
     if (sx !== 1 || sy !== 1) {
@@ -732,6 +743,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     }
   }
   for (const e of edges) {
+    checkBudget?.();
     e.path =
       splines === "none" || splines === ""
         ? ""

@@ -76,26 +76,33 @@ const letter = (c: string) =>
   c === "_" || (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c.charCodeAt(0) >= 128;
 
 /** DOT lexer. HTML IDs are balanced tokens, not interpreted markup. */
-function tokenize(source: string): Token[] {
+function tokenize(source: string, checkBudget?: () => void): Token[] {
+  checkBudget?.();
+  let checked = 0;
+  const check = () => {
+    if (i - checked >= 1024) { checkBudget?.(); checked = i; }
+  };
   const tokens: Token[] = [];
   let i = 0;
   const fail = (message: string): never => {
     throw new SyntaxError(`${message} at offset ${i}`);
   };
   while (i < source.length) {
+    check();
     const c = source[i]!;
     if (whitespace(c)) {
       i++;
       continue;
     }
     if (c === "#" || source.startsWith("//", i)) {
-      while (i < source.length && source[i] !== "\n") i++;
+      while (i < source.length && source[i] !== "\n") { i++; check(); }
       continue;
     }
     if (source.startsWith("/*", i)) {
-      const end = source.indexOf("*/", i + 2);
-      if (end < 0) fail("Unterminated comment");
-      i = end + 2;
+      i += 2;
+      while (i < source.length && !source.startsWith("*/", i)) { i++; check(); }
+      if (i === source.length) fail("Unterminated comment");
+      i += 2;
       continue;
     }
     const offset = i;
@@ -113,6 +120,7 @@ function tokenize(source: string): Token[] {
       let value = "";
       i++;
       while (i < source.length && source[i] !== '"') {
+        check();
         if (source[i] === "\\") {
           i++;
           if (i === source.length) fail("Unterminated escape");
@@ -138,15 +146,17 @@ function tokenize(source: string): Token[] {
       let depth = 0;
       let quote = "";
       do {
+        check();
         const ch = source[i++]!;
         if (quote) {
           if (ch === quote) quote = "";
         } else if (ch === '"' || ch === "'") quote = ch;
         else if (ch === "<") {
           if (source.startsWith("!--", i)) {
-            const end = source.indexOf("-->", i + 3);
-            if (end < 0) fail("Unterminated HTML comment");
-            i = end + 3;
+            i += 3;
+            while (i < source.length && !source.startsWith("-->", i)) { i++; check(); }
+            if (i === source.length) fail("Unterminated HTML comment");
+            i += 3;
           } else depth++;
         } else if (ch === ">") depth--;
       } while (i < source.length && depth > 0);
@@ -156,17 +166,19 @@ function tokenize(source: string): Token[] {
     }
     if (letter(c)) {
       i++;
-      while (i < source.length && (letter(source[i]!) || digit(source[i]!))) i++;
+      while (i < source.length && (letter(source[i]!) || digit(source[i]!))) { i++; check(); }
     } else if (digit(c) || c === "." || c === "-") {
       if (c === "-") i++;
       let digits = 0;
       while (i < source.length && digit(source[i]!)) {
+        check();
         i++;
         digits++;
       }
       if (source[i] === ".") {
         i++;
         while (i < source.length && digit(source[i]!)) {
+        check();
           i++;
           digits++;
         }
@@ -179,8 +191,8 @@ function tokenize(source: string): Token[] {
   return tokens;
 }
 
-export function parseDot(source: string): DotGraph {
-  const graphs = parseDotGraphs(source);
+export function parseDot(source: string, options: { checkBudget?: () => void } = {}): DotGraph {
+  const graphs = parseDotGraphs(source, options);
   const first = graphs.next();
   if (first.done) throw new SyntaxError(`Expected graph or digraph at offset ${source.length}`);
   if (!graphs.next().done) throw new SyntaxError("Trailing input: expected a single graph");
@@ -188,8 +200,9 @@ export function parseDot(source: string): DotGraph {
 }
 
 /** Read consecutive graphs using the same lexer, keeping each graph's state separate. */
-export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
-  const tokens = tokenize(source);
+export function* parseDotGraphs(source: string, options: { checkBudget?: () => void } = {}): Generator<DotGraph, void> {
+  const { checkBudget } = options;
+  const tokens = tokenize(source, checkBudget);
   let position = 0;
   let nesting = 0;
   const peek = () => tokens[position]!;
@@ -206,6 +219,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     if (!accept(value)) fail(`Expected ${value}`);
   };
   const id = (label = false): Token => {
+    checkBudget?.();
     const token = peek();
     if (
       !["id", "html", "quoted"].includes(token.kind) ||
@@ -216,6 +230,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     let value = token.value;
     if (token.kind === "quoted")
       while (accept("+")) {
+        checkBudget?.();
         if (peek().kind !== "quoted") fail("Expected quoted string after +");
         value += peek().value;
         position++;
@@ -290,6 +305,7 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
     expect("{");
     const result: Statement[] = [];
     while (!accept("}")) {
+      checkBudget?.();
       if (accept(";") || accept(",")) continue;
       if (
         ["graph", "node", "edge"].some(keyword) &&
@@ -354,10 +370,11 @@ export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
 }
 
 /** Serialize within a UTF-8 byte budget, charging before escaping or appending text. */
-export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024): string {
+export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024, checkBudget?: () => void): string {
   const chunks: string[] = [];
   let bytes = 0;
   const write = (value: string, quoted = false, label = false) => {
+    checkBudget?.();
     let size = quoted ? 2 : 0;
     for (const c of value) {
       const code = c.codePointAt(0)!;

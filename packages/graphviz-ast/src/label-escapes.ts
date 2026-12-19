@@ -9,6 +9,7 @@ export function expandLabels(graph: DotGraph, model: GraphModel, options: Layout
   const encoder = new TextEncoder();
   const sizes = new Map<string, number>();
   const charge = (value: string) => {
+    options.checkBudget?.();
     let size = sizes.get(value);
     if (size === undefined) {
       size = encoder.encode(value).length;

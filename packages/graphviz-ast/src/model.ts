@@ -47,6 +47,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
   function walk(statements: Statement[], scope: Scope): void {
     const ids = scope.ids;
     const node = (ref: NodeRef, attributes: Attributes = {}) => {
+      options.checkBudget?.();
       let existing = nodes.get(ref.id);
       if (!existing) {
         existing = { id: ref.id, attributes: { ...scope.node } };
@@ -84,6 +85,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
       return nested;
     };
     for (const statement of statements) {
+      options.checkBudget?.();
       if (statement.kind === "attributes")
         assignAttributes(scope[statement.target], statement.attributes);
       else if (statement.kind === "node") node(statement.node, statement.attributes);
@@ -99,6 +101,7 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
         for (let i = 1; i < endpoints.length; i++)
           for (const tail of endpoints[i - 1]!)
             for (const head of endpoints[i]!) {
+              options.checkBudget?.();
               const pair =
                 graph.directed || tail.id <= head.id ? [tail.id, head.id] : [head.id, tail.id];
               const key = JSON.stringify(pair);

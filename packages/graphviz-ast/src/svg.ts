@@ -140,12 +140,14 @@ function record(node: LayoutNode): string {
   );
 }
 /** Render geometry without platform fonts, DOM or native Graphviz. */
-export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024): string {
+export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024, checkBudget?: () => void): string {
+  checkBudget?.();
   const output = graphOutputSize(layout);
   const content: string[] = [];
   let bytes = 0;
   const encoder = new TextEncoder();
   const append = (fragment: string) => {
+    checkBudget?.();
     bytes += encoder.encode(fragment).length;
     if (bytes > maxOutputBytes) throw new RangeError("output byte limit exceeded");
     content.push(fragment);
@@ -161,11 +163,13 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
       )
     );
   for (const c of [...layout.clusters].reverse()) {
+    checkBudget?.();
     append(
       `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (isHtmlId(c.attributes, "label", c.attributes.label) ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
     );
   }
   for (const e of layout.edges) {
+    checkBudget?.();
     if (e.attributes.style?.includes("invis")) continue;
     append(
       `<g class="edge"><title>${escape(e.tail.id)}${layout.directed ? "-&gt;" : "--"}${escape(e.head.id)}</title>`
@@ -211,6 +215,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     append("</g>");
   }
   for (const n of layout.nodes) {
+    checkBudget?.();
     if (n.attributes.style?.includes("invis")) continue;
     append(
       `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`

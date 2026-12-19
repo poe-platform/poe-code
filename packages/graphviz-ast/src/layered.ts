@@ -14,7 +14,7 @@ export interface Vertex {
 }
 
 /** Eades' greedy feedback-arc heuristic: peel sinks/sources, then maximum out-in weight. */
-export function feedbackOrder(count: number, arcs: Arc[]): number[] {
+export function feedbackOrder(count: number, arcs: Arc[], checkBudget?: () => void): number[] {
   const remaining = new Set(Array.from({ length: count }, (_, i) => i));
   const left: number[] = [];
   const right: number[] = [];
@@ -29,6 +29,7 @@ export function feedbackOrder(count: number, arcs: Arc[]): number[] {
     let chosen = -1;
     let best = -Infinity;
     for (const v of remaining) {
+      checkBudget?.();
       const ins = incoming[v]!.filter((e) => remaining.has(e.from));
       const outs = outgoing[v]!.filter((e) => remaining.has(e.to));
       if (!outs.length) {
@@ -54,7 +55,7 @@ export function feedbackOrder(count: number, arcs: Arc[]): number[] {
 }
 
 /** Longest-path feasible ranks, tightened by network-simplex tree cut pivots. */
-export function assignRanks(count: number, arcs: Arc[], order: number[]): number[] {
+export function assignRanks(count: number, arcs: Arc[], order: number[], checkBudget?: () => void): number[] {
   const rank = Array<number>(count).fill(0);
   const outgoing = Array.from({ length: count }, () => [] as Arc[]);
   for (const arc of arcs) outgoing[arc.from]!.push(arc);
@@ -69,6 +70,7 @@ export function assignRanks(count: number, arcs: Arc[], order: number[]): number
     if (connected.has(seed)) continue;
     const component = new Set([seed]);
     while (true) {
+      checkBudget?.();
       let boundary: Arc | undefined;
       let least = Infinity;
       for (const e of arcs)
@@ -97,6 +99,7 @@ export function assignRanks(count: number, arcs: Arc[], order: number[]): number
   for (let iteration = 0; iteration < limit; iteration++) {
     let changed = false;
     for (const leaving of tree) {
+      checkBudget?.();
       const adjacency = Array.from({ length: count }, () => [] as number[]);
       for (const e of tree)
         if (e !== leaving) {
@@ -136,14 +139,16 @@ export function assignRanks(count: number, arcs: Arc[], order: number[]): number
   return rank.map((r) => r - min);
 }
 
-function crossings(layers: number[][], arcs: Arc[], vertices: Vertex[]): number {
+function crossings(layers: number[][], arcs: Arc[], vertices: Vertex[], checkBudget?: () => void): number {
   let count = 0;
   for (let r = 0; r < layers.length - 1; r++) {
+    checkBudget?.();
     const between = arcs.filter(
       (e) => vertices[e.from]!.rank === r && vertices[e.to]!.rank === r + 1
     );
     for (let i = 0; i < between.length; i++)
       for (let j = i + 1; j < between.length; j++) {
+        checkBudget?.();
         const a = between[i]!;
         const b = between[j]!;
         if (
@@ -161,7 +166,7 @@ const median = (values: number[]): number => {
   const m = Math.floor(values.length / 2);
   return values.length % 2 ? values[m]! : (values[m - 1]! + values[m]!) / 2;
 };
-export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: Arc[]): void {
+export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: Arc[], checkBudget?: () => void): void {
   const update = () =>
     layers.forEach((layer) =>
       layer.forEach((v, i) => {
@@ -170,7 +175,7 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
     );
   update();
   let best = layers.map((layer) => [...layer]);
-  let bestCount = crossings(layers, arcs, vertices);
+  let bestCount = crossings(layers, arcs, vertices, checkBudget);
   const incoming = Array.from({ length: vertices.length }, () => [] as number[]);
   const outgoing = Array.from({ length: vertices.length }, () => [] as number[]);
   for (const e of arcs) {
@@ -178,8 +183,10 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
     outgoing[e.from]!.push(e.to);
   }
   for (let pass = 0; pass < 12; pass++) {
+    checkBudget?.();
     const down = pass % 2 === 0;
     for (let step = 1; step < layers.length; step++) {
+      checkBudget?.();
       const r = down ? step : layers.length - 1 - step;
       const layer = layers[r]!;
       const scores = new Map<number, number>();
@@ -204,10 +211,10 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
       let improved = false;
       for (const layer of layers)
         for (let i = 1; i < layer.length; i++) {
-          const before = crossings(layers, arcs, vertices);
+          const before = crossings(layers, arcs, vertices, checkBudget);
           [layer[i - 1], layer[i]] = [layer[i]!, layer[i - 1]!];
           update();
-          if (crossings(layers, arcs, vertices) < before) improved = true;
+          if (crossings(layers, arcs, vertices, checkBudget) < before) improved = true;
           else {
             [layer[i - 1], layer[i]] = [layer[i]!, layer[i - 1]!];
             update();
@@ -215,7 +222,7 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
         }
       if (!improved) break;
     }
-    const count = crossings(layers, arcs, vertices);
+    const count = crossings(layers, arcs, vertices, checkBudget);
     if (count < bestCount) {
       bestCount = count;
       best = layers.map((layer) => [...layer]);
@@ -233,7 +240,8 @@ export function assignCoordinates(
   vertices: Vertex[],
   arcs: Arc[],
   nodesep: number,
-  ranksep: number
+  ranksep: number,
+  checkBudget?: () => void
 ): void {
   const candidates: number[][] = [];
   for (const down of [true, false])
@@ -250,6 +258,7 @@ export function assignCoordinates(
       // Type-1 conflicts: do not align a real edge across an inner dummy segment.
       for (const a of arcs)
         for (const b of arcs) {
+          checkBudget?.();
           if (vertices[a.from]!.rank !== vertices[b.from]!.rank) continue;
           if (vertices[b.from]!.width !== 0 || vertices[b.to]!.width !== 0) continue;
           if (
@@ -260,6 +269,7 @@ export function assignCoordinates(
             blocked.add(`${a.from}:${a.to}`);
         }
       for (let r = 1; r < rows.length; r++) {
+        checkBudget?.();
         let previous = -1;
         for (const v of rows[r]!) {
           const ns = neighbors[v]!.sort((a, b) => positions.get(a)! - positions.get(b)!);
@@ -293,7 +303,10 @@ export function assignCoordinates(
             });
         }
       for (let iteration = 0; iteration < roots.length; iteration++)
-        for (const e of constraints) x[e.to] = Math.max(x[e.to]!, x[e.from]! + e.gap);
+        for (const e of constraints) {
+          checkBudget?.();
+          x[e.to] = Math.max(x[e.to]!, x[e.from]! + e.gap);
+        }
       const coords = vertices.map((_, v) => (right ? -1 : 1) * x[root[v]!]!);
       // Enforce separation after balancing as well; no box may overlap even when
       // a conflicting alignment was discarded by a directional pass.

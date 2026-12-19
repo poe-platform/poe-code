@@ -60,7 +60,10 @@ external labels after routing without replacing normal labels or changing node
 spacing. Their bounds extend the canvas; crowded labels may overlap. Set
 `decorate=true` on a labeled edge to underline its label and connect it to the
 edge. SVG output is checked before appending each fragment, with a default
-16 MiB byte limit.
+16 MiB byte limit. Pass `checkBudget` in the options to `parseDot`,
+`parseDotGraphs`, and `layoutGraph`, or as the third argument to `renderSvg` and
+`serializeDot`, to stop work when an owning budget refuses it. The callback runs
+during parsing, layout, and rendering and its thrown reason is preserved.
 
 Compound edges (`compound=true` with `lhead`/`ltail`) stop at the named cluster
 frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;

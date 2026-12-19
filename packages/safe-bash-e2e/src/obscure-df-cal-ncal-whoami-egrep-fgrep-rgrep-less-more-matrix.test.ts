@@ -278,7 +278,7 @@ describe("obscure df, cal, ncal, whoami, egrep, fgrep, rgrep, less, more, and sy
 
       const rJul = await h.exec(`cal -j 9 1752`);
       assert.equal(rJul.exitCode, 0);
-      assert.match(rJul.stdout, /245 246 247 248 249/);
+      assert.match(rJul.stdout, /245 246 258 259 260/);
 
       const rNcal = await h.exec(`ncal 9 1752`);
       assert.equal(rNcal.exitCode, 0);

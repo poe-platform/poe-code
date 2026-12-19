@@ -14043,16 +14043,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const source = selected[0]!;
                 const donor = selected[1]!;
                 const frames = await ensureDecodedFrames(source.track, source.doc.timescale, budget, context.signal);
-                const replacements = await ensureDecodedFrames(donor.track, donor.doc.timescale, budget, context.signal, values.replace + 1);
+                const replacements = values.first < frames.length
+                  ? await ensureDecodedFrames(donor.track, donor.doc.timescale, budget, context.signal, values.replace + 1) : [];
                 const replacement = replacements[values.replace];
-                if (!replacement) throw new Error("freezeframes: replacement frame is unavailable");
-                if (frames.some(frame => frame.width !== replacement.width || frame.height !== replacement.height)) {
+                if (replacement && frames.some(frame => frame.width !== replacement.width || frame.height !== replacement.height)) {
                   throw new Error("freezeframes: input dimensions must match");
                 }
                 vfFilters.push(...filters);
                 workingDoc = { ...source.doc, tracks: [{ ...source.track, samples: [],
                   decodedVideoFrames: await mapWork(frames, (frame, index) => {
                     if (index < values.first || index > values.last) return frame;
+                    if (!replacement) throw new Error("freezeframes: replacement frame is unavailable");
                     budget.recordFrame(replacement.width, replacement.height);
                     budget.allocateMemory(replacement.data.byteLength);
                     // MP4 encoding consumes each frame's pixel buffer.

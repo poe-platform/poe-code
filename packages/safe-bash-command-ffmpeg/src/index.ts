@@ -5821,8 +5821,8 @@ async function applyVideoFilterChain(
       for (const frame of current) {
         const source = frame.native?.rgba === frame.data && frame.native.width === frame.width && frame.native.height === frame.height
           ? frame.native : undefined;
-        const hsub = source && [0, 4, 12, 13, 62].includes(source.format) ? 2 : 1;
-        const vsub = source && [0, 12, 62].includes(source.format) ? 2 : 1;
+        const hsub = source && [0, 4, 12, 13, 45, 62].includes(source.format) ? 2 : 1;
+        const vsub = source && [0, 12, 45, 62].includes(source.format) ? 2 : 1;
         if (frame.width % (cols * hsub) || frame.height % (rows * vsub)) {
           throw new Error("untile: input dimensions must be multiples of the layout");
         }
@@ -5835,9 +5835,9 @@ async function applyVideoFilterChain(
           const x = (cell % cols) * width;
           const y = Math.floor(cell / cols) * height;
           if (source &&
-              [0, 4, 5, 12, 13, 14, 29, 30, 34, 35, 49, 62, 68, 104, 105].includes(source.format)) {
+              [0, 4, 5, 12, 13, 14, 29, 30, 34, 35, 45, 49, 62, 68, 104, 105].includes(source.format)) {
             const channels = [34, 35].includes(source.format) ? 3 : [104, 105].includes(source.format) ? 4 : 1;
-            const pixelBytes = channels > 1 ? channels * 2 : [29, 30, 49, 62, 68].includes(source.format) ? 2 : 1;
+            const pixelBytes = channels > 1 ? channels * 2 : [29, 30, 45, 49, 62, 68].includes(source.format) ? 2 : 1;
             const chromaPlanes = channels > 1 || [29, 30].includes(source.format) ? 0 : 2;
             const size = (width * height + chromaPlanes * Math.ceil(width / hsub) * Math.ceil(height / vsub)) * pixelBytes;
             budget.allocateMemory(size + width * height * 4);

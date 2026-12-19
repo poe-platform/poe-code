@@ -7261,6 +7261,8 @@ function* applyMagickExtentSteps(img: RgbaImage, geomStr: string, state: MagickS
     const canvas: RgbaImage = { ...yield* createSolidRgbaImageSteps(layout.width, layout.height, background, true),
         depth: img.depth, ...(img.bitsPerSample === undefined ? {} : { bitsPerSample: img.bitsPerSample }),
         hasAlpha: img.hasAlpha || background.a < 255,
+        ...((img.space === "b-w" || img.space === "grey16") && background.r === background.g && background.g === background.b
+            ? { space: img.space, channels: img.hasAlpha || background.a < 255 ? 2 : 1 } : {}),
         inactiveAlpha: img.alphaBlend !== false && img.inactiveAlpha === true, alphaBlend: background.a < 255 ? true : img.alphaBlend,
         alphaSeparate: img.alphaBlend === false ? false : img.alphaSeparate,
         ...(img.orientation !== undefined ? { orientation: img.orientation } : {}),
@@ -7314,6 +7316,8 @@ async function applyStoredMagickExtent(image: StoredRgbaImage, geometry: string,
     const canvas: StoredRgbaImage = { ...await createStoredCanvas(layout.width, layout.height, background, backend, signal, true),
         depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
         hasAlpha: image.hasAlpha || background.a < 255,
+        ...((image.space === "b-w" || image.space === "grey16") && background.r === background.g && background.g === background.b
+            ? { space: image.space, channels: image.hasAlpha || background.a < 255 ? 2 : 1 } : {}),
         inactiveAlpha: image.alphaBlend !== false && image.inactiveAlpha === true, alphaBlend: background.a < 255 ? true : image.alphaBlend,
         alphaSeparate: image.alphaBlend === false ? false : image.alphaSeparate,
         ...(image.orientation !== undefined ? { orientation: image.orientation } : {}),

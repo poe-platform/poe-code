@@ -1,0 +1,269 @@
+[
+  {
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAP//JS///0pR//9vc///lJX//7m3//8=",
+    "cases": [
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffff000000ff252525ff4a4a4affffffffffffffffff6f6f6fff949494ffb9b9b9ffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "000000ff252525ff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "000000ff252525ff4a4a4aff6f6f6fff949494ffb9b9b9ff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "000000000000000000000000000000000000000000000000000000ff252525ff4a4a4aff00000000000000006f6f6fff949494ffb9b9b9ff000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "000000ff252525ff"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "000000ff252525ff4a4a4aff6f6f6fff949494ffb9b9b9ff"
+      },
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000ffff252f252f252fffff4a514a514a51ffffffffffffffffffffffffffffffffffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "000000000000ffff252f252f252fffff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "000000000000ffff252f252f252fffff4a514a514a51ffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffff252f252f252fffff4a514a514a51ffff000000000000000000000000000000006f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "000000000000ffff252f252f252fffff"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "000000000000ffff252f252f252fffff4a514a514a51ffff6f736f736f73ffff949594959495ffffb9b7b9b7b9b7ffff"
+      }
+    ]
+  },
+  {
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJS///0pRAABvc///lJUAALm3//8=",
+    "cases": [
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff252525ffffffffffffffffffffffffff6f6f6fffffffffffb9b9b9ffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "ffffffff252525ff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "ffffffff252525ffffffffff6f6f6fffffffffffb9b9b9ff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "00000000000000000000000000000000000000000000000000000000252525ff0000000000000000000000006f6f6fff00000000b9b9b9ff000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "00000000252525ff"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "00000000252525ff000000006f6f6fff00000000b9b9b9ff"
+      },
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff252f252f252fffffffffffffffffffffffffffffffffffffffffffffffffffff6f736f736f73ffffffffffffffffffffb9b7b9b7b9b7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "ffffffffffffffff252f252f252fffff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "ffffffffffffffff252f252f252fffffffffffffffffffff6f736f736f73ffffffffffffffffffffb9b7b9b7b9b7ffff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000252f252f252fffff0000000000000000000000000000000000000000000000006f736f736f73ffff0000000000000000b9b7b9b7b9b7ffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "0000000000000000252f252f252fffff"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "0000000000000000252f252f252fffff00000000000000006f736f736f73ffff0000000000000000b9b7b9b7b9b7ffff"
+      }
+    ]
+  },
+  {
+    "input": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgbWF0dGU9VHJ1ZQpjb2x1bW5zPTMgcm93cz0yIGRlcHRoPTE2CmNvbG9yc3BhY2U9R3JheSBjb21wcmVzc2lvbj1Ob25lCgwKOhoAAAAAJS9VQEpRqmJvc///lJUAALm3Vcg=",
+    "cases": [
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffb6b6b6ff878787ffffffffffffffffff6f6f6fffffffffffe8e8e8ffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "ffffffffb6b6b6ff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "ffffffffb6b6b6ff878787ff6f6f6fffffffffffe8e8e8ff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "8",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "00000000000000000000000000000000000000000000000000000000252525554a4a4aaa00000000000000006f6f6fff00000000b9b9b955000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "8",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "0000000025252555"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "8",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "00000000252525554a4a4aaa6f6f6fff00000000b9b9b955"
+      },
+      {
+        "background": "white",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb721b721b721ffff871387138713ffffffffffffffffffffffffffffffffffff6f736f736f73ffffffffffffffffffffe872e872e872ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      {
+        "background": "white",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "ffffffffffffffffb721b721b721ffff"
+      },
+      {
+        "background": "white",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "ffffffffffffffffb721b721b721ffff871387138713ffff6f736f736f73ffffffffffffffffffffe872e872e872ffff"
+      },
+      {
+        "background": "none",
+        "geometry": "5x4",
+        "depth": "16",
+        "expected": "5x4 Gray graya 2.0",
+        "rgba": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000252f252f252f55404a514a514a51aa62000000000000000000000000000000006f736f736f73ffff0000000000000000b9b7b9b7b9b755c8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "background": "none",
+        "geometry": "2x1",
+        "depth": "16",
+        "expected": "2x1 Gray graya 2.0",
+        "rgba": "0000000000000000252f252f252f5540"
+      },
+      {
+        "background": "none",
+        "geometry": "3x2",
+        "depth": "16",
+        "expected": "3x2 Gray graya 2.0",
+        "rgba": "0000000000000000252f252f252f55404a514a514a51aa626f736f736f73ffff0000000000000000b9b7b9b7b9b755c8"
+      }
+    ]
+  }
+]

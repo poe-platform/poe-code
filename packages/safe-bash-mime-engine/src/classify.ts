@@ -98,6 +98,12 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!options.exclude?.has("soft")) {
     if (matches(bytes, [0x01, 0xda])) yield result("SGI image data", "application/octet-stream");
+    if (ascii(bytes, 0, 8) === "farbfeld") {
+      let description = "farbfeld image data,";
+      if (bytes.length >= 12) description += ` ${view.getUint32(8)}x`;
+      if (bytes.length >= 16) description += view.getUint32(12);
+      yield result(description, "application/octet-stream");
+    }
     if (ascii(bytes, 0, 9) === "SIMPLE  =") yield result("FITS image data", "image/fits");
     if (ascii(bytes, 0, 11) === "#?RADIANCE\n") yield result("Radiance HDR image data", "image/vnd.radiance");
     if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
@@ -184,8 +190,11 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       }
     }
     if (mpegAudio(bytes)) yield result("MPEG audio", "audio/mpeg");
-    if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16
-      && ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "].includes(ascii(bytes, 8, 4))) yield result("ISO Media, MP4 video", "video/mp4");
+    if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16) {
+      const brand = ascii(bytes, 8, 4);
+      if (brand === "M4V ") yield result("ISO Media, MP4 video", "video/x-m4v");
+      if (["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"].includes(brand)) yield result("ISO Media, MP4 video", "video/mp4");
+    }
     if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) yield result("TIFF image data", "image/tiff");
     if (bytes.length >= 18 && ascii(bytes, 0, 2) === "BM" && [12, 40, 52, 56, 108, 124].includes(view.getUint32(14, true))) yield result("PC bitmap image data", "image/bmp");
     if (bytes.length >= 22 && matches(bytes, [0, 0, 1, 0]) && view.getUint16(4, true) > 0) yield result("MS Windows icon resource", "image/vnd.microsoft.icon");

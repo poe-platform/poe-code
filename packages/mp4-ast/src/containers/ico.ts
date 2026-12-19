@@ -28,9 +28,11 @@ export function icoAst(): MediaAstPlugin {
         const entry = 6 + page * 16, offset = view.getUint32(entry + 12, true);
         const packet = bytes.subarray(offset, offset + view.getUint32(entry + 8, true));
         const codecName = packet[0] === 137 ? "png" : "bmp";
+        const pixFmt = codecName === "png" ? pngPixelFormat(packet) ?? "rgba"
+          : view.getUint16(offset + 14, true) === 32 ? "bgra" : "rgba";
         tracks.push({ id: page + 1, type: "video", handlerType: "vide", timescale: 25, duration: 1,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt: codecName === "png" ? pngPixelFormat(packet) ?? "rgba" : "rgba" }],
+          codecDescriptions: [{ formatFourCC: codecName.padEnd(4, " "), codecName, width, height, pixFmt }],
           samples: [{ data: packet, dts: 0, pts: 0, cts: 0, duration: 1, size: packet.length,
             ...(codecName === "png" ? { offset } : {}),
             isKeyframe: true, sampleDescriptionIndex: 1 }],

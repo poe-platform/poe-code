@@ -175,6 +175,7 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
           if (printValue.endsWith(".0")) printValue = printValue.slice(0, -2);
         }
       }
+      if (name === "ApertureValue" || name === "MaxApertureValue") printValue = Number(value).toFixed(1);
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
       if (name === "FNumber" && Number(value) > 0) printValue = Number(value).toFixed(Number(value) < 1 ? 2 : 1);
       if (name === "Flash" && value === "0") printValue = "No Flash";

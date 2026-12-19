@@ -153,3 +153,6 @@ Retained conversions share one scratch page cache using SafeFS `defaultStorageCa
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
 
 Lossy WebP supports `-define webp:partition-limit=0..100` to reduce 4×4 prediction headers. Use 100 for only 16×16 prediction, or `+define webp:partition-limit` to restore the default.
+
+AVS output (`image.avs` or `avs:image`) stores big-endian dimensions followed by
+8-bit alpha, red, green and blue samples, preserving transparent pixel colors.

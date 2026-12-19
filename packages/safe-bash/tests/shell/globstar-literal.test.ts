@@ -12,9 +12,9 @@ for (const depth of [1, 16]) for (const name of ["missing.json", "manifest.json"
     await writeFuseFile(fs, `${cwd}/p1/manifest.json`, new Uint8Array());
     let tail = 0;
     const lookup = fs.lookup;
-    context.mock.method(fs, "lookup", (...args) => { tail++; return lookup(...args); });
+    context.mock.method(fs, "lookup", (...args: Parameters<typeof lookup>) => { tail++; return lookup(...args); });
     const release = fs.releasedir;
-    const releasedir = context.mock.method(fs, "releasedir", (...args) => { tail = 0; return release(...args); });
+    const releasedir = context.mock.method(fs, "releasedir", (...args: Parameters<typeof release>) => { tail = 0; return release(...args); });
     const opendir = context.mock.method(fs, "opendir");
     const readdir = context.mock.method(fs, "readdir");
     try {

@@ -12,9 +12,9 @@ test("unchanged session turns do not enumerate retained scalar bindings", async 
       assert.equal(setup.exitCode, 0, setup.stderr);
       let visits = 0;
       const entries = Object.entries;
-      Object.entries = object => {
+      Object.entries = (object: object) => {
         const result = entries(object);
-        if (object.item0 === "ok") visits += result.length;
+        if ("item0" in object && object.item0 === "ok") visits += result.length;
         return result;
       };
       try {

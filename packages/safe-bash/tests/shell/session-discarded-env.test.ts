@@ -16,7 +16,7 @@ test("complete session turns do not enumerate discarded constructor environment 
       const keys = Object.keys;
       Object.keys = object => {
         const result = keys(object);
-        if (object.item0 === "ok") visits += result.length;
+        if ("item0" in object && object.item0 === "ok") visits += result.length;
         return result;
       };
       try {

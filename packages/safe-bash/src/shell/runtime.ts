@@ -29,7 +29,7 @@ import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
 import type { CommandArguments } from "../contracts/command.js";
 import { ValueArena, ValueScope } from "./value-state.js";
-import { cloneScalarVariables, createScalarVariables } from "./scalar-variables.js";
+import { cloneScalarVariables, createScalarVariables, ExportedVariables } from "./scalar-variables.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
 import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, ShellInputProgress, Word, WordPart } from "./parser.js";
 import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, refreshSubstitutionAliases, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
@@ -2031,7 +2031,10 @@ export function exportedEnvironment(state: State): Record<string, string> {
       if (saved.exported && saved.value !== undefined) setEnvironmentValue(env, key, saved.heldValue?.value ?? saved.value);
     }
   }
-  for (const key of state.exported) {
+  const raw = stateMonitor(state)?.raw ?? state;
+  const exported = raw.exported;
+  const names = exported instanceof ExportedVariables ? exported.defined(raw.variables) : exported;
+  for (const key of names) {
     const value = state.variables[key];
     if (value !== undefined) setEnvironmentValue(env, key, stateMonitor(state)?.values.get(key, value) ?? value);
   }
@@ -15024,10 +15027,9 @@ export class RootShellState implements State {
     const raw = stateMonitor(this)?.raw as RootShellState | undefined;
     const target = raw ?? this;
     if (target._exported === undefined) {
-      const set = new Set<string>();
-      set.add("PWD");
-      target._exported = set;
+      target._exported = new ExportedVariables(["PWD"]);
     }
+    if (!(target._exported instanceof ExportedVariables)) target._exported = new ExportedVariables(target._exported);
     return target._exported;
   }
   set exported(value: Set<string>) {

@@ -23,6 +23,11 @@ test("bundled exiftool reads compressed PNG metadata through shell execution", a
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "1\nCompressed title\n");
     assert.equal(result.stderr, "");
+    const methods = await shell.exec("exiftool -j -Compression -Filter -Interlace# /image.png");
+    assert.equal(methods.exitCode, 0, methods.stderr);
+    assert.equal(methods.stderr, "");
+    assert.deepEqual(JSON.parse(methods.stdout), [{ SourceFile: "/image.png",
+      Compression: "Deflate/Inflate", Filter: "Adaptive", Interlace: 0 }]);
     assert.deepEqual(await readFuseFile(fs, "/image.png"), new Uint8Array(bytes));
     assert.equal((await readFuseDirectory(fs, "/")).length, 1);
   } finally { await shell.dispose(); }

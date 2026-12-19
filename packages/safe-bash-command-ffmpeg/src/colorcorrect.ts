@@ -7,15 +7,17 @@ export async function colorcorrect(
 ): Promise<MediaVideoFrame[]> {
   const options = { rl: 0, bl: 0, rh: 0, bh: 0, saturation: 1, analyze: 0 };
   const keys = ["rl", "bl", "rh", "bh", "saturation", "analyze"] as const;
+  let enable: string | undefined;
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
     const separator = part.indexOf("=");
     const key = separator < 0 ? keys[index] : part.slice(0, separator).trim();
+    const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
+    if (key === "enable") { enable = text; continue; }
     if (key !== "rl" && key !== "bl" && key !== "rh" && key !== "bh" && key !== "saturation" && key !== "analyze") {
       throw new Error(`colorcorrect: unsupported option ${key}`);
     }
-    const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
     const min = key === "analyze" ? 0 : key === "saturation" ? -3 : -1;
     const max = key === "saturation" ? 3 : 1;
     const value = parseFilterExpression(text, "colorcorrect", {
@@ -29,12 +31,22 @@ export async function colorcorrect(
   const output: MediaVideoFrame[] = [];
   const f = Math.fround;
   const imax = f(1 / 255);
-  for (const frame of frames) {
+  const registers = new Float64Array(10);
+  for (const [n, frame] of frames.entries()) {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const source = frame.native;
     if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height ||
         ![0, 4, 5, 12, 13, 14, 79].includes(source.format)) {
       throw new Error("colorcorrect: requires 8-bit planar YUV input");
+    }
+    if (enable !== undefined) {
+      const variables = { n, t: frame.ptsSeconds, w: frame.width, h: frame.height, pos: frame.offset ?? NaN, NAN: NaN, INF: Infinity };
+      // FFmpeg evaluates the generic timeline before and during frame dispatch.
+      parseFilterExpression(enable, "colorcorrect enable", variables, undefined, registers);
+      if (!(Math.abs(parseFilterExpression(enable, "colorcorrect enable", variables, undefined, registers)) >= 0.5)) {
+        output.push(frame);
+        continue;
+      }
     }
     const hsub = [0, 4, 12, 13].includes(source.format) ? 2 : 1;
     const vsub = [0, 12].includes(source.format) ? 2 : 1;

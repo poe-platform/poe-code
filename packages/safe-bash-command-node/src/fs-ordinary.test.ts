@@ -96,6 +96,81 @@ test('promise file handles share descriptor positions, support positional IO and
   assert.equal(result.output, 'abcde');
 });
 
+test('promise buffer writes accept options and preserve view identity and descriptor positions', async () => {
+  const cases = [
+    { args: '[{offset:1,length:3,position:2}]', count: 3, output: 'Z.ABC.' },
+    { args: '[{offset:2,position:2}]', count: 3, output: 'Z.BC1.' },
+    { args: '[{}]', count: 5, output: '0ABC1Z' },
+    { args: '[{offset:2,length:0}]', count: 0, output: 'Z.....' },
+    { args: '[{offset:5}]', count: 0, output: 'Z.....' },
+    { args: '[{length:2,position:0}]', count: 2, output: 'ZA....' },
+    { args: '[{offset:null,length:null,position:null}]', count: 5, output: '0ABC1Z' },
+    { args: '[{length:"ignored",position:"ignored"}]', count: 5, output: '0ABC1Z' },
+    { args: '[1,3,2]', count: 3, output: 'Z.ABC.' },
+    { args: '[]', count: 5, output: '0ABC1Z' },
+    { args: '[null]', count: 5, output: '0ABC1Z' },
+  ];
+  const result = await run(`
+    const fs=require('fs');
+    const storage=new Uint8Array([45,48,65,66,67,49,45]);
+    for(const buffer of [Buffer.from('0ABC1'),new Uint8Array(storage.buffer,1,5),new DataView(storage.buffer,1,5)]){
+      for(const args of [${cases.map(({ args }) => args).join(',')}]){
+        fs.writeFileSync('/output','......');
+        const handle=await fs.promises.open('/output','r+');
+        try{
+          const result=await handle.write(buffer,...args);
+          await handle.write('Z');
+          console.log(result.bytesWritten,result.buffer===buffer,fs.readFileSync('/output','utf8'));
+        }finally{await handle.close();}
+      }
+    }
+    const bytes=new Uint8Array([45,45,48,65,66,67,49,45]);
+    const words=new Uint16Array(bytes.buffer,2,2);
+    const handle=await fs.promises.open('/output','w');
+    const result=await handle.write(words,{offset:1,length:3});
+    console.log(result.bytesWritten,result.buffer===words);
+    await handle.close();
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, cases.map(({ count, output }) => `${count} true ${output}\n`).join('').repeat(3) + '3 true\n');
+  assert.equal(result.output, 'ABC');
+});
+
+test('promise write options reject invalid ranges without changing data or the cursor', async () => {
+  const result = await run(`
+    const fs=require('fs');fs.writeFileSync('/output','......');
+    const handle=await fs.promises.open('/output','r+');
+    const buffer=Buffer.from('ABC');
+    for(const options of [
+      {offset:-1},{offset:0.5},{offset:'1'},{offset:4},
+      {length:-1},{length:0.5},{length:4},{offset:2,length:2},
+      {position:0.5},{position:Infinity},
+    ]){
+      try{await handle.write(buffer,options);throw new Error('accepted invalid options');}
+      catch(error){if(!(error instanceof RangeError || error instanceof TypeError))throw error;}
+    }
+    const empty=Buffer.alloc(0),result=await handle.write(empty,{});
+    console.log(result.bytesWritten,result.buffer===empty,fs.readFileSync('/output','utf8'));
+    await handle.write('Z');await handle.close();
+    try{await handle.write(buffer,{});}catch(error){console.log(error.code);}
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '0 true ......\nEBADF\n');
+  assert.equal(result.output, 'Z.....');
+});
+
+test('promise write options cannot suppress descriptor byte limits', async () => {
+  const result = await run(`
+    const fs=require('fs');fs.writeFileSync('/output','KEEP');
+    const handle=await fs.promises.open('/output','r+');
+    try{await handle.write(Buffer.alloc(7,65),{offset:1,length:5,position:0});}
+    catch{}finally{await handle.close();}
+  `, { fileBytes: 4 });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /file limit exceeded/);
+  assert.equal(result.output, 'KEEP');
+});
+
 test('recursive directory reads and BigInt metadata work through sync, callback and promise APIs', async () => {
   const result = await run(`
     const fs=require('fs');fs.mkdirSync('/tree/sub',{recursive:true});fs.writeFileSync('/tree/sub/file','x');

@@ -41,6 +41,14 @@ class FileHandle {
     return {bytesRead,buffer};
   }
   async write(buffer, offset, length, position) {
+    if (ArrayBuffer.isView(buffer)) {
+      if (typeof offset === 'object') {
+        ({offset = 0, length = buffer.byteLength - offset, position = null} = offset ?? {});
+      }
+      offset ??= 0;
+      if (typeof length !== 'number') length = buffer.byteLength - offset;
+      if (typeof position !== 'number') position = null;
+    }
     const bytesWritten = fs.writeSync(this.#open(), buffer, offset, length, position);
     return {bytesWritten,buffer};
   }

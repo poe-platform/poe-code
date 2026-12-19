@@ -14,15 +14,19 @@ export function flacFormatTags(nodes: readonly AudioNode[]): AudioTags {
   const tags = new Map<string, [string, string]>();
   for (const node of nodes) {
     if (node.type !== "VORBIS_COMMENT") continue;
-    const block = new Map<string, [string, string]>();
+    const block = new Map<string, [string, string[]]>();
     for (const comment of node.fields?.comments as string[] ?? []) {
       const split = comment.indexOf("=");
       if (split <= 0) continue;
-      const key = flacFormatTagName(comment.slice(0, split)), value = comment.slice(split + 1);
+      const key = comment.slice(0, split), value = comment.slice(split + 1);
       const folded = key.toUpperCase(), previous = block.get(folded)?.[1];
-      block.set(folded, [key, previous ? `${previous};${value}` : value]);
+      if (previous?.[0]) { previous.push(value); block.set(folded, [key, previous]); }
+      else block.set(folded, [key, [value]]);
     }
-    for (const [key, entry] of block) tags.set(key, entry);
+    for (const [key, values] of block.values()) {
+      const converted = flacFormatTagName(key);
+      tags.set(converted.toUpperCase(), [converted, values.join(";")]);
+    }
   }
   return tags.size ? Object.fromEntries(tags.values())
     : { ...nodes.find(node => node.type === "ID3")?.fields?.tags as AudioTags | undefined };

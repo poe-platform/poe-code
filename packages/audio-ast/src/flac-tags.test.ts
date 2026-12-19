@@ -21,3 +21,13 @@ it("retains Vorbis key spelling while encoding normalized audio aliases", () => 
   expect(parseComments(encodeComments({ title: "Song", artist: "Alice;Bob", role: "Voice;Music", Artist: "Chloé", track: "2", disc: "1", albumArtist: "Band" })).comments)
     .toEqual(["title=Song", "artist=Alice;Bob", "role=Voice;Music", "Artist=Chloé", "TRACKNUMBER=2", "DISCNUMBER=1", "ALBUMARTIST=Band"]);
 });
+
+for (const [original, converted] of [["TRACKNUMBER", "track"], ["DISCNUMBER", "disc"], ["ALBUMARTIST", "album_artist"], ["DESCRIPTION", "comment"]]) {
+  it(`converts ${original} after grouping original names`, () => {
+    expect(flacFormatTags([block([`${original}=01`, `${converted}=02`])])).toEqual({ [converted!]: "02" });
+    expect(flacFormatTags([block([`${converted}=02`, `${original}=01`])])).toEqual({ [converted!]: "01" });
+    expect(flacFormatTags([block([`${original}=01`, `${original!.toLowerCase()}=02`])])).toEqual({ [converted!]: "01;02" });
+    expect(flacFormatTags([block([`${original}=01`, `${converted}=02`, `${original}=03`])])).toEqual({ [converted!]: "02" });
+    expect(flacFormatTags([block([`${original}=01`, `${converted}=02`]), block([`${original}=03`])])).toEqual({ [converted!]: "03" });
+  });
+}

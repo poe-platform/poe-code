@@ -97,6 +97,7 @@ function mpegAudio(bytes: Uint8Array): boolean {
 function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Classification> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!options.exclude?.has("soft")) {
+    if (ascii(bytes, 0, 9) === "SIMPLE  =") yield result("FITS image data", "image/fits");
     if (ascii(bytes, 0, 11) === "#?RADIANCE\n") yield result("Radiance HDR image data", "image/vnd.radiance");
     if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
       && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {

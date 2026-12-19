@@ -1,0 +1,54 @@
+[
+  {
+    "name": "less-true-header-simple",
+    "inputSHA256": "53e61fd4c28546756b0172cab7076aa6b436805226afc2002556e894aaf7ad06",
+    "story": "header",
+    "pages": [
+      "Decision: Approved branch End.\nBody page one.",
+      "Decision: Approved branch End.\nBody page two."
+    ],
+    "storyOrigin": [
+      90.0999984741211,
+      47.25
+    ]
+  },
+  {
+    "name": "less-true-footer-complex",
+    "inputSHA256": "5625eec1c644931c45ba21821f696a869ca106eea96d9246fd340753a0ea5428",
+    "story": "footer",
+    "pages": [
+      "Decision: Approved branch End.\nBody page one.",
+      "Decision: Approved branch End.\nBody page two."
+    ],
+    "storyOrigin": [
+      90.0999984741211,
+      741.4000244140625
+    ]
+  },
+  {
+    "name": "less-false-header-simple",
+    "inputSHA256": "9b5c2fa1cc0d394acd9f402495dcf0ab665ccb19b3553feda884135c9badfba5",
+    "story": "header",
+    "pages": [
+      "Decision: Rejected branch End.\nBody page one.",
+      "Decision: Rejected branch End.\nBody page two."
+    ],
+    "storyOrigin": [
+      90.0999984741211,
+      47.25
+    ]
+  },
+  {
+    "name": "less-false-footer-complex",
+    "inputSHA256": "59d839110b574a1ae4cfca7de7ce4bc4215e369c35ce2d2f7ff74a70f01942f4",
+    "story": "footer",
+    "pages": [
+      "Decision: Rejected branch End.\nBody page one.",
+      "Decision: Rejected branch End.\nBody page two."
+    ],
+    "storyOrigin": [
+      90.0999984741211,
+      741.4000244140625
+    ]
+  }
+]

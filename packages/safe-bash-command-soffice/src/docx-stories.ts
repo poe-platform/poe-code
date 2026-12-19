@@ -208,6 +208,13 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
 }
 
 export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false): DocxStoryLine<Image>[] {
+  // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
+  if (parts.some(part => "text" in part && part.conditional)) parts = parts.map(part => {
+    if (!("text" in part) || !part.conditional) return part;
+    const {conditional, ...display} = part;
+    const [left, right] = conditional.condition.split("<");
+    return {...display, text: Number(left) < Number(right) ? conditional.whenTrue : conditional.whenFalse};
+  });
   const result: DocxStoryLine<Image>[] = [];
   // Keep U+2011 through wrapping, but fit the glyph Writer will paint.
   const fit: typeof measure = docxPageStory ? (text, ...args) => measure(text.replaceAll("\u2011", "-"), ...args) : measure;

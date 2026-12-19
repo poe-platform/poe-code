@@ -543,6 +543,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     ...nestedSections: string[]
   ): Record<string, unknown> => {
     obj = optionalFields(obj, sectionName, opts.showOptionalFields, opts.printFormat);
+    // Omit absent metadata before selection; filtering real tags may still leave an empty section.
+    if (obj.tags && Object.keys(obj.tags).length === 0) delete obj.tags;
     if (opts.bitexact) applyBitexact(obj, sectionName);
     if (opts.sexagesimal) obj = sexagesimalRow(obj, sectionName);
     if (opts.unit && !opts.prefix && (sectionName === "stream" || sectionName === "format")) {

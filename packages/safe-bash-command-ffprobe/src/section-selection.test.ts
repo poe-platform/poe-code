@@ -35,7 +35,7 @@ it.each([
   ["frames", false, true, { frames: [frame] }],
   ["packet_tags=:frame_side_data=", false, false, {}],
   ["packets=:frames=", false, false, {}],
-  ["tags=title", true, true, { programs: [], stream_groups: [], streams: [{}], chapters: [], format: { tags: {} },
+  ["tags=title", true, true, { programs: [], stream_groups: [], streams: [{}], chapters: [], format: {},
     packets_and_frames: [{ type: "packet", tags: { title: "Packet" } }, { type: "frame", tags: { title: "Frame" } }] }]
 ] as const)("acquires only the requested row families for %s", async (entries, packets, frames, expected) => {
   const fs = createMemoryFuseFileSystem();
@@ -85,7 +85,7 @@ it("expands root through the report hierarchy", () => {
   expect(result.chapters).toEqual([chapter]);
   expect(result.packets_and_frames).toEqual([{ type: "packet", ...packet }, { type: "frame", ...frame }]);
   expect(result.streams).toHaveLength(1);
-  expect(result.format).toEqual(base.format);
+  expect(result.format).toEqual({ ...base.format, tags: undefined });
 });
 
 it("selects parent streams and their descendants", () => {

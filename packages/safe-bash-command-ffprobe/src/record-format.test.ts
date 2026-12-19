@@ -23,7 +23,7 @@ for (const printFormat of ["xml", "ini", "json", "json=c=1", "json:compact=1", "
         packets_and_frames: probe.packets!.flatMap((packet, index) => [{ type: "packet", ...packet }, { type: "frame", ...probe.frames![index] }]),
         streams: probe.streams.map(stream => ({ ...stream, nb_read_frames: "5", nb_read_packets: "5" })),
         chapters: probe.chapters,
-        format: probe.format
+        format: { ...probe.format, tags: undefined }
       });
     }
   });

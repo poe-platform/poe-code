@@ -26,8 +26,8 @@ for (const stdin of [false, true]) {
       expect(result.exitCode, diagnostic).toBe(0);
       const probe = JSON.parse(output);
       expect(probe.streams).toEqual([
-        { index: 0, codec_name: 'aac', tags: titled ? { title: 'Alice' } : {} },
-        { index: 1, codec_name: 'aac', tags: titled ? { title: 'Bob' } : {} }
+        { index: 0, codec_name: 'aac', ...(titled ? { tags: { title: 'Alice' } } : {}) },
+        { index: 1, codec_name: 'aac', ...(titled ? { tags: { title: 'Bob' } } : {}) }
       ]);
       expect(probe.format.tags).toEqual({ title: 'Meeting', software: 'Lavf63.1.101' });
     });

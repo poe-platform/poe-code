@@ -1,3 +1,6 @@
+/** Supplies trusted Wasm bytes, including read-only host mappings, without copying. */
+export type MediaWasmByteLoader = (url: URL) => Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>;
+
 export interface MediaWasmLimits {
   readonly memoryBytes: number;
   readonly maxInputBytes: number;

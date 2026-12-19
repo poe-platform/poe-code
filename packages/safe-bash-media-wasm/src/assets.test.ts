@@ -15,3 +15,20 @@ test('preloading keeps unused modules uncompiled and shares the first compilatio
   assert.ok(await runtime.module instanceof WebAssembly.Module);
   assert.equal(compilations, 1);
 });
+
+test('preloading retains supplied Wasm bytes without fetching or copying them', async t => {
+  const wasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+  const compile = WebAssembly.compile;
+  const fetched: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: URL) => { fetched.push(url.pathname); return new Response('trusted glue'); });
+  t.mock.method(WebAssembly, 'compile', async (bytes: BufferSource) => {
+    assert.equal(bytes, wasm);
+    return compile(bytes);
+  });
+  const runtime = await loadMediaAssets(new URL('https://assets.invalid/'), 'tool', url => {
+    assert.equal(url.pathname, '/tool.wasm');
+    return wasm;
+  });
+  assert.deepEqual(fetched, ['/tool.cjs']);
+  assert.ok(await runtime.module instanceof WebAssembly.Module);
+});

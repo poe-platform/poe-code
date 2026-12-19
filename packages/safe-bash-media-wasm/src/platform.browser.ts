@@ -1,7 +1,9 @@
-export async function loadMediaAssets(directory: URL, name: string): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
-  const responses = await Promise.all(['.cjs', '.wasm'].map(suffix => fetch(new URL(name + suffix, directory))));
+import type { MediaWasmByteLoader } from './options.js';
+
+export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
+  const responses = await Promise.all((readWasm ? ['.cjs'] : ['.cjs', '.wasm']).map(suffix => fetch(new URL(name + suffix, directory))));
   for (const response of responses) if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
-  const [source, bytes] = await Promise.all([responses[0]!.text(), responses[1]!.arrayBuffer()]);
+  const [source, bytes] = await Promise.all([responses[0]!.text(), readWasm ? readWasm(new URL(name + '.wasm', directory)) : responses[1]!.arrayBuffer()]);
   let compiled: Promise<WebAssembly.Module> | undefined;
   return { source, get module() { return compiled ??= WebAssembly.compile(bytes); } };
 }

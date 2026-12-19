@@ -11,7 +11,7 @@ import { workerSource } from './worker-source.js';
 
 export { commandRuntimeIdentity };
 import type { MediaWasmLimits } from './options.js';
-export { mediaWasmLimits, type MediaWasmLimits } from './options.js';
+export { mediaWasmLimits, type MediaWasmLimits, type MediaWasmByteLoader } from './options.js';
 
 export interface MediaWasmRuntime {
   readonly source: string;
@@ -40,6 +40,8 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
   const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
   let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0, operations = 0;
   const metadata = new PythonStatTranslator(limits.maxOperations);
+  const inputFiles = new Map<number, { size: number; charged: boolean }>();
+  const inputHandles = new Map<number, number>();
   const close = (): Promise<void> => closing ??= (async () => {
     controller.abort(new Error('Media worker retired'));
     Atomics.store(control, 1, 1);
@@ -116,10 +118,22 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
         if (typeof position === 'number') charge(position + bytes.length, limits.maxFileBytes, 'file');
       }
       const value = await service!.dispatch({ op, args: requestArgs });
-      if (op === 'read') {
-        inputBytes += (value as Uint8Array).length;
-        context.inputBudget?.check(inputBytes);
-        charge(inputBytes, limits.maxInputBytes, 'input');
+      if (op === 'open') {
+        const entry = metadata.translate(await service!.dispatch({ op: 'fstat', args: [value] }) as FuseEntry);
+        inputHandles.set(value as number, entry.ino);
+        // Retain the initial size across seeks and reopen. A file created by
+        // this invocation starts empty; reading its scratch is not new input.
+        if (!inputFiles.has(entry.ino)) inputFiles.set(entry.ino, { size: entry.size, charged: false });
+      }
+      if (op === 'close') inputHandles.delete(requestArgs[0] as number);
+      if (op === 'read' && (value as Uint8Array).length) {
+        const file = inputFiles.get(inputHandles.get(requestArgs[0] as number)!)!;
+        if (!file.charged) {
+          file.charged = true;
+          inputBytes += file.size;
+          context.inputBudget?.check(inputBytes);
+          charge(inputBytes, limits.maxInputBytes, 'input');
+        }
       }
       if (op === 'stat' || op === 'lstat' || op === 'fstat' || op === 'directoryLookup') return metadata.translate(value as FuseEntry);
       return value;

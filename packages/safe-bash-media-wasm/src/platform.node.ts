@@ -1,8 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
+import type { MediaWasmByteLoader } from './options.js';
 
-export async function loadMediaAssets(directory: URL, name: string): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
-  const [source, bytes] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readFile(new URL(name + '.wasm', directory))]);
+export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
+  const binary = new URL(name + '.wasm', directory);
+  const [source, bytes] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readWasm ? readWasm(binary) : readFile(binary)]);
   let compiled: Promise<WebAssembly.Module> | undefined;
   return { source, get module() { return compiled ??= WebAssembly.compile(bytes); } };
 }

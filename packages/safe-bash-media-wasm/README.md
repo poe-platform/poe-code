@@ -4,6 +4,9 @@ Run compiled media tools over the shell's SafeFS filesystem in Node, Bun,
 browsers and browser Web Workers, using the same commands and limits.
 Commands run in a disposable worker with binary streams, retained file handles,
 cancellation, and bounded I/O. No host filesystem is mounted into the guest.
+Input limits count each source file's initial size once per invocation, plus
+stdin bytes. Seeking and rereading do not spend the allowance again; files
+created by the invocation are covered by output limits instead.
 
 The FFmpeg and ImageMagick Wasm command packages use this runtime. Each invocation
 reserves its configured linear-memory ceiling (256 MiB by default), plus 128 KiB
@@ -21,6 +24,8 @@ await runMediaWasm(context, preloadedRuntime, limits);
 Runtime assets must be trusted and preloaded before a host seals filesystem
 access. A runtime may compile its module on first use; unused engines need no
 compiled code. Requires workers, shared memory, and dynamic Wasm compilation.
+Preload functions accept an optional Wasm byte loader for hosts that share
+read-only mapped assets across processes without copying them into each heap.
 Browser applications must serve the runtime assets and enable cross-origin
 isolation with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. Their content security policy must

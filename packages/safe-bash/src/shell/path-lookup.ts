@@ -13,8 +13,18 @@ export class PathLookup {
   #bytes = 0;
   #pending = 0;
   #generation = 0;
+  #metadataFs: FuseFileSystem | undefined;
+  #metadataRevision: object | undefined;
 
   get revision(): number | undefined {
+    if (this.#metadataFs) {
+      const revision = this.#metadataFs.metadataRevision;
+      if (revision !== this.#metadataRevision) {
+        this.invalidateSync();
+        this.#metadataRevision = revision;
+      }
+      if (revision === undefined) return undefined;
+    }
     return this.#pending ? undefined : this.#generation;
   }
 
@@ -52,21 +62,31 @@ export class PathLookup {
     };
   }
 
-  suspendUntilClosed(scope: InvocationScope): void {
+  suspendUntilClosed(scope: InvocationScope, fs?: FuseFileSystem): void {
     scope.assertOpen();
+    // A provider revision covers writes through captured references too. Keep
+    // checking it on cache reads and publication, including throughout next().
+    if (fs?.metadataRevision !== undefined) {
+      if (this.#metadataFs !== fs) {
+        this.invalidateSync();
+        this.#metadataFs = fs;
+        this.#metadataRevision = fs.metadataRevision;
+      }
+      return;
+    }
     const resume = this.suspend();
     scope.registerFinalizer(resume);
   }
 
   hasMiss(path: string): boolean {
-    return this.#entries.get(path) === false;
+    return this.revision !== undefined && this.#entries.get(path) === false;
   }
 
   remember(path: string, file: boolean, generation: number | undefined): void {
     const bytes = shellValueByteLength(path) + 64;
     // Keep the admitted working set until mutation. Evicting on each overflow
     // makes an ordered scan just beyond capacity miss every candidate forever.
-    if (!this.#pending && generation === this.#generation && !this.#entries.has(path)
+    if (generation !== undefined && generation === this.revision && !this.#entries.has(path)
       && this.#entries.size < maxCacheEntries && this.#bytes + bytes <= maxCacheBytes) {
       this.#entries.set(path, file);
       this.#bytes += bytes;
@@ -88,9 +108,9 @@ export class PathLookup {
 
   async isFile(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
-    const cached = this.#entries.get(path);
+    const generation = this.revision;
+    const cached = generation === undefined ? undefined : this.#entries.get(path);
     if (cached !== undefined) return cached;
-    const generation = this.#generation;
     let file: boolean;
     try {
       file = (await statFusePath(fs, path, { signal })).type === "file";

@@ -7512,7 +7512,7 @@ export class Runtime {
     bindFileOutputBudget(context, sink => this.budget.sink(sink, getScopedSignal()), (chunk, write) => this.budget.writeCounted(chunk, write, getScopedSignal()), () => this.budget.limits.maxOutputBytes - this.budget.bytes);
     const middleware = hasMiddleware ? this.middleware.map<Middleware>((handler) => (context, next) => {
       scope.assertOpen();
-      this.budget.pathLookup.suspendUntilClosed(scope);
+      this.budget.pathLookup.suspendUntilClosed(scope, this.sourceFs);
       let downstream: Promise<CommandResult> | undefined;
       const raw = handler(context, () => {
         downstream = next();

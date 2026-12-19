@@ -163,6 +163,7 @@ it("combines build identity and metadata without bypassing input errors", async 
 // Recorded FFmpeg n7.1 projections for the two portable pixel formats.
 it.each([
   ["components", [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]],
+  ["pixel_format_components", [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]],
   ["component", [{ index: 1, bit_depth: 8 }, { index: 2, bit_depth: 8 }, { index: 3, bit_depth: 8 }]],
   ["component=bit_depth", [{ bit_depth: 8 }, { bit_depth: 8 }, { bit_depth: 8 }]],
   ["pixel_format_component=bit_depth", [{ bit_depth: 8 }, { bit_depth: 8 }, { bit_depth: 8 }]]

@@ -487,7 +487,8 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         return child;
       });
       children.set(processId!, handle);
-      commands.set(handle, context.commandText);
+      // Job names outlive their source turn; parser substrings can retain the entire script.
+      commands.set(handle, context.commandText.split("").join(""));
       if (session) {
         owned.push(handle);
         session.owner.retain(handle.completion);

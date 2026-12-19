@@ -150,7 +150,14 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
       if (name === "ThumbnailOffset") { thumbnailOffset = numbers[0] ?? 0; value = String(base + thumbnailOffset); }
       if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
       let printValue = enums[name]?.[Number(value)];
-      if (name === "ExposureTime" && Number(value) > 0 && Number(value) < 1) printValue = "1/" + Math.round(1 / Number(value));
+      if (name === "ExposureTime") {
+        const seconds = Number(value);
+        if (seconds > 0 && seconds < 0.25001) printValue = "1/" + Math.round(1 / seconds);
+        else {
+          printValue = seconds.toFixed(1);
+          if (printValue.endsWith(".0")) printValue = printValue.slice(0, -2);
+        }
+      }
       if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
       if (name === "FNumber") printValue = Number(value).toFixed(1);
       if (name === "Flash" && value === "0") printValue = "No Flash";

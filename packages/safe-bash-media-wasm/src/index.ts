@@ -22,8 +22,24 @@ export interface MediaWasmRuntime {
 export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRuntime,
   limits: MediaWasmLimits, args: readonly string[] = context.args): Promise<CommandResult> {
   context.signal.throwIfAborted();
+  context.checkBudget?.();
   const controller = new AbortController();
   const signal = AbortSignal.any([context.signal, controller.signal]);
+  let budgetFailed = false;
+  let budgetFailure: unknown;
+  const checkBudget = () => {
+    try { context.checkBudget?.(); }
+    catch (error) {
+      budgetFailed = true;
+      budgetFailure = error;
+      controller.abort(error);
+      throw error;
+    }
+  };
+  // Wasm can compute without making a filesystem or output request.
+  const budgetTimer = context.checkBudget ? setInterval(() => {
+    try { checkBudget(); } catch { /* The abort listener retires the worker. */ }
+  }, 10) : undefined;
   const timeout = setTimeout(() => controller.abort(new Error('Media execution deadline exceeded')), limits.timeoutMs);
   const shared = new SharedArrayBuffer(16 + 65536);
   const control = new Int32Array(shared, 0, 4), payload = new Uint8Array(shared, 16);
@@ -53,6 +69,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     for (const result of results) if (result.status === 'rejected') throw result.reason;
   })();
   const abort = () => {
+    clearInterval(budgetTimer);
     Atomics.store(control, 1, 1);
     Atomics.store(control, 0, -1);
     Atomics.notify(control, 0);
@@ -94,7 +111,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
       write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
     const dispatch = async ({ op, args: requestArgs }: { op: string; args: unknown[] }): Promise<unknown> => {
       signal.throwIfAborted();
-      context.checkBudget?.();
+      checkBudget();
       charge(++operations, limits.maxOperations, 'operation');
       if (op === 'stdin') {
         const length = requestArgs[0] as number;
@@ -178,6 +195,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
           let value: unknown, failure: { message: string; code?: string } | undefined;
           try { value = await dispatch(message); }
           catch (error) {
+            if (budgetFailed) return;
             const code = (error as { code?: string }).code;
             failure = { message: String(error), ...(code === undefined ? {} : { code }) };
           }
@@ -188,13 +206,17 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
       }, reject);
       if (signal.aborted) reject(signal.reason);
     });
-    return { exitCode: (await result) & 255 };
+    const exitCode = (await result) & 255;
+    checkBudget();
+    return { exitCode };
   } catch (error) {
+    if (budgetFailed) throw budgetFailure;
     if (context.signal.aborted) throw context.signal.reason;
     if (outputFailed) throw outputFailure;
     await writeBytes(context.stderr, new TextEncoder().encode(`${context.command}: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
     return { exitCode: 1 };
   } finally {
+    clearInterval(budgetTimer);
     clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
     await close();

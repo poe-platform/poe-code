@@ -32,7 +32,7 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
     if (filter.startsWith("noise=drop=")) {
       const expression = filter.slice("noise=drop=".length);
       const nopts = -(2 ** 63); // FFmpeg AV_NOPTS_VALUE, represented as an expression double.
-      parseFilterExpression(expression, "noise bitstream filter", { key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
+      parseFilterExpression(expression, "noise bitstream filter", { state: 0, key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
       tracks = tracks.map(track => {
         if (track.type !== type) return track;
         let state = 0;
@@ -41,7 +41,7 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
           budget.checkCpu();
           if (startpts === nopts) startpts = sample.pts;
           if (startdts === nopts) startdts = sample.dts;
-          const drop = parseFilterExpression(expression, "noise bitstream filter", { key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts });
+          const drop = parseFilterExpression(expression, "noise bitstream filter", { state, key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts });
           const interval = Math.trunc(drop);
           if (drop < 0 && (interval === 0 || interval < -2147483648)) {
             throw new Error("noise bitstream filter: negative drop must truncate to a nonzero signed 32-bit integer");

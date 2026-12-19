@@ -22,7 +22,7 @@ const hexGlyphs = [
 ];
 
 export async function datascopeFrame(
-  frame: MediaVideoFrame, width: number, height: number, color: boolean,
+  frame: MediaVideoFrame, width: number, height: number, color: boolean, opacity: number,
   budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame> {
   budget.recordFrame(width, height);
@@ -33,12 +33,13 @@ export async function datascopeFrame(
   budget.allocateMemory(size * (yuv ? 7 : 4));
   const data = new Uint8Array(yuv ? 0 : size * 4);
   const pixels = yuv ? new Uint8Array(size * 3) : undefined;
+  const alpha = Math.trunc(Math.fround(Math.fround(opacity) * 255));
   for (let pixel = 0; pixel < width * height; pixel++) {
     if (pixel % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
     if (pixels) {
       pixels[pixel] = 16;
       pixels[size + pixel] = pixels[size * 2 + pixel] = 128;
-    } else data[pixel * 4 + 3] = 255;
+    } else data[pixel * 4 + 3] = alpha;
   }
   // Each source pixel occupies a 20×36 cell with three two-digit readouts.
   for (let y = 0; y < Math.min(frame.height, Math.floor(height / 36)); y++) {

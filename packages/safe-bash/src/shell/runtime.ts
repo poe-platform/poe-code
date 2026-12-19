@@ -2612,6 +2612,7 @@ Object.assign(InvocationCancellationOwner.prototype, {
   kind: "callback", active: false, _finalizedPromise: undefined, _resolveFinalized: undefined, _completed: false, _admissionOpen: true, _boundary: undefined, _boundaryClosed: false, _record: undefined, _observedOrigin: undefined, _resolveCapture: undefined, _rawPromise: undefined, _outcomeFrame: undefined, _settled: false, _queuedOrigin: false, _finish: undefined, });
 export const mapfileCallbackStates = new WeakSet<State>();
 const runtimeFileSystems = new WeakMap<FuseFileSystem, FuseFileSystem>();
+const relativeRedirectSymlink = Symbol("relative redirect symlink");
 export const NEVER_ABORTED_SIGNAL = Object.freeze({
   aborted: false, reason: undefined, onabort: null, throwIfAborted(): void {}, addEventListener(): void {}, removeEventListener(): void {}, dispatchEvent(): boolean { return true; }, }) as unknown as AbortSignal;
 import { abortManagedController, combineManagedSignals, releaseCombinedSignal, createManagedControlController, interruptible, isSyncResolved, toNativeAbortSignal, type ManagedControlController } from "safe-bash-contracts/runtime-control";
@@ -2767,6 +2768,7 @@ export class Runtime {
   declare private _contextFsSignal: AbortSignal | undefined;
   declare private _contextFs: FuseFileSystem | undefined;
   declare private _redirectFsMask: number;
+  declare private _redirectFsRoot: ResolvedFusePath | undefined;
   declare private _redirectFs: FuseFileSystem | undefined;
   declare _fileWrites: Map<string, Promise<void>> | undefined;
   declare _outputFiles: Map<string, OutputFile> | undefined;
@@ -2805,6 +2807,7 @@ export class Runtime {
     this._fs = undefined;
     this._contextFs = undefined;
     this._redirectFs = undefined;
+    this._redirectFsRoot = undefined;
     this.sourceFs = runtimeFileSystems.get(fs) ?? fs;
     registerInternalYieldCheckpoint(signal, budget.yieldCheckpoint);
     if (commandSignal !== signal) {
@@ -2828,6 +2831,7 @@ export class Runtime {
     this._fs = undefined;
     this._contextFs = undefined;
     this._redirectFs = undefined;
+    this._redirectFsRoot = undefined;
   }
   get fs(): FuseFileSystem {
     if (!this._fs) {
@@ -2865,13 +2869,18 @@ export class Runtime {
     }
     return created;
   }
-  private getRedirectFs(umask: number, scope: InvocationScope): FuseFileSystem {
-    if (this._redirectFs && this._redirectFsMask === umask) return this._redirectFs;
-    const created = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal,
+  private getRedirectFs(umask: number, scope: InvocationScope, directory?: { entry: ResolvedFusePath; fs: FuseFileSystem }): FuseFileSystem {
+    if (this._redirectFs && this._redirectFsMask === umask && this._redirectFsRoot === directory?.entry) return this._redirectFs;
+    // Borrow the cwd scope's live inode. Symlinks need the full namespace walk,
+    // including follow confirmation; abandon this leaf-only open before following.
+    const fs = directory ? { ...directory.fs, root: directory.entry.ino,
+      async readlink(): Promise<Uint8Array> { throw relativeRedirectSymlink; } } : this.sourceFs;
+    const created = scopeFuseFileSystem(fs, this.budget.chargeFs, this.commandSignal,
       { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
     while (scope.parent) scope = scope.parent;
     scope.registerFinalizer(() => created.destroy());
     this._redirectFsMask = umask;
+    this._redirectFsRoot = directory?.entry;
     return this._redirectFs = created;
   }
   private async ereDiagnostic(io: IO, detail: string): Promise<void> {
@@ -6423,7 +6432,6 @@ export class Runtime {
         return io;
       }
     }
-    const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
     const inputDescriptor = io.descriptors.get(0);
     const outputDescriptor = io.descriptors.get(1);
     const errorDescriptor = io.descriptors.get(2);
@@ -6552,6 +6560,7 @@ export class Runtime {
         const path = pathOf(state, target);
         const options = { signal: this.commandSignal };
         if (redirect.operator === "<" || redirect.operator === "<>") {
+          const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
           const readwrite = redirect.operator === "<>";
           const resolved = readwrite ? undefined : await resolveFusePath(resourceFs, path, options);
           try {
@@ -6619,10 +6628,17 @@ export class Runtime {
           await resolved?.forget();
         } else {
           const append = redirect.operator === ">>" || redirect.operator === "&>>";
+          const cwd = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+          const directory = append && cwd?.path === state.cwd && target !== "" && target !== "." && target !== ".." && !target.includes("/")
+            && shellValueByteLength(path) <= (this.sourceFs.pathLimits?.maxPathBytes ?? Infinity)
+            && path.split("/").filter(Boolean).length <= Math.min(this.sourceFs.pathLimits?.maxPathComponents ?? Infinity, this.budget.limits.maxPathnameComponents)
+            ? cwd : undefined;
+          const outputPath = directory ? target : path;
+          const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope], directory);
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";
           // Opening can create a PATH candidate; an idle handle cannot.
           this.budget.beginPathLookupSuspension();
-          let target;
+          let fileOutput;
           const retireOutputCleanups: (() => void)[] = [];
           let outputOwner = io[invocationScope];
           while (outputOwner.parent) outputOwner = outputOwner.parent;
@@ -6633,7 +6649,12 @@ export class Runtime {
               (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt),
               () => this.budget.limits.maxOutputBytes - this.budget.bytes);
             try {
-              target = await openFileOutput(context, path, { flag });
+              try { fileOutput = await openFileOutput(context, outputPath, { flag }); }
+              catch (error) {
+                if (error !== relativeRedirectSymlink) throw error;
+                context.fs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
+                fileOutput = await openFileOutput(context, path, { flag });
+              }
             } catch (error) {
               this.signal.throwIfAborted();
               if (flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
@@ -6648,9 +6669,9 @@ export class Runtime {
               }
               if (!stat || stat.type === "file" || stat.type === "directory") throw error;
               flag = "w";
-              target = await openFileOutput(context, path, { flag });
+              fileOutput = await openFileOutput(context, path, { flag });
             }
-            descriptorFileSystems.set(target.descriptor, resourceFs);
+            descriptorFileSystems.set(fileOutput.descriptor, directory && context.fs === resourceFs ? directory.fs : context.fs);
           } catch (error) {
             if (flag === "wx" && error instanceof FsError && error.code === "EEXIST") throw new PublicDiagnostic(`${errorTarget}: cannot overwrite existing file`);
             throw error;
@@ -6661,20 +6682,20 @@ export class Runtime {
             // Flush and release can publish or remove backend entries.
             this.budget.beginPathLookupSuspension();
             try {
-              if (this.commandSignal.aborted) await target.abort(this.commandSignal.reason);
-              else if ("reason" in completion) await target.abort(completion.reason);
+              if (this.commandSignal.aborted) await fileOutput.abort(this.commandSignal.reason);
+              else if ("reason" in completion) await fileOutput.abort(completion.reason);
               else {
                 try {
-                  await target.finish();
+                  await fileOutput.finish();
                   for (const retire of retireOutputCleanups) retire();
                 }
                 catch (error) {
                   this.signal.throwIfAborted();
-                  if (acknowledgedOutputFailures.has(target.signal) && Object.is(error, target.signal.reason)) {
+                  if (acknowledgedOutputFailures.has(fileOutput.signal) && Object.is(error, fileOutput.signal.reason)) {
                     // finish() can replay the write error instead of a new release failure.
-                    await target.descriptor.release({ discard: true });
+                    await fileOutput.descriptor.release({ discard: true });
                     for (const retire of retireOutputCleanups) retire();
-                  } else if (completion.status === 0 || target.descriptor && !target.signal.aborted) throw error;
+                  } else if (completion.status === 0 || fileOutput.descriptor && !fileOutput.signal.aborted) throw error;
                 }
               }
             } finally {
@@ -6683,21 +6704,21 @@ export class Runtime {
           let completion: Parameters<OutputFinalizer>[0] | undefined;
           const lifetime = new DescriptorLifetime(() => finalize(completion ?? { status: 0 }));
           const ownerFinalize: OutputFinalizer = value => { completion ??= value; return lifetime.release(); };
-          outputs.add(Object.assign(ownerFinalize, target.descriptor ? { descriptor: target.descriptor } : {}));
-          const output = target.sink;
+          outputs.add(Object.assign(ownerFinalize, fileOutput.descriptor ? { descriptor: fileOutput.descriptor } : {}));
+          const output = fileOutput.sink;
           budgetedSinks.set(output, { budget: this.budget, write: output.write });
           let seekable: boolean | undefined;
-          try { seekable = (await target.descriptor.fileInfo(options))?.seekable; }
+          try { seekable = (await fileOutput.descriptor.fileInfo(options))?.seekable; }
           catch (error) {
             this.commandSignal.throwIfAborted();
             if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
           }
           budgetedSinks.get(output)!.file = Object.freeze({
             path, ...(seekable === undefined ? {} : { seekable }),
-            get position() { return target.position; },
-            seek: target.seek, sync: target.descriptor.fsync,
+            get position() { return fileOutput.position; },
+            seek: fileOutput.seek, sync: fileOutput.descriptor.fsync,
           });
-          const binding: Descriptor = { output, lifetime, ...(target.descriptor ? { file: target.descriptor } : {}) };
+          const binding: Descriptor = { output, lifetime, ...(fileOutput.descriptor ? { file: fileOutput.descriptor } : {}) };
           await replaceDescriptor(number, binding);
           if (bothOutput) {
             replaced.add(2);
@@ -7020,7 +7041,15 @@ export class Runtime {
     };
     let overlayOpen = false;
     try {
-      if (snapshotScope) state = await cloneState(state, this.signal, snapshotScope);
+      if (snapshotScope) {
+        const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+        state = await cloneState(state, this.signal, snapshotScope);
+        if (directory) {
+          this.directoryReferences.set(stateMonitor(state)?.raw ?? state, { ...directory, release: directory.lifetime.acquire() });
+          const child = state;
+          snapshotScope.register(() => this.releaseCwd(child));
+        }
+      }
       if (words.length && assignments.length > 0) {
         stateMonitor(state)?.openOverlay(previous!);
         overlayOpen = true;
@@ -13802,7 +13831,7 @@ export class Runtime {
 Object.assign(Budget.prototype, {
   hasInfiniteFsOps: true, canRedirect1: true, maxSourceBytesSmi: 0x3fffffff, maxPipelineStagesSmi: 0x3fffffff, canSyncPurePipe: true, });
 Object.assign(Runtime.prototype, {
-  outcomeFrame: undefined, _fs: undefined, _contextFsMask: -1, _contextFsSignal: undefined, _contextFs: undefined, _redirectFsMask: -1, _redirectFs: undefined, _fileWrites: undefined, _outputFiles: undefined, _syncArithState: undefined, _syncArithRawVars: undefined, _syncArithLine: undefined, _syncArithRawWriteOnly: false, _syncArithTouched: undefined, _syncArithRefs: undefined, });
+  outcomeFrame: undefined, _fs: undefined, _contextFsMask: -1, _contextFsSignal: undefined, _contextFs: undefined, _redirectFsMask: -1, _redirectFsRoot: undefined, _redirectFs: undefined, _fileWrites: undefined, _outputFiles: undefined, _syncArithState: undefined, _syncArithRawVars: undefined, _syncArithLine: undefined, _syncArithRawWriteOnly: false, _syncArithTouched: undefined, _syncArithRefs: undefined, });
 export class RootShellState implements State {
   declare disabledBuiltins?: Set<string>;
   shellStartedAt = Date.now();

@@ -2953,28 +2953,28 @@
           "portable": true
         },
         "safe-bash-command-tesseract": {
-          "version": "0.0.43",
+          "version": "0.0.44",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.45",
+            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.46",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.45",
+            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.46",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           }
         },
         "safe-bash-command-ocrmypdf": {
-          "version": "0.0.30",
+          "version": "0.0.41",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.27",
+            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.46",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
-            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.27",
+            "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.46",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           }
         },
@@ -4931,8 +4931,8 @@
     "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.53",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.34",
     "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.36",
-    "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.43",
-    "safe-bash-command-ocrmypdf": "npm:@poe-platform/safe-bash-command-ocrmypdf@0.0.30",
+    "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.44",
+    "safe-bash-command-ocrmypdf": "npm:@poe-platform/safe-bash-command-ocrmypdf@0.0.41",
     "safe-bash-command-trash": "npm:@poe-platform/safe-bash-command-trash@0.0.31",
     "safe-bash-command-enable": "npm:@poe-platform/safe-bash-command-enable@0.0.38",
     "safe-bash-command-basenc": "npm:@poe-platform/safe-bash-command-basenc@0.0.27",
@@ -4950,7 +4950,7 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.40",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.34",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.28",
-    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.45",
+    "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.46",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.38",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",

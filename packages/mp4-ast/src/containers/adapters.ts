@@ -2416,6 +2416,15 @@ export function image2Ast(): MediaAstPlugin {
         rgba = img.data;
         codecName = img.format === "jpeg" ? "mjpeg" : img.format;
         if (img.format === "jpeg" && "channels" in img) pixFmt = probePictureFormat(img) ?? pixFmt;
+        if (img.format === "bmp") {
+          // Read the stored layout; decoding to RGBA loses palette and packed-bit information.
+          const header = new DataView(bytes.buffer, bytes.byteOffset + 14, bytes.byteLength - 14);
+          const core = header.getUint32(0, true) === 12;
+          if (core || header.getUint32(16, true) === 0) {
+            const depth = header.getUint16(core ? 10 : 14, true);
+            pixFmt = ({ 1: "pal8", 4: "pal8", 8: "pal8", 16: "rgb555le", 24: "bgr24", 32: "bgra" } as Record<number, string>)[depth] ?? pixFmt;
+          }
+        }
         if (img.format === "pbm") pixFmt = "monow";
         if (img.format === "qoi") pixFmt = bytes[12] === 4 ? "rgba" : "rgb24";
         if (img.format === "pam" && "hasAlpha" in img) pixFmt = img.hasAlpha ? "rgba" : "rgb24";

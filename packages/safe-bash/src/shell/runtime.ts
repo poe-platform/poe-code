@@ -7009,7 +7009,10 @@ export class Runtime {
     let io = snapshotScope ? { ...originalIO, [invocationScope]: snapshotScope } : originalIO;
     const previous = words.length > 0 ? (assignments.length > 0 || declaration ? new LocalVariables() : emptySavedVariables) : undefined;
     const assign = async () => {
-      const traceOutput = state.xtrace && assignments.length > 1 ? this.bufferedFileOutput(io, 2) : undefined;
+      // These quotas can cancel an assignment before pending trace bytes can flush.
+      const traceOutput = state.xtrace && assignments.length > 1
+        && this.budget.limits.maxParseUnits === Infinity && this.budget.limits.maxExpansionBytes === Infinity
+        && this.budget.limits.maxMemoryBytes === Infinity ? this.bufferedFileOutput(io, 2) : undefined;
       const flushTrace = async (): Promise<void> => {
         try { await traceOutput?.flush(); }
         catch (error) {
@@ -7021,13 +7024,13 @@ export class Runtime {
       for (const original of assignments) {
         // Only literal scalar assignments and a literal PS4 can defer their trace.
         // Everything else may expand commands, emit diagnostics or touch descriptors.
-        const prefix = state.variables.PS4 ?? "";
+        const prefix = traceOutput ? state.variables.PS4 ?? "" : "";
         const bufferedTrace = traceOutput && !original.kind && !original.append
           && !original.name.includes("[") && !state.variableAttributes?.get(original.name)
           && !state.readonlyVariables?.has(original.name) && !arrayStore(state)?.get(original.name)
           && original.value.parts.every(part => part.kind === "text" && (part.quoted || !part.value.includes("~")))
           && !prefix.includes("$") && !prefix.includes("`") && !prefix.includes("\\");
-        if (!bufferedTrace) await flushTrace();
+        if (traceOutput && !bufferedTrace) await flushTrace();
         // A command's scalar prefix shadows the supplied name, including namerefs.
         const refName = words.length && !original.kind ? original.name : this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
@@ -7100,7 +7103,7 @@ export class Runtime {
       } catch (error) {
         if (error instanceof NegativeArrayIndexFailure) throw new FatalCommandFailure(error.message, 1);
         throw error;
-      } finally { await flushTrace(); }
+      } finally { if (traceOutput) await flushTrace(); }
     };
     let overlayOpen = false;
     try {

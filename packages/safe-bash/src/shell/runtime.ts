@@ -9576,11 +9576,12 @@ export class Runtime {
     const sourceDepth = state.sourceDepth ?? 0;
     const restoration = monitor?.restoration(true);
     let savedPositionals: ValueStore | undefined;
+    let argumentMetadata: Admission | undefined;
     try {
       if (args.length) savedPositionals = monitor!.positionals.clone();
       const owner = arrayStore(state)?.owner;
       if (owner) {
-        owner.reserve({ metadata: 64 + args.length * 32, allocatedSlots: args.length, work: args.length + 4 });
+        argumentMetadata = owner.reserve({ metadata: 64 + args.length * 32, allocatedSlots: args.length, work: args.length + 4 });
         monitor!.prepareCollection(args, "positional");
       }
       const entry = () => {
@@ -9596,7 +9597,7 @@ export class Runtime {
         monitor!.publish(tickets, undefined, entry);
         tickets.release();
       } else entry();
-    } catch (error) { savedPositionals?.close(); restoration?.close(); throw error; }
+    } catch (error) { argumentMetadata?.release(); savedPositionals?.close(); restoration?.close(); throw error; }
     let primaryFailure = false;
     let outcome: CapturedCancellationOutcome<number>;
     let leaveFailure: { reason: unknown } | undefined;
@@ -9642,6 +9643,8 @@ export class Runtime {
       try { savedPositionals?.close(); }
       catch (error) { scope.failures.push(error); }
       try { restoration?.close(); }
+      catch (error) { scope.failures.push(error); }
+      try { argumentMetadata?.release(); }
       catch (error) { scope.failures.push(error); }
     }
     if (leaveFailure) {

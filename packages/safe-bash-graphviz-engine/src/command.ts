@@ -7,7 +7,7 @@ import {
 } from "safe-bash-contracts";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
-import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
+import { registerYieldCheckpoint, runYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import {
   diagnostic,
   inputReader,
@@ -29,10 +29,24 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
         context,
         async (context) => {
           const operation = createOutputOperation(context, { write: async () => {} });
-          inheritYieldCheckpoint(context.signal, operation.signal);
+          const owner = context;
+          let budgetFailure: { reason: unknown } | undefined;
+          const checkBudget = () => {
+            if (budgetFailure) throw budgetFailure.reason;
+            try {
+              runYieldCheckpoint(owner.signal);
+              owner.checkBudget?.();
+            } catch (reason) {
+              budgetFailure = { reason };
+              void operation.abort(reason).catch(() => {});
+              throw reason;
+            }
+          };
+          registerYieldCheckpoint(operation.signal, checkBudget);
           context = {
             ...context,
             signal: operation.signal,
+            checkBudget,
             stdout: operation.child(context.stdout).output
           };
           let quiet = 0;
@@ -53,6 +67,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
           };
           try {
             context.signal.throwIfAborted();
+            checkBudget();
             const args = getCommandArguments(context).args;
             let layout = name,
               end = false,
@@ -195,7 +210,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 // the retained source, tokenizer and parsed graphs before parsing.
                 reserve(1024 + source.length * 128, parsing);
                 let graphIndex = 0;
-                for (const graph of parseDotGraphs(source)) {
+                for (const graph of parseDotGraphs(source, { checkBudget })) {
                   for (const job of jobs) {
                     await yieldTurn(context.signal);
                     if (verbose)
@@ -210,7 +225,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                         graph,
                         job.format,
                         layout,
-                        attributes,
+                        { ...attributes, checkBudget },
                         limits,
                         context.signal,
                         invertY,
@@ -269,6 +284,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             }
             return { exitCode: 0 };
           } catch (error) {
+            if (budgetFailure) throw budgetFailure.reason;
             if (memoryFailure) throw memoryFailure.reason;
             return diagnostic(
               quiet >= 2 ? { ...context, stderr: { async write() {} } } : context,

@@ -16,7 +16,7 @@ import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
-function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string, reserve?: (bytes: number) => void): number {
+function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string, reserve?: (bytes: number) => void, checkBudget?: () => void): number {
   reserve?.(1024);
   const nodes = new Set<string>();
   let edges = 0,
@@ -41,6 +41,7 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
       return visit(sub.statements, nested);
     };
     for (const s of statements) {
+      checkBudget?.();
       // AST copies, scope maps and resolved attributes coexist during layout.
       reserve?.(1024);
       if ("attributes" in s)
@@ -109,10 +110,10 @@ function admit(graph: DotGraph, limits: GraphvizLimits, neatoIterations?: string
   return cost;
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout, noLayout: number, inputScale: number) {
+function spring(graph: GraphLayout, noLayout: number, inputScale: number, checkBudget?: () => void) {
   const nodes = graph.nodes,
     n = nodes.length;
-  const { positions, preserve } = neatoPositions(graph, noLayout, inputScale);
+  const { positions, preserve } = neatoPositions(graph, noLayout, inputScale, checkBudget);
   if (preserve) return positions;
   const occupied = new Set<string>();
   for (const position of positions) {
@@ -125,6 +126,7 @@ function spring(graph: GraphLayout, noLayout: number, inputScale: number) {
   let expansion = 1;
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
+      checkBudget?.();
       const dx = Math.abs(positions[i]!.x - positions[j]!.x);
       const dy = Math.abs(positions[i]!.y - positions[j]!.y);
       expansion = Math.max(
@@ -180,12 +182,15 @@ export async function renderGraph(
   reserve?: (bytes: number) => void
 ): Promise<Uint8Array> {
   signal?.throwIfAborted();
+  const { checkBudget } = options;
+  checkBudget?.();
   // The caller owns these reservations until it retires the rendered bytes.
   // String parsing includes the UTF-8 check, tokens and the resulting AST.
   reserve?.(typeof source === "string" ? 1024 + source.length * 128 : 1024);
   if (typeof source === "string" && new TextEncoder().encode(source).length > limits.maxInputBytes)
     throw new UsageError("input byte limit exceeded");
   const output = (bytes: Uint8Array): Uint8Array => {
+    checkBudget?.();
     signal?.throwIfAborted();
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
@@ -194,7 +199,7 @@ export async function renderGraph(
     throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
   const ast =
     typeof source === "string"
-      ? parseDot(source)
+      ? parseDot(source, options)
       : { ...source, statements: [...source.statements] };
   for (const target of ["edge", "node", "graph"] as const)
     if (options[target])
@@ -208,15 +213,16 @@ export async function renderGraph(
     throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
   const layoutCost = admit(ast, limits,
     layout === "neato" && !noLayout && !["canon", "dot_json", "xdot_json"].includes(format)
-      ? attributes.maxiter ?? "200" : undefined, reserve);
+      ? attributes.maxiter ?? "200" : undefined, reserve, checkBudget);
   // Bound retained fragments, joined UTF-16 text and UTF-8 output together.
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
   reserve?.(6 * (["pdf", "png", "jpg", "jpeg", "webp"].includes(format)
     ? 16777216 + limits.maxOutputBytes : limits.maxOutputBytes));
   signal?.throwIfAborted();
   if (format === "canon")
-    return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes)));
+    return output(new TextEncoder().encode(serializeDot(ast, limits.maxOutputBytes, checkBudget)));
   const layoutOptions = {
+    ...(checkBudget ? { checkBudget } : {}),
     // Image maps omit label text; their small output is not its allocation budget.
     maxOutputBytes: ["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format)
       ? limits.maxInputBytes : limits.maxOutputBytes,
@@ -226,7 +232,7 @@ export async function renderGraph(
   if (format === "dot_json" || format === "xdot_json")
     return output(new TextEncoder().encode(structuredOutput(ast, graph, format)));
   if (layout === "neato") {
-    const positions = spring(graph, noLayout, inputScale);
+    const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =
       noLayout === 2
         ? positionedGraph(ast, graph, positions, invertY)
@@ -247,7 +253,7 @@ export async function renderGraph(
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   // Converted devices enforce their byte limit on the encoded output.
-  const svg = new TextEncoder().encode(renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined));
+  const svg = new TextEncoder().encode(renderSvg(graph, format === "svg" ? limits.maxOutputBytes : undefined, checkBudget));
   if (format === "svg") return output(svg);
   if (format === "pdf") {
     // SVG parsing, paths, PDF objects and their encoded copies remain live together.
@@ -283,6 +289,7 @@ export async function renderGraph(
     )
       .default(svg, {
         density: 96,
+        ...(checkBudget ? { checkBudget } : {}),
         limitInputPixels: limits.maxPixels,
         ...(signal ? { signal } : {})
       })

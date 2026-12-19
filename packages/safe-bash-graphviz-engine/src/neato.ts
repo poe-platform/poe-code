@@ -5,7 +5,8 @@ import { UsageError } from "./index.js";
 export function neatoPositions(
   graph: GraphLayout,
   noLayout = 0,
-  inputScale = 1
+  inputScale = 1,
+  checkBudget?: () => void
 ) {
   const { nodes, edges, attributes } = graph;
   const n = nodes.length;
@@ -22,6 +23,7 @@ export function neatoPositions(
   const pinned: boolean[] = [];
   const radius = Math.max(72, n * 18);
   const positions = nodes.map((node, i) => {
+    checkBudget?.();
     const pos = node.attributes.pos;
     pinned[i] =
       pos !== undefined && (pos.endsWith("!") || ["true", "1"].includes(node.attributes.pin ?? ""));
@@ -57,6 +59,7 @@ export function neatoPositions(
   const distances = nodes.map((_, i) => nodes.map((__, j) => (i === j ? 0 : Infinity)));
   const neighbors = nodes.map(() => new Set<number>());
   for (const edge of edges) {
+    checkBudget?.();
     const a = indices.get(edge.tail.id)!,
       b = indices.get(edge.head.id)!;
     if (a !== b) {
@@ -65,6 +68,7 @@ export function neatoPositions(
     }
   }
   for (const edge of edges) {
+    checkBudget?.();
     const a = indices.get(edge.tail.id)!,
       b = indices.get(edge.head.id)!;
     if (a === b) continue;
@@ -83,8 +87,10 @@ export function neatoPositions(
   const adjacency = distances.map((row) => [...row]);
   for (let k = 0; k < n; k++)
     for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++)
+      for (let j = 0; j < n; j++) {
+        checkBudget?.();
         distances[i]![j] = Math.min(distances[i]![j]!, distances[i]![k]! + distances[k]![j]!);
+      }
   if (model === "circuit") {
     // Effective resistance: invert each component's grounded conductance Laplacian.
     const visited = new Set<number>();
@@ -106,6 +112,7 @@ export function neatoPositions(
         const pivot = matrix[k]![k]!;
         for (let j = 0; j < 2 * size; j++) matrix[k]![j] = matrix[k]![j]! / pivot;
         for (let i = 0; i < size; i++) {
+          checkBudget?.();
           if (i === k) continue;
           const factor = matrix[i]![k]!;
           for (let j = 0; j < 2 * size; j++)
@@ -128,6 +135,7 @@ export function neatoPositions(
     let largest = 0,
       selected = -1;
     const next = positions.map((p, i) => {
+      checkBudget?.();
       if (pinned[i]) return p;
       let x = 0,
         y = 0,

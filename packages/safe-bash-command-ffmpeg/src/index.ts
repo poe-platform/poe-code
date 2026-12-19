@@ -5743,7 +5743,7 @@ async function applyVideoFilterChain(
         const expanded = rawText
           .replaceAll("%{frame_num}", String(startNumber + fIdx))
           .replaceAll("%{n}", String(startNumber + fIdx))
-          .replace(/%\{pts\}/g, f.ptsSeconds.toFixed(2));
+          .replaceAll("%{pts}", f.ptsSeconds.toFixed(6));
         return {
           ...f,
           data: await renderBitmapTextToRgba(f.data, f.width, f.height, expanded, {

@@ -1,0 +1,48 @@
+[
+  {
+    "name": "base-body-simple",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "base-body-complex",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  }
+]

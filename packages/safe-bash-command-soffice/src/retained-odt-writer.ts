@@ -1,3 +1,4 @@
+import {SpanMap} from "./retained-office-xml.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
@@ -59,6 +60,7 @@ function odtColumnWidths(widths: number[]): number[] {
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
+  const sequenceDeclarations = new RetainedSpans(storage, signal), sequences = new SpanMap(storage, signal);
   const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), imageSources = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, frameCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
@@ -259,8 +261,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") {
+      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") {
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
       }
@@ -279,10 +281,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       opened = false;
     };
     const activate = async (active: typeof current) => {
-      // Writer imports fixed, conditional and database field caches from direct character data only.
+      // Writer imports fixed, conditional, database and sequence field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -336,7 +338,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display") await append(output, `<text:${documentField.name}>`);
+          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "sequence") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -405,7 +407,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
           if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
           else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
-          if (documentField?.name === "conditional-text") {
+          if (documentField?.name === "sequence") {
+            const name = encoder.encode(documentField.sequence), key = {position: await storage.append(name), size: name.length};
+            if (!await sequences.get(key)) {
+              await sequences.set(key, key);
+              await append(sequenceDeclarations, `<text:sequence-decl text:display-outline-level="0" text:name="${escape(documentField.sequence)}"/>`);
+            }
+            await append(output, `<text:sequence text:name="${escape(documentField.sequence)}" text:formula="ooow:${escape(documentField.sequence)}+1" style:num-format="1">`);
+          } else if (documentField?.name === "conditional-text") {
             const {condition, whenTrue, whenFalse} = documentField.conditional;
             await append(output, `<text:conditional-text text:condition="ooow:${escape(condition)}" text:string-value-if-true="${escape(whenTrue)}" text:string-value-if-false="${escape(whenFalse)}">`);
           } else if (documentField?.name === "database-display") {
@@ -464,7 +473,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
-            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display") ? escape(value) : text(value));
+            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }
@@ -918,7 +927,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   await writer.addSource("content.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-content ${namespaces} office:version="1.3"><office:automatic-styles>`);
     yield* read(styleSpan);
-    yield encoder.encode("</office:automatic-styles><office:body><office:text>"); yield* read(bodySpan);
+    yield encoder.encode("</office:automatic-styles><office:body><office:text>");
+    const declarations = await sequenceDeclarations.finish();
+    if (declarations.size) {
+      yield encoder.encode("<text:sequence-decls>"); yield* read(declarations); yield encoder.encode("</text:sequence-decls>");
+    }
+    yield* read(bodySpan);
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {

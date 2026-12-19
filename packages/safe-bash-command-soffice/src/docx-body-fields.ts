@@ -7,7 +7,8 @@ export interface DocxConditionalInstruction {
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
-  {name: "database-display"; column: string}
+  {name: "database-display"; column: string} |
+  {name: "sequence"; sequence: string}
 );
 
 /** Keep the bounded numeric less-than grammar separate from display evaluation. */
@@ -60,6 +61,18 @@ export function docxFieldWords(instruction: string): string[] {
   return words;
 }
 
+/** Named default increments only; other sequence switches keep their cached text. */
+export function docxSequenceInstruction(instruction: string): string | undefined {
+  const words = docxFieldWords(instruction);
+  if (words[0]?.toUpperCase() !== "SEQ" || !(words.length === 2 || words.length === 4 && words[2] === "\\*" && words[3] === "ARABIC")) return;
+  const name = words[1]!;
+  for (const [index, character] of [...name].entries()) {
+    if (character === "_" || character.toLowerCase() !== character.toUpperCase() || index > 0 && character >= "0" && character <= "9") continue;
+    return;
+  }
+  return name;
+}
+
 /** The first numeric switch controls display; retain its case independently of identity. */
 export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMPAGES"; numberFormat?: string} | undefined {
   const words = docxFieldWords(instruction), field = words[0]?.toUpperCase();
@@ -97,10 +110,11 @@ export function docxMergefieldInstruction(instruction: string): string | undefin
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "MERGEFIELD" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "SEQ" | "MERGEFIELD" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
   if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
   if (docxConditionalInstruction(instruction)) return "IF";
+  if (docxSequenceInstruction(instruction)) return "SEQ";
   const words = docxFieldWords(instruction);
   const page = docxPageInstruction(instruction);
   if (page) return page.field;
@@ -137,6 +151,7 @@ export class DocxBodyFields {
       this.result = true;
       const field = docxBodyField(this.instruction);
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
+      if (field === "SEQ") { this.document = {name: "sequence", id: this.id, fixed: false, sequence: docxSequenceInstruction(this.instruction)!}; return false; }
       if (field === "IF") { this.document = {name: "conditional-text", id: this.id, fixed: false, conditional: docxConditionalInstruction(this.instruction)!}; return false; }
       if (field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") { this.document = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: this.id, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || this.fixed}; return false; }
       this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;

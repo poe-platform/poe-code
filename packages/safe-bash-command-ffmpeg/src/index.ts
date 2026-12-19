@@ -6062,7 +6062,17 @@ async function applyVideoFilterChain(
       fontColor[3] = Math.trunc(fontColor[3] * alpha / 255);
       borderColor[3] = Math.trunc(borderColor[3] * alpha / 255);
       boxColor[3] = Math.trunc(boxColor[3] * alpha / 255);
+      const enable = named.enable;
+      const registers = new Float64Array(10);
+      const variables = { n: 0, t: 0, w: 0, h: 0, pos: NaN, NAN: NaN, INF: Infinity };
+      if (enable !== undefined) parseFilterExpression(enable, "drawtext enable", variables, undefined, new Float64Array(10));
       current = await mapWork(current, async (f, fIdx) => {
+        if (enable !== undefined) {
+          Object.assign(variables, { n: fIdx, t: f.ptsSeconds, w: f.width, h: f.height, pos: f.offset ?? NaN });
+          // FFmpeg evaluates the generic timeline before and during frame dispatch.
+          parseFilterExpression(enable, "drawtext enable", variables, undefined, registers);
+          if (!(Math.abs(parseFilterExpression(enable, "drawtext enable", variables, undefined, registers)) >= 0.5)) return f;
+        }
         if (alpha === 0) return f;
 
         let expanded = rawText;

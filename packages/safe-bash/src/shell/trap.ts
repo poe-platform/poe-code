@@ -162,20 +162,22 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
           if (action !== undefined && shellValueText(action) !== "-") context.accountSource(action);
           const targets = args.length ? args : actions ? [...actions.keys()].sort((left, right) => left - right).map(String) : [];
           let status = 0;
+          const output = print ? context.bufferedFileOutput?.() : undefined;
           for (const target of targets) {
             const number = resolve(target);
-            if (number === undefined) { await context.diagnostic(`trap: ${target}: invalid signal specification`); status = 1; continue; }
+            if (number === undefined) { await output?.flush(); await context.diagnostic(`trap: ${target}: invalid signal specification`); status = 1; continue; }
             if (print) {
               const current = actions?.get(number);
               if (current) {
-                await context.stdout.write(new TextEncoder().encode("trap -- "));
-                await context.stdout.write(quote(current.source));
-                await context.stdout.write(new TextEncoder().encode(` ${names.get(number)}\n`));
+                await (output ?? context.stdout).write(new TextEncoder().encode("trap -- "));
+                await (output ?? context.stdout).write(quote(current.source));
+                await (output ?? context.stdout).write(new TextEncoder().encode(` ${names.get(number)}\n`));
               }
             } else if (inheritedIgnored.has(number)) continue;
             else if (action === undefined || shellValueText(action) === "-") actions?.delete(number);
             else { actions ??= new Map<number, Action>(); actions.set(number, { source: action, active: true }); }
           }
+          await output?.flush();
           if (!print && session) {
             const errorAction = actions?.get(aliases.get("ERR")!);
             if (errorAction) sessionErrorActions.set(session, errorAction);

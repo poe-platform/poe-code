@@ -98,7 +98,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const streamTags: Record<string, string | T> = {
     ...track.metadata,
     ...(adts || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
-      containerFormat === "wav" || codecName === `pcm_${containerFormat}`
+      containerFormat === "wav" || containerFormat === "sln" || codecName === `pcm_${containerFormat}`
       ? {} : { language: track.language || "und" })
   };
   if (track.handlerName) streamTags.handler_name = track.handlerName;
@@ -112,7 +112,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
 
   return {
     index: idx,
-    id: adts || matroska || containerFormat === "webvtt" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,
+    id: adts || matroska || containerFormat === "webvtt" || containerFormat === "sln" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,
     codec_name: codecName || undefined,
     mime_codec_string: desc?.mimeCodecString,
     codec_long_name: codecLongName || undefined,

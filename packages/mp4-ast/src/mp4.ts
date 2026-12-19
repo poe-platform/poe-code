@@ -2734,7 +2734,7 @@ export function buildProbeResultFromDoc(
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),
             pkt_size: String(frame.size),
-            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "yuv4mpegpipe"].includes(doc.containerFormat)
+            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "yuv4mpegpipe", "sln"].includes(doc.containerFormat)
               || desc?.codecName === `pcm_${doc.containerFormat}` ? { pkt_pos: String(frame.offset ?? -1) } : {}),
             width: w,
             height: h,
@@ -2750,7 +2750,7 @@ export function buildProbeResultFromDoc(
                   : frame.duration
               : undefined,
             channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
-            ...(["mp4", "mov"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`
+            ...(["mp4", "mov", "sln"].includes(doc.containerFormat) || desc?.codecName === `pcm_${doc.containerFormat}`
               ? { channel_layout: stream.channel_layout } : {})
           });
         }

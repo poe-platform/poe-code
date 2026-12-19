@@ -9,7 +9,7 @@ for (const format of [...rawAudioAsts().map(ast => ast.id), "vidc"]) {
     const ast = allMediaAsts().find(plugin => plugin.id === format)!;
     const probe = ast.probe(new Uint8Array(16), { decodeAudio: false, limits: { maxMemoryBytes: 0 } });
     const stream = probe.streams[0]!;
-    assert.equal(stream.codec_name, `pcm_${format}`);
+    assert.equal(stream.codec_name, `pcm_${format === "sln" ? "s16le" : format}`);
     assert.equal(stream.codec_tag_string, "[0][0][0][0]");
     assert.equal(stream.codec_tag, "0x0000");
   });

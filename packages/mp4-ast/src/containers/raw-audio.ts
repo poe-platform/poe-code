@@ -25,7 +25,8 @@ const formats = {
   f64le: "PCM 64-bit floating-point little-endian",
   f64be: "PCM 64-bit floating-point big-endian",
   alaw: "PCM A-law",
-  mulaw: "PCM mu-law"
+  mulaw: "PCM mu-law",
+  sln: "Asterisk raw pcm"
 };
 
 // FFmpeg maps PCM16 through a 14-bit G.711 table using midpoint thresholds.
@@ -53,7 +54,9 @@ export const mulawTable = compandingTable(false);
 export const alawTable = compandingTable(true);
 
 export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseMediaOptions = {}): MediaDocument {
-  const sampleRate = options.sampleRate ?? 44100;
+  const containerFormat = format;
+  const sampleRate = options.sampleRate ?? (format === "sln" ? 8000 : 44100);
+  if (format === "sln") format = "s16le";
   const channels = options.channels ?? 1;
   if (!Number.isSafeInteger(sampleRate) || sampleRate <= 0 || sampleRate > 0xffffffff ||
       !Number.isSafeInteger(channels) || channels <= 0 || channels > 65535) {
@@ -121,7 +124,7 @@ export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseM
     }
   }
   return {
-    containerFormat: format, timescale: sampleRate, duration: frames, durationSeconds: frames / sampleRate,
+    containerFormat, timescale: sampleRate, duration: frames, durationSeconds: frames / sampleRate,
     metadata: {}, byteLength: bytes.length,
     tracks: [{
       id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration: frames, language: "und", enabled: true,
@@ -134,18 +137,18 @@ export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseM
   };
 }
 
-/** Headerless audio requires an explicit format; it cannot be detected from bytes. */
+/** Headerless audio requires a format or known extension; it cannot be detected from bytes. */
 export function rawAudioAsts(): MediaAstPlugin[] {
   return Object.entries(formats).map(([format, formatLongName]) => ({
     id: format,
     formatName: format,
     formatLongName,
-    extensions: [],
+    extensions: format === "sln" ? ["sln"] : [],
     mimeTypes: [],
     canDemux: true,
-    canMux: true,
+    canMux: format !== "sln",
     supportedVideoCodecs: [],
-    supportedAudioCodecs: [`pcm_${format}`],
+    supportedAudioCodecs: [`pcm_${format === "sln" ? "s16le" : format}`],
     detect: () => false,
     parse(bytes, options) { return parseRawAudio(bytes, format, options); },
     probe(bytes, options = {}) {
@@ -161,6 +164,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
         })) };
     },
     serialize(doc, options = {}) {
+      if (format === "sln") throw new Error("SLN output is not supported");
       const track = doc.tracks.find(t => t.type === "audio");
       if (!track) throw new Error("Raw audio output requires an audio stream");
       if (options.audioCodec === "copy") {
@@ -171,7 +175,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
       // Like FFmpeg, the muxer selects a default codec; an explicit PCM codec overrides it.
       const codec = options.audioCodec?.slice(4) ?? format;
       if (options.audioCodec && !options.audioCodec.startsWith("pcm_") ||
-          !Object.hasOwn(formats, codec)) {
+          (!Object.hasOwn(formats, codec) || codec === "sln")) {
         throw new Error(`Unsupported raw audio encoder '${options.audioCodec}'`);
       }
       const sourceCodec = track.codecDescriptions[0]?.codecName;

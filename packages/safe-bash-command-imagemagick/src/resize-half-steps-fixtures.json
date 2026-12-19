@@ -1,0 +1,158 @@
+[
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Hermite",
+    "sequence": "single",
+    "operations": [
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "11f2705be4048099a5e1214c7dca3dd80e454f106c2212b90042997f60bf1ed7"
+  },
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Hermite",
+    "sequence": "repeat",
+    "operations": [
+      "-resize",
+      "64x48!",
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "814cae4663b8b036d611266b43df53926b0c614f4620a77b925583ed1e334c8c"
+  },
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Hermite",
+    "sequence": "repeat-depth",
+    "operations": [
+      "-resize",
+      "64x48!",
+      "-depth",
+      "8",
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "19d29fc9bbb24c2cc3beed08c0360efc292061665ba7dbd105d4df1ae7bb8b95"
+  },
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Gaussian",
+    "sequence": "single",
+    "operations": [
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "62c01dc08be6113d63311ad56bc34408113b42eaf8f66d8c54e0fa2ae32d349d"
+  },
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Gaussian",
+    "sequence": "repeat",
+    "operations": [
+      "-resize",
+      "64x48!",
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "1d7f8b0c818c8e0ecd9b7ef9c7fbd8e0690c1014fc5f65213be9cc07c2f03084"
+  },
+  {
+    "width": 32,
+    "height": 24,
+    "filter": "Gaussian",
+    "sequence": "repeat-depth",
+    "operations": [
+      "-resize",
+      "64x48!",
+      "-depth",
+      "8",
+      "-resize",
+      "20x15!"
+    ],
+    "hash": "4457593e4d0c57f1f258ba67f40c544cdaba4b9ddfe6a296bfd982c92a52aa67"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Hermite",
+    "sequence": "single",
+    "operations": [
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "ae2b4977b801d672b976a8b93ed206bf7de432ebe5d3ea2f89e402b7e2d9f47d"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Hermite",
+    "sequence": "repeat",
+    "operations": [
+      "-resize",
+      "128x96!",
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "8edbae4acff04c5163625e50df09d12e37b441dc5d26e1f9fa756369ad9de572"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Hermite",
+    "sequence": "repeat-depth",
+    "operations": [
+      "-resize",
+      "128x96!",
+      "-depth",
+      "8",
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "39fed519a8a19eafd47f12ecb2be2b7d0289e8c10e63108bc335c631b626ba38"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Gaussian",
+    "sequence": "single",
+    "operations": [
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "b8ed4abd2c2e3e788dfbaff3a16c77c26017ef539cb07d643e9e0bf9a593ac12"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Gaussian",
+    "sequence": "repeat",
+    "operations": [
+      "-resize",
+      "128x96!",
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "35e045f5c2576a5dc69755e952ef7e1da894075c4797e27b2b988071a54cd05c"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "filter": "Gaussian",
+    "sequence": "repeat-depth",
+    "operations": [
+      "-resize",
+      "128x96!",
+      "-depth",
+      "8",
+      "-resize",
+      "40x30!"
+    ],
+    "hash": "b9027859fb03a59e4bfca89a74408fcb3aef52bd630c95176c7a4c10abd041ff"
+  }
+]

@@ -6841,7 +6841,10 @@ function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: Resize
     if ((img.writeMask || img.region || channels?.some(selected => !selected)) && !sample && !scale && !point) {
         return yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels);
     }
-    let resized: RgbaImage = !preserveSamples && !settings && !img.data16 && !scale && (kernel === "linear")
+    // Native resize stores float quantum samples between passes in its chosen axis order.
+    let resized: RgbaImage = !thumbnail && !sample && !scale && !point
+        ? yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels)
+        : !preserveSamples && !settings && !img.data16 && !scale && (kernel === "linear")
         ? yield* resizeImageSteps(img, { ...options, kernel })
         : yield* applyMagickRasterSteps(img, point ? pointResizePixelSteps(img, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(img, width, height, thumbnail, scale, kernel, !!img.data16, settings, preserveSamples, writeMask), undefined, { ...img, width, height });
     for (const key of point ? ["pngIndices", "data16", "evaluateSamples", "hueSamples"] as const : []) {
@@ -6914,7 +6917,10 @@ async function resizeStoredMagickImage(image: StoredRgbaImage, backend: { storag
     if ((image.storedWriteMask || image.region || channels?.some(selected => !selected)) && !sample && !scale && !point) {
         return resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels);
     }
-    let resized: StoredRgbaImage = !preserveSamples && !settings && !image.storedData16 && !scale && (options.kernel === "linear")
+    // Use the same bounded passes and intermediate HDRI storage as masked resize.
+    let resized: StoredRgbaImage = !thumbnail && !sample && !scale && !point
+        ? await resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels)
+        : !preserveSamples && !settings && !image.storedData16 && !scale && (options.kernel === "linear")
         ? await transformStoredImage(image, backend.storage, { kind: "resize", ...options, kernel: options.kernel }, signal)
         : await transformStoredMagickRaster(image, backend, point ? pointResizePixelSteps(image, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(image, width, height, thumbnail, scale, options.kernel, !!image.storedData16, settings, preserveSamples, writeMask, undefined, undefined, backend.storage.memoryBudget), signal, { ...image, width, height });
     for (const [source, pixelBytes, key] of point ? [[image.storedPngIndices?.position, 1, "storedPngIndices"], [image.storedData16?.position, 8, "storedData16"], [image.storedEvaluateSamples, 32, "storedEvaluateSamples"], [image.storedHueSamples, 32, "storedHueSamples"]] as const : []) {

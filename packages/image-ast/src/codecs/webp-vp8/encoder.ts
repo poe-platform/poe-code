@@ -16,6 +16,7 @@ export interface VP8EncodeOptions {
     quality?: number;
     effort?: number;
     filterSharpness?: number;
+    filterType?: 0 | 1;
     smartSubsample?: boolean;
 }
 export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, probabilities = DEFAULT_COEF_PROBS): Uint8Array {
@@ -30,6 +31,8 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     const sharpness = options.filterSharpness ?? 0;
     if (!Number.isInteger(sharpness) || sharpness < 0 || sharpness > 7)
         throw new RangeError("WebP filter sharpness must be an integer from 0 to 7");
+    const filterType = options.filterType ?? 1;
+    if (filterType !== 0 && filterType !== 1) throw new RangeError("WebP filter type must be 0 or 1");
     const effort = options.effort ?? 4;
     if (!Number.isInteger(effort) || effort < 0 || effort > 6)
         throw new RangeError("WebP effort must be an integer from 0 to 6");
@@ -59,8 +62,8 @@ export function encodeVP8(image: WebpImageData, options: VP8EncodeOptions = {}, 
     bw.writeBitUniform(0);
     bw.writeBitUniform(0);
     bw.writeBitUniform(0);
-    bw.writeBitUniform(0);
-    // Normal VP8 filtering covers luma and chroma block edges. Scale its
+    bw.writeBitUniform(filterType === 0 ? 1 : 0);
+    // Simple filtering covers luma; normal filtering also covers chroma. Scale its
     // strength with quantization, leaving the finest quantizer unfiltered.
     // Intra prediction uses unfiltered reconstruction; filtering is applied
     // by the decoder after reconstruction, not to Yrec/Urec/Vrec here.

@@ -386,7 +386,14 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
           } else {
             const waited = await jobs!.wait([{ handle }], { signal });
             result = status(waited.outcome);
-            returnedProcessId = [...children].find(([, child]) => child === handle)?.[0];
+            if (reference && offset === context.args.length - 1) {
+              returnedProcessId = processId;
+              if (returnedProcessId === undefined) {
+                for (const [pid, child] of children) {
+                  if (child === handle) { returnedProcessId = pid; break; }
+                }
+              }
+            }
           }
         }
         return { result, processId: returnedProcessId };

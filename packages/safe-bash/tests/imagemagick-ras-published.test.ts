@@ -50,15 +50,14 @@ for (const admission of ["memory", "cpu"] as const) {
     const original = Uint8Array.of(1, 2, 3), stderr: Uint8Array[] = [];
     try {
       await writeFuseFile(fs, "/prefras", original);
-      const result = await createMagickCommand().execute({
+      await assert.rejects(Promise.resolve(createMagickCommand().execute({
         command: "magick", args: ["-size", "17x11", "xc:red", "ras:prefras"],
         fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: toByteSource(""),
         stdout: { async write() { assert.fail("output before admission"); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
         ...(admission === "memory" ? { memoryBudget: { reserve() { throw reason; } } } : { checkBudget() { throw reason; } }),
-      });
-      assert.equal(result.exitCode, 1);
-      assert.ok(Buffer.concat(stderr).toString().includes(reason.message), Buffer.concat(stderr).toString());
+      })), error => error === reason);
+      assert.equal(Buffer.concat(stderr).toString(), "");
       assert.deepEqual(await readFuseFile(fs, "/prefras"), original);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["prefras"]);
     } finally { await fs.destroy(); }

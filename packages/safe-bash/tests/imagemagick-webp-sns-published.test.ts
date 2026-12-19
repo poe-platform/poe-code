@@ -113,7 +113,7 @@ for (const [limits, destination, message] of [
       assert.equal(result.exitCode, 1);
       assert.equal(Buffer.concat(stderr).toString(), `magick: ${message}\n`);
       assert.equal(written, 0);
-      assert.equal(reserved, 256 * 1024 * 1024 + 2 * 65536);
+      assert.equal(reserved, 2 * 256 * 1024 * 1024 + 3 * 65536);
       assert.equal(released, reserved, "failure must release the memory reservation");
     } finally { await fs.destroy(); }
   });
@@ -124,15 +124,14 @@ test("SNS WebP encoding respects caller memory admission", async () => {
   const reason = new Error("caller memory limit");
   const stderr: Uint8Array[] = [];
   try {
-    const result = await createMagickCommand().execute({
+    await assert.rejects(Promise.resolve(createMagickCommand().execute({
       command: "magick", args: ["-size", "80x61", "gradient:", "-define", "webp:sns-strength=100", "webp:-"],
       fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: toByteSource(""),
       stdout: { async write() { assert.fail("output before memory admission"); } },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       memoryBudget: { reserve() { throw reason; } },
-    });
-    assert.equal(result.exitCode, 1);
-    assert.equal(Buffer.concat(stderr).toString(), `magick: ${reason.message}\n`);
+    })), error => error === reason);
+    assert.equal(Buffer.concat(stderr).toString(), "");
   } finally { await fs.destroy(); }
 });
 

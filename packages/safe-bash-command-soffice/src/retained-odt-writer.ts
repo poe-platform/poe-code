@@ -59,8 +59,8 @@ function odtColumnWidths(widths: number[]): number[] {
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
   const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
-  const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
-  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
+  const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), imageSources = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
+  let serial = 0, imageCount = 0, frameCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
   const pictureDashes = new Set<keyof typeof docxPictureDashes>();
   const gutterAtTop = document.stories?.gutterAtTop;
   const append = async (spans: RetainedSpans, value: string) => {
@@ -84,12 +84,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     return name;
   };
   const picture = async (output: RetainedSpans, image: RetainedImage) => {
-    const signature = await storage.read(image.position, Math.min(8, image.size));
-    const png = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71;
-    if (!png && !(signature[0] === 255 && signature[1] === 216)) throw new Error("Unsupported ODT image: expected PNG or JPEG");
-    const index = imageCount++;
-    for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(BigInt(index * 3 + field), BigInt(value));
-    const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
+    // Retained payloads are immutable storage spans; transformed payloads have
+    // their own positions. Keep only scalar identities in the bounded index.
+    let index = await imageSources.get(BigInt(image.position));
+    if (index === undefined) {
+      const signature = await storage.read(image.position, Math.min(8, image.size));
+      const png = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71;
+      if (!png && !(signature[0] === 255 && signature[1] === 216)) throw new Error("Unsupported ODT image: expected PNG or JPEG");
+      index = BigInt(imageCount++);
+      for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(index * 3n + BigInt(field), BigInt(value));
+      await imageSources.set(BigInt(image.position), index);
+    }
+    const png = await images.get(index * 3n + 2n);
+    const name = `Pictures/image${index + 1n}.${png ? "png" : "jpg"}`;
     const position = image.pagePosition;
     // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
     const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
@@ -159,7 +166,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // subtracts one hundredth-mm before rounding; its importer restores it.
       return `${Math.round((twips + 1) * 127 / 72 - 1) / 100}mm`;
     });
-    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
+    await append(output, `<draw:frame draw:name="Image${++frameCount}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;
       await append(output, `<svg:${name}>`);

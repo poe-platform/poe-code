@@ -42,7 +42,7 @@ function parseLrc(bytes: Uint8Array): MediaDocument {
     if (timestamps.length === 0) {
       const colon = line.indexOf(":");
       const end = line.indexOf("]");
-      if (line.startsWith("[") && colon > 1 && end > colon) {
+      if (line.startsWith("[") && line[1]! >= "a" && line[1]! <= "z" && colon > 1 && end > colon) {
         const value = line.slice(colon + 1, end);
         switch (line.slice(1, colon).toLowerCase()) {
           case "ti": metadata.title = value; break;

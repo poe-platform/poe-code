@@ -592,16 +592,32 @@ for (const reason of [undefined, null, false, 0, ""]) test(`unzip cleans staging
   assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["file", "sample.zip"]);
 });
 
-test("unzip waits for staging cleanup after abort during exclusive acquisition", async () => {
-  const fs = await fixture([{ name: "file", body: "hello" }]);
+for (const existing of [false, true]) test(`unzip waits for publication cleanup after abort with ${existing ? "existing" : "absent"} destination`, async () => {
+  const fs = await fixture([{ name: "file", body: "x".repeat(4096) }]);
+  if (existing) await writeFuseFile(fs, "/work/file", Buffer.from("keep"));
+  const archive = await readFuseFile(fs, "/work/sample.zip");
   const controller = new AbortController();
-  const faulty = wrapped(fs, { async createAnonymous(...args) {
-    const receipt = await fs.createAnonymous!(...args);
-    controller.abort(false);
-    return receipt;
+  let publications = 0, consumedBytes = 0, closed = false;
+  const faulty = wrapped(fs, { async publish(parent, name, source, options) {
+    publications++;
+    const observed = (async function* () {
+      try {
+        for await (const bytes of source) {
+          yield bytes;
+          consumedBytes += bytes.length;
+          controller.abort(false);
+        }
+      } finally { closed = true; }
+    })();
+    return fs.publish!(parent, name, observed, options);
   } });
-  await assert.rejects(run(faulty, ["sample.zip"], "", { limits: { maxBufferedFileBytes: 1 } }, { signal: controller.signal }), reason => reason === false);
-  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["sample.zip"]);
+  await assert.rejects(run(faulty, ["-o", "sample.zip"], "", {}, { signal: controller.signal }), reason => reason === false);
+  assert.equal(publications, 1, "cancellation must reach extraction publication");
+  assert.ok(consumedBytes > 0 && consumedBytes <= 4096, "cancellation must follow consumption of member bytes");
+  assert.equal(closed, true, "publication source must close before extraction rejects");
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), archive);
+  if (existing) assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "keep");
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), existing ? ["file", "sample.zip"] : ["sample.zip"]);
 });
 
 test("unzip refuses extraction over the archive through hardlink alias", async () => {

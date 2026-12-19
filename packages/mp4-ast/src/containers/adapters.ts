@@ -1,3 +1,4 @@
+import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
 import { latmAst } from "./latm.js";
 export { latmAst } from "./latm.js";
@@ -2413,6 +2414,7 @@ export function image2Ast(): MediaAstPlugin {
         height = img.height;
         rgba = img.data;
         codecName = img.format === "jpeg" ? "mjpeg" : img.format;
+        if (img.format === "jpeg" && "channels" in img) pixFmt = probePictureFormat(img) ?? pixFmt;
         if (img.format === "pbm") pixFmt = "monow";
         if (img.format === "qoi") pixFmt = bytes[12] === 4 ? "rgba" : "rgb24";
         if (img.format === "pam" && "hasAlpha" in img) pixFmt = img.hasAlpha ? "rgba" : "rgb24";

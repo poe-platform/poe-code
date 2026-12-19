@@ -9637,11 +9637,12 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         }
         return yield* applyMod(frames);
     }
+    const coderOptions = lower.startsWith("aai:") || (!lower.includes(":") && lower.endsWith(".aai")) ? { format: "aai" as const } : {};
     rawBytes = yield* readMpc(rawBytes, cleanToken, files);
     let totalPages = 1;
     let inputMeta: ImageMetadata | undefined;
     try {
-        inputMeta = readImageMetadata(rawBytes, { useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"), density: state.density, densityY: state.densityGeometry === undefined ? state.density : parseMagickDensity(state.densityGeometry).height });
+        inputMeta = readImageMetadata(rawBytes, { ...coderOptions, useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"), density: state.density, densityY: state.densityGeometry === undefined ? state.density : parseMagickDensity(state.densityGeometry).height });
         if (inputMeta.pages && inputMeta.pages > 1)
             totalPages = inputMeta.pages;
     }
@@ -9655,6 +9656,7 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         if (++work % 16384 === 0)
             yield;
         const readOptions = {
+            ...coderOptions,
             hdrPreserveScanlineOrder: true,
             pdfBackground: { ...state.background, alpha: state.background.a / 255 },
             useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),
@@ -10118,6 +10120,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const rawCoder = (["rgb", "rgba", "rgbo", "bgr", "bgra", "bgro", "gray", "graya", "cmyk", "cmyka", "ycbcr", "ycbcra"] as const)
             .find(rawCoder => inPath.toLowerCase().startsWith(`${rawCoder}:`) || (!inPath.includes(":") && baseInPath.toLowerCase().endsWith(`.${rawCoder}`)));
         if (!requestedCoder && rawCoder && colon > 0) baseInPath = baseInPath.slice(colon + 1);
+        const coderOptions = requestedCoder === "aai" || (!requestedCoder && baseInPath.toLowerCase().endsWith(".aai")) ? { format: "aai" as const } : {};
         const readerPath = requestedCoder && ["apng", "heic", "heif", "avif"].includes(requestedCoder) ? parsed.baseToken : baseInPath;
         const inlineInput = baseInPath.toLowerCase().startsWith("xc:") || baseInPath.toLowerCase().startsWith("canvas:");
         if (target.sceneCount === undefined && (!bracketMatch || !rawCoder && !inlineInput)) {
@@ -10131,7 +10134,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
                 if (parsed.pageSpec !== undefined) {
                     let inspection: IdentifyInspection | undefined;
-                    if (reader) yield { async run() { inspection = await reader(readerPath, { page: 0 }, false); } };
+                    if (reader) yield { async run() { inspection = await reader(readerPath, { ...coderOptions, page: 0 }, false); } };
                     const bytes = baseInPath === "-" ? stdinBytes : files.get(baseInPath);
                     if (!bytes && !inspection) {
                         errParts.push(`identify: unable to open image '${inPath}': No such file or directory\n`);
@@ -10140,7 +10143,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     }
                     else {
                         if (inspection && "error" in inspection) throw inspection.error;
-                        let metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
+                        let metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { ...coderOptions, page: 0 });
                         // Selected Netpbm and floatmap metadata omits the sequence count.
                         // Reuse the input reader to scan headers before validating selectors.
                         if (["pbm", "pgm", "ppm", "pam", "pfm", "phm"].includes(metadata.format)) {
@@ -10199,7 +10202,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             return rawRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, readState.inputEndian ?? "lsb", size,
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
-        const inputOptions = { pdfBackground: { ...readState.background, alpha: readState.background.a / 255 }, useCropBox: ["", "true", "1", "yes", "on"].includes(readState.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"), coalesce: false, ...(density === undefined ? {} : { density: Math.max(1, Math.round(parseMagickDensity(density).width)), densityY: Math.max(1, Math.round(parseMagickDensity(density).height)) }), ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
+        const inputOptions = { ...coderOptions, pdfBackground: { ...readState.background, alpha: readState.background.a / 255 }, useCropBox: ["", "true", "1", "yes", "on"].includes(readState.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"), coalesce: false, ...(density === undefined ? {} : { density: Math.max(1, Math.round(parseMagickDensity(density).width)), densityY: Math.max(1, Math.round(parseMagickDensity(density).height)) }), ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
         let inspected:IdentifyInspection|undefined;
         if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,rawInput ? { ...inputOptions, page: pageIdx ?? 0 } : inputOptions,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
             const geometry = applyInlineGeometry && inlineGeom !== undefined;
@@ -23502,12 +23505,13 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
     else if (readOptions.source !== null) await backend.read(path, consume);
     return image;
    }
+   const format = lower.startsWith("aai:") || (!lower.includes(":") && lower.endsWith(".aai")) ? "aai" : undefined;
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source,state.ping,format);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source,state.ping);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);return {pdfBackground: { ...state.background, alpha: state.background.a / 255 },useCropBox: ["", "true", "1", "yes", "on"].includes(state.optionProperties?.["pdf:use-cropbox"]?.toLowerCase() ?? "false"),jpegSize: jpegReadSize(state), jpegFancyUpsampling: state.optionProperties?.["jpeg:fancy-upsampling"] === undefined || ["true", "1", "yes", "on"].includes(state.optionProperties["jpeg:fancy-upsampling"].toLowerCase()),coalesce:false,density:state.density,densityY:state.densityGeometry===undefined?state.density:parseMagickDensity(state.densityGeometry).height,...(total>1||pageSpec!==undefined?{page}:{})};},undefined,readOptions.source,state.ping,format);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}

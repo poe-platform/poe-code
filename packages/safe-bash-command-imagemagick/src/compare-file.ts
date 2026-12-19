@@ -25,7 +25,7 @@ export interface CompareFileSession {
     synchronize: boolean;
     readonly storage: PixelStorage;
     readonly read: ImageInputReader;
-    load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null, ping?: boolean): Promise<StoredRgbaImage | undefined>;
+    load(path: string, options: (metadata: ImageMetadata | undefined) => SharpInputOptions | Iterable<SharpInputOptions>, visit?: (image: StoredRgbaImage, options: SharpInputOptions, metadata: ImageMetadata | undefined, byteLength: number) => Promise<void>, source?: ImageByteSource | null, ping?: boolean, format?: SharpInputOptions["format"]): Promise<StoredRgbaImage | undefined>;
     retain(image: RgbaImage): Promise<StoredRgbaImage>;
     stage(image: StoredRgbaImage, path: string, encoding: OutputEncodeOptions, scene?: number): Promise<Uint8Array | undefined>;
     publishPending(): Promise<void>;
@@ -205,7 +205,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             snapshots.clear();
         };
         const session: CompareFileSession = { synchronize: false, storage, retain, read,
-            async load(path, options, visit, source, ping) {
+            async load(path, options, visit, source, ping, format) {
                 if (source === null) return;
                 let entered = false, completed = false;
                 try {
@@ -222,10 +222,11 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                             catch (error) {
                                 throw new CompareInputFailure(error);
                             } } };
+                        const coderOptions = format ? { format } : {};
                         let bytes: Uint8Array | undefined, metadata: ImageMetadata | undefined;
                         try {
                             // Count frames without validating rasters before the selected decoders run.
-                            metadata = await readImageMetadataFromSource(checked, signal, { page: 0 }, storage);
+                            metadata = await readImageMetadataFromSource(checked, signal, { ...coderOptions, page: 0 }, storage);
                             // Netpbm stops at an explicit page; scan its headers to count the sequence.
                             if (["pbm", "pgm", "ppm", "pam", "pfm", "phm"].includes(metadata.format ?? "")) {
                                 metadata = await readImageMetadataFromSource(checked, signal, {}, storage);
@@ -247,7 +248,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                             let next = iterator.next();
                             while (!next.done) {
                                 await yieldTurn(signal);
-                                let configured = next.value, image: StoredRgbaImage;
+                                let configured = { ...next.value, ...coderOptions }, image: StoredRgbaImage;
                                 try {
                                     if (ping) {
                                         const metadata = identifyDisplayMetadata(bytes ? readImageMetadata(bytes, configured) : await readImageMetadataFromSource(checked, signal, configured, storage));
@@ -257,12 +258,12 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                                     if (!(error instanceof UnsupportedStoredResource)) throw error;
                                     bytes ??= await materialize(checked);
                                     if (!metadata) {
-                                        try { metadata = readImageMetadata(bytes, { page: 0 }); } catch { /* Decoder supplies the established diagnostic. */ }
+                                        try { metadata = readImageMetadata(bytes, { ...coderOptions, page: 0 }); } catch { /* Decoder supplies the established diagnostic. */ }
                                         if (metadata) {
                                             iterator.return?.(); iterator = configurations();
                                             for (let skipped = 0; skipped <= processed; skipped++) next = iterator.next();
                                             if (next.done) break;
-                                            configured = next.value;
+                                            configured = { ...next.value, ...coderOptions };
                                         }
                                     }
                                     if (ping) {

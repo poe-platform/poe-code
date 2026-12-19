@@ -1,0 +1,137 @@
+--- a/libavfilter/vf_hue.c
++++ b/libavfilter/vf_hue.c
+@@ -73,6 +73,7 @@
+     AVExpr   *brightness_pexpr;
+     int      hsub;
+     int      vsub;
++    int      depth;
+     int is_first;
+     int32_t hue_sin;
+     int32_t hue_cos;
+@@ -81,8 +82,6 @@
+     uint8_t  lut_u[256][256];
+     uint8_t  lut_v[256][256];
+     uint16_t  lut_l16[65536];
+-    uint16_t  lut_u10[1024][1024];
+-    uint16_t  lut_v10[1024][1024];
+ } HueContext;
+
+ #define OFFSET(x) offsetof(HueContext, x)
+@@ -121,7 +120,7 @@
+         h->lut_l[i] = av_clip_uint8(i + b * 25.5);
+     }
+     for (i = 0; i < 65536; i++) {
+-        h->lut_l16[i] = av_clip_uintp2(i + b * 102.4, 10);
++        h->lut_l16[i] = av_clip_uintp2(i + b * ((1 << h->depth) / 10.0), h->depth);
+     }
+ }
+
+@@ -154,25 +153,6 @@
+             h->lut_v[i][j] = av_clip_uint8(new_v);
+         }
+     }
+-    for (i = 0; i < 1024; i++) {
+-        for (j = 0; j < 1024; j++) {
+-            u = i - 512;
+-            v = j - 512;
+-            /*
+-             * Apply the rotation of the vector : (c * u) - (s * v)
+-             *                                    (s * u) + (c * v)
+-             * De-normalize the components (without forgetting to scale 512
+-             * by << 16)
+-             * Finally scale back the result by >> 16
+-             */
+-            new_u = ((c * u) - (s * v) + (1 << 15) + (512 << 16)) >> 16;
+-            new_v = ((s * u) + (c * v) + (1 << 15) + (512 << 16)) >> 16;
+-
+-            /* Prevent a potential overflow */
+-            h->lut_u10[i][j] = av_clip_uintp2(new_u, 10);
+-            h->lut_v10[i][j] = av_clip_uintp2(new_v, 10);
+-        }
+-    }
+ }
+
+ static int set_expr(AVExpr **pexpr_ptr, char **expr_ptr,
+@@ -259,6 +239,8 @@
+     AV_PIX_FMT_YUV440P10,
+     AV_PIX_FMT_YUVA444P10,     AV_PIX_FMT_YUVA422P10,
+     AV_PIX_FMT_YUVA420P10,
++    AV_PIX_FMT_YUV444P16,     AV_PIX_FMT_YUV422P16,
++    AV_PIX_FMT_YUV420P16,
+     AV_PIX_FMT_NONE
+ };
+
+@@ -270,6 +252,7 @@
+
+     hue->hsub = desc->log2_chroma_w;
+     hue->vsub = desc->log2_chroma_h;
++    hue->depth = desc->comp[0].depth;
+
+     hue->var_values[VAR_N]  = 0;
+     hue->var_values[VAR_TB] = av_q2d(inlink->time_base);
+@@ -295,7 +278,7 @@
+     }
+ }
+
+-static void apply_luma_lut10(HueContext *s,
++static void apply_luma_lut16(HueContext *s,
+                              uint16_t *ldst, const int dst_linesize,
+                              uint16_t *lsrc, const int src_linesize,
+                              int w, int h)
+@@ -334,20 +317,26 @@
+     }
+ }
+
+-static void apply_lut10(HueContext *s,
++static void apply_chrominance16(HueContext *s,
+                       uint16_t *udst, uint16_t *vdst, const int dst_linesize,
+                       uint16_t *usrc, uint16_t *vsrc, const int src_linesize,
+                       int w, int h)
+ {
++    const int depth = s->depth;
++    const int midpoint = 1 << (depth - 1);
++    const int64_t c = s->hue_cos, sn = s->hue_sin;
++    const int64_t bias = (INT64_C(1) << 15) + ((int64_t)midpoint << 16);
+     int i;
+
++    /* Compute at native depth instead of allocating a depth-squared LUT.
++     * Saturation up to 10 at 16 bits requires 64-bit intermediates. */
+     while (h--) {
+         for (i = 0; i < w; i++) {
+-            const int u = av_clip_uintp2(usrc[i], 10);
+-            const int v = av_clip_uintp2(vsrc[i], 10);
+-
+-            udst[i] = s->lut_u10[u][v];
+-            vdst[i] = s->lut_v10[u][v];
++            const int u = av_clip_uintp2(usrc[i], depth) - midpoint;
++            const int v = av_clip_uintp2(vsrc[i], depth) - midpoint;
++
++            udst[i] = av_clip_uintp2((c * u - sn * v + bias) >> 16, depth);
++            vdst[i] = av_clip_uintp2((sn * u + c * v + bias) >> 16, depth);
+         }
+
+         usrc += src_linesize;
+@@ -421,7 +410,7 @@
+            hue->var_values[VAR_T], (int)hue->var_values[VAR_N]);
+
+     compute_sin_and_cos(hue);
+-    if (hue->is_first || (old_hue_sin != hue->hue_sin || old_hue_cos != hue->hue_cos))
++    if (bps == 1 && (hue->is_first || old_hue_sin != hue->hue_sin || old_hue_cos != hue->hue_cos))
+         create_chrominance_lut(hue, hue->hue_cos, hue->hue_sin);
+
+     if (hue->is_first || (old_brightness != hue->brightness && hue->brightness))
+@@ -439,12 +428,12 @@
+     }
+
+     if (bps > 1) {
+-        apply_lut10(hue, (uint16_t*)outpic->data[1], (uint16_t*)outpic->data[2], outpic->linesize[1]/2,
++        apply_chrominance16(hue, (uint16_t*)outpic->data[1], (uint16_t*)outpic->data[2], outpic->linesize[1]/2,
+                          (uint16_t*) inpic->data[1], (uint16_t*) inpic->data[2],  inpic->linesize[1]/2,
+                     AV_CEIL_RSHIFT(inlink->w, hue->hsub),
+                     AV_CEIL_RSHIFT(inlink->h, hue->vsub));
+         if (hue->brightness)
+-            apply_luma_lut10(hue, (uint16_t*)outpic->data[0], outpic->linesize[0]/2,
++            apply_luma_lut16(hue, (uint16_t*)outpic->data[0], outpic->linesize[0]/2,
+                                   (uint16_t*) inpic->data[0],  inpic->linesize[0]/2, inlink->w, inlink->h);
+     } else {
+         apply_lut(hue, outpic->data[1], outpic->data[2], outpic->linesize[1],

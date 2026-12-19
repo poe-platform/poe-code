@@ -19,6 +19,9 @@ Packed `bgra64le`, `bgra64be`, `rgba64le`, and `rgba64be` raw video retain every
 16-bit color and alpha sample when copying, passing through `null`, or changing
 channel order and endianness at the same dimensions.
 
+The `hue` filter processes 10-bit and 16-bit planar YUV at native depth.
+Use `hue=s=0` to neutralize chroma while preserving every luma bit.
+
 Use `[0:v][1:v]fieldmatch=ppsrc=1[out]` to choose field matches from a
 preprocessed video while retaining pixels from the clean second input.
 

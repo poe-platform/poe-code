@@ -11,8 +11,10 @@ export function* extendEdgePixelSteps(source: { width: number; height: number; s
         [background.r, background.g, background.b, background.a].some(value => !Number.isInteger(value));
     // Preserve arithmetic samples, including values outside the integer pixel range.
     const working = yield { kind: "read", evaluate: true, position: 0, length: 4 };
+    // Color-space metadata alone does not imply a converted sample plane exists.
+    const converted = yield { kind: "read", hue: true, position: 0, length: 4 };
     // Extend converted color samples alongside the integer pixel grid.
-    for (const plane of ["rgba", ...(working?.length || method === "gray" || fractionalBackground ? ["evaluate"] : []), ...(source.space === "cmyk" || source.magickColorspace && !["RGB", "scRGB", "Gray"].includes(source.magickColorspace) ? ["hue"] : [])]) {
+    for (const plane of ["rgba", ...(working?.length || method === "gray" || fractionalBackground ? ["evaluate"] : []), ...(converted?.length ? ["hue"] : [])]) {
         const hue = plane === "hue", evaluate = plane === "evaluate";
         const stride = hue || evaluate ? 32 : highDepth ? 8 : 4;
         const gray = method === "white" ? 255 : method === "gray" ? 127.5 : 0;

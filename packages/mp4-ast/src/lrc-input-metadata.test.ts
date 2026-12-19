@@ -38,3 +38,21 @@ it("maps LRC by and ve headers to creator and encoder_version", () => {
   assert.equal(doc.tracks[0]!.samples[0]!.pts, 1200);
   assert.equal(new TextDecoder().decode(doc.tracks[0]!.samples[0]!.data), "First");
 });
+
+// Recorded FFprobe 5.1.4 format tags, matching ff_lrc_metadata_conv.
+for (const newline of ["\n", "\r\n"]) {
+  for (const version of [false, true]) {
+    it(`maps LRC re to encoder with version=${version} and newline=${JSON.stringify(newline)}`, () => {
+      const bytes = new TextEncoder().encode([
+        "[ar:Kay]", "[re:Studio]", ...(version ? ["[ve:1.2]"] : []),
+        "[00:01.00]Hello", "[00:03.00]World", ""
+      ].join(newline));
+      const tags = { artist: "Kay", encoder: "Studio", ...(version ? { encoder_version: "1.2" } : {}) };
+      assert.deepEqual(lrcAst().probe!(bytes, {}).format.tags, tags);
+      const doc = lrcAst().parse(bytes);
+      assert.deepEqual(doc.tracks[0]!.samples.map(sample => [
+        sample.pts, sample.duration, new TextDecoder().decode(sample.data)
+      ]), [[1000, 2000, "Hello"], [3000, 0xffffffff, "World"]]);
+    });
+  }
+}

@@ -45,7 +45,7 @@ it("rejects truncated and unsupported DDS inputs", () => {
     const bytes = fixture();
     expect(() => decodeImage(bytes.subarray(0, 127))).toThrow("header");
     expect(() => decodeImage(bytes.subarray(0, 135))).toThrow("Truncated DDS");
-    bytes[87] = 0x35;
+    bytes[87] = 0x33;
     expect(() => readImageMetadata(bytes)).toThrow("Unsupported DDS compression");
 });
 it("enforces pixel limits and cancellation before allocating", async () => {

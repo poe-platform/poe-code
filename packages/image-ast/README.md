@@ -54,7 +54,7 @@ Lossy WebP accepts `filterType`: 0 selects simple luma filtering; 1 (the default
 Lossy WebP accepts `filterSharpness` (0–7, default 0) to preserve sharper edges during deblocking.
 Lossless WebP compresses repeated pixels and uses `effort` (0–6) to control prediction and match searching, including when writing through caller storage. `encodeImage` also accepts `webpNearLossless` (0–100, default 100) for native WebP pixel preprocessing; use `webpExact: false` to allow predictive quantization. Ordinary lossless encoding stays pixel-exact regardless of `quality`.
 Palm inputs support uncompressed 1-, 2-, 4-, and 8-bit indexed bitmaps, with grayscale, explicit color tables, and the standard Palm palette, plus 16-bit RGB565 direct-color bitmaps.
-DDS inputs support DXT1 and uncompressed 32-bit RGB/RGBA, including padded rows.
+DDS inputs support DXT1, DXT5 (BC3 alpha), and uncompressed 32-bit RGB/RGBA, including padded rows.
 FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
 `BSCALE`/`BZERO`, and one to four axes. Select a grayscale plane with `{ page }`;
 floating samples without a declared range use the plane’s finite extrema. HEIC,

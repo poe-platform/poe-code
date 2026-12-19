@@ -127,6 +127,7 @@ export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseM
       id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration: frames, language: "und", enabled: true,
       disposition: { default: 0 },
       codecDescriptions: [{ formatFourCC: "\0\0\0\0", codecName: `pcm_${format}`, sampleRate, channels, bitsPerSample: bits }],
+      declaredSampleCount: 0, // Headerless PCM has no declared frame count.
       samples,
       ...(channelData ? { decodedAudio: { sampleRate, channels, channelData } } : {})
     }]

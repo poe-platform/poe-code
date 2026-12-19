@@ -78,10 +78,14 @@ test("ls groups directories before files", async context => {
   assert.equal(result.exitCode, 0);
 
   await mkdirFusePath(fs, "/work/b");
+  const unsorted = await run("ls", ["-U"], { fs });
+  assert.equal(unsorted.stdout, "a\nz\nd\nb\n");
+  assert.equal(unsorted.stderr, "");
+  assert.equal(unsorted.exitCode, 0);
   for (const [args, expected] of [
     [["--group-directories-first"], "b\nd\na\nz\n"],
     [["--group-directories-first", "-r"], "d\nb\nz\na\n"],
-    [["--group-directories-first", "-U"], "a\nz\nd\nb\n"],
+    [["--group-directories-first", "-U"], unsorted.stdout],
     [["--group-directories-first", "-d", "z", "d", "a", "b"], "b\nd\na\nz\n"],
   ] as const) {
     const listed = await run("ls", [...args], { fs });

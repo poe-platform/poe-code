@@ -1,0 +1,38 @@
+[
+  {
+    "name": "3/0",
+    "inputHex": "716f696600000004000000020300fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "codec_name": "qoi",
+      "codec_long_name": "QOI (Quite OK Image)",
+      "pix_fmt": "rgb24"
+    }
+  },
+  {
+    "name": "3/1",
+    "inputHex": "716f696600000004000000020301fe003758fe0a3758fe143758fe1e3758fe283758fe323758fe3c3758fe4637580000000000000001",
+    "expected": {
+      "codec_name": "qoi",
+      "codec_long_name": "QOI (Quite OK Image)",
+      "pix_fmt": "rgb24"
+    }
+  },
+  {
+    "name": "4/0",
+    "inputHex": "716f696600000004000000020400ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "codec_name": "qoi",
+      "codec_long_name": "QOI (Quite OK Image)",
+      "pix_fmt": "rgba"
+    }
+  },
+  {
+    "name": "4/1",
+    "inputHex": "716f696600000004000000020401ff00375800ff0a37581eff1437583cff1e37585aff28375878ff32375896ff3c3758b4ff463758d20000000000000001",
+    "expected": {
+      "codec_name": "qoi",
+      "codec_long_name": "QOI (Quite OK Image)",
+      "pix_fmt": "rgba"
+    }
+  }
+]

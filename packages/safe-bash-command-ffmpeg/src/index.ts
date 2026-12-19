@@ -5215,24 +5215,54 @@ async function applyVideoFilterChain(
         if (named.enable !== undefined && !(Math.abs(parseFilterExpression(named.enable, "colortemperature enable", {
           n, t: frame.ptsSeconds, w: frame.width, h: frame.height, pos: frame.offset ?? NaN
         })) >= 0.5)) return frame;
-        budget.allocateMemory(frame.data.byteLength);
-        const data = new Uint8Array(frame.data.length);
-        for (let offset = 0; offset < data.length; offset += 4) {
-          if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          const r = frame.data[offset]!;
-          const g = frame.data[offset + 1]!;
-          const b = frame.data[offset + 2]!;
+        const retained = frame.native;
+        const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height &&
+          [34, 35, 104, 105].includes(retained.format) ? retained : undefined;
+        const stride = native ? (native.format === 34 || native.format === 35 ? 6 : 8) : 4;
+        const maximum = native ? 65535 : 255;
+        const source = native?.pixels ?? frame.data;
+        const samples = native ? new DataView(source.buffer, source.byteOffset, source.byteLength) : undefined;
+        const littleEndian = native?.format === 35 || native?.format === 105;
+        budget.allocateMemory(source.byteLength + (native ? frame.data.byteLength : 0));
+        // Copy alpha unchanged, including the low bits of retained 16-bit samples.
+        const pixels = new Uint8Array(source);
+        const destination = native ? new DataView(pixels.buffer) : undefined;
+        for (let offset = 0; offset < pixels.length; offset += stride) {
+          if (offset / stride % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          const r = samples ? samples.getUint16(offset, littleEndian) : source[offset]!;
+          const g = samples ? samples.getUint16(offset + 2, littleEndian) : source[offset + 1]!;
+          const b = samples ? samples.getUint16(offset + 4, littleEndian) : source[offset + 2]!;
           const nr = lerp(r, f(r * red), options.mix);
           const ng = lerp(g, f(g * green), options.mix);
           const nb = lerp(b, f(b * blue), options.mix);
           const lightness = f(f(Math.max(r, g, b) + Math.min(r, g, b) + 2 ** -23) /
             f(f(Math.max(nr, ng, nb) + Math.min(nr, ng, nb)) + 2 ** -23));
-          data[offset] = Math.max(0, Math.min(255, Math.trunc(lerp(nr, f(nr * lightness), options.pl))));
-          data[offset + 1] = Math.max(0, Math.min(255, Math.trunc(lerp(ng, f(ng * lightness), options.pl))));
-          data[offset + 2] = Math.max(0, Math.min(255, Math.trunc(lerp(nb, f(nb * lightness), options.pl))));
-          data[offset + 3] = frame.data[offset + 3]!;
+          const outputR = Math.max(0, Math.min(maximum, Math.trunc(lerp(nr, f(nr * lightness), options.pl))));
+          const outputG = Math.max(0, Math.min(maximum, Math.trunc(lerp(ng, f(ng * lightness), options.pl))));
+          const outputB = Math.max(0, Math.min(maximum, Math.trunc(lerp(nb, f(nb * lightness), options.pl))));
+          if (destination) {
+            destination.setUint16(offset, outputR, littleEndian);
+            destination.setUint16(offset + 2, outputG, littleEndian);
+            destination.setUint16(offset + 4, outputB, littleEndian);
+          } else {
+            pixels[offset] = outputR;
+            pixels[offset + 1] = outputG;
+            pixels[offset + 2] = outputB;
+          }
         }
-        const filtered = { ...frame, data };
+        if (native) {
+          const filtered = { ...native, pixels };
+          // Account for the scaler's padded native and RGBA scratch buffers.
+          const scratch = pixels.byteLength + frame.data.byteLength + 128;
+          budget.allocateMemory(scratch);
+          try {
+            const data = scaleVideoPicture({ ...frame, native: filtered }, frame.width, frame.height)!;
+            return { ...frame, data, native: { ...filtered, rgba: data } };
+          } finally {
+            budget.releaseMemory(scratch);
+          }
+        }
+        const filtered = { ...frame, data: pixels };
         delete filtered.native;
         return filtered;
       }, signal);

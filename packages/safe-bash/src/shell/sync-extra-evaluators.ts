@@ -3099,7 +3099,7 @@ const syncExtraRuntimeMethods = {
         const repPart = part.replacement.parts[0]!;
         if (repPart.kind !== "text" || repPart.byteValue) return undefined;
         rep = repPart.value;
-        if (!repPart.quoted && (rep.startsWith("~") || rep.includes("&") || rep.includes("\\"))) return undefined;
+        if (!repPart.quoted && (rep.startsWith("~") || (state.patsub_replacement !== false && rep.includes("&")) || rep.includes("\\"))) return undefined;
         for (let i = 0; i < rep.length; i++) if (rep.charCodeAt(i) >= 128) return undefined;
       }
       const replaced = op === "//"
@@ -4745,10 +4745,10 @@ const syncExtraRuntimeMethods = {
               if (part.replacement.parts.length === 1 && part.replacement.parts[0]!.kind === "text") {
                 const repPart = part.replacement.parts[0]!;
                 rep = repPart.value;
-                if ((!repPart.quoted && rep.startsWith("~")) || rep.includes("&") || rep.includes("\\")) return undefined;
+                if ((!repPart.quoted && rep.startsWith("~")) || (rawState.patsub_replacement !== false && rep.includes("&")) || rep.includes("\\")) return undefined;
               } else {
                 const expRep = this.fastValueWord(part.replacement, rawState, io, false, false, false, false, undefined, part.line ?? overrideDiagnosticLine);
-                if (typeof expRep !== "string" || expRep.startsWith("~") || expRep.includes("&") || expRep.includes("\\")) return undefined;
+                if (typeof expRep !== "string" || expRep.startsWith("~") || (rawState.patsub_replacement !== false && expRep.includes("&")) || expRep.includes("\\")) return undefined;
                 rep = expRep;
               }
             }

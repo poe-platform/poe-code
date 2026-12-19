@@ -268,9 +268,9 @@ EOF
     assert.equal(
       r.stdout,
       [
-        "rc1=2",
-        "rc2=2",
-        "rc3=2",
+        "rc1=1",
+        "rc2=1",
+        "rc3=1",
         "apply_patch: Update requires a nonempty hunk",
         "apply_patch: Update requires a nonempty hunk",
         "apply_patch: empty update hunk",
@@ -324,8 +324,8 @@ EOF
         "second",
         "third",
         "tail_line",
-        "rc1=2",
-        "rc2=2",
+        "rc1=1",
+        "rc2=1",
         "apply_patch: EOF requires a nonempty hunk",
         "apply_patch: EOF must terminate the file's last hunk",
         ""

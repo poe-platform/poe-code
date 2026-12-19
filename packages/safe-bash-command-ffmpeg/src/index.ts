@@ -13132,11 +13132,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (index) streams = streams.filter((_, ordinal) => ordinal === Number(index));
                   for (const stream of streams) {
                     const description = "samples" in stream ? stream.codecDescriptions[0] : undefined;
-                    const bytes = "samples" in stream
+                    let bytes = "samples" in stream
                       ? description?.extraData ?? description?.avcC?.rawBytes ?? description?.hvcC?.rawBytes
                         ?? description?.av1C?.rawBytes ?? description?.esds?.decoderSpecificInfo
                       : stream.data;
                     if (!bytes?.length) continue;
+                    // FLAC decoding retains container headers and metadata; FFmpeg exports only STREAMINFO.
+                    if (description?.codecName === "flac" && bytes.length >= 42 &&
+                        bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
+                      bytes = bytes.subarray(8, 42);
+                    }
                     budget.checkOutputBytes(bytes.byteLength);
                     const destination = filename || ("samples" in stream ? stream.metadata?.filename : stream.tags.filename);
                     if (!destination) throw new Error("No filename specified for attachment");

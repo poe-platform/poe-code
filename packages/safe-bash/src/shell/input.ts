@@ -460,6 +460,18 @@ class ViewReadWaiter {
   }
 }
 
+interface ReadSeparators {
+  readonly ifs: ShellValue;
+  readonly byteCount: boolean;
+  readonly keys: Set<number>;
+  readonly scope: ValueScope;
+  references: number;
+}
+
+function releaseReadSeparators(separators: ReadSeparators): void {
+  if (--separators.references === 0) separators.scope.close();
+}
+
 class InputCursor {
   declare private _identity: object | undefined;
   declare private readonly _iterator: AsyncIterator<Uint8Array>;
@@ -495,6 +507,7 @@ class InputCursor {
   declare private _consumers: number;
   declare private _produced: number;
   declare private _boundedReads: boolean;
+  declare readSeparators: ReadSeparators | undefined;
 
   constructor(source: ByteSource, options: ShellInputOptions & InputProvenance, budget: Budget) {
     const { provenance = options.stat?.type === "file" ? "regular" : options.stat?.type === "character" ? "stream" : "unknown", eof = "terminal", poll, clock = inputClock } = options;
@@ -532,6 +545,7 @@ class InputCursor {
     this._consumers = 0;
     this._produced = 0;
     this._boundedReads = false;
+    this.readSeparators = undefined;
     if (options.initialChunk) {
       this._initialChunk = options.initialChunk;
       this._onInitialConsumed = options.onInitialConsumed;
@@ -819,6 +833,12 @@ class InputCursor {
     });
   }
 
+  cacheReadSeparators(separators: ReadSeparators | undefined): void {
+    if (this.readSeparators) releaseReadSeparators(this.readSeparators);
+    this.readSeparators = this._closed ? undefined : separators;
+    if (this.readSeparators) this.readSeparators.references++;
+  }
+
   canCloseSync(): boolean {
     return (this._ended && this._eof === "terminal" && !this.seek)
       || !this._iterator.return
@@ -826,8 +846,9 @@ class InputCursor {
   }
 
   closeSync(signal: AbortSignal): void {
-    if (this._ended && this._eof === "terminal" && !this.seek) { signal.throwIfAborted(); return; }
     this._closed = true;
+    this.cacheReadSeparators(undefined);
+    if (this._ended && this._eof === "terminal" && !this.seek) { signal.throwIfAborted(); return; }
     this.remainder = undefined;
     this._initialChunk = undefined;
     if (this._unread) this._unread.length = 0;
@@ -836,8 +857,9 @@ class InputCursor {
   }
 
   async close(signal: AbortSignal): Promise<void> {
-    if (this._ended && this._eof === "terminal" && !this.seek) { signal.throwIfAborted(); return; }
     this._closed = true;
+    this.cacheReadSeparators(undefined);
+    if (this._ended && this._eof === "terminal" && !this.seek) { signal.throwIfAborted(); return; }
     this.remainder = undefined;
     this._initialChunk = undefined;
     if (this._unread) this._unread.length = 0;
@@ -1664,9 +1686,10 @@ export class ShellInput implements ByteSource, CommandInput {
           fields: async (ifs, maximum) => {
             assertOpen();
             active++;
+            let membership: ReadSeparators | undefined;
             try {
             if (maximum !== undefined && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid read field count");
-            if (shellValueByteLength(ifs) === 0) {
+            if (ifs === "" || typeof ifs !== "string" && shellValueByteLength(ifs) === 0) {
               scope.reserve(128, 2);
               if (bytes.length === 0 || maximum === 0) return Object.freeze([]);
               scope.reserve(64, 1);
@@ -1731,9 +1754,7 @@ export class ShellInput implements ByteSource, CommandInput {
                 return Object.freeze(fields);
               }
             }
-            const separators = shellValueBytes(ifs, scope);
             scope.reserve(128, 2);
-            const keys = new Set<number>();
             let escapeIndex = 0;
             const escapedStart = (start: number): boolean => {
               // Keep equal offsets available for repeated probes of the same byte.
@@ -1752,15 +1773,32 @@ export class ShellInput implements ByteSource, CommandInput {
               return value;
             };
             let steps = 0;
-            for (let start = 0; start < separators.length; start += width(separators, start)) {
-              const value = key(separators, start);
-              if (!keys.has(value)) { scope.reserve(32, 1); keys.add(value); }
-              for (let position = start, end = start + width(separators, start); position < end; position++) {
-                const byteKey = 257 + separators[position]!;
-                if (!keys.has(byteKey)) { scope.reserve(32, 1); keys.add(byteKey); }
+            const cached = this._cursor.readSeparators;
+            if (cached?.ifs === ifs && cached.byteCount === byteCount && cached.scope.arena === this.budget.values) {
+              membership = cached;
+              membership.references++;
+            } else {
+              // Keep only the most recent table; active splits retain their own reference.
+              this._cursor.cacheReadSeparators(undefined);
+              const allocation = this.budget.values.scope();
+              membership = { ifs, byteCount, keys: new Set(), scope: allocation, references: 1 };
+              allocation.reserve(128, 2);
+              allocation.hold(ifs);
+              const separators = shellValueBytes(ifs, scope);
+              const keys = membership.keys;
+              for (let start = 0; start < separators.length; start += width(separators, start)) {
+                const value = key(separators, start);
+                if (!keys.has(value)) { allocation.reserve(32, 1); keys.add(value); }
+                for (let position = start, end = start + width(separators, start); position < end; position++) {
+                  const byteKey = 257 + separators[position]!;
+                  if (!keys.has(byteKey)) { allocation.reserve(32, 1); keys.add(byteKey); }
+                }
+                if (++steps % 1024 === 0) { await yieldTurn(this.signal); assertOpen(); }
               }
-              if (++steps % 1024 === 0) { await yieldTurn(this.signal); assertOpen(); }
+              assertOpen();
+              this._cursor.cacheReadSeparators(membership);
             }
+            const keys = membership.keys;
             const separator = (start: number): boolean => !escapedStart(start)
               && !(reason === "timeout" && bytes[start] === 1 && escapedStart(start + 1)) && keys.has(key(bytes, start));
             const whitespace = (start: number): boolean => (bytes[start] === 32 || bytes[start] === 9 || bytes[start] === 10) && separator(start);
@@ -1804,7 +1842,11 @@ export class ShellInput implements ByteSource, CommandInput {
             }
             assertOpen();
             return Object.freeze(fields);
-            } finally { active--; finish(); }
+            } finally {
+              if (membership) releaseReadSeparators(membership);
+              active--;
+              finish();
+            }
           },
         };
         assertOpen();

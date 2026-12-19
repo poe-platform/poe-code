@@ -46,8 +46,12 @@ export function inputReader(
 ): (name?: string, literal?: string) => Promise<string> {
   let total = 0;
   return async (name = "-", literal) => {
-    const chunks: Uint8Array[] = [];
-    let size = 0;
+    context.signal.throwIfAborted();
+    context.checkBudget?.();
+    if (literal !== undefined && literal.length > limits.maxInputBytes - total)
+      throw new UsageError("input byte limit exceeded");
+    const chunks: string[] = [];
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     const source =
       literal !== undefined
         ? [new TextEncoder().encode(literal)]
@@ -56,24 +60,28 @@ export function inputReader(
           : readFuseFileStream(context.fs, resolve(context.cwd, name), { signal: context.signal, maxBytes: limits.maxInputBytes - total });
     for await (const bytes of source) {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       total += bytes.length;
       context.inputBudget?.check(total);
       if (total > limits.maxInputBytes) throw new UsageError("input byte limit exceeded");
-      chunks.push(bytes.slice());
-      size += bytes.length;
+      for (let offset = 0; offset < bytes.length; offset += 65536) {
+        context.checkBudget?.();
+        try {
+          chunks.push(decoder.decode(bytes.subarray(offset, offset + 65536), { stream: true }));
+        } catch (error) {
+          if (error instanceof TypeError) throw new UsageError("input is not valid UTF-8");
+          throw error;
+        }
+      }
     }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
+    context.checkBudget?.();
     try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      chunks.push(decoder.decode());
     } catch (error) {
       if (error instanceof TypeError) throw new UsageError("input is not valid UTF-8");
       throw error;
     }
+    return chunks.join("");
   };
 }
 export async function output(
@@ -83,6 +91,7 @@ export async function output(
   limits: GraphvizLimits
 ): Promise<void> {
   context.signal.throwIfAborted();
+  context.checkBudget?.();
   if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
   if (path === "-") await writeBytes(context.stdout, bytes, context.signal);
   else

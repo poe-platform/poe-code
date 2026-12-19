@@ -100,6 +100,8 @@ Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for
 
 MTV input (`image.mtv` or `mtv:image`) supports conversion and identification of RGB images, including concatenated frames. Metadata reads skip pixels; retained decoding bounds reads and checks storage limits and cancellation.
 
+HRZ input (`image.hrz` or `hrz:image`) reads fixed 256×240 RGB rasters with six-bit channels for conversion and identification.
+
 AAI input (`image.aai` or `aai:image`) supports conversion and identification, including concatenated frames. It reads RGB pixels like ImageMagick, with bounded retained reads.
 
 AAI output (`image.aai` or `aai:image`) stores BGRA pixels with little-endian

@@ -37,9 +37,9 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
                 lines.push(chars.slice(start, i).join(""));
                 start = i--;
             } else {
-                // Native restarts measurement after an oversized first glyph even
-                // when there is no preceding character to split onto a new line.
-                advance = previous = 0;
+                // An overflowing word stays intact in Normal mode. BreakWord
+                // still makes progress when even a single glyph exceeds the width.
+                if (split) advance = previous = 0;
                 continue;
             }
             advance = previous = 0; lastSpace = -1;
@@ -49,7 +49,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
     } finally { runtime._font_close(); runtime._free(pointer); }
 }
 
-export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>): Generator<{ width: number; height: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
+export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; wordBreak?: "normal" | "breakword"; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>): Generator<{ width: number; height: number; lines: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -83,11 +83,11 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             width = Math.max(1, width);
         }
         const lines = layout?.wrap === false ? text.split("\n")
-            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wrap && !layout.height, { kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
+            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wordBreak === "breakword", { kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
         // Caption canvases include stroke width per line; baseline spacing does not.
         const height = layout?.height || Math.max(1, Math.floor(lines.length * (lineHeight + (layout?.wrap ? strokeWidth : 0)) + 0.5));
         if (!Number.isSafeInteger(width * height) || width * height > 2 ** 20) throw new Error("font caption exceeds pixel limit");
-        yield { width, height };
+        yield { width, height, lines: lines.length };
         for (const [row, content] of lines.entries()) {
             const gravity = layout?.gravity;
             const centered = gravity === "center" || gravity === "north" || gravity === "south";
@@ -136,14 +136,14 @@ export function blendFontCaptionSpan(pixels: Float64Array, coverage: Uint8Array,
     }
 }
 
-export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>) {
-    let height = 0, pixels = new Float64Array();
+export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; wordBreak?: "normal" | "breakword"; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>) {
+    let height = 0, lines = 0, pixels = new Float64Array();
     for (const span of renderFontCaptionSpans(bytes, text, width, pointsize, density, strokeWidth, signal, layout)) {
         if ("width" in span) {
-            width = span.width; height = span.height;
+            width = span.width; height = span.height; lines = span.lines;
             pixels = new Float64Array(width * height * 4);
             for (let i = 0; i < pixels.length; i += 4) pixels.set([background.r, background.g, background.b, background.a], i);
         } else blendFontCaptionSpan(pixels.subarray(span.position, span.position + span.coverage.length * 4), span.coverage, span.stroke ? layout!.stroke! : fill);
     }
-    return { width, height, pixels };
+    return { width, height, pixels, lines };
 }

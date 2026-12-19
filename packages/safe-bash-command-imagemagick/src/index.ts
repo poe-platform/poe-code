@@ -25,7 +25,7 @@ import { readXmpTextPropertiesSteps } from "./xmp-text.js";
 import { discardDisassociatedAlpha } from "./alpha-state.js";
 import { cropReadMaskSteps, cropStoredReadMask } from "./crop-read-mask.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
-import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan, wrapFontCaption } from "./font/caption.js";
+import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan } from "./font/caption.js";
 import { fontAnnotationPixelSteps, type FontAnnotation } from "./font/annotation.js";
 import { measureFontLabel } from "./font/label.js";
 import { defaultCaptionFont } from "./font/default.js";
@@ -760,6 +760,7 @@ interface MagickState {
   kerning: number;
   interwordSpacing: number;
   interlineSpacing: number;
+  wordBreak: "normal" | "breakword";
   pointsize: number;
   hasPointsize?: boolean;
   font?: string;
@@ -871,6 +872,7 @@ function createDefaultState(): MagickState {
     kerning: 0,
     interwordSpacing: 0,
     interlineSpacing: 0,
+    wordBreak: "normal",
     pointsize: 12,
     gravity: undefined,
     quality: 92,
@@ -6567,7 +6569,7 @@ function createFontLabel(text: string, state: MagickState, font: Uint8Array, wra
     return { width: caption.width, height: caption.height, data: Uint8Array.from(caption.pixels, Math.round),
         data16: Uint16Array.from(caption.pixels, value => Math.round(value * 257)), evaluateSamples: caption.pixels,
         format: "png", channels: 4, depth: "ushort", space: "srgb", density: state.density,
-        hasAlpha: state.background.a < 255 };
+        hasAlpha: state.background.a < 255, ...(wrap ? { properties: { "caption:lines": String(caption.lines) } } : {}) };
 }
 
 async function createStoredFontLabel(text: string, state: MagickState, font: Uint8Array, wrap: boolean, backend: CompareFileSession, signal: AbortSignal): Promise<StoredRgbaImage> {
@@ -6581,7 +6583,7 @@ async function createStoredFontLabel(text: string, state: MagickState, font: Uin
    for (const span of spans) {
     await yieldTurn(signal);
     if ("width" in span) {
-     image = { ...await createStoredCanvas(span.width, span.height, state.background, backend, signal, true), depth: "ushort", density: state.density, hasAlpha: state.background.a < 255 };
+     image = { ...await createStoredCanvas(span.width, span.height, state.background, backend, signal, true), depth: "ushort", density: state.density, hasAlpha: state.background.a < 255, ...(wrap ? { properties: { "caption:lines": String(span.lines) } } : {}) };
      image.storedEvaluateSamples = backend.storage.allocate(span.width * span.height * 32);
      for (let offset = 0; offset < span.width * span.height * 4; offset += 2048) {
       await yieldTurn(signal);
@@ -9458,9 +9460,6 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
         const image = createFontLabel(text, state, font, lower.startsWith("caption:"));
         const kind = lower.startsWith("caption:") ? "caption" : "label";
         const properties = { ...image!.properties, [kind]: text };
-        if (kind === "caption") {
-            properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, undefined, !state.hasSize || state.captionHeight === 0, state).length);
-        }
         return yield* applyMod([Object.assign(image, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } })]);
     }
     if (lower === "null:") {
@@ -14468,6 +14467,12 @@ if (t === "-intent" || t === "+intent") {
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
             state[key] = Number(value);
+        }
+        else if (t === "-word-break" || t === "+word-break") {
+            const value = t === "+word-break" ? "normal" : tokens[++i]?.toLowerCase();
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value !== "normal" && value !== "breakword") throw new Error(`invalid argument for ${t}: ${value}`);
+            state.wordBreak = value;
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(tokens[++i] ?? 12));
@@ -22445,7 +22450,7 @@ const flagsWithOneArg = new Set([
     "-undercolor", "-box",
     "-stroke",
     "-strokewidth",
-    "-kerning", "-interword-spacing", "-interline-spacing",
+    "-kerning", "-interword-spacing", "-interline-spacing", "-word-break",
     "-pointsize", "-weight", "-style", "-family",
     "-gravity",
     "-quality",
@@ -22552,7 +22557,7 @@ const flagsWithOneArg = new Set([
 ]);
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
-    "+affine", "-transform",
+    "+affine", "-transform", "+word-break",
     "-matte", "+matte",
     "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
     "-enhance", "-antialias", "+antialias", "+stroke",
@@ -23261,7 +23266,6 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
   if (!font) throw new Error(`unable to read font '${state.font}'`);
   image = await createStoredFontLabel(text, state, font, kind === "caption", backend, signal);
   const properties = { ...image!.properties, [kind]: text };
-  if (kind === "caption") properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, signal, !state.hasSize || state.captionHeight === 0, state).length);
   image = Object.assign(image!, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } });
  }else{
   const generated=await drainSteps(parseInputOperandSteps(baseToken,new Map(),state),signal);
@@ -25199,6 +25203,12 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
             state[key] = Number(value);
+        }
+        else if (t === "-word-break" || t === "+word-break") {
+            const value = t === "+word-break" ? "normal" : argv[++i]?.toLowerCase();
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value !== "normal" && value !== "breakword") throw new Error(`invalid argument for ${t}: ${value}`);
+            state.wordBreak = value;
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(argv[++i] ?? 12));

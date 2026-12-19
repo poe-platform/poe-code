@@ -14,7 +14,7 @@ const font = new Uint8Array(readFileSync(new URL("./fixtures/DejaVuSans.ttf", im
         { text: "a\nb", size: "35x", expected: "35x32" },
         { text: "Hello", size: "35x64", expected: "35x64" },
         { text: "one two three four five", size: "35x", expected: "35x80" },
-        { text: "abcdefghijk", size: "35x", expected: "35x48" },
+        { text: "abcdefghijk", size: "35x", expected: "35x16" },
         { text: "a\n\nb", size: "35x", expected: "35x48" },
         { text: "a\n", size: "35x", expected: "35x32" },
         { text: "one two three", size: "35x64", expected: [5, 6, 7, 8, 9, 10, 11, 18, 19, 20, 21, 22, 23, 24, 25, 26, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41], rgb: true },

@@ -62,6 +62,7 @@ pub struct Options<'a> {
     pub user_words: Option<&'a str>,
     pub user_patterns: Option<&'a str>,
     pub dpi: Option<u32>,
+    pub input_name: Option<&'a str>,
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
 }
@@ -80,6 +81,7 @@ impl Default for Options<'_> {
             user_words: None,
             user_patterns: None,
             dpi: None,
+            input_name: None,
             limits: Limits::default(),
             cancellation: None,
         }
@@ -167,6 +169,12 @@ fn prepare(
     drop(handle);
     if status != 0 {
         return Err(format!("Could not initialize OCR model '{language}'"));
+    }
+    if let Some(name) = options.input_name {
+        if name.len() > options.limits.max_output_bytes {
+            return Err("OCR output byte limit exceeded".into());
+        }
+        engine.set_input_name(name).map_err(|e| e.to_string())?;
     }
     engine
         .set_page_seg_mode(TessPageSegMode::from_int(options.psm as i32))

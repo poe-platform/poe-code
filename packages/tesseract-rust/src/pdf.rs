@@ -303,6 +303,7 @@ pub fn recognize_pdf(
             user_words: options.user_words,
             user_patterns: options.user_patterns,
             dpi: Some(dpi),
+            input_name: options.input_name,
             limits: Limits {
                 max_input_bytes: internal_bytes,
                 timeout_ms: remaining_time(options, started)?,

@@ -35,7 +35,7 @@ try {
         remaining -= bytes.length;
         dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       }
-      const result = await recognize(image, { language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
+      const result = await recognize(image, { inputName: request.input, language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
       if (result.diagnostics) process.stderr.write(result.diagnostics);
       for (const artifact of result.artifacts) {
         if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') await writeFile(`${request.outputBase}.${artifact.extension}`, artifact.data);

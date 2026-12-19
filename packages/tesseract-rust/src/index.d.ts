@@ -23,6 +23,8 @@ export interface OcrOptions {
   userPatterns?: string;
   /** Override image resolution; omitted uses metadata or native estimation. */
   dpi?: number;
+  /** Source label for rendered page metadata; never read as a host path. */
+  inputName?: string;
   limits?: OcrLimits;
   signal?: AbortSignal;
 }

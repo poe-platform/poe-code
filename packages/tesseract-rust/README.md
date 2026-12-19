@@ -16,7 +16,7 @@ flowchart LR
 import { readFile, writeFile } from "node:fs/promises";
 import { recognize, recognizePdf, tesseractConfigs } from "@poe-platform/tesseract";
 
-const result = await recognize(await readFile("scan.png"));
+const result = await recognize(await readFile("scan.png"), { inputName: "scan.png" });
 console.log(result.text, result.tsv, result.hocr);
 
 const outputs = await recognize(await readFile("scan.png"), {
@@ -44,6 +44,8 @@ settings. `TESSDATA_PREFIX` supplies the default model directory for the CLI;
 
 `recognize` and `tesseract` use embedded image resolution when available and
 otherwise let Tesseract estimate it. Set `dpi` (`--dpi`) to override it.
+`inputName` labels hOCR pages without reading a path; the CLI preserves its input
+operand, including relative spelling, on every page.
 
 For `recognizePdf`, PNG and JPEG inputs use embedded density or an explicit `imageDpi` (`--image-dpi`
 on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization.

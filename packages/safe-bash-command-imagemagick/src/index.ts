@@ -9569,9 +9569,12 @@ function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, 
     if (lower.startsWith("apng:")) {
         const path = baseToken.slice(5), bytes = path === "-" ? stdinBytes : files.get(path);
         if (!bytes) return undefined;
-        const frames = yield* decodeApngSteps(bytes), selected: RgbaImage[] = [];
+        const frames = yield* decodeApngSteps(bytes), selected: RgbaImage[] = [], selectedPages = new Set<number>();
         for (const page of selectedInputPages(pageSpec, frames.length, onInvalidIndex)) {
-            const frame = frames[page]!;
+            let frame = frames[page]!;
+            // Each occurrence owns its pixels: later operations may replace and detach them.
+            if (selectedPages.has(page)) frame = { ...frame, data: frame.data.slice(), ...(frame.data16 ? { data16: frame.data16.slice() } : {}) };
+            selectedPages.add(page);
             selected.push(Object.assign(frame, { [magickInput]: { filePath: path, byteLen: bytes.length, originalWidth: frame.width, originalHeight: frame.height, sceneIdx: page } }));
         }
         return yield* applyMod(selected);

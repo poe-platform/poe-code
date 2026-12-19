@@ -130,6 +130,12 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
         }
       }
     }
+    if (isAdobe(part) && part.payload.length >= 12) {
+      const value = part.payload[11]!;
+      add("ColorTransform", String(value), "Adobe", part.end - part.payload.length + 11, {
+        printValue: ["Unknown (RGB or CMYK)", "YCbCr", "YCCK"][value] ?? `Unknown (${value})`,
+      });
+    }
     if (part.marker === 254) {
       // UTF-8 can produce one UTF-16 code unit per byte, including invalid bytes.
       resources.admit("decoded", part.payload.length * 2);

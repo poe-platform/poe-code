@@ -32,7 +32,7 @@ for (const [score, value, matches] of [
         "-framerate", "5", "-i", "/in", "-vf",
         `metadata=mode=add:key=score:value=${score},metadata=mode=select:key=score:value=${value}:function=equal,metadata=mode=print:file=/tags`,
         "-vsync", "0", "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
-      cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     }, volume);

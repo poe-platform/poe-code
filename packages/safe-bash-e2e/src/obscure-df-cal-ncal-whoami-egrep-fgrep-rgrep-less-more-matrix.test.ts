@@ -555,11 +555,11 @@ EOF
       assert.equal(r.stdout, "4096\n64\n255\n");
 
       const rMissing = await h.exec(`getconf NAME_MAX /no/such/dir`);
-      assert.equal(rMissing.exitCode, 1);
-      assert.match(rMissing.stderr, /^getconf: \/no\/such\/dir:/);
+      assert.equal(rMissing.exitCode, 3);
+      assert.match(rMissing.stderr, /^getconf: pathconf: \/no\/such\/dir:/);
 
       const rUnk = await h.exec(`getconf NOT_A_REAL_CONF_VAR`);
-      assert.equal(rUnk.exitCode, 1);
+      assert.equal(rUnk.exitCode, 2);
       assert.match(rUnk.stderr, /Unrecognized variable/i);
     });
   });

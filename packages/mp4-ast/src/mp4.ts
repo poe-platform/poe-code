@@ -1,3 +1,4 @@
+import { mkvBlockAdditionSideData } from "./mkv-block-additions.js";
 import { encodeG726Track } from "./g726.js";
 import { encodeAmrTrack } from "./amr.js";
 import { composeDisplayMatrices } from "./display-matrix.js";
@@ -2598,7 +2599,7 @@ export function buildProbeResultFromDoc(
   doc: MediaDocument,
   byteLength: number,
   filename = "input.mp4",
-  options: { showPackets?: boolean; showFrames?: boolean; formatName?: string; formatLongName?: string } = {}
+  options: { showPackets?: boolean; showFrames?: boolean; formatName?: string; formatLongName?: string; budget?: MediaBudgetTracker | undefined } = {}
 ): MediaProbeResult {
   const streams: MediaProbeStream[] = [];
   const packets: MediaProbePacket[] = [];
@@ -2712,6 +2713,7 @@ export function buildProbeResultFromDoc(
             size: String(s.size),
             pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
             flags: `${s.isKeyframe ? "K" : "_"}${audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart ? "D" : "_"}_`,
+            ...(s.blockAdditions ? { side_data_list: mkvBlockAdditionSideData(s.blockAdditions, options.budget) } : {}),
             ...(s.webvtt?.identifier || s.webvtt?.settings ? {
               side_data_list: [
                 ...(s.webvtt.identifier ? [{ side_data_type: "WebVTT ID" }] : []),

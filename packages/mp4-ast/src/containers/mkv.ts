@@ -1493,6 +1493,7 @@ export function probeMkv(
   const packetData = new Map<string, Uint8Array>();
   const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options.filename ?? "input.mkv", {
     ...options,
+    budget,
     formatName: "matroska,webm",
     formatLongName: "Matroska / WebM"
   });

@@ -13,6 +13,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
     try {
         runtime.HEAPU8.set(bytes, pointer);
         if (runtime._font_open(pointer, bytes.length, pointsize, density, density)) throw new Error("unable to read font");
+        if (spacing?.fontEncoding !== undefined && runtime._font_encoding(spacing.fontEncoding)) throw new Error("font does not support encoding");
         const lines: string[] = [], chars = [...text];
         let start = 0, advance = 0, previous = 0, lastSpace = -1;
         for (let i = 0; i < chars.length; i++) {
@@ -62,6 +63,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
     try {
         runtime.HEAPU8.set(bytes, pointer);
         if (runtime._font_open(pointer, bytes.length, pointsize, density, density)) throw new Error("unable to read font");
+        if (layout?.fontEncoding !== undefined && runtime._font_encoding(layout.fontEncoding)) throw new Error("font does not support encoding");
         const metric = runtime._font_metrics() / 4;
         const ascent = runtime.HEAP32[metric]! / 64, descent = runtime.HEAP32[metric + 1]! / 64;
         const lineHeight = ascent - descent + (layout?.interlineSpacing ?? 0);
@@ -87,7 +89,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             width = Math.max(1, width);
         }
         const logicalLines = layout?.wrap === false ? text.split("\n")
-            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wordBreak === "breakword", { kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
+            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wordBreak === "breakword", { ...layout, kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
         const lines = fontTextLines(text, layout?.direction, logicalLines, signal);
         // Caption canvases include stroke width per line; baseline spacing does not.
         const height = layout?.height || Math.max(1, Math.floor(lines.length * (lineHeight + (layout?.wrap ? strokeWidth : 0)) + 0.5));

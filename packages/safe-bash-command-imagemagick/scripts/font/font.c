@@ -20,6 +20,9 @@ int font_open(unsigned char *bytes, int length, double size, int xdpi, int ydpi)
   if (FT_Init_FreeType(&library) || FT_New_Memory_Face(library, bytes, length, 0, &face)) return 1;
   return FT_Set_Char_Size(face, (FT_F26Dot6)(size * 64), (FT_F26Dot6)(size * 64), xdpi, ydpi);
 }
+int font_encoding(unsigned int encoding) {
+  return FT_Select_Charmap(face, (FT_Encoding)encoding);
+}
 int *font_metrics(void) {
   values[0] = face->size->metrics.ascender;
   values[1] = face->size->metrics.descender;

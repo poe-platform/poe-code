@@ -66,6 +66,13 @@ its glyphs and metrics. Font files are limited to 16 MiB. An explicit font file 
 precedence over `-family`, `-weight`, and `-style`; these selectors do not discover
 host fonts or synthesize variants. Supply the desired bold or italic font file.
 
+Use `-encoding Unicode` (the usual character map) or `-encoding Symbol` for a symbol
+font; legacy maps include AdobeCustom, AdobeExpert, AdobeStandard, AppleRoman, BIG5,
+GB2312, Johab, Latin-1, Latin-2, None, SJIScode and Wansung. The selected font must
+provide that map. `+encoding` restores automatic selection for subsequent text.
+The setting selects glyphs for labels, captions, annotations and drawn text;
+command arguments remain UTF-8. Built-in annotation and drawing fonts use Unicode.
+
 `-direction left-to-right` (default) or `-direction right-to-left` sets the base
 Unicode direction for annotations, drawn text, labels and captions; `+direction`
 restores left-to-right. Latin runs and numbers retain their reading order inside

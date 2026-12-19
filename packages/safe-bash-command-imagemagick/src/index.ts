@@ -28,6 +28,7 @@ import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan } from "./font/caption.js";
 import { fontAnnotationPixelSteps, type FontAnnotation } from "./font/annotation.js";
 import { fontTextLines, type TextDirection } from "./font/direction.js";
+import { parseFontEncoding } from "./font/encoding.js";
 import { measureFontLabel } from "./font/label.js";
 import { defaultCaptionFont } from "./font/default.js";
 import { polaroidPixels } from "./polaroid-caption.js";
@@ -769,6 +770,7 @@ interface MagickState {
   pointsize: number;
   hasPointsize?: boolean;
   font?: string;
+  fontEncoding?: number;
   gravity: GravityPosition | undefined;
   jpegProgressive?: boolean;
   jpegArithmeticCoding?: boolean;
@@ -8362,6 +8364,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const x = num();
             const y = num();
             const txt = tokens[i++] ?? "";
+            if (state.font === undefined && state.fontEncoding !== undefined && state.fontEncoding !== 0x756e6963) throw new Error("font does not support encoding");
             if (state.font !== undefined) yield { kind: "text", text: txt, font: state.font,
                 options: { ...state, x, y, fill: fillColor, stroke: strokeColor, strokeWidth, affine: [...affine] } };
             else svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(fontTextLines(txt, state.direction).join("\n"))}</text>`);
@@ -8473,6 +8476,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
     const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
     if (state.font !== undefined) return yield* fontAnnotationPixelSteps(img, decodeMagickText(text), font,
         { ...state, x: g.x, y: g.y, annotationTransform: [a, b, c, d] }, signal);
+    if (state.fontEncoding !== undefined && state.fontEncoding !== 0x756e6963) throw new Error("font does not support encoding");
     const scale = (state.density || 72) / 72;
     const fontSize = state.pointsize * scale;
     const lines = fontTextLines(decodeMagickText(text), state.direction, undefined, signal);
@@ -14505,6 +14509,12 @@ if (t === "-intent" || t === "+intent") {
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value !== "normal" && value !== "breakword") throw new Error(`invalid argument for ${t}: ${value}`);
             state.wordBreak = value;
+        }
+        else if (t === "-encoding") {
+            state.fontEncoding = parseFontEncoding(tokens[++i]);
+        }
+        else if (t === "+encoding") {
+            delete state.fontEncoding;
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(tokens[++i] ?? 12));
@@ -22483,7 +22493,7 @@ const flagsWithOneArg = new Set([
     "-stroke",
     "-strokewidth",
     "-kerning", "-interword-spacing", "-interline-spacing", "-word-break", "-direction",
-    "-pointsize", "-weight", "-style", "-family",
+    "-pointsize", "-weight", "-style", "-family", "-encoding",
     "-gravity",
     "-quality",
     "-density",
@@ -22590,7 +22600,7 @@ const flagsWithOneArg = new Set([
 const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
     "-ping", "+ping",
-    "+affine", "-transform", "+word-break", "+direction",
+    "+affine", "-transform", "+word-break", "+encoding", "+direction",
     "-matte", "+matte",
     "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
     "-enhance", "-antialias", "+antialias", "+stroke", "-render", "+render",
@@ -25251,6 +25261,12 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (value === undefined) throw new Error(`missing argument for ${t}`);
             if (value !== "normal" && value !== "breakword") throw new Error(`invalid argument for ${t}: ${value}`);
             state.wordBreak = value;
+        }
+        else if (t === "-encoding") {
+            state.fontEncoding = parseFontEncoding(argv[++i]);
+        }
+        else if (t === "+encoding") {
+            delete state.fontEncoding;
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(argv[++i] ?? 12));

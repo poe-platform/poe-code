@@ -4,6 +4,7 @@ import { fontTextLines, type TextDirection } from "./direction.js";
 import createFontRuntime from "./runtime.js";
 
 export interface FontAnnotation {
+    fontEncoding?: number;
     direction?: TextDirection;
     kerning?: number;
     interwordSpacing?: number;
@@ -34,6 +35,7 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
     try {
         runtime.HEAPU8.set(bytes, pointer);
         if (runtime._font_open(pointer, bytes.length, options.pointsize, options.density || 72, options.density || 72)) throw new Error("unable to read font");
+        if (options.fontEncoding !== undefined && runtime._font_encoding(options.fontEncoding)) throw new Error("font does not support encoding");
         const metric = runtime._font_metrics() / 4;
         const ascent = runtime.HEAP32[metric]! / 64, descent = runtime.HEAP32[metric + 1]! / 64;
         const lineHeight = ascent - descent + (options.interlineSpacing ?? 0), lines = fontTextLines(text, options.direction, undefined, signal);

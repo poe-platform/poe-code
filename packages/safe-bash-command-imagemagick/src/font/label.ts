@@ -1,7 +1,7 @@
 import { fontTextLines, type TextDirection } from "./direction.js";
 import createFontRuntime from "./runtime.js";
 
-export interface TextSpacing { direction?: TextDirection; kerning: number; interwordSpacing: number; interlineSpacing: number }
+export interface TextSpacing { fontEncoding?: number; direction?: TextDirection; kerning: number; interwordSpacing: number; interlineSpacing: number }
 
 export function measureFontLabel(bytes: Uint8Array, text: string, width: number, height: number, pointsize: number | undefined, density: number, strokeWidth: number, signal?: AbortSignal, spacing?: TextSpacing) {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
@@ -16,6 +16,7 @@ export function measureFontLabel(bytes: Uint8Array, text: string, width: number,
         const measure = (size: number) => {
             runtime._font_close();
             if (runtime._font_open(pointer, bytes.length, size, density, density)) throw new Error("unable to read font");
+            if (spacing?.fontEncoding !== undefined && runtime._font_encoding(spacing.fontEncoding)) throw new Error("font does not support encoding");
             const metric = runtime._font_metrics() / 4;
             const lineHeight = (runtime.HEAP32[metric]! - runtime.HEAP32[metric + 1]!) / 64;
             const underline = runtime.HEAP32[metric + 3]! / 64;

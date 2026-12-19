@@ -45,15 +45,16 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
         pkt_pos: packet.pos, pkt_size: packet.size, width, height, pix_fmt: pixelFormat, pict_type: "I" };
     }
   }
+  const stream = { index: 0, codec_name: "rawvideo", codec_long_name: "raw video", codec_type: "video" as const,
+    codec_tag_string: pixelFormat === "rgb24" ? "RGB[24]" : "I420",
+    codec_tag: pixelFormat === "rgb24" ? "0x18424752" : "0x30323449", width, height,
+    coded_width: width, coded_height: height, pix_fmt: pixelFormat,
+    has_b_frames: 0, level: -99, refs: 1,
+    r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: "0/0", time_base: `${denominator}/${numerator}`,
+    start_pts: 0, start_time: "0.000000", ...(seekable ? { duration_ts: durationTicks, duration } : {}), bit_rate: bitRate,
+    nb_read_packets: String(packets), nb_read_frames: String(frames), disposition: {} };
   return {
-    streams: [{ index: 0, codec_name: "rawvideo", codec_long_name: "raw video", codec_type: "video",
-      codec_tag_string: pixelFormat === "rgb24" ? "RGB[24]" : "I420",
-      codec_tag: pixelFormat === "rgb24" ? "0x18424752" : "0x30323449", width, height,
-      coded_width: width, coded_height: height, pix_fmt: pixelFormat,
-      has_b_frames: 0, level: -99, refs: 1,
-      r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: "0/0", time_base: `${denominator}/${numerator}`,
-      start_pts: 0, start_time: "0.000000", ...(seekable ? { duration_ts: durationTicks, duration } : {}), bit_rate: bitRate,
-      nb_read_packets: String(packets), nb_read_frames: String(frames), disposition: {} }],
+    streams: [stream],
     format: { filename, nb_streams: 1, nb_programs: 0, nb_stream_groups: 0, format_name: "rawvideo",
       format_long_name: "raw video", start_time: "0.000000",
       ...(seekable ? { duration, size: String(bytes.length) } : {}),

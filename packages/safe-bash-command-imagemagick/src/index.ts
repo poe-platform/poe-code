@@ -11140,8 +11140,16 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             const nativeRgbPalette = paletteType && !bilevelAlpha && ["DisplayP3", "Adobe98", "ProPhoto"].includes(image.magickColorspace ?? "");
             if (!nativeRgbPalette && token !== "-grayscale" && (image.magickColorspace === "Oklab" || image.magickColorspace === "Oklch" || image.magickColorspace === "LCH" || image.magickColorspace === "LCHab" || image.magickColorspace === "LCHuv" || image.magickColorspace === "HCL" || image.magickColorspace === "HCLp" || image.magickColorspace === "HSL" || image.magickColorspace === "HSB" || image.magickColorspace === "HSV" || image.magickColorspace === "HSI" || image.magickColorspace === "HWB" || image.magickColorspace === "LMS" || image.magickColorspace === "CAT02LMS" || image.magickColorspace === "XYZ" || image.magickColorspace === "DisplayP3" || image.magickColorspace === "xyY" || image.magickColorspace === "ProPhoto" || image.magickColorspace === "Jzazbz" || (image.magickColorspace === "YPbPr" || image.magickColorspace === "YCbCr") || image.magickColorspace === "Rec601YCbCr" || image.magickColorspace === "YCC" || image.magickColorspace === "Rec709YCbCr" || image.magickColorspace === "Log" || image.magickColorspace === "Adobe98" || image.magickColorspace === "OHTA" || image.magickColorspace === "CMY" || image.magickColorspace === "YUV" || image.magickColorspace === "YIQ" || image.magickColorspace === "YDbDr" || image.magickColorspace === "Luv" || image.magickColorspace === "CIELab")) image = { ...(yield* convertHuePixels(image, "sRGB")), gamma: 1 / 2.2 };
             if (token !== "-grayscale" && image.space === "cmyk" && space !== "cmyk") {
-                const { hueSamples: ignoredCmyk, storedHueSamples: ignoredStoredCmyk, ...rgb } = image;
-                image = { ...rgb, space: "srgb", gamma: 1 / 2.2, channels: image.hasAlpha ? 4 : 3 };
+                const { hueSamples, storedHueSamples: ignoredStoredCmyk, ...rgb } = image;
+                // The RGBA backing is rounded; retain fractional RGB before discarding inks.
+                const evaluateSamples = image.evaluateSamples?.slice() ?? Float64Array.from(image.data16 ?? image.data, value => image.data16 ? value / 257 : value);
+                if (hueSamples) for (let offset = 0; offset < evaluateSamples.length; offset += 4) {
+                    if (offset % 65536 === 0) yield;
+                    for (let channel = 0; channel < 3; channel++) {
+                        evaluateSamples[offset + channel] = Math.fround((1 - hueSamples[offset + channel]!) * (1 - hueSamples[offset + 3]!) * 65535) / 257;
+                    }
+                }
+                image = { ...rgb, evaluateSamples, space: "srgb", gamma: 1 / 2.2, channels: image.hasAlpha ? 4 : 3 };
             }
             if (token !== "-grayscale" && space !== "lineargray" && (space === "rgb" || !paletteType && (image.magickColorspace === "RGB" || image.magickColorspace === "scRGB") || linearGray)) {
                 const linearize = space === "rgb";

@@ -1,6 +1,6 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
-import { fuseCommitGuard } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
@@ -1260,6 +1260,31 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   };
   for (const method of ["getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "scanTree", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
+  }
+  const inspection = backing && fuseAtomicInspections.get(backing);
+  if (inspection) {
+    const inspect = (ino: FuseInode): Node => {
+      if (closed) fail("EBADF");
+      return inode(ino);
+    };
+    const parentBacking = (parent: FuseInode, name: Uint8Array): FuseInode => {
+      const node = inspect(parent);
+      // Synthetic names and descriptor sources have no synchronous revision proof.
+      if (node.backing === undefined || node.deviceDirectory || node === root && named(name, "dev")) fail("ENOTSUP");
+      return node.backing;
+    };
+    fuseAtomicInspections.set(core, {
+      getattr(ino) {
+        const node = inspect(ino);
+        if (node.source) fail("ENOTSUP");
+        return node.backing === undefined ? virtualStat(node, core) : inspection.getattr(node.backing);
+      },
+      lookup(parent, name) { return inspection.lookup(parentBacking(parent, name), name); },
+      matches(parent, name, ino) {
+        const node = inspect(ino), parentInode = parentBacking(parent, name);
+        return node.backing !== undefined && inspection.matches(parentInode, name, node.backing);
+      },
+    });
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {
     const node = inode(ino);

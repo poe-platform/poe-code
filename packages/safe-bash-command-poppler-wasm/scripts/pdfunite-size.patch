@@ -1,0 +1,50 @@
+--- a/utils/pdfunite.cc
++++ b/utils/pdfunite.cc
+@@ -141,7 +141,6 @@
+ // to the file specified by argument argc-1.
+ ///////////////////////////////////////////////////////////////////////////
+ {
+-    int objectsCount = 0;
+     unsigned int numOffset = 0;
+     std::vector<Object> pages;
+     std::vector<unsigned int> offsets;
+@@ -360,7 +359,7 @@
+                 }
+             }
+         }
+-        objectsCount += docs[i]->writePageObjects(outStr, yRef, numOffset, true);
++        docs[i]->writePageObjects(outStr, yRef, numOffset, true);
+         numOffset = yRef->getNumObjects() + 1;
+     }
+ 
+@@ -395,7 +394,6 @@
+         PDFDoc::writeObject(&names, outStr, yRef, 0, nullptr, cryptRC4, 0, 0, 0);
+     }
+     outStr->printf(">>\nendobj\n");
+-    objectsCount++;
+ 
+     yRef->add(rootNum + 1, 0, outStr->getPos(), true);
+     outStr->printf("%d 0 obj\n", rootNum + 1);
+@@ -404,7 +402,6 @@
+         outStr->printf(" %zd 0 R", rootNum + j + 2);
+     }
+     outStr->printf(" ] /Count %zd >>\nendobj\n", pages.size());
+-    objectsCount++;
+ 
+     for (size_t i = 0; i < pages.size(); i++) {
+         yRef->add(rootNum + i + 2, 0, outStr->getPos(), true);
+@@ -425,13 +422,12 @@
+             }
+         }
+         outStr->printf(" >>\nendobj\n");
+-        objectsCount++;
+     }
+     Goffset uxrefOffset = outStr->getPos();
+     Ref ref;
+     ref.num = rootNum;
+     ref.gen = 0;
+-    Object trailerDict = PDFDoc::createTrailerDict(objectsCount, false, 0, &ref, yRef, fileName, outStr->getPos());
++    Object trailerDict = PDFDoc::createTrailerDict(yRef->getNumObjects(), false, 0, &ref, yRef, fileName, outStr->getPos());
+     PDFDoc::writeXRefTableTrailer(std::move(trailerDict), yRef, true, // write all entries according to ISO 32000-1, 7.5.4 Cross-Reference Table: "For a file that has never been incrementally updated, the cross-reference section shall
+                                                                       // contain only one subsection, whose object numbering begins at 0."
+                                   uxrefOffset, outStr, yRef);

@@ -56,6 +56,34 @@ test('Poppler extracts text, renders pixels, and joins and separates pages', asy
   } finally { await fs.destroy(); }
 });
 
+test('pdfunite trailer size covers free slots in the cross-reference table', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    for (const inputs of [['/input.pdf'], ['/input.pdf', '/input.pdf']]) {
+      const result = await run(createPopplerCommand('pdfunite'), [...inputs, '/joined.pdf'], fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = Buffer.from(await readFuseFile(fs, '/joined.pdf')).toString('latin1');
+      const xrefOffset = Number(pdf.slice(pdf.lastIndexOf('startxref') + 'startxref'.length).trim().split('\n')[0]);
+      const xrefLines = pdf.slice(xrefOffset).split('\n').map(line => line.trim());
+      assert.equal(xrefLines[0], 'xref');
+      const [first, count] = xrefLines[1]!.trim().split(' ').map(Number);
+      assert.equal(first, 0);
+      assert.ok(count! > 0);
+      const entries = xrefLines.slice(2, 2 + count!);
+      assert.equal(entries.length, count);
+      assert.ok(entries.slice(1).some(line => line.trim().endsWith('f')), 'fixture must leave unused object numbers');
+      assert.ok(entries.at(-1)?.trim().endsWith('n'), 'last entry must describe the highest used object');
+      const trailer = pdf.slice(pdf.lastIndexOf('trailer'));
+      const size = Number(trailer.split('/Size ')[1]?.split(' ')[0]);
+      assert.equal(size, count, 'Size must include free slots, not just objects written');
+      const text = await run(createPopplerCommand('pdftotext'), ['/joined.pdf', '-'], fs);
+      assert.equal(text.exitCode, 0, text.stderr);
+      assert.equal(text.stdout.split('Hello Wasm').length - 1, inputs.length);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test('the remaining Poppler utilities expose their upstream entrypoints', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

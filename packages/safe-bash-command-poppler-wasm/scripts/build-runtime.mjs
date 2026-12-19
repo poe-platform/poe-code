@@ -87,6 +87,7 @@ run('make', ['install', 'prefix=' + assets], join(root, 'poppler-data-0.4.12'));
 const directory = join(root, 'poppler-26.12.0'), compiled = join(root, 'poppler-build');
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/font-directory.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/complete-array.patch')]);
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pdfunite-size.patch')]);
 const names = ['pdftotext', 'pdftoppm', 'pdftocairo', 'pdfinfo', 'pdfunite', 'pdfseparate', 'pdfimages', 'pdftohtml', 'pdftops', 'pdfdetach', 'pdfattach', 'pdffonts'];
 // Link the upstream CLI entrypoints together so fonts, character maps and the
 // PDF engine are packaged once. Each invocation still gets its own worker.

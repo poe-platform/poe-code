@@ -52,7 +52,7 @@ import { createUnaliasCommand } from "safe-bash-command-unalias";
 import { expandTildes, resolveTildePrefix } from "./tilde-expansion.js";
 import { evaluatePositionalArithmetic } from "./arithmetic-parameters.js";
 import { compilePattern, compilePatternBoundaries, matchesPattern, patternText } from "./pattern.js";
-import { nextCodePointOffset, scanString, stringCheckpoint } from "./string-operations.js";
+import { nextCodePointOffset, previousCodePointOffset, scanString, stringCheckpoint } from "./string-operations.js";
 import { selectMenu } from "./select-menu.js";
 import type { StringWork } from "./string-operations.js";
 import { byteLocale } from "./locale.js";
@@ -12381,6 +12381,18 @@ export class Runtime {
     if (typeof value === "string" && !byteCount) {
       const text = value;
       let offset = offsetExpression.value;
+      if (offset < 0n && !expression.length) {
+        let start = text.length;
+        while (offset < 0n && start > 0) {
+          const pending = stringCheckpoint(work);
+          if (pending) await pending;
+          start = previousCodePointOffset(text, start);
+          offset++;
+        }
+        if (offset < 0n) return undefined;
+        scratch.reserve((text.length - start) * 2, 0);
+        return text.slice(start);
+      }
       let size: bigint | undefined;
       if (offset < 0n) {
         size = BigInt((await scanString(text, work)).count);
@@ -12405,7 +12417,8 @@ export class Runtime {
       if (finish > start.end) scratch.reserve((finish - start.end) * 2, 0);
       return text.slice(start.end, finish);
     }
-    const bytes = shellValueBytes(value, scratch);
+    const bytes = (typeof value === "string" ? stateMonitor(state)?.values.encodedBytes(value) : undefined)
+      ?? shellValueBytes(value, scratch);
     let count = bytes.byteLength;
     if (!byteCount) {
       count = 0;

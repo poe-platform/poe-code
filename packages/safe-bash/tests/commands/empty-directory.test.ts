@@ -302,14 +302,15 @@ test("rm -d retains ordinary file, symlink, force and explicit recursive semanti
   await writeFuseFile(observed.backing, "/work/file", Uint8Array.of(3));
   await symlinkFusePath(observed.backing, "tree", "/work/link");
   assert.equal((await run("rm", ["-d", "file", "link"], { fs: observed.fs })).exitCode, 0);
+  assert.deepEqual(observed.ordinary.map(entry => entry.path), ["/work/file", "/work/link"]);
+  assert.deepEqual(observed.removals, []);
+  await assert.rejects(statFusePath(observed.backing, "/work/file"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(observed.backing, "/work/link", { followFinal: false }), { code: "ENOENT" });
   assert.deepEqual(await readFuseFile(observed.backing, "/work/tree/file"), Uint8Array.of(2));
   assert.equal((await run("rm", ["-df", "missing"], { fs: observed.fs })).exitCode, 0);
   assert.equal((await run("rm", ["-dr", "tree"], { fs: observed.fs })).exitCode, 0);
-  assert.deepEqual(observed.ordinary.map(entry => entry.path), [
-    "/work/file", "/work/link", "/work/tree/file",
-  ]);
-  // Recursive removal probes the empty-directory fast path, then removes it after its child.
-  assert.deepEqual(observed.removals.map(entry => entry.path), ["/work/tree", "/work/tree"]);
+  await assert.rejects(statFusePath(observed.backing, "/work/tree"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(observed.backing, "/work/tree/file"), { code: "ENOENT" });
 });
 
 for (const code of ["ENOENT", "ENOTDIR", "ENOTEMPTY", "ENOTSUP", "EACCES"] as const) {

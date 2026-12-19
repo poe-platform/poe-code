@@ -3020,7 +3020,7 @@ export function movAst(): MediaAstPlugin {
       return parseMp4(bytes, options);
     },
     serialize(doc, options) {
-      return serializeMp4(doc, { ...options, format: "mov", majorBrand: "qt  ", compatibleBrands: ["qt  "] });
+      return serializeMp4(doc, { ...options, format: "mov", compatibleBrands: ["qt  "] });
     },
     probe(bytes, options) {
       return probeMp4(bytes, options);

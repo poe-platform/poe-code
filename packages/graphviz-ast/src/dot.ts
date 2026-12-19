@@ -67,7 +67,10 @@ interface Token {
   kind: "id" | "html" | "quoted" | "symbol" | "eof";
   offset: number;
 }
-const labelAttributes = new Set(["label", "xlabel", "headlabel", "taillabel"]);
+const escapedAttributes = new Set([
+  "label", "xlabel", "headlabel", "taillabel",
+  "tooltip", "headtooltip", "tailtooltip", "labeltooltip", "edgetooltip"
+]);
 const reserved = new Set(["graph", "node", "edge", "subgraph", "strict", "digraph"]);
 const compass = new Set(["n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"]);
 const whitespace = (c: string) => c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f";
@@ -250,7 +253,7 @@ export function* parseDotGraphs(source: string, options: { checkBudget?: () => v
   };
   const attribute = (result: Attributes, key: Token) => {
     expect("=");
-    result[key.value] = retain(result, key.value, id(labelAttributes.has(key.value)));
+    result[key.value] = retain(result, key.value, id(escapedAttributes.has(key.value)));
     if (key.kind === "html") (result[htmlKeys] ??= Object.create(null))[key.value] = key.value;
     else if (result[htmlKeys]) {
       delete result[htmlKeys][key.value];
@@ -400,7 +403,7 @@ export function serializeDot(graph: DotGraph, maxOutputBytes = 16 * 1024 * 1024,
       if (i) write(", ");
       write(key, values[htmlKeys]?.[key] !== key);
       write("=");
-      write(value, !isHtmlId(values, key, value), labelAttributes.has(key));
+      write(value, !isHtmlId(values, key, value), escapedAttributes.has(key));
     });
     write("]");
   };

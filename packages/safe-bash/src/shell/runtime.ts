@@ -13291,9 +13291,10 @@ export class Runtime {
       for (const entry of word.parts) {
         this.signal.throwIfAborted();
         const text = entry.kind === "text" ? entry.value : await this.part(entry, state, operandIO);
-        bytes += shellValueByteLength(text);
+        const fragmentBytes = shellValueByteLength(text);
+        bytes += fragmentBytes;
         if (bytes > limit) this.budget.fail("maxExpansionBytes");
-        owner?.reserve({ metadata: 32, payload: bytes, work: text.length + 4 });
+        owner?.reserve({ metadata: 32, payload: fragmentBytes, work: text.length + 4 });
         const pending = stringCheckpoint(work, text.length + 1);
         if (pending) await pending;
         const next = scratch.reserve((source.length + text.length) * 2, 0);

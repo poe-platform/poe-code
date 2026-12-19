@@ -31,7 +31,12 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   const packed422 = pixelFormat === "yuyv422" || pixelFormat === "uyvy422";
   const semiplanar = pixelFormat === "nv12" || pixelFormat === "nv21";
   const yuv = packed422 || yuva || yuv10 || yuv16 || semiplanar || pixelFormat === "yuv420p" || pixelFormat === "yuv422p" || pixelFormat === "yuv444p";
-  const rgb16Format = pixelFormat === "rgb48be" ? 34 : pixelFormat === "rgb48le" ? 35
+  const gbrDepth = pixelFormat === "gbrp9le" || pixelFormat === "gbrp9be" ? 9
+    : pixelFormat === "gbrp10le" || pixelFormat === "gbrp10be" ? 10
+    : pixelFormat === "gbrp12le" || pixelFormat === "gbrp12be" ? 12
+    : pixelFormat === "gbrp14le" || pixelFormat === "gbrp14be" ? 14
+    : pixelFormat === "gbrp16le" || pixelFormat === "gbrp16be" ? 16 : 0;
+  const rgb16Format = gbrDepth ? 35 : pixelFormat === "rgb48be" ? 34 : pixelFormat === "rgb48le" ? 35
     : pixelFormat === "rgba64be" ? 104 : pixelFormat === "rgba64le" ? 105 : undefined;
   const rgb16 = rgb16Format !== undefined;
   // AVPixelFormat IDs from the bundled FFmpeg; float gray uses limited-range luma.
@@ -87,6 +92,23 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       }
       data = planar;
     }
+    if (gbrDepth) {
+      budget.allocateMemory(frameBytes);
+      const input = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      data = new Uint8Array(frameBytes);
+      const output = new DataView(data.buffer);
+      for (let pixel = 0; pixel < ySize; pixel++) {
+        budget.checkCpu();
+        for (let channel = 0; channel < 3; channel++) {
+          const value = input.getUint16(((channel + 2) % 3 * ySize + pixel) * 2, pixelFormat!.endsWith("le"));
+          // FFmpeg 7 swscale expands planar RGB words by repeating their high bits.
+          output.setUint16((pixel * 3 + channel) * 2,
+            (value << (16 - gbrDepth)) | (value >> ((gbrDepth - 8) * 2)), true);
+        }
+      }
+      // The scaler copies the input and RGBA output into padded WASM buffers.
+      budget.allocateMemory(frameBytes + ySize * 4 + 128);
+    }
     if (gray10) {
       budget.allocateMemory(frameBytes);
       const input = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -107,6 +129,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       ? yuv420pToRgba(data.subarray(0, ySize), data.subarray(ySize, ySize + chromaSize), data.subarray(ySize + chromaSize, ySize + chromaSize * 2), width, height,
         pixelFormat === "yuv444p" ? 0 : 1, (yuva || pixelFormat === "yuv420p" || semiplanar) ? 1 : 0)
       : pixelFormat === "rgba" ? new Uint8Array(data) : new Uint8Array(width * height * 4);
+    if (gbrDepth) budget.releaseMemory(frameBytes + ySize * 4 + 128);
     if (yuva) {
       for (let pixel = 0; pixel < ySize; pixel++) {
         if (pixel % 4096 === 0) budget.checkCpu();

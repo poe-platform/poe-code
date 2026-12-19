@@ -204,8 +204,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           const read = yield { offset, length: Math.min(16384, end - offset) };
           history += decoder.decode(read.bytes, { stream: true });
         }
-        history = (history + decoder.decode()).split("\0")[0]!;
-        if (history) custom.coding_history = history;
+        custom.coding_history = (history + decoder.decode()).split("\0")[0]!;
       }
       header.metadata = {
         ...header.metadata,

@@ -36,6 +36,8 @@ export function createXfadeTransition(option: string, expression?: string) {
     throw new Error(`Unsupported xfade transition: ${option}`);
   }
   if (transition === "custom" && !expression) throw new Error("xfade: custom transition requires expr");
+  const wind = transition.endsWith("wind");
+  const f = Math.fround;
   const registers = new Float64Array(10);
   const randomStates: BigUint64Array[] = [];
   return async (a: MediaVideoFrame, b: MediaVideoFrame, p: number, budget: MediaBudgetTracker, signal?: AbortSignal): Promise<Uint8Array> => {
@@ -178,15 +180,18 @@ export function createXfadeTransition(option: string, expression?: string) {
           }
           case "hlwind": case "hrwind": case "vuwind": case "vdwind": {
             const horizontal = transition[0] === "h";
-            let position = horizontal ? x / w : y / h;
-            if (transition[1] === "l" || transition[1] === "u") position = 1 - position;
-            weight = 1 - smoothstep(0, -0.2, position * 0.8 + 0.2 * random(horizontal ? 0 : x, horizontal ? y : 0) - (1 - p) * 1.2);
+            let position = f(horizontal ? x / w : y / h);
+            if (transition[1] === "l" || transition[1] === "u") position = f(1 - position);
+            // Keep upstream's float32 mask, smoothstep and original B/A mix order.
+            const mask = f(f(f(position * f(0.8)) + f(f(0.2) * random(horizontal ? 0 : x, horizontal ? y : 0))) - f(f(1 - p) * f(1.2)));
+            const t = Math.max(0, Math.min(1, f(mask / f(-0.2))));
+            weight = f(f(t * t) * f(3 - f(2 * t)));
             break;
           }
         }
         for (let c = 0; c < 4; c++) {
           const av = a.data[sourceA + c]!, bv = b.data[sourceB + c]!;
-          let value = mix(av, bv, weight);
+          let value = wind ? f(f(bv * weight) + f(av * f(1 - weight))) : mix(av, bv, weight);
           if (background !== undefined) value = c === 3 ? 255 : background;
           if (transition === "fadeblack" || transition === "fadewhite" || transition === "fadegrays") {
             const grayA = Math.trunc((a.data[index]! + a.data[index + 1]! + a.data[index + 2]!) / 3);

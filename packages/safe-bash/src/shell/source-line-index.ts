@@ -5,6 +5,7 @@ export class SourceLineIndex {
   #scanned = 0;
   #newlines: number[] | undefined;
   #hasBrace: boolean | undefined;
+  #hasNewline: boolean | undefined;
 
   constructor(source: string, readonly budget: ParseBudget) { this.#source = source; }
 
@@ -12,8 +13,11 @@ export class SourceLineIndex {
 
   get hasBrace(): boolean { return this.#hasBrace ??= this.#source.includes("{"); }
 
+  get hasNewline(): boolean { return this.#hasNewline ??= this.#source.includes("\n"); }
+
   append(source: string): void {
     if (this.#hasBrace === false) this.#hasBrace = source.includes("{");
+    if (this.#hasNewline === false) this.#hasNewline = source.includes("\n");
     this.#source += source;
   }
 

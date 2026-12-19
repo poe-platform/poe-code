@@ -407,9 +407,9 @@ class Lexer {
     if (depth > this.budget.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.maxSyntaxDepth}`, 0);
     // Partial input can acquire braces and newlines on the next read. Keep
     // spelling provenance from the start and avoid rescanning its whole prefix.
-    // Nested slices share line positions, but have their own brace presence.
+    // Nested slices share line positions, but have their own brace/newline presence.
     this.hasBrace = partial || (lineIndex?.source === source ? lineIndex.hasBrace : source.includes("{"));
-    this.singleLine = !partial && !source.includes("\n");
+    this.singleLine = !partial && !(lineIndex?.source === source ? lineIndex.hasNewline : source.includes("\n"));
   }
 
   lineAt(position: number): number {

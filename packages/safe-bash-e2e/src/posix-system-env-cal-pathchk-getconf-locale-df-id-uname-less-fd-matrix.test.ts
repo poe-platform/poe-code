@@ -87,7 +87,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
       );
 
       const rErr = await h.exec("getconf NAME_MAX /workspace/missing_dir");
-      assert.equal(rErr.exitCode, 1);
+      assert.equal(rErr.exitCode, 3);
       assert.match(rErr.stderr, /No such file or directory/);
     });
   });

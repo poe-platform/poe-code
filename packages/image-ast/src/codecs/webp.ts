@@ -1,3 +1,4 @@
+import { losslessAnalysis, losslessTokens } from "./webp-lossless.js";
 import { decode as decodeLossyWebp } from "@stacksjs/ts-webp";
 import { assembleLossyWebp, encodeLossyWebp } from "./webp-lossy.js";
 import { webpFrameSteps } from "./webp-frame.js";
@@ -18,7 +19,7 @@ export function readWebpMetadata(bytes:Uint8Array):ImageMetadata {
 export function createWebpEncoder(
   img: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "icc" | "xmp" | "exif" | "resolution">,
   hasAlpha: boolean,
-  options?: {
+  options: {
     readonly pageHeight?: number;
     readonly delay?: number | readonly number[];
     readonly loop?: number;
@@ -32,7 +33,8 @@ export function createWebpEncoder(
     readonly synthesizeExif?: boolean;
     readonly density?: number;
     readonly orientation?: number;
-  }
+  } | undefined,
+  analysis: ReturnType<ReturnType<typeof losslessAnalysis>["finish"]>
 ) {
   const { width, height } = img;
   const numPixels = width * height;
@@ -66,51 +68,9 @@ export function createWebpEncoder(
       bitPos++;
     }
   };
-  const rev8 = new Uint8Array(256);
-  for (let i = 0; i < 256; i++) {
-    let r = 0;
-    for (let b = 0; b < 8; b++) {
-      r = (r << 1) | ((i >>> b) & 1);
-    }
-    rev8[i] = r;
-  }
-
-  // transform_present = 0, color_cache_info = 0, meta_prefix = 0
-  writeBits(0, 3);
-
-  // Write a canonical flat 8-bit prefix tree for symbols 0..255 (with symbols >= 256 having length 0)
-  const writeFlat8BitTree = (alphabetSize: number) => {
-    writeBits(0, 1); // normal prefix code (not simple)
-    // kCodeLengthCodeOrder = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    // Index 2 is length-symbol 0; Index 11 is length-symbol 8.
-    // num_code_lengths = 12 -> write (12 - 4) = 8 in 4 bits
-    writeBits(8, 4);
-    for (let i = 0; i < 12; i++) {
-      const len = i === 2 || i === 11 ? 1 : 0;
-      writeBits(len, 3);
-    }
-    // use_max_symbol = 0
-    writeBits(0, 1);
-    // In canonical Huffman for {symbol 0: len 1, symbol 8: len 1}:
-    // symbol 0 gets code 0 (1 bit), symbol 8 gets code 1 (1 bit)
-    for (let s = 0; s < alphabetSize; s++) {
-      writeBits(s < 256 ? 1 : 0, 1);
-    }
-  };
-
-  // Green (280), Red (256), Blue (256), Alpha (256)
-  writeFlat8BitTree(280);
-  writeFlat8BitTree(256);
-  writeFlat8BitTree(256);
-  writeFlat8BitTree(256);
-  // Distance (40): simple prefix code with 1 symbol (0)
-  writeBits(1, 1); // simple_code = 1
-  writeBits(0, 1); // num_symbols - 1 = 0
-  writeBits(0, 1); // is_first_8bits = 0 (1-bit symbol)
-  writeBits(0, 1); // symbol0 = 0
-
-  const headerBits = bitPos,
-    vp8lChunkLen = Math.ceil((headerBits + numPixels * 32) / 8),
+  analysis.header(writeBits);
+  const tokenize = losslessTokens(width, options?.effort ?? 4, options?.webpExact !== false);
+  const vp8lChunkLen = analysis.length,
     vp8lPaddedLen = vp8lChunkLen + (vp8lChunkLen & 1);
   const effDensity = options?.density ?? img.density,
     effOrientation = options?.orientation ?? img.orientation;
@@ -174,18 +134,11 @@ export function createWebpEncoder(
       if (
         finished ||
         data.length % 4 !== 0 ||
-        data.length > 4092 ||
+        data.length > 2044 ||
         written + data.length / 4 > numPixels
       )
         throw new RangeError("Invalid WebP pixel chunk");
-      for (let i = 0; i < data.length; i += 4) {
-        // Non-exact lossless output may discard RGB only at zero alpha.
-        const clear = options?.webpExact === false && hasAlpha && data[i + 3] === 0;
-        writeBits(rev8[clear ? 0 : data[i + 1]!]!, 8);
-        writeBits(rev8[clear ? 0 : data[i]!]!, 8);
-        writeBits(rev8[clear ? 0 : data[i + 2]!]!, 8);
-        writeBits(rev8[hasAlpha ? data[i + 3]! : 255]!, 8);
-      }
+      analysis.tokens(data, tokenize, writeBits);
       written += data.length / 4;
       return drain();
     },
@@ -215,7 +168,8 @@ export function createWebpEncoder(
 export function createWebpAnimation(
   image: Pick<RgbaImage, "width" | "height" | "pageHeight" | "loop" | "density" | "orientation" | "icc" | "xmp" | "exif" | "resolution">,
   hasAlpha: boolean,
-  options?: Parameters<typeof createWebpEncoder>[2]
+  options: Parameters<typeof createWebpEncoder>[2],
+  frameBytes: number
 ) {
   const height = options?.pageHeight ?? image.pageHeight ?? image.height;
   if (!Number.isSafeInteger(height) || height <= 0 || image.height % height !== 0)
@@ -224,8 +178,7 @@ export function createWebpAnimation(
   if (pages === 1) return undefined;
   if ((options?.loop ?? image.loop ?? 0) < 0) throw new RangeError("Invalid WebP loop count");
   const frameImage = { width: image.width, height, density: 72, orientation: 1 };
-  const sample = createWebpEncoder(frameImage, hasAlpha);
-  const frameSize = new DataView(sample.header.buffer).getUint32(4, true) - 4;
+
   const density = options?.density ?? image.density ?? 72;
   const orientation = options?.orientation ?? image.orientation ?? 1;
   const exif = image.exif !== undefined || (options?.synthesizeExif !== false && (density !== 72 || orientation !== 1))
@@ -244,7 +197,7 @@ export function createWebpAnimation(
     tail.set(image.xmp, exifLength + 8);
   }
   const iccLength = image.icc ? 8 + image.icc.length + (image.icc.length & 1) : 0;
-  const size = 44 + iccLength + pages * (24 + frameSize) + tail.length;
+  const size = 44 + iccLength + pages * 24 + frameBytes + tail.length;
   if (!Number.isSafeInteger(size) || size - 8 > 0xffffffff)
     throw new RangeError("WebP exceeds RIFF size range");
   const header = new Uint8Array(44 + iccLength), view = new DataView(header.buffer);
@@ -262,10 +215,11 @@ export function createWebpAnimation(
   view.setUint16(42 + iccLength, Math.min(65535, options?.loop ?? image.loop ?? 0), true);
   return {
     header, tail, height, pages,
-    frame(delay: number) {
+    frame(delay: number, analysis: Parameters<typeof createWebpEncoder>[3]) {
       if (!Number.isInteger(delay) || delay < 0 || delay > 0xffffff)
         throw new RangeError("Invalid WebP frame duration");
-      const encoder = createWebpEncoder(frameImage, hasAlpha, options?.webpExact === undefined ? {} : { webpExact: options.webpExact });
+      const encoder = createWebpEncoder(frameImage, hasAlpha, { effort: options?.effort ?? 4, webpExact: options?.webpExact !== false }, analysis);
+      const frameSize = 8 + analysis.length + (analysis.length & 1);
       const prefix = new Uint8Array(24 + encoder.header.length - 12);
       prefix.set([65, 78, 77, 70]);
       new DataView(prefix.buffer).setUint32(4, 16 + frameSize, true);
@@ -300,15 +254,33 @@ export function encodeWebpImage(
       hasAlpha = true;
       break;
     }
-  const animation = createWebpAnimation(img, hasAlpha, options);
+  const height = options?.pageHeight ?? img.pageHeight ?? img.height;
+  if (!Number.isInteger(height) || height <= 0 || height > 16384 || img.height % height !== 0)
+    throw new RangeError("Invalid WebP page height");
+  if (!Number.isInteger(img.width) || img.width <= 0 || img.width > 16384)
+    throw new RangeError("Invalid WebP dimensions");
+  const frameLength = img.width * height * 4;
+  const analyze = (frame: number) => {
+    const analysis = losslessAnalysis(img.width, options?.effort ?? 4, options?.webpExact !== false);
+    for (let at = 0; at < frameLength; at += 2044)
+      analysis.pixels(data.subarray(frame * frameLength + at, frame * frameLength + Math.min(at + 2044, frameLength)));
+    return analysis.finish();
+  };
+  const first = analyze(0), pages = img.height / height;
+  let frameBytes = 8 + first.length + (first.length & 1);
+  for (let frame = 1; frame < pages; frame++) {
+    const size = analyze(frame).length;
+    frameBytes += 8 + size + (size & 1);
+  }
+  const animation = createWebpAnimation(img, hasAlpha, options, frameBytes);
   const parts: Uint8Array[] = animation ? [animation.header] : [];
-  const frameLength = img.width * (animation?.height ?? img.height) * 4;
-  for (let frame = 0; frame < (animation?.pages ?? 1); frame++) {
+  for (let frame = 0; frame < pages; frame++) {
     const delay = typeof options?.delay === "number" ? options.delay : (options?.delay ?? img.delay)?.[frame] ?? 0;
-    const encoder = animation ? animation.frame(delay) : createWebpEncoder(img, hasAlpha, options);
+    const analysis = frame === 0 ? first : analyze(frame);
+    const encoder = animation ? animation.frame(delay, analysis) : createWebpEncoder(img, hasAlpha, options, analysis);
     parts.push(encoder.header);
-    for (let at = 0; at < frameLength; at += 4092)
-      parts.push(encoder.pixels(data.subarray(frame * frameLength + at, frame * frameLength + Math.min(at + 4092, frameLength))));
+    for (let at = 0; at < frameLength; at += 2044)
+      parts.push(encoder.pixels(data.subarray(frame * frameLength + at, frame * frameLength + Math.min(at + 2044, frameLength))));
     parts.push(encoder.finish());
   }
   if (animation) parts.push(animation.tail);

@@ -1,3 +1,4 @@
+import { losslessAnalysis } from "./webp-lossless.js";
 import { assembleLossyWebp, encodeLossyWebp } from "./webp-lossy.js";
 import type { StoredRgbaImage, ImageByteStorage } from "./png-storage.js";
 import { Pixels } from "../ops/storage-raster.js";
@@ -75,19 +76,39 @@ export async function* encodeWebpFromStorage(
       }
     if (at % 65536 === 0) await defaultRuntime.yieldTurn(signal);
   }
-  const animation = createWebpAnimation(image, hasAlpha, options);
+  const height = options?.pageHeight ?? image.pageHeight ?? image.height;
+  if (!Number.isInteger(height) || height <= 0 || height > 16384 || image.height % height !== 0)
+    throw new RangeError("Invalid WebP page height");
+  const frameLength = image.width * height * 4;
+  const analyze = async (frame: number) => {
+    const analysis = losslessAnalysis(image.width, options?.effort ?? 4, options?.webpExact !== false);
+    for (let at = 0; at < frameLength; at += 2044) {
+      const bytes = await read(frame * frameLength + at, Math.min(2044, frameLength - at));
+      signal.throwIfAborted();
+      analysis.pixels(bytes);
+      if (at % (2044 * 16) === 0) await defaultRuntime.yieldTurn(signal);
+    }
+    return analysis.finish();
+  };
+  const first = await analyze(0), pages = image.height / height;
+  let frameBytes = 8 + first.length + (first.length & 1);
+  for (let frame = 1; frame < pages; frame++) {
+    const size = (await analyze(frame)).length;
+    frameBytes += 8 + size + (size & 1);
+  }
+  const animation = createWebpAnimation(image, hasAlpha, options, frameBytes);
   if (animation) yield animation.header;
-  const frameLength = image.width * (animation?.height ?? image.height) * 4;
-  for (let frame = 0; frame < (animation?.pages ?? 1); frame++) {
+  for (let frame = 0; frame < pages; frame++) {
     const delay = typeof options?.delay === "number" ? options.delay : options?.delay?.[frame] ?? await image.storedDelay?.at(frame, { signal }) ?? image.delay?.[frame] ?? 0;
-    const encoder = animation ? animation.frame(delay) : createWebpEncoder(image, hasAlpha, options);
+    const analysis = frame === 0 ? first : await analyze(frame);
+    const encoder = animation ? animation.frame(delay, analysis) : createWebpEncoder(image, hasAlpha, options, analysis);
     signal.throwIfAborted();
     yield encoder.header;
-    for (let at = 0; at < frameLength; at += 4092) {
-      const bytes = await read(frame * frameLength + at, Math.min(4092, frameLength - at));
+    for (let at = 0; at < frameLength; at += 2044) {
+      const bytes = await read(frame * frameLength + at, Math.min(2044, frameLength - at));
       signal.throwIfAborted();
       yield encoder.pixels(bytes);
-      if (at % (4092 * 16) === 0) await defaultRuntime.yieldTurn(signal);
+      if (at % (2044 * 16) === 0) await defaultRuntime.yieldTurn(signal);
     }
     signal.throwIfAborted();
     yield encoder.finish();

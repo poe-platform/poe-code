@@ -12078,8 +12078,13 @@ export class Runtime {
       if (state.variables.TMPDIR) {
         const requestedDirectory = pathOf(state, state.variables.TMPDIR);
         const directoryPath = requestedDirectory === "/" ? "/tmp" : requestedDirectory;
-        await mkdirFusePath(storage, directoryPath, { recursive: true, signal: this.signal });
-        directory = await resolveFusePath(storage, directoryPath, { signal: this.signal });
+        try { directory = await resolveFusePath(storage, directoryPath, { signal: this.signal }); }
+        catch (error) {
+          if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+          await mkdirFusePath(storage, directoryPath, { recursive: true, signal: this.signal });
+          directory = await resolveFusePath(storage, directoryPath, { signal: this.signal });
+        }
+        if (directory.attr.type !== "directory") throw new FsError("EEXIST");
       } else {
         try { directory = await resolveFusePath(storage, "/tmp", { signal: this.signal }); }
         catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }

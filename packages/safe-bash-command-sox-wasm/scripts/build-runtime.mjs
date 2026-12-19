@@ -28,6 +28,7 @@ run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disab
 run('make', ['-j4'], flac); run('make', ['install'], flac);
 const directory = join(root, 'sox-14.4.2');
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/stdio.patch')]);
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/processing-errors.patch')]);
 env.ac_cv_func_popen = 'no';
 run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-openmp', '--without-libltdl', '--without-magic', '--with-png', '--without-ladspa',

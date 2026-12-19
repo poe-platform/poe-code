@@ -1,0 +1,32 @@
+--- a/src/sox.c
++++ b/src/sox.c
+@@ -204,6 +204,7 @@
+ static sox_bool user_skip = sox_false;
+ static sox_bool user_restart_eff = sox_false;
+ static int success = 0;
++static int processing_failure = 0;
+ static int cleanup_called = 0;
+ static sox_sample_t omax[2], omin[2];
+ 
+@@ -2834,6 +2835,8 @@
+ static void output_message(unsigned level, const char *filename, const char *fmt, va_list ap)
+ {
+   char const * const str[] = {"FAIL", "WARN", "INFO", "DBUG"};
++  if (level == 1)
++    processing_failure = 1;
+   if (sox_globals.verbosity >= level) {
+     char base_name[128];
+     sox_basename(base_name, sizeof(base_name), filename);
+@@ -3045,9 +3048,9 @@
+       fprintf(stderr, "Done.\n");
+   }
+ 
+-  success = 1; /* Signal success to cleanup so the output file isn't removed. */
++  success = !processing_failure; /* Keep output only when processing succeeded. */
+ 
+   cleanup();
+ 
+-  return 0;
+-}
++  return processing_failure ? 2 : 0;
++}

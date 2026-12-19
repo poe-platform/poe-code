@@ -152,12 +152,17 @@ export function rawAudioAsts(): MediaAstPlugin[] {
     detect: () => false,
     parse(bytes, options) { return parseRawAudio(bytes, format, options); },
     probe(bytes, options = {}) {
-      const result = buildProbeResultFromDoc(parseRawAudio(bytes, format, options), bytes.length, options.filename, { ...options, formatName: format, formatLongName });
+      const doc = parseRawAudio(bytes, format, { ...options, decodeAudio: options.decodeAudio ?? options.showFrames === true });
+      const result = buildProbeResultFromDoc(doc, bytes.length, options.filename, { ...options, formatName: format, formatLongName });
+      // FFmpeg estimates the format bitrate using duration in whole microseconds.
+      const durationMicroseconds = Math.round(Number(result.format.duration) * 1000000);
       // Buffered pipe bytes do not provide a seekable size for duration estimation.
       return { ...result,
         format: options.seekable === false
           ? { ...result.format, size: undefined, duration: undefined, bit_rate: result.streams[0]!.bit_rate }
-          : result.format,
+          : durationMicroseconds > 0
+            ? { ...result.format, bit_rate: String(Math.trunc(bytes.length * 8000000 / durationMicroseconds)) }
+            : result.format,
         streams: result.streams.map(stream => ({ ...stream,
           ...(options.seekable === false ? { duration_ts: undefined, duration: undefined } : {}),
           bits_per_raw_sample: stream.sample_fmt === "s32" ? String(stream.bits_per_sample) : undefined

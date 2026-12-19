@@ -14,7 +14,7 @@ for (const seekable of [false, true]) {
     assert.equal(probe.format.duration, seekable ? "0.093265" : undefined);
     assert.equal(probe.streams[0]!.duration_ts, seekable ? 4113 : undefined);
     assert.equal(probe.streams[0]!.duration, seekable ? "0.093265" : undefined);
-    assert.equal(probe.format.bit_rate, "705600");
+    assert.equal(probe.format.bit_rate, seekable ? "705602" : "705600");
     assert.equal(probe.streams[0]!.bit_rate, "705600");
     assert.equal(probe.streams[0]!.nb_read_packets, "2");
     assert.equal(probe.streams[0]!.nb_read_frames, "2");

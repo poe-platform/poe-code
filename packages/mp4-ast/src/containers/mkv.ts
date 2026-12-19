@@ -1,3 +1,4 @@
+import { opusPacketDuration } from "../opus.js";
 import { h264UnregisteredSei } from '../h264-sei.js';
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
@@ -1513,13 +1514,27 @@ export function probeMkv(
   const frameTracks = probe.frames && doc.tracks.map(track => {
     const desc = track.codecDescriptions[0];
     const avcC = track.type === "video" && desc?.codecName === "h264" ? desc.avcC : undefined;
-    return { samples: track.samples.values(), codec: desc?.codecName, avcC,
+    const head = desc?.codecName === "opus" ? desc.extraData : undefined;
+    const skipSamples = head && head.length >= 12
+      ? new DataView(head.buffer, head.byteOffset, head.byteLength).getUint16(10, true) : 0;
+    return { samples: track.samples.values(), codec: desc?.codecName, avcC, skipSamples, decodedFrames: 0,
       sps: avcC?.sps[0] ? parseH264Sps(avcC.sps[0]) : undefined };
   });
-  const frames = probe.frames?.map(frame => {
+  const frames = probe.frames?.flatMap((frame): MediaProbeFrame | MediaProbeFrame[] => {
     budget.checkCpu();
     const state = frameTracks![frame.stream_index]!;
     const sample = state.samples.next().value;
+    if (sample && state.codec === "opus" && frame.media_type === "audio") {
+      const duration = opusPacketDuration(sample.data);
+      const skip = Math.min(duration, state.skipSamples);
+      state.skipSamples -= skip;
+      // DiscardPadding is nanoseconds, independent of the Matroska tick scale.
+      const padding = Math.max(0, Math.round((sample.discardPaddingNs ?? 0) * 48000 / 1e9));
+      const count = Math.max(0, duration - skip - padding);
+      if (!count) return [];
+      state.decodedFrames++;
+      return { ...frame, nb_samples: count };
+    }
     if (frame.media_type !== "video") return frame;
     const sideData = sample && state.avcC
       ? h264UnregisteredSei(sample.data, state.avcC.lengthSizeMinusOne + 1, budget) : undefined;
@@ -1549,6 +1564,9 @@ export function probeMkv(
   }
   const streams = [...probe.streams.map((stream, index) => {
     const desc = doc.tracks[index]?.codecDescriptions[0];
+    if (desc?.codecName === "opus" && frameTracks) {
+      stream = { ...stream, nb_read_frames: String(frameTracks[index]!.decodedFrames) };
+    }
     const mode = desc?.stereoMode;
     const stereo = mode === undefined ? undefined : STEREO_MODES[mode];
     if (stream.codec_type !== "video") return stream;

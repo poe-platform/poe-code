@@ -1,6 +1,6 @@
 import { readOgg, oggCrc, normalizeVorbisCommentKey, writeAudioMetadata } from "@poe-code/audio-ast";
 import { encodeOggAudio } from "@poe-code/media-codecs";
-import { decodeOpusPackets } from "../opus.js";
+import { decodeOpusPackets, opusPacketDuration } from "../opus.js";
 import { concatBytes } from "../binary.js";
 import { MediaBudgetTracker, type MediaDocument, type MediaProbeSource, type MediaSample, type MediaTrack, type SerializeMediaOptions } from "../types.js";
 import { encodeFlacPackets } from "./flac.js";
@@ -223,18 +223,6 @@ export async function readOggFlacHeader(source: MediaProbeSource, options: { sig
   if (firstSize < 0) return undefined;
   if (firstSize !== 51 || identification[5] !== 1) throw new Error("Unsupported Ogg FLAC mapping");
   return { header: identification.subarray(9), size: payloadSize - 9 };
-}
-
-function opusPacketDuration(data: Uint8Array): number {
-  const toc = data[0];
-  if (toc === undefined) throw new Error("Empty Opus packet");
-  const config = toc >>> 3;
-  const frameSamples = config >= 16 ? 120 * 2 ** (config & 3)
-    : config >= 12 ? 480 * 2 ** (config & 1) : [480, 960, 1920, 2880][config & 3]!;
-  const frames = (toc & 3) === 0 ? 1 : (toc & 3) === 3 ? (data[1] ?? 0) & 63 : 2;
-  const duration = frames * frameSamples;
-  if (!duration || duration > 5760) throw new Error("Invalid Opus packet duration");
-  return duration;
 }
 
 /** Keep simultaneous logical streams separate and join compatible sequential links. */

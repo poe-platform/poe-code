@@ -2,6 +2,19 @@ import type { readOgg } from "@poe-code/audio-ast";
 import { decodeAudio } from "@poe-code/media-codecs";
 import type { MediaAudioData } from "./types.js";
 
+/** Opus packet duration in samples at the fixed 48 kHz decoder rate. */
+export function opusPacketDuration(data: Uint8Array): number {
+  const toc = data[0];
+  if (toc === undefined) throw new Error("Empty Opus packet");
+  const config = toc >>> 3;
+  const frameSamples = config >= 16 ? 120 * 2 ** (config & 3)
+    : config >= 12 ? 480 * 2 ** (config & 1) : [480, 960, 1920, 2880][config & 3]!;
+  const frames = (toc & 3) === 0 ? 1 : (toc & 3) === 3 ? (data[1] ?? 0) & 63 : 2;
+  const duration = frames * frameSamples;
+  if (!duration || duration > 5760) throw new Error("Invalid Opus packet duration");
+  return duration;
+}
+
 /** Decode each logical stream independently, removing pre-skip and final granule padding. */
 export function decodeOpusPackets(packets: ReturnType<typeof readOgg>["packets"]): MediaAudioData {
   const frames: Float32Array[][] = [];

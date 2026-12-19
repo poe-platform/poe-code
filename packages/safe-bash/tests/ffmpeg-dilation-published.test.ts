@@ -106,3 +106,26 @@ for (const [coordinates, expected] of [
       `dilation=coordinates=${coordinates}`, Buffer.from(expected), "2x2");
   });
 }
+
+// Recorded @ffmpeg/core 0.12.10 output: four asymmetric 12x8 YUVA planes.
+const yuvaInput = Buffer.from(Array.from({ length: 384 }, (_, i) =>
+  (31 * i + Math.floor(i / 7) + 73 * Math.floor(i / 96)) % 256));
+const yuvaOutput = Buffer.from("94b4d3f2f2f2daf9f9f9ccccebebd3f2f2f2daf9f9f9ccccebebd3f2fcfcfce4e4e4ccccf6f6f6ddfcfcfce4efefefb7f6f6f6ddfcfcfcd0efefefb7f6f6f6c9e8e8e8d0eff9f9f9e1e1e1c9e8f2f2f2daf9f9f9e1e1e1b4d3f2f2f2daf9f9f9f6f6c9e9e9e9d0efefefc3c3f6f6c9e9e9e9d0effafafac3e2e2c9e9f3f3f3dbfafafac3ecececd4f3f3f3dbfafafaaeecececd4f3fefefee5e5e5aeecf7f7f7dffefefee5f0f0f0d8f7f7f7dffefefed1f0f0f0d8f7f7f7cae9e9e9d1f0f0f0ededc0dffefefee6e6e6b9b9f8f8f8dffefefee6f1f1f1b9f8f8f8dffefefed2f1f1f1b9f8f8f8cbeaeaead2f1fbfbfbe3e3e3cbeaf4f4f4dcfbfbfbe3eeeeeed5f4f4f4dcfbfbfbceeeeeeed5f4ffffffe7e7e7ceeeeeeec1e0ffffffe7e7e7e4e4b7d6f5f5f5ddfcfcfcb0eeeeeed6f5f5f5ddfcfcfcb0eeeeeed6f5f5f5c8e7e7e7b0eef9f9f9e1e1e1c8e7f2f2f2daf9f9f9e1ebebebd3f2f2f2daf9f9f9ccebebebd3f2fdfdc5e4e4e4ccebf6f6f6ddfdfdc5e4e4e4b7d7f6f6f6ddfdfd", "hex");
+
+for (const [filter, alpha] of [
+  ["dilation", yuvaOutput.subarray(288)],
+  ["dilation=threshold3=0", yuvaInput.subarray(288)],
+  ["dilation=threshold3=23", Buffer.from("e41a39587796b6d5f4fc32517090afceedf52b4a6a89a8b0e6ee24446382a1c0dfe71e3d5c7b9ab9d8e11736557493b2d2f1f92f4e6d8caccbeaf228476686a5c4e3eb2140607f9ebddce41a3a597897b6d5f4fd33527190afceeef62c4b6a89", "hex")],
+] as const) {
+  test(`bundled ffmpeg retains all YUVA444 planes for ${filter}`, async () => {
+    const expected = Buffer.from(yuvaOutput);
+    expected.set(alpha, 288);
+    await run("yuva444p", yuvaInput, filter, expected, "12x8");
+  });
+}
+
+for (const filter of ["null", "dilation=coordinates=0"]) {
+  test(`bundled ffmpeg preserves YUVA444 bytes for ${filter}`, async () => {
+    await run("yuva444p", yuvaInput, filter, yuvaInput, "12x8");
+  });
+}

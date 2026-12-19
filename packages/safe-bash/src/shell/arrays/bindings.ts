@@ -207,6 +207,7 @@ export class IndexedBinding {
   }
 
   softClearForReuse(): void {
+    this.loopSnapshot?.admission.release();
     this.orderedIndices?.admission.release();
     if (this.values.size === 0 && this.keys.size === 0) return;
     // Recycled storage may have been modified since its contents were cached.
@@ -244,7 +245,13 @@ export class IndexedBinding {
   private orderedIndices?: { indices: readonly ArrayIndex[]; version: number; admission: Admission } | undefined;
   maximum: ArrayIndex = -1;
   generation = 0;
-  version = 0;
+  private loopSnapshot?: { values: readonly ShellValue[]; bytes: number; metadata: number; admission: Admission } | undefined;
+  private _version = 0;
+  get version(): number { return this._version; }
+  set version(version: number) {
+    this.loopSnapshot?.admission.release();
+    this._version = version;
+  }
   references = 1;
   assigned = false;
 
@@ -363,6 +370,7 @@ export class IndexedBinding {
   }
 
   remove(index: ArrayIndex): void {
+    this.loopSnapshot?.admission.release();
     this.orderedIndices?.admission.release();
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
@@ -391,6 +399,7 @@ export class IndexedBinding {
   }
 
   insert(index: ArrayIndex, text: OwnedText | undefined, preallocatedSlot?: Admission): void {
+    this.loopSnapshot?.admission.release();
     this.orderedIndices?.admission.release();
     this._denseSlots = undefined;
     this._denseKeyPrefix = undefined;
@@ -440,6 +449,37 @@ export class IndexedBinding {
       return copy;
     } catch (error) { await copy?.release(); throw error; }
     finally { await this.release(); }
+  }
+
+  async loopValues(owner: ArrayOwner, signal: AbortSignal): Promise<{ values: readonly ShellValue[]; bytes: number }> {
+    signal.throwIfAborted();
+    this.owner.assertOpen();
+    if (!this.loopSnapshot) {
+      const indices = await this.indices(owner, signal);
+      const admission = this.owner.reserve({ metadata: exactSum(64, indices.length * 32), allocatedSlots: indices.length, work: 3 });
+      try {
+        const values: ShellValue[] = [];
+        let bytes = 0;
+        let metadata = exactSum(64, indices.length * 32);
+        for (const index of indices) {
+          const text = this.values.get(index)?.text;
+          if (text) {
+            values.push(text.shellValue);
+            bytes = exactSum(bytes, text.bytes);
+            if (typeof text.shellValue !== "string") metadata = exactSum(metadata, shellValueRetainedBytes(text.shellValue) - text.bytes);
+          }
+          owner.chargeWork(4);
+          const pending = owner.ledger.checkpoint(signal);
+          if (pending) await pending;
+        }
+        this.loopSnapshot = { values, bytes, metadata, admission };
+        admission.cleanup = () => { this.loopSnapshot = undefined; };
+      } catch (error) { admission.release(); throw error; }
+    }
+    const snapshot = this.loopSnapshot;
+    // The loop owns its entry values even if its body replaces or clears the binding.
+    owner.reserve({ payload: snapshot.bytes, metadata: snapshot.metadata, work: 4 });
+    return snapshot;
   }
 
   async indices(owner: ArrayOwner, signal: AbortSignal): Promise<readonly ArrayIndex[]> {

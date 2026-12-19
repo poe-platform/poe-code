@@ -6105,8 +6105,28 @@ export class Runtime {
           // also replace it. Retain the entry vector and offset without copying it.
           const borrowPositionals = (!command.words || quotedPositionals) && !hasActiveExtensions(rawLoopState)
             && !stateMonitor(state)?.positionals.hasObjectValues();
+          let arrayLoopValues: readonly ShellValue[] | undefined;
+          if (command.words?.length === 1 && !hasActiveExtensions(rawLoopState)) {
+            const word = command.words[0]!;
+            const part = word.parts.find(part => part.kind === "variable");
+            if (part?.kind === "variable" && !rawLoopState.variableAttributes?.get(part.name)?.includes("n") && word.spelling === '"${' + part.name + '[@]}"') {
+              const binding = arrayStore(rawLoopState)?.get(part.name);
+              if (binding && !binding.associative) {
+                const owner = this.arrayExpansionOwner(state, io);
+                const holding = owner.hold();
+                binding.retain();
+                try {
+                  await this.prepareArrayObservers(state, owner);
+                  const snapshot = await binding.loopValues(owner, this.signal);
+                  if (snapshot.values.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
+                  if (snapshot.bytes > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+                  arrayLoopValues = snapshot.values;
+                } finally { await binding.release(); holding.release(); }
+              }
+            }
+          }
           const values = borrowPositionals ? rawLoopState.positional
-            : fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
+            : arrayLoopValues ?? fastLoopWords ?? (command.words ? await this.valueWords(command.words, state, io) : this.positionalValues(state));
           const start = borrowPositionals ? rawLoopState.positionalOffset ?? 0 : 0;
           if (borrowPositionals && quotedPositionals) {
             if (values.length - start > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");

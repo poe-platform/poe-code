@@ -546,7 +546,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const formula = docxSequenceFormulaInstruction(instruction);
           const sequence = documentBlocks?.preserveTextCase ? formula ?? docxAutoNumInstruction(instruction)
-            : pdf ? formula : undefined;
+            : documentBlocks || pdf ? formula : undefined;
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
             simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(sequence ?? {sequence: docxSequenceInstruction(instruction)!})};
@@ -607,7 +607,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const previous = fields.document;
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         const sequence = fields.sequenceFormula;
-        if (type === "separate" && sequence && (documentBlocks?.preserveTextCase || pdf)) fields.document = sequence;
+        if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
         if (type === "separate" && documentBlocks?.preserveTextCase && fields.autoNumber) fields.document = fields.autoNumber;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;

@@ -188,12 +188,17 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
-          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined") && field === undefined) {
+          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" && !run.documentField.formulaFromCache) && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax; keep the original cache.
             let instruction: string;
             if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
+            else if (run.documentField.name === "sequence") {
+              const formats: Record<string, string> = {I: "ROMAN", i: "roman", A: "ALPHABETIC", a: "alphabetic"};
+              // Writer keeps name/format/cache in RTF but drops restart/repeat formulas.
+              instruction = `SEQ ${run.documentField.sequence} \\* ${formats[run.documentField.numberFormat ?? "1"] ?? "ARABIC"}`;
+            }
             else {
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;

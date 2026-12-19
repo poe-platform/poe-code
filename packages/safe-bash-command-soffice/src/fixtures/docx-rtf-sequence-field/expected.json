@@ -1,0 +1,46 @@
+[
+  {
+    "name": "base-body-simple",
+    "input": "docx-odt-sequence-field/base-body-simple.docx",
+    "inputSHA256": "cd727808994a10f0cd8d3f4335f27c9343be569dd12c73f0da186e1647f38ce9",
+    "referenceRTFSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "base-body-complex",
+    "input": "docx-odt-sequence-field/base-body-complex.docx",
+    "inputSHA256": "bc018f33ea6e1168d0e934ae0343a122bd2e12cf10e974611ce7a7adbdcd495a",
+    "referenceRTFSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "roman-body-simple",
+    "input": "docx-odt-sequence-format/roman-body-simple.docx",
+    "inputSHA256": "755c4999c7e807b3575a313c545cd6ae6e77e6d1d58a4bec42922902487656f5",
+    "referenceRTFSHA256": "4bd52693c0f713e345c7022031f824a0409ee71e9c8b03afc9ddfc5e404310d8",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* roman }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ALPHABETIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "roman-body-complex",
+    "input": "docx-odt-sequence-format/roman-body-complex.docx",
+    "inputSHA256": "ddd1dfc9187e5c2668b2dfe54debbdfa188123850f38bf138123711560c3003b",
+    "referenceRTFSHA256": "4bd52693c0f713e345c7022031f824a0409ee71e9c8b03afc9ddfc5e404310d8",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* roman }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ALPHABETIC }{\\fldrslt 99}}"
+    ]
+  }
+]

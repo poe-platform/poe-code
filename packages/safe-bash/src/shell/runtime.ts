@@ -8844,13 +8844,17 @@ export class Runtime {
     if (source[stop - 1] !== "\n") await writeBytes(io.stderr, fastSharedTextEncoder.encode("\n"), this.signal);
   }
   async runCommandString(source: string, state: State, io: IO): Promise<number> {
-    const lineIndex = new SourceLineIndex(source, this.budget.parsing);
     let position = 0;
     let status = 0;
     try {
+      // Share only complete default-syntax units; later units must observe child changes.
+      let firstUnit = (!state.expand_aliases || !state.aliases?.size) && isDefaultShellSyntax(state.extensions?.syntax)
+        ? getOrParseEvalUnit(source, byteLocale(state.variables), this.budget.parsing, !!state.extglob) : undefined;
+      const lineIndex = firstUnit?.lineIndex ?? (firstUnit ? undefined : new SourceLineIndex(source, this.budget.parsing));
       do {
         this.signal.throwIfAborted();
-        const unit = parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, undefined, false, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        const unit = firstUnit ?? parseShellUnit(source, position, byteLocale(state.variables), this.budget.parsing, lineIndex, undefined, false, state.extensions?.syntax, state.expand_aliases ? state.aliases : undefined, !!state.extglob);
+        firstUnit = undefined;
         if (state.verbose) await this.echoInput(source, position, unit.next, io);
         for (const warning of unit.script.warnings ?? []) await writeDiagnostic(io.stderr, `${io.scriptName}: warning: ${warning}\n`);
         if (unit.script.lists.length) {

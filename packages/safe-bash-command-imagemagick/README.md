@@ -38,6 +38,8 @@ console.log(result.exitCode, result.stdout);
 
 The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `identify`, and `compare`. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. `-perceptible epsilon` moves selected samples with magnitude below epsilon to the nearest signed epsilon in Q16 units; zero leaves samples unchanged. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. HEIC, HEIF and AVIF support compressed input and output, including alpha and ICC profiles, within a 16-megapixel codec limit. Bundled LittleCMS converts ICC profiles, including RGB under transparent pixels; `magick -list configure` reports `lcms`. It does not launch native ImageMagick or arbitrary delegates.
 
+`-integral` computes inclusive summed-area pixels in linear time, preserving floating-point sums above the export range. Select channels with `-channel`; alpha is unchanged by default. Use floating-point output or divide the sums before integer export.
+
 `-affine sx,rx,ry,sy,tx,ty` sets the matrix for subsequent `-draw` and `-transform` operations. `-transform` resamples onto a best-fit canvas; `+affine` resets the matrix to identity.
 
 The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implemented. The X11 tools `display`, `animate`, and `import` are also not registered; the sandbox does not expose a display server or screen capture. For raw RGB output, use `magick /input.png -depth 8 rgb:/pixels.dat`.

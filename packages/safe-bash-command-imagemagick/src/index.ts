@@ -93,6 +93,7 @@ import { fillLabPixels, convertHuePixels, prepareHueOutput, formatHuePixel, hueT
 import { enhancePixelSteps } from "./enhance-kernel.js";
 import { adaptiveEdgePixelSteps, adaptivePixelSteps } from "./adaptive-kernel.js";
 import { sharpenPixelSteps } from "./sharpen-kernel.js";
+import { integralPixelSteps } from "./integral-kernel.js";
 import { despecklePixelSteps, despeckleMetaMaskPixelSteps } from "./despeckle-kernel.js";
 import { waveletDenoisePixelSteps } from "./wavelet-denoise-kernel.js";
 import { segmentPixelSteps } from "./segment.js";
@@ -17210,6 +17211,13 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 return result;
             });
         }
+        else if (t === "-integral") {
+            if (!stack.length) throw new Error(`no images found for operation '${t}'`);
+            stack = yield* mapMagickImagesSteps(stack, function* (image) {
+                return yield* applyMagickRasterSteps({ ...image, isPalette: false }, integralPixelSteps(image,
+                    state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a, state.channels.k ?? false] : undefined), signal);
+            });
+        }
         else if (t === "-despeckle") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             stack = yield* mapMagickImagesSteps(stack, function* (im) {
@@ -21916,6 +21924,16 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const settings = magickTrimSettings(captured, image.properties);
                 return trimStoredMagick(image, backend.storage, settings.alphaFuzz, signal, settings.trimEdges, settings.trimMinSize, settings.trimPercentBackground, analysis, settings.trimBackgroundColor, emptyBackground, magickPlacementGravity(image, captured));
             });
+        } else if (!operandsOnly && token === "-integral") {
+            stackStep(async stack => {
+                if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                return stack;
+            });
+            const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a, state.channels.k ?? false] : undefined;
+            steps.push(async (image, backend) => {
+                if (!image) return;
+                return { ...await transformStoredMagickRaster(image, backend, integralPixelSteps(image, channels), signal), isPalette: false };
+            });
         } else if (!operandsOnly && token === "-despeckle") {
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
@@ -22503,7 +22521,7 @@ const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate
 const flagsWithoutArgs = new Set([
     "+affine", "-transform",
     "-matte", "+matte",
-    "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
+    "-integral", "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
     "-enhance", "-antialias", "+antialias", "+stroke",
     "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
     "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",

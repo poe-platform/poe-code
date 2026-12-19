@@ -258,8 +258,10 @@ jobs:
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
       - name: Install the Bash package archiver
         if: steps.version.outputs.publish == 'true' && inputs.package == 'safe-bash'
-        run: npm install --global pnpm@12.29.0 --registry=https://registry.npmjs.org
-          --no-audit --no-fund
+        run: |-
+          npm install --global pnpm@12.29.0 --registry=https://registry.npmjs.org --no-audit --no-fund
+          sudo apt-get update
+          sudo apt-get install -y libdeflate-tools
       - name: Pack the public npm package
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -268,13 +270,22 @@ jobs:
           npm query .bundled --prefix "./packages/$PACKAGE" --workspaces=false > out/npm-package/dependencies.json
           node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           if [ "$PACKAGE" = safe-bash ]; then
-            pnpm --dir "./packages/$PACKAGE" pack --ignore-scripts --json --pack-gzip-level 6 --pack-destination ../../out/npm-package > out/npm-package/pack.json
+            pnpm --dir "./packages/$PACKAGE" pack --ignore-scripts --json --pack-gzip-level 0 --pack-destination ../../out/npm-package > out/npm-package/pack.json
             node --input-type=module <<'NODE'
-          import {readFileSync,writeFileSync} from 'node:fs';
+          import {readFileSync,writeFileSync,renameSync,statSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
           import path from 'node:path';
           const filename='out/npm-package/pack.json';
           const packed=JSON.parse(readFileSync(filename,'utf8'));
           packed.filename=path.basename(packed.filename);
+          const archive=path.resolve('out/npm-package',packed.filename);
+          execFileSync('bash',['-euo','pipefail','-c','gzip -dc "$1" | libdeflate-gzip -12 -c > "$1.compressed"','compress',archive]);
+          renameSync(archive+'.compressed',archive);
+          packed.size=statSync(archive).size;
+          packed.integrity='sha512-'+createHash('sha512').update(readFileSync(archive)).digest('base64');
+          // Leave over 1 MiB for metadata below the 256 MiB base64 request ceiling.
+          if(packed.size > 191 * 1024 * 1024) throw new Error('Safe Bash exceeds the npm upload budget, including base64 encoding');
           writeFileSync(filename,JSON.stringify([packed])+'\n');
           NODE
           else

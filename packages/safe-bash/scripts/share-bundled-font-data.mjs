@@ -3,6 +3,48 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
+export function shareBundledPrintFontData(packageDir) {
+  const directory = path.join(packageDir, "dist/node_modules/safe-bash-command-ssconvert/dist");
+  const canonical = path.join(directory, "rendering/print/default-font-data.js");
+  if (!fs.existsSync(canonical) || !fs.existsSync(path.join(directory, "chunks"))) return;
+  const source = ts.createSourceFile(canonical, fs.readFileSync(canonical, "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  assert.equal(source.parseDiagnostics.length, 0, "Invalid spreadsheet font module");
+  const strings = new Map();
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (declaration.name.getText(source) !== "defaultFontData" || !declaration.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) continue;
+      for (const family of declaration.initializer.properties) {
+        if (!ts.isPropertyAssignment(family) || !ts.isObjectLiteralExpression(family.initializer)) continue;
+        for (const face of family.initializer.properties) {
+          if (!ts.isPropertyAssignment(face) || !ts.isObjectLiteralExpression(face.initializer)) continue;
+          for (const field of face.initializer.properties) {
+            if (!ts.isPropertyAssignment(field) || field.name.getText(source) !== "zip" || !ts.isStringLiteral(field.initializer)) continue;
+            strings.set(field.initializer.text, `[${JSON.stringify(family.name.text)}][${JSON.stringify(face.name.text)}].zip`);
+          }
+        }
+      }
+    }
+  }
+  for (const name of fs.readdirSync(path.join(directory, "chunks"))) {
+    if (!name.startsWith("default-font-data-") || !name.endsWith(".js")) continue;
+    const filename = path.join(directory, "chunks", name), text = fs.readFileSync(filename, "utf8");
+    const chunk = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    assert.equal(chunk.parseDiagnostics.length, 0, "Invalid spreadsheet font chunk");
+    const pending = [chunk], edits = [];
+    while (pending.length) {
+      const node = pending.pop();
+      if (ts.isStringLiteral(node) && strings.has(node.text)) edits.push({ start: node.getStart(chunk), end: node.end, value: "__sharedPrintFonts" + strings.get(node.text) });
+      ts.forEachChild(node, child => { pending.push(child); });
+    }
+    if (!edits.length) continue;
+    let output = text;
+    // Edits affect literal payloads only; each chunk retains its own font table.
+    for (const edit of edits.sort((a, b) => b.start - a.start)) output = output.slice(0, edit.start) + edit.value + output.slice(edit.end);
+    fs.writeFileSync(filename, 'import { defaultFontData as __sharedPrintFonts } from "../rendering/print/default-font-data.js";\n' + output);
+  }
+}
+
 // Keep the existing tables and glyph maps independent; only their immutable
 // encoded strings are shared with the already shipped canonical font module.
 // PDF fallback constructs its table on demand; Bun also defers loading the data.

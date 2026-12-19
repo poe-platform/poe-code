@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { stripWasmDebug } from "./strip-wasm-debug.mjs";
-import { shareBundledFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
+import { shareBundledFontData, shareBundledPrintFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
 
 export function finalizeBundledRuntime(directory) {
   // Keep the calendar pair together; dependency-free leaves qualify
@@ -66,6 +66,7 @@ export function finalizeBundledRuntime(directory) {
     fs.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
   }
   shareBundledFontData(directory);
+  shareBundledPrintFontData(directory);
   const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
   if (fs.existsSync(python)) {
     const original = fs.readFileSync(python);

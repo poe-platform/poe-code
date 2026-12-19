@@ -4,7 +4,7 @@ import { afterEach, mock, test } from "node:test";
 import vm from "node:vm";
 import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
-import { shareBundledFontData } from "./share-bundled-font-data.mjs";
+import { shareBundledFontData, shareBundledPrintFontData } from "./share-bundled-font-data.mjs";
 
 const root = "/package";
 const canonical = root + "/dist/node_modules/@poe-code/pdf-ast/dist/fonts/cjk-font-data.js";
@@ -29,6 +29,25 @@ function evaluate(source, blocks, requireModule) {
 }
 
 afterEach(() => mock.restoreAll());
+
+test("shares identical spreadsheet print font payloads without replacing other values", () => {
+  const directory = root + "/dist/node_modules/safe-bash-command-ssconvert/dist";
+  const original = `export const defaultFontData = { Family: { Regular: {size: 42, zip: ${JSON.stringify(encoded)}}}};`;
+  const chunk = `import './helpers.js'; const f = { Family: { Regular: {size: 42, zip: ${JSON.stringify(encoded)}}, Other: {size: 10, zip: 'different'}}}; export { f as defaultFontData };`;
+  const filename = directory + "/chunks/default-font-data-ABC.js";
+  const memory = createFsFromVolume(Volume.fromJSON({
+    [directory + "/rendering/print/default-font-data.js"]: original,
+    [filename]: chunk,
+  }));
+  for (const method of ["existsSync", "readFileSync", "writeFileSync", "readdirSync"]) mock.method(fs, method, memory[method]);
+  shareBundledPrintFontData(root);
+  const output = memory.readFileSync(filename, "utf8");
+  assert.ok(!output.includes(encoded));
+  const requireModule = name => name === "./helpers.js" ? {} : evaluate(original);
+  assert.equal(JSON.stringify(evaluate(output, undefined, requireModule)), JSON.stringify(evaluate(chunk, undefined, requireModule)));
+  shareBundledPrintFontData(root);
+  assert.equal(memory.readFileSync(filename, "utf8"), output);
+});
 
 test("shares exact font strings while retaining independent arrays and glyph maps", () => {
   const original = `export const blocks = { 12: ${row}, 13: [9, "unmatched", {}] };`;

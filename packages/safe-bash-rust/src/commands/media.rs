@@ -5297,7 +5297,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     }
     let frame_output=y4m_output || image_format.is_some();
     if muxer==Some("rawvideo") && !matches!(image_format,Some("rgb24"|"bgr24"|"rgba"|"bgra"|"gray"|"gray16be"|"gray16le"|"yuv420p"|"grayf16le"|"grayf32le"|"gbrpf16le"|"gbrpf32le"|"gbrapf16le"|"gbrapf32le")){return err_out("ffmpeg: Unsupported raw video pixel format\n",1);}
-    let audio_output = matches!(muxer,Some("latm"|"amr"|"wv"|"nut"|"aac"|"caf"|"aiff"|"au"|"voc"|"ircam")) || muxer.and_then(ffmpeg_pcm::Format::parse).is_some();
+    let audio_output = matches!(muxer,Some("flac"|"latm"|"amr"|"wv"|"nut"|"aac"|"caf"|"aiff"|"au"|"voc"|"ircam")) || muxer.and_then(ffmpeg_pcm::Format::parse).is_some();
     let movie_output = matches!(muxer, Some("apng" | "ico" | "hls" | "dash" | "mpegts" | "avi" | "mp4" | "mov" | "flv" | "mkv" | "webm"));
     if let Some((name, _, _, _, false)) = media_format::FORMATS.iter().find(|f| Some(f.0) == muxer && !matches!(f.0,"ico"|"apng")) {
         return err_out(&format!("ffmpeg: Requested output format '{name}' is not known.\n"), 234);
@@ -5583,7 +5583,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             });
             match result {Ok(Some(data))=>Some(data),Ok(None)=>return ok_out(""),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),if e==lrc::NO_STREAM || e.starts_with("Invalid stream specifier") || e.starts_with("Invalid value specified for fps_mode") || e.starts_with("Invalid framerate") || e.contains("This is contradictory"){234}else{1})}
         } else if (movie_output || subtitle_output || audio_output || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null"))) && remux_inputs {
-            match mp4::mux::remux(sources,remux,0,&mut resources){Ok(b)=>Some(b),Err(e)=>{
+            match if muxer==Some("flac") {flac::encode(sources,remux,budget)} else {mp4::mux::remux(sources,remux,0,&mut resources)} {Ok(b)=>Some(b),Err(e)=>{
                 let raw_copy_error=sources.iter().any(|s|matches!(s,MediaInput::Bytes("aiff",_))) && (e.contains("muxer supports only codec") || e=="QuickTime IMA stream copy requires AIFF output") && muxer.is_some_and(|f|ffmpeg_pcm::Format::parse(f).is_some());
                 if raw_copy_error && !stdout {if let Err(e)=crate::commands::write_operand(fs, budget, &out_full, &[], crate::vfs::fuse::FuseCreateFlag::Write) {return err_out(&format!("ffmpeg: {e}\n"),1);}}
                 return err_out(&format!("ffmpeg: {e}\n"),if raw_copy_error || e.starts_with("Invalid stream specifier") || e.starts_with("Invalid value specified for fps_mode") || e.starts_with("Invalid framerate") || e.contains("This is contradictory") {234}else if e=="Automatic encoder selection failed" || e.starts_with("Unknown encoder") {8}else if e==jacosub::HEADER_ERROR {244}else if e==sami::TIMESTAMP_ERROR {176}else if e=="Subtitle frame rate out of range" {222}else if e=="Invalid subtitle frame rate" {234}else if e=="Invalid data found when processing input" {183}else if e==mp4::mux::AUDIO_COPY_FILTER_ERROR || e==lrc::MATROSKA_CODEC_ERROR {218}else if e==ffmpeg_pcm::STREAMS_ERROR || e==lrc::NO_STREAM || e==lrc::COPY_WEBVTT || e==lrc::MUX_ERROR || e==lrc::DURATION_ERROR {234}else{1})}}
@@ -38580,7 +38580,7 @@ mod media_unit_tests {
             };
             assert_eq!(hex_enc(data), expected);
         }
-        for format in ["mp3", "flac", "ogg", "mp4"] {
+        for format in ["mp3", "ogg", "mp4"] {
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = run(&["-y", "-i", "input.snd", "-f", format, "output"]);
             assert_ne!(result.exit_code, 0, "{format}");
@@ -38740,7 +38740,7 @@ mod media_unit_tests {
     fn ffmpeg_raw_audio_rejects_unavailable_container_codecs_without_writing() {
         let fs = MemoryVfs::new().fuse();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec("004000c0"), &Default::default())).unwrap();
-        for format in ["avi", "mp3", "flac", "ogg"] {
+        for format in ["avi", "mp3", "ogg"] {
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",

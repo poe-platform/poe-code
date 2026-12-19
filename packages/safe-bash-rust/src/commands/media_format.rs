@@ -105,7 +105,7 @@ pub(super) const FORMATS: &[(&str, &str, &str, &[&str], bool)] = &[
     ("alaw", "alaw", "Raw alaw audio", &[], true),
     ("vidc", "vidc", "PCM Archimedes VIDC", &[], true),
     ("mp3", "mp3", "MP2/3 (MPEG audio layer 2/3)", &["mp3"], true),
-    ("flac", "flac", "raw FLAC", &["flac"], false),
+    ("flac", "flac", "raw FLAC", &["flac"], true),
     ("wv", "wv", "WavPack", &["wv"], true),
     ("ogg", "ogg", "Ogg", &["ogg", "oga", "ogv", "opus"], true),
     (

@@ -23752,6 +23752,31 @@ test("raw audio FFmpeg conversions preserve native sample bytes", async () => {
 });
 
 
+test("native ffmpeg encodes mono PCM16 FLAC without losing samples", async () => {
+  const bash = new RustWasmBash({cwd:"/", forceNative:true});
+  const pcm = Buffer.alloc(800 * 2);
+  for (let i = 0; i < 800; i++) pcm.writeInt16LE([-32768, -1000, 0, 1000, 32767][i % 5], i * 2);
+  const wav = Buffer.alloc(44 + pcm.length);
+  wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write("data", 36); wav.writeUInt32LE(pcm.length, 40); pcm.copy(wav, 44);
+  try {
+    await writeFuseFile(bash.fs, "/input.wav", wav);
+    for (const options of ["", "-c:a flac", "-f flac"]) {
+      const result = await bash.exec(`ffmpeg -v error -y -i input.wav ${options} output.flac`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const encoded = Buffer.from(await readFuseFile(bash.fs, "/output.flac"));
+      assert.equal(encoded.toString("ascii", 0, 4), "fLaC");
+      const decoded = await bash.exec("ffmpeg -v error -y -i output.flac -f s16le decoded.pcm");
+      assert.equal(decoded.exitCode, 0, decoded.stderr);
+      assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/decoded.pcm")), pcm);
+    }
+  } finally { await bash.dispose(); }
+});
+
+
 test("raw audio rejects unavailable container codecs without replacing files", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
@@ -23759,7 +23784,6 @@ test("raw audio rejects unavailable container codecs without replacing files", a
     for (const [format, exitCode, diagnostic] of [
       ["avi", 1, "not supported"],
       ["mp3", 1, "not supported"],
-      ["flac", 234, "Requested output format 'flac' is not known"],
       ["ogg", 1, "not supported"],
     ]) {
       await writeFuseFile(bash.fs, "/output", Buffer.from("keep"));

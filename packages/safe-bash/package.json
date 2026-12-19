@@ -2812,7 +2812,7 @@
           "portable": true
         },
         "safe-bash-graphviz-engine": {
-          "version": "0.0.83",
+          "version": "0.0.85",
           "dependencies": {
             "@kurkle/color": "https://registry.npmjs.org/@kurkle/color/-/color-0.3.4.tgz",
             "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.63",
@@ -4923,7 +4923,7 @@
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.45",
     "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.33",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.54",
-    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.83",
+    "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.85",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.31",
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.26",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.41",

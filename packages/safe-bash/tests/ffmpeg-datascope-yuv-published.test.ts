@@ -5,8 +5,12 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
 // Complete FFmpeg 5.1.4 WASM recordings. The n7.0.2 vf_datascope.c
-// pick_color8, filter_mono and draw_text bodies preserve the same behavior.
+// pick_color8, filter_mono, filter_color and draw_text bodies preserve the same behavior.
 for (const [inputFormat, filter, outputFormat, length, hash] of [
+  ["rgb24", "datascope=s=160x120:mode=color", "rgb24", 57600,
+    "5c24d292db6f9137a2d721c924a421fa251519a2599a612ad986ca0e5b092ac7"],
+  ["yuv444p", "datascope=s=160x120:mode=color", "rgb24", 57600,
+    "d998b9773784c709ffe541f994ca9caef57cc39804a25eb7bd38a01bc2d47179"],
   ["yuv444p", "datascope=s=160x120", "rgb24", 57600,
     "e2202e7de0d3599ca9c93cad18357cf67ddeb3e412ce2f9bd3ab53bbff78ff5e"],
   ["yuv444p", "datascope=s=160x120", "yuv444p", 57600,

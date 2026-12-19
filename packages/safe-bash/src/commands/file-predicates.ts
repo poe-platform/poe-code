@@ -1,4 +1,4 @@
-import { statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, resolveFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type CommandContext, type FuseStat } from "../contracts/index.js";
 import { codeOf, pathOf } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
@@ -17,7 +17,11 @@ function fileDescriptorNumber(path: string): number | undefined {
     : name.length > 0 && [...name].every(character => character >= "0" && character <= "9") ? Number(name) : undefined;
 }
 
-export async function filePredicateMetadata(context: FilePredicateContext, path: string, link = false): Promise<FuseStat | undefined> {
+export interface FilePredicateMetadataScope {
+  parent?: { path: string; revision: object; entry: ResolvedFusePath };
+}
+
+export async function filePredicateMetadata(context: FilePredicateContext, path: string, link = false, scope?: FilePredicateMetadataScope): Promise<FuseStat | undefined> {
   const descriptorStat = context.shellPredicates?.descriptorStat;
   if (!link && descriptorStat) {
     const descriptor = fileDescriptorNumber(path);
@@ -32,7 +36,40 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
   try {
     const absolute = pathOf(context, path);
     let stat: FuseStat | undefined;
-    if (context.statCwdChild && path && path !== "." && path !== ".." && !path.includes("/") && !path.includes("\0")) {
+    const revision = context.fs.metadataRevision;
+    const slash = absolute.lastIndexOf("/");
+    const parent = absolute.slice(0, slash);
+    const name = absolute.slice(slash + 1);
+    if (scope?.parent && (scope.parent.revision !== revision || scope.parent.path !== parent)) {
+      const previous = scope.parent;
+      delete scope.parent;
+      await previous.entry.forget();
+    }
+    if (scope && revision !== undefined && path.startsWith("/") && !path.startsWith("/dev/")
+      && name && name !== "." && name !== ".." && !absolute.includes("\0")) {
+      const bytes = new TextEncoder().encode(absolute);
+      if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === absolute
+        && bytes.length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)
+        && absolute.split("/").filter(Boolean).length <= (context.fs.pathLimits?.maxPathComponents ?? Infinity)) {
+        if (scope.parent) {
+          stat = await statFusePath(context.fs, name, {
+            root: scope.parent.entry.ancestors.at(-1)!.parent, signal: context.signal, followFinal: false,
+          });
+        } else {
+          // Retain the first operand's walk, including its parent. Resolving the
+          // complete operand preserves per-path symlink follow authorization.
+          const entry = await resolveFusePath(context.fs, absolute, { signal: context.signal, followFinal: !link });
+          try {
+            stat = entry.attr;
+            if (revision === context.fs.metadataRevision && entry.ancestors.length
+              && new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.canonicalPath.bytes()) === absolute) {
+              scope.parent = { path: parent, revision, entry };
+            }
+          } finally { if (scope.parent?.entry !== entry) await entry.forget(); }
+        }
+      }
+    }
+    if (!stat && context.statCwdChild && path && path !== "." && path !== ".." && !path.includes("/") && !path.includes("\0")) {
       const bytes = new TextEncoder().encode(path);
       if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) === path
         && new TextEncoder().encode(absolute).length <= (context.fs.pathLimits?.maxPathBytes ?? Infinity)

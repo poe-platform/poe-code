@@ -10,7 +10,7 @@ import { descriptorPath } from "./descriptor-filesystem.js";
 import { matchesPattern, patternText } from "./pattern.js";
 import { cCollation, utf8Locale } from "./locale.js";
 import type { StringWork } from "./string-operations.js";
-import { filePredicateMetadata, evaluateFilePredicate, type PredicateIdentity } from "../commands/file-predicates.js";
+import { filePredicateMetadata, evaluateFilePredicate, type PredicateIdentity, type FilePredicateMetadataScope } from "../commands/file-predicates.js";
 
 export type ConditionalExpression =
   | { kind: "nonempty"; operand: Word }
@@ -83,7 +83,7 @@ function charge(context: ConditionalContext, amount = 1): void | Promise<void> {
   }
 }
 
-interface ConditionalMetadata {
+interface ConditionalMetadata extends FilePredicateMetadataScope {
   current?: { path: string; link: boolean; revision: object; stat: FuseStat | undefined };
 }
 
@@ -120,7 +120,7 @@ async function unary(operator: string, value: string, operand: Word, context: Co
     const revision = value.startsWith("/dev/") ? undefined : context.fs.metadataRevision;
     const cached = files.current;
     const reuse = revision !== undefined && cached?.revision === revision && cached.path === value && cached.link === link;
-    const metadata = reuse ? cached.stat : await filePredicateMetadata(context, value, link);
+    const metadata = reuse ? cached.stat : await filePredicateMetadata(context, value, link, files);
     context.signal.throwIfAborted();
     if (!reuse && revision !== undefined && revision === context.fs.metadataRevision) {
       files.current = { path: value, link, revision, stat: metadata };
@@ -228,25 +228,27 @@ async function leaf(node: Extract<ConditionalExpression, { kind: "nonempty" | "u
 }
 
 export async function evaluateConditional(expression: ConditionalExpression, context: ConditionalContext, collation: ConditionalCollationCache = {}): Promise<number> {
-  // One retained result bounds memory regardless of expression length.
+  // One metadata result and one retained walk bound memory regardless of expression length.
   const files: ConditionalMetadata = {};
   const stack: { node: ConditionalExpression; stage: number }[] = [{ node: expression, stage: 0 }];
   let result = 1;
   let negated = false;
-  while (stack.length) {
-    const checkpoint = charge(context);
-    if (checkpoint) await checkpoint;
-    const frame = stack.at(-1)!, node = frame.node;
-    if (node.kind === "not") {
-      negated = !negated;
-      if (frame.stage++ === 0) stack.push({ node: node.operand, stage: 0 });
-      else { result = result === 0 ? 1 : 0; stack.pop(); }
-    } else if (node.kind === "and" || node.kind === "or") {
-      if (frame.stage === 0) { frame.stage = 1; stack.push({ node: node.left, stage: 0 }); }
-      else if (frame.stage === 1 && (node.kind === "and" ? result === 0 : result !== 0)) { frame.stage = 2; stack.push({ node: node.right, stage: 0 }); }
-      else stack.pop();
-    } else { const value = await leaf(node, context, !!context.trace && negated, collation, files); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
-  }
-  context.signal.throwIfAborted();
-  return result;
+  try {
+    while (stack.length) {
+      const checkpoint = charge(context);
+      if (checkpoint) await checkpoint;
+      const frame = stack.at(-1)!, node = frame.node;
+      if (node.kind === "not") {
+        negated = !negated;
+        if (frame.stage++ === 0) stack.push({ node: node.operand, stage: 0 });
+        else { result = result === 0 ? 1 : 0; stack.pop(); }
+      } else if (node.kind === "and" || node.kind === "or") {
+        if (frame.stage === 0) { frame.stage = 1; stack.push({ node: node.left, stage: 0 }); }
+        else if (frame.stage === 1 && (node.kind === "and" ? result === 0 : result !== 0)) { frame.stage = 2; stack.push({ node: node.right, stage: 0 }); }
+        else stack.pop();
+      } else { const value = await leaf(node, context, !!context.trace && negated, collation, files); result = typeof value === "number" ? value : Number(!value); stack.pop(); }
+    }
+    context.signal.throwIfAborted();
+    return result;
+  } finally { if (files.parent) await files.parent.entry.forget(); }
 }

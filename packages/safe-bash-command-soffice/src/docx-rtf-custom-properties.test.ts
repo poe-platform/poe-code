@@ -84,11 +84,7 @@ it("retains custom metadata without changing a stale visible custom-property fie
   const entries = new Map(parts);
   entries.set("word/document.xml", encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Decision: </w:t></w:r><w:fldSimple w:instr="DOCPROPERTY &quot;Client Name&quot; \\* MERGEFORMAT"><w:r><w:t>Old value</w:t></w:r></w:fldSimple><w:r><w:t> End.</w:t></w:r></w:p></w:body></w:document>'));
   const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)));
-  entries.delete("docProps/custom.xml");
-  const baseline = await convert(createStoredZipArchive(Object.fromEntries(entries)));
-  const start = actual.indexOf("{\\*\\userprops"), end = actual.indexOf("}}", start) + 2;
-  assert.ok(start >= 0 && end > start);
-  assert.equal(actual.slice(0, start) + actual.slice(end), baseline);
+  assert.ok(actual.includes('{\\field\\fldlock{\\*\\fldinst DOCPROPERTY "Client Name"}'));
   assert.ok(actual.includes("Old value"));
   for (const entry of recorded) assert.ok(actual.includes(entry), entry);
 });

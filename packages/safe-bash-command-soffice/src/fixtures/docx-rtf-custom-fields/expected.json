@@ -1,0 +1,114 @@
+[
+  {
+    "name": "text-body-simple",
+    "inputSHA256": "0fd9f58997461195de454b4daeaeac3fe76490d232c25d875bd35af6871f2de6",
+    "rtfSHA256": "bccc6fee6d4cc1fa980482140898c95ffd8b24b75fd45163a3d868ef1ed84271",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Ada Lovelace}}",
+    "property": "Client Name",
+    "cache": "Ada Lovelace"
+  },
+  {
+    "name": "text-body-complex",
+    "inputSHA256": "871fd30edd6ac594053e68b00e81f09c3ea30b7c1a34db8c39ceffa8e8498379",
+    "rtfSHA256": "c0c9f517b14620bf20af1009416f9dc7d0f1b0ad4328d01e74cb6cf6df6d4443",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Ada Lovelace}}",
+    "property": "Client Name",
+    "cache": "Ada Lovelace"
+  },
+  {
+    "name": "integer-body-simple",
+    "inputSHA256": "d7c98d4527a770a312b69d5391dcc53cdc13e3dae395c5ea78c4613782591b3d",
+    "rtfSHA256": "f30899c5c18d222bdb941b1b3bcdbd5f8862820c5930ac8db47f00f8ea7e69e3",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ContractCount\"}{\\fldrslt 42}}",
+    "property": "ContractCount",
+    "cache": "42"
+  },
+  {
+    "name": "integer-body-complex",
+    "inputSHA256": "658b5a61f07c6ffcd633d046c08c1ee661feec3a0dcef07e308c32a2492e8af1",
+    "rtfSHA256": "f30899c5c18d222bdb941b1b3bcdbd5f8862820c5930ac8db47f00f8ea7e69e3",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ContractCount\"}{\\fldrslt 42}}",
+    "property": "ContractCount",
+    "cache": "42"
+  },
+  {
+    "name": "decimal-body-simple",
+    "inputSHA256": "b2c84d220583b48abc437233eb596e707e0dc872e6accbde61db3ada04fe29ff",
+    "rtfSHA256": "d7184f7374ff027e78e973ba59a0dcf9414104b4030fa275faa830edf6071911",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"UnitPrice\"}{\\fldrslt 12.5}}",
+    "property": "UnitPrice",
+    "cache": "12.5"
+  },
+  {
+    "name": "decimal-body-complex",
+    "inputSHA256": "26d0bb8b6dd698fd80aa0b009bdc7c2b609530857b415e162e241ecf8c1a51d5",
+    "rtfSHA256": "d7184f7374ff027e78e973ba59a0dcf9414104b4030fa275faa830edf6071911",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"UnitPrice\"}{\\fldrslt 12.5}}",
+    "property": "UnitPrice",
+    "cache": "12.5"
+  },
+  {
+    "name": "boolean-body-simple",
+    "inputSHA256": "09e76f23fcfdcf4a685a73b7f3eba05e929b2322f0c55342b94f06bfaf38c104",
+    "rtfSHA256": "d3f7a7c8d2ad93732c8eedb99b2f5d68373c78f07c288ee1a4edead8acfda80d",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Approved\"}{\\fldrslt true}}",
+    "property": "Approved",
+    "cache": "true"
+  },
+  {
+    "name": "boolean-body-complex",
+    "inputSHA256": "b094dc61c7f05aff2b21ca34118dae26fdacf06f0077565bc203ad493a51faa5",
+    "rtfSHA256": "d3f7a7c8d2ad93732c8eedb99b2f5d68373c78f07c288ee1a4edead8acfda80d",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Approved\"}{\\fldrslt true}}",
+    "property": "Approved",
+    "cache": "true"
+  },
+  {
+    "name": "date-body-simple",
+    "inputSHA256": "48af0dd4ed00d6bcf5f1f744363c9d11d25dc2de20d01be6bab13bf53c3115d5",
+    "rtfSHA256": "196c1350625c8c2054f4530dad974374bdfdbbde5a224bc921d2a2114a8f3b58",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ReviewDate\"}{\\fldrslt 2024-05-17T09:30:00Z}}",
+    "property": "ReviewDate",
+    "cache": "2024-05-17T09:30:00Z"
+  },
+  {
+    "name": "date-body-complex",
+    "inputSHA256": "f4ddda58e93fa813a3c2cb3930b4f97c4414f827d0206f96ae1b3ddac2b3e7e1",
+    "rtfSHA256": "196c1350625c8c2054f4530dad974374bdfdbbde5a224bc921d2a2114a8f3b58",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"ReviewDate\"}{\\fldrslt 2024-05-17T09:30:00Z}}",
+    "property": "ReviewDate",
+    "cache": "2024-05-17T09:30:00Z"
+  },
+  {
+    "name": "stale-body-simple",
+    "inputSHA256": "e1ed374513531ca5cecc66064fb62ec0889d4601af651663d48430f245b4ddee",
+    "rtfSHA256": "06d233ef23986d477b7ab7ab9742a734521c6d655cd6bdde3bad22c0f621a1a5",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Old value}}",
+    "property": "Client Name",
+    "cache": "Old value"
+  },
+  {
+    "name": "stale-body-complex",
+    "inputSHA256": "66ec886531286d91116d54370cae9479ae6cbbd18842e7aa3627979a14f30153",
+    "rtfSHA256": "06d233ef23986d477b7ab7ab9742a734521c6d655cd6bdde3bad22c0f621a1a5",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Client Name\"}{\\fldrslt Old value}}",
+    "property": "Client Name",
+    "cache": "Old value"
+  },
+  {
+    "name": "shadow-title-body-simple",
+    "inputSHA256": "8c1dc5268bd002d618e02a24d07ecb34e4078c7f6f0ff47420d3431ef759d1ee",
+    "rtfSHA256": "ba0c577249346362a4af6c83fac2f84fbab473a6a2ccad54b06a2faa64fe7135",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Title\"}{\\fldrslt Custom title}}",
+    "property": "Title",
+    "cache": "Custom title"
+  },
+  {
+    "name": "shadow-title-body-complex",
+    "inputSHA256": "0f49db568906f08c83b20227f4f181be88b75165927c63a991ae3f1a1eda1e39",
+    "rtfSHA256": "f0a53762a685cfab0e0b3f86be538e64bc27fa8cdccb7528954519ed8d81215b",
+    "field": "{\\field\\fldlock{\\*\\fldinst  DOCPROPERTY \"Title\"}{\\fldrslt Custom title}}",
+    "property": "Title",
+    "cache": "Custom title"
+  }
+]

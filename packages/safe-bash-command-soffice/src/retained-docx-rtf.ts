@@ -188,16 +188,18 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
-          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display") && field === undefined) {
+          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax; keep the original cache.
             let instruction: string;
             if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
+            else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else {
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
             }
-            await append(`{\\field{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            // Writer locks custom-property RTF caches even when the ODT field is live.
+            await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;

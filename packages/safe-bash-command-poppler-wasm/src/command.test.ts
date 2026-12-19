@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandDefinition } from 'safe-bash-contracts';
-import { createPopplerCommand, preloadPopplerWasm } from './index.js';
+import { createPopplerCommand, createPopplerCommands, preloadPopplerWasm } from './index.js';
 
 before(() => preloadPopplerWasm(new URL('../dist/runtime/', import.meta.url)));
 
@@ -67,5 +67,20 @@ test('the remaining Poppler utilities expose their upstream entrypoints', async 
     }
     await writeFuseFile(fs, '/bad.pdf', new TextEncoder().encode('invalid'));
     assert.notEqual((await run(createPopplerCommand('pdftotext'), ['/bad.pdf', '-'], fs)).exitCode, 0);
+  } finally { await fs.destroy(); }
+});
+
+test('pdftocairo renders PNG and TIFF through the registered command', async () => {
+  const command = createPopplerCommands().find(command => command.name === 'pdftocairo');
+  assert.ok(command, 'pdftocairo must remain available when replacing PDF commands');
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    for (const format of ['png', 'tiff']) {
+      const result = await run(command, ['-' + format, '-scale-to', '32', '-singlefile', '/input.pdf', '/page'], fs);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const bytes = await readFuseFile(fs, '/page.' + (format === 'tiff' ? 'tif' : format));
+      assert.deepEqual(Array.from(bytes.subarray(0, 4)), format === 'png' ? [137, 80, 78, 71] : [73, 73, 42, 0]);
+    }
   } finally { await fs.destroy(); }
 });

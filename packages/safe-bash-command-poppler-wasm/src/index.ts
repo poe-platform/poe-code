@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
+import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 
 export type PopplerLimits = MediaWasmLimits;
@@ -7,14 +6,12 @@ export interface PopplerCommandsOptions {
   readonly limits?: Partial<PopplerLimits>;
   readonly replace?: boolean;
 }
-const names = ["pdftotext", "pdftoppm", "pdfinfo", "pdfunite", "pdfseparate", "pdfimages", "pdftohtml", "pdftops", "pdfdetach", "pdfattach", "pdffonts"] as const;
+const names = ["pdftotext", "pdftoppm", "pdftocairo", "pdfinfo", "pdfunite", "pdfseparate", "pdfimages", "pdftohtml", "pdftops", "pdfdetach", "pdfattach", "pdffonts"] as const;
 let runtime: Promise<MediaWasmRuntime> | undefined;
 
 /** Load trusted upstream assets before sealing host filesystem access. */
 export function preloadPopplerWasm(directory = new URL('./runtime/', import.meta.url)): Promise<MediaWasmRuntime> {
-  return runtime ??= Promise.all([
-    readFile(new URL('poppler.cjs', directory), 'utf8'), readFile(new URL('poppler.wasm', directory)),
-  ]).then(async ([source, bytes]) => ({ source, module: await WebAssembly.compile(bytes), threaded: false }));
+  return runtime ??= loadMediaAssets(directory, 'poppler').then(assets => Object.assign(assets, { threaded: false }));
 }
 
 export function createPopplerCommand(name: typeof names[number] = 'pdftotext', options: PopplerCommandsOptions = {}): CommandDefinition {

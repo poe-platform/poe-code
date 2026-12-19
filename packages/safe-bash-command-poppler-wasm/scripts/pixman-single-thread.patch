@@ -1,0 +1,9 @@
+--- a/meson.build
++++ b/meson.build
+@@ -453 +453,5 @@
+-dep_threads = dependency('threads')
++if host_machine.system() == 'emscripten'
++  dep_threads = null_dep
++else
++  dep_threads = dependency('threads')
++endif

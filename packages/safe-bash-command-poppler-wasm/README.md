@@ -6,6 +6,7 @@ Extract PDF text and images, render pages, and inspect or reorganize documents u
 | --- | --- |
 | `pdftotext` | Text extraction and layout |
 | `pdftoppm` | Page rendering to PPM, PGM, PBM, PNG, or JPEG |
+| `pdftocairo` | Page rendering to PNG, JPEG, TIFF, PDF, PS, EPS, or SVG |
 | `pdfinfo / pdffonts` | Document and font information |
 | `pdfimages` | Embedded image extraction |
 | `pdfunite / pdfseparate` | Join and split pages |
@@ -27,12 +28,12 @@ matching names; omit it when those names are not registered. Use `createPopplerC
 `createPopplerCommands(options)` for the complete command list.
 
 The runtime is built from the official Poppler 26.12.0 source release with pinned
-checksums. It runs on Node.js and Bun through the Safe Bash Wasm worker runtime.
+checksums. It runs on Node.js, Bun, browsers and browser Web Workers through the Safe Bash Wasm worker runtime.
 All utilities share one compiled module and one copy of the bundled font and character-map data.
 No host executable or third-party Wasm distribution is required. Upstream and
 library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
-Includes official FreeType, URW Base35 fonts, Poppler character maps, zlib, libpng, Independent JPEG Group, OpenJPEG, and Little CMS sources. Embedded PDF fonts and the bundled base fonts work without host font discovery. This build excludes Cairo (`pdftocairo`), TIFF output, signature verification, network loading, and desktop toolkit bindings.
+Includes official FreeType, URW Base35 fonts, Poppler character maps, Cairo, pixman, libtiff, zlib, libpng, Independent JPEG Group, OpenJPEG, and Little CMS sources. Embedded PDF fonts and the bundled base fonts work without host font discovery. This build excludes signature verification, network loading, and desktop toolkit bindings.
 
 Each invocation uses a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. `limits`
@@ -43,6 +44,7 @@ filesystem operations, and a five-minute deadline. Wasm memory reservations
 participate in the shell budget; worker JavaScript heap and compiled code need a
 host process memory limit.
 
-Preload trusted assets before sealing host filesystem access. Requires worker
-threads, shared memory, and dynamic Wasm compilation; browsers and Cloudflare
-Workers are not supported.
+Preload trusted assets before sealing host filesystem access. Uses the same upstream build in Node, Bun, browsers and browser Web Workers.
+Browser hosts must serve the runtime assets, enable cross-origin isolation
+(`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`),
+and permit `blob:` workers in their content security policy.

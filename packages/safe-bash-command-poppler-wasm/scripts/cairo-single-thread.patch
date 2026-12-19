@@ -1,0 +1,8 @@
+--- a/meson.build
++++ b/meson.build
+@@ -172,0 +173,5 @@
++# Each Wasm invocation owns its Cairo state in a single disposable worker.
++if host_machine.system() == 'emscripten'
++  check_thread_flags = []
++  conf.set('CAIRO_NO_MUTEX', 1)
++endif

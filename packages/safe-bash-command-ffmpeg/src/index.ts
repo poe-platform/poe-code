@@ -3860,7 +3860,7 @@ async function applyVideoFilterChain(
           validateWeaveGenericOption(key, value, "deband");
         } else throw new Error(`deband: unsupported option ${key ?? option}`);
       }
-      if (!["gray", "gray8", "gray16be", "gray16le", "yuv444p"].includes(pixelFormat ?? "")) throw new Error("deband: requires 8/16-bit grayscale or 8-bit yuv444p input");
+      if (!["gray", "gray8", "gray16be", "gray16le", "yuv444p", "yuva444p"].includes(pixelFormat ?? "")) throw new Error("deband: requires 8/16-bit grayscale or 8-bit yuv444p/yuva444p input");
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       const commands = videoCommands.filter(command => command.target === name || command.target === instance);
       videoCommands = videoCommands.filter(command => command.target !== name && command.target !== instance);
@@ -3888,11 +3888,12 @@ async function applyVideoFilterChain(
           parseFilterExpression(named.enable, "deband enable", variables, undefined, registers);
           if (!(Math.abs(parseFilterExpression(named.enable, "deband enable", variables, undefined, registers)) >= 0.5)) return frame;
         }
-        const planar = pixelFormat === "yuv444p";
-        if (planar && !(frame.native?.format === 5 && frame.native.rgba === frame.data &&
+        const planar = pixelFormat === "yuv444p" || pixelFormat === "yuva444p";
+        const planeCount = planar ? pixelFormat === "yuva444p" ? 4 : 3 : 1;
+        if (planar && !(frame.native?.format === (pixelFormat === "yuva444p" ? 79 : 5) && frame.native.rgba === frame.data &&
             frame.native.width === frame.width && frame.native.height === frame.height)) {
-          budget.allocateMemory(frame.width * frame.height * 7);
-          frame = await formatYuv(frame, "yuv444p", signal);
+          budget.allocateMemory(frame.width * frame.height * (4 + planeCount));
+          frame = await formatYuv(frame, pixelFormat === "yuva444p" ? "yuva444p" : "yuv444p", signal);
         }
         const { native: sourceNative, ...outputFrame } = frame;
         if (depth === 16 && !(sourceNative && (sourceNative.format === 29 || sourceNative.format === 30) &&
@@ -3907,7 +3908,6 @@ async function applyVideoFilterChain(
         const outputView = depth === 16 ? new DataView(data.buffer) : undefined;
         const littleEndian = sourceNative?.format === 30;
         const planeSize = frame.width * frame.height;
-        const planeCount = planar ? 3 : 1;
         const averages = new Uint16Array(planeCount);
         const replacements = new Uint8Array(planeCount);
         for (let y = 0; y < frame.height; y++) {

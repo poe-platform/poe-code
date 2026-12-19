@@ -161,7 +161,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
           ? "mono"
           : "stereo"
         : undefined,
-    bits_per_sample: track.type === "audio" ? (codecName === 'aac' ? 0 : desc?.bitsPerSample ?? 16) : undefined,
+    bits_per_sample: track.type === "audio" ? (["aac", "mp3", "flac", "vorbis", "opus"].includes(codecName) ? 0 : desc?.bitsPerSample ?? 16) : undefined,
     r_frame_rate: avgFrameRate,
     avg_frame_rate: timecodeFrameRate ?? avgFrameRate,
     time_base: aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,

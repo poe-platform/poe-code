@@ -1,0 +1,56 @@
+[
+  {
+    "name": "ppm/3/8/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.ppm"
+    ],
+    "inputHex": "50360a3420320a3235350a00070e151c232a31383f464d545b626970777e858c939aa1",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb24"
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "ppm/3/16/pixel",
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=pix_fmt:frame=pix_fmt",
+      "-of",
+      "json",
+      "/in.ppm"
+    ],
+    "inputHex": "50360a3420320a36353533350a000004c109820e43130417c51c86214726082ac92f8a344b390c3dcd428e474f4c1050d155925a535f1463d568966d57",
+    "expected": {
+      "frames": [
+        {
+          "pix_fmt": "rgb48le"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "pix_fmt": "rgb48le"
+        }
+      ],
+      "stream_groups": []
+    }
+  }
+]

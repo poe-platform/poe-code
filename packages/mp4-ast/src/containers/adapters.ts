@@ -2470,6 +2470,7 @@ export function image2Ast(): MediaAstPlugin {
           pixFmt = formats[img.channels] ?? pixFmt;
         }
         if (img.format === "pgm" && "depth" in img) pixFmt = img.depth === "ushort" ? "gray16le" : "gray";
+        if (img.format === "ppm" && "depth" in img) pixFmt = img.depth === "ushort" ? "rgb48le" : "rgb24";
         if (img.format === "pbm") pixFmt = "monow";
         if (img.format === "qoi") pixFmt = bytes[12] === 4 ? "rgba" : "rgb24";
         if (img.format === "pam" && "hasAlpha" in img) pixFmt = img.hasAlpha ? "rgba" : "rgb24";

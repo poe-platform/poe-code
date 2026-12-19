@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
 import { decodeImage, decodeImageToStorage, readImageMetadata, readImageMetadataFromSource } from "./index.js";
-import fixture from "../../../tests/fixtures/media/palm-direct-input.json";
+import fixture from "./fixtures/palm-direct.json";
 
 const input = () => new Uint8Array(Buffer.from(fixture.input, "base64"));
 const source = (bytes: Uint8Array) => ({ size: bytes.length, read: vi.fn(async (position: number, length: number) => bytes.subarray(position, position + length)) });

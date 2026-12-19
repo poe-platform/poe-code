@@ -2768,7 +2768,7 @@ export class Runtime {
     word: Word;
     unitsCharged: number;
   } | undefined;
-  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
+  private directoryReferences = new WeakMap<State, { path: string; physical: boolean; entry: ResolvedFusePath; fs: ReturnType<typeof scopeFuseFileSystem>; lifetime: DescriptorLifetime; release(): Promise<void> }>();
   private missingCwds = new WeakMap<State, string>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
@@ -5613,16 +5613,18 @@ export class Runtime {
           if (entry.attr.type === "directory") {
             // A streamed substitution can outlive the frame that resolved cwd.
             const lifetime = new DescriptorLifetime(() => this.commandSignal.aborted ? directoryFs.destroy() : entry.forget());
-            held = { path: state.cwd, entry, fs: directoryFs, lifetime, release: lifetime.release.bind(lifetime) };
+            held = { path: state.cwd, physical: false, entry, fs: directoryFs, lifetime, release: lifetime.release.bind(lifetime) };
             this.directoryReferences.set(raw, held);
           } else await entry.forget();
         }
         if (held) {
+          held.physical = false;
           const path = await held.fs.getpath!(held.entry.ino, { signal: this.signal });
           let decoded: string;
           try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(path.bytes()); }
           catch (cause) { throw new FsError("ENOTSUP", { syscall: "getcwd", cause, message: "directory path cannot be represented as UTF-8" }); }
           state.cwd = held.path = decoded;
+          held.physical = true;
         }
       } catch (error) {
         this.signal.throwIfAborted();
@@ -10331,7 +10333,12 @@ export class Runtime {
       }
       let path = state.logicalCwd ?? state.cwd;
       if (physical) {
-        try { path = await realpathFusePath(this.fs, state.cwd, { signal: this.signal }); }
+        try {
+          const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+          path = directory?.physical && directory.path === state.cwd
+            ? state.cwd
+            : await realpathFusePath(this.fs, state.cwd, { signal: this.signal });
+        }
         catch (error) {
           this.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;

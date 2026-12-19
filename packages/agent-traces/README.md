@@ -33,6 +33,7 @@ const records = await collectHumanPrompts({
   `~/.claude/projects/<encoded-cwd>/<session-id>/subagents/agent-<agent-id>.jsonl` are exposed as
   child trace references.
 - `codex`: reads Codex thread metadata from `~/.codex/state_5.sqlite` and rollout JSONL files from the `rollout_path` column.
+  Tool turns include function arguments, custom tool input, and text blocks from tool results.
 - `poe-code`: reads poe-code spawn log JSONL files from `~/.poe-code/spawn-logs/*.jsonl`.
   Spawn logs do not record `cwd`, so discovery includes them regardless of the workspace filter.
   Tool titles and result paths are preserved as logged, including the literal `[redacted]` value

@@ -286,6 +286,50 @@ describe("codexTraceReader", () => {
     ]);
   });
 
+  it("preserves custom tool input and text blocks in tool results", async () => {
+    const input = '  text(await tools.exec_command({cmd: "npm test"}));\n';
+    const fs = await createFs({
+      "/traces/custom.jsonl": [
+        {
+          type: "response_item",
+          payload: {
+            type: "custom_tool_call",
+            name: "exec",
+            call_id: "call_exec",
+            input
+          }
+        },
+        {
+          type: "response_item",
+          payload: {
+            type: "custom_tool_call_output",
+            call_id: "call_exec",
+            output: [
+              { type: "input_text", text: "Script completed\nWall time 2 seconds\n" },
+              { type: "input_image", image_url: "data:image/png;base64,ignored" },
+              { type: "input_text", text: "Tests failed: expected 1, received 0" }
+            ]
+          }
+        }
+      ].map((record) => JSON.stringify(record)).join("\n")
+    });
+
+    const trace = await codexTraceReader.read(
+      { source: "codex", id: "custom", path: "/traces/custom.jsonl" },
+      { fs }
+    );
+
+    expect(trace.turns).toEqual([
+      { role: "tool", sourceKind: "tool_use", toolName: "exec", text: input },
+      {
+        role: "tool",
+        sourceKind: "tool_result",
+        toolName: "exec",
+        text: "Script completed\nWall time 2 seconds\nTests failed: expected 1, received 0"
+      }
+    ]);
+  });
+
   it("keeps Codex system, reasoning, and tool payloads out of collected human prompts", async () => {
     const db: SqliteTraceDatabase = {
       all: vi.fn(() => [

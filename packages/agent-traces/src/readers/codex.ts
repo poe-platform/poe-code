@@ -192,6 +192,9 @@ function callIdFromPayload(payload: Record<string, unknown>): string | undefined
 }
 
 function callArgumentText(payload: Record<string, unknown>): string {
+  if (payload.type === "custom_tool_call" && typeof payload.input === "string") {
+    return payload.input;
+  }
   if (typeof payload.arguments === "string") {
     return payload.arguments;
   }
@@ -199,7 +202,7 @@ function callArgumentText(payload: Record<string, unknown>): string {
 }
 
 function callOutputText(payload: Record<string, unknown>): string {
-  return typeof payload.output === "string" ? payload.output : "";
+  return typeof payload.output === "string" ? payload.output : textFromContent(payload.output);
 }
 
 function rememberToolName(payload: Record<string, unknown>, state: CodexRolloutState): void {

@@ -219,7 +219,7 @@ describe("loadTrace", () => {
     expect(view.context.source).toBe("estimated");
   });
 
-  it("reuses unchanged token breakdowns but recomputes those from before request blob filtering", async () => {
+  it.each([2, 3])("reuses unchanged token breakdowns but recomputes cache version %i", async (version) => {
     const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(
       createReader({
@@ -248,7 +248,7 @@ describe("loadTrace", () => {
     expect(entries).toHaveLength(1);
     const [cachePath, contents] = entries[0]!;
     const oldEntry = JSON.parse(contents);
-    oldEntry.version = 2;
+    oldEntry.version = version;
     oldEntry.breakdown.measuredTokens = 999;
     await writeFuseFile(volumeFs, cachePath, new TextEncoder().encode(JSON.stringify(oldEntry)));
 

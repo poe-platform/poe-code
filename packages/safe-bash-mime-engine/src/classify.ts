@@ -246,6 +246,7 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
       }
     }
     if (mpegAudio(bytes)) yield result("MPEG audio", "audio/mpeg");
+    if (bytes.length >= 12 && ascii(bytes, 4, 4) === "ftyp" && ascii(bytes, 8, 4) === "qt  " && view.getUint32(0) >= 16) yield result("ISO Media, Apple QuickTime movie", "video/quicktime");
     if (bytes.length >= 12 && ascii(bytes, 4, 4) === "ftyp" && ascii(bytes, 8, 4) === "M4A " && view.getUint32(0) >= 16) yield result("ISO Media, Apple iTunes ALAC/AAC-LC (.M4A) Audio", "audio/x-m4a");
     if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16) {
       const brand = ascii(bytes, 8, 4);

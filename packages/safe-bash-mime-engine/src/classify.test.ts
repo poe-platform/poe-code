@@ -43,7 +43,7 @@ test("RIFF subtypes and ISO media brands do not become WAV or MP4 indiscriminate
     const bytes = Buffer.from("RIFF\x24\0\0\0" + subtype + "fmt ");
     assert.equal(classify(bytes, true).mime, "application/octet-stream");
   }
-  for (const brand of ["mif3", "M4A!", "qt  ", "xxxx"]) {
+  for (const brand of ["mif3", "M4A!", "qt !", "xxxx"]) {
     const bytes = Buffer.from("\0\0\0\x18ftyp" + brand + "\0\0\0\0mp42isom");
     assert.equal(classify(bytes, true).mime, "application/octet-stream");
   }

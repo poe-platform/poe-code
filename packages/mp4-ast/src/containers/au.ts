@@ -37,16 +37,29 @@ function parseAu(bytes: Uint8Array, options: ParseMediaOptions = {}) {
     const data = bytes.subarray(offset, size === 0 && options.decodeAudio !== false ? offset : bytes.length);
     const frames = Math.floor(data.length * 8 / (channels * adpcm.bits));
     budget.checkStreams(1);
-    budget.checkSamples(data.length ? 1 : 0);
+    // Match the AU block alignment and read size in FFmpeg c2b38619c0.
+    const blockBytes = adpcm.codec === "adpcm_g726le" && adpcm.bits !== 2
+      ? adpcm.bits : Math.max(1, Math.floor(channels * adpcm.bits / 8));
+    const packetBytes = Math.max(1, Math.min(1024, Math.floor(sampleRate / 25))) * blockBytes;
+    budget.checkSamples(Math.ceil(data.length / packetBytes));
     budget.checkDuration((adpcm.codec === "adpcm_g722" && options.decodeAudio !== false ? data.length * 2 : frames) / sampleRate);
+    const samples: MediaSample[] = [];
+    let dts = 0;
+    for (let start = 0; start < data.length; start += packetBytes) {
+      budget.checkCpu();
+      const packet = data.subarray(start, start + packetBytes);
+      const duration = Math.floor(packet.length * 8 / (channels * adpcm.bits));
+      samples.push({ data: packet, size: packet.length, dts, pts: dts, cts: 0,
+        duration, isKeyframe: true, sampleDescriptionIndex: 1 });
+      dts += duration;
+    }
     doc = {
       containerFormat: "au", timescale: sampleRate, duration: frames, durationSeconds: frames / sampleRate,
       metadata: {}, byteLength: bytes.length,
       tracks: [{
         id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration: frames, language: "und", enabled: true,
         codecDescriptions: [{ formatFourCC: "", codecName: adpcm.codec, sampleRate, channels, bitsPerSample: adpcm.bits }],
-        samples: data.length ? [{ data, size: data.length, dts: 0, pts: 0, cts: 0,
-          duration: frames, isKeyframe: true, sampleDescriptionIndex: 1 }] : [],
+        samples,
         ...(options.decodeAudio !== false ? { decodedAudio: { sampleRate, channels: adpcm.codec === "adpcm_g722" ? 1 : channels,
           channelData: [adpcm.codec === "adpcm_g722" ? decodeG722(data, budget) : decodeG726(data, adpcm.bits, budget, true)] } } : {})
       }]

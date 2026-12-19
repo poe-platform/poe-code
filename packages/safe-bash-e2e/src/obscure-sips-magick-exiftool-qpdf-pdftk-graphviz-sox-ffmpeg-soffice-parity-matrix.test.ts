@@ -238,7 +238,7 @@ describe("obscure sips, magick, exiftool, qpdf, pdftk, graphviz, sox, ffmpeg, an
         [
           "printf 'digraph G { rankdir=LR; A -> B [label=\"edge\"]; }\\n' > /tmp/g.dot",
           "dot -Tsvg /tmp/g.dot | grep -c '<svg'",
-          "dot -Tjson /tmp/g.dot | jq -r '.nodes | length'",
+          "dot -Tjson /tmp/g.dot | jq -r '.objects | length'",
           "dot -Tplain /tmp/g.dot | head -n 1 | awk '{print $1}'",
           "neato -Tpng /tmp/g.dot -o /tmp/g.png",
           "identify -format '%m\\n' /tmp/g.png",

@@ -118,7 +118,8 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         const keyEnd = info.indexOf(0, cursor);
         const valueEnd = keyEnd < 0 ? -1 : info.indexOf(0, keyEnd + 1);
         if (valueEnd < 0) throw new Error("Truncated CAF info entry");
-        const key = decoder.decode(info.subarray(cursor, keyEnd));
+        // FFmpeg stores keys in 32 bytes including NUL, but consumes the full field.
+        const key = decoder.decode(info.subarray(cursor, Math.min(keyEnd, cursor + 31)));
         if (key === "title" || key === "artist" || key === "album" || key === "comment" || key === "encoder") {
           metadata[key] = decoder.decode(info.subarray(keyEnd + 1, valueEnd));
         } else {

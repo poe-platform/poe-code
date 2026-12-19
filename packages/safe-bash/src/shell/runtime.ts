@@ -2789,6 +2789,7 @@ export class Runtime {
   private missingCwds = new WeakMap<State, string>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
+  private fsScope: InvocationScope | undefined;
   declare private _contextFsMask: number;
   declare private _contextFsSignal: AbortSignal | undefined;
   declare private _contextFs: FuseFileSystem | undefined;
@@ -2862,7 +2863,8 @@ export class Runtime {
     if (!this._fs) {
       const created = scopeFuseFileSystem(this._rawFs, this.budget.chargeFs, this.signal,
         { maxPathComponents: this.budget.limits.maxPathnameComponents });
-      this.budget.executionCleanup.register(() => created.destroy(), true);
+      if (this.fsScope) this.fsScope.registerFinalizer(() => created.destroy());
+      else this.budget.executionCleanup.register(() => created.destroy(), true);
       runtimeFileSystems.set(created, this.sourceFs);
       this._fs = created;
     }
@@ -2885,6 +2887,7 @@ export class Runtime {
       throwCleanupFailures(failures);
     };
     if (io) io[invocationScope].registerFinalizer(cleanup);
+    else if (this.fsScope) this.fsScope.registerFinalizer(cleanup);
     else this.budget.executionCleanup.register(cleanup, true);
     runtimeFileSystems.set(created, this.sourceFs);
     if (!io) {
@@ -5897,6 +5900,9 @@ export class Runtime {
         if (io.assignmentDiagnosticContext) io.assignmentDiagnosticContext.name = "[[";
         try {
           const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+          // The getter's receiver is the conditional context, not the runtime.
+          // eslint-disable-next-line @typescript-eslint/no-this-alias
+          const runtime = this;
           status = await evaluateConditional(command.expression, {
             ...(directory?.path === state.cwd ? { statCwdChild: async (name: Uint8Array) => {
               this.signal.throwIfAborted();
@@ -5913,7 +5919,7 @@ export class Runtime {
               if (!descriptor.file) throw new FsError("ENOTSUP", { message: "descriptor metadata is unavailable" });
               return descriptor.file.getattr({ signal: this.signal });
             } },
-            fs: this.fs, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
+            get fs() { return runtime.fs; }, cwd: state.cwd, signal: this.signal, predicateIdentity: io.capabilities?.predicateIdentity, reference: name => state.variableAttributes?.get(name)?.includes("n") ?? false, locale: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", characterLocale: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "", ignoreCase: !!state.nocasematch, extglob: true, work: { remaining: this.budget.limits.maxExpansionBytes, signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), allocation }, expand: async (word, pattern = false) => {
               const fast = !pattern ? this.fastValueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, false, false, false) : undefined;
               if (fast !== undefined) return fast;
               return concatShellValues(await this.valueWord(word, state, { ...io, nameExpansionContext: "conditional" }, false, pattern, false, pattern), allocation);
@@ -7351,7 +7357,9 @@ export class Runtime {
       ? this
       : new Runtime( this.sourceFs, this.commands, this.middleware, this.budget, combineManagedSignals(this.signal, scope.signal), this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, );
     if (!fastInline) {
+      runtime.fsScope = scope;
       // Dispatch shares the caller's state, including ownership of cwd changes.
+      runtime.directoryFileSystem = this.directoryFileSystem;
       runtime.directoryReferences = this.directoryReferences;
       runtime.missingCwds = this.missingCwds;
     }

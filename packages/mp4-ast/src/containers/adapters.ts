@@ -1,5 +1,6 @@
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
+import { g726Ast } from "./raw-g726.js";
 import { latmAst } from "./latm.js";
 export { latmAst } from "./latm.js";
 import { ac3Ast } from "./ac3.js";
@@ -3456,6 +3457,7 @@ export function allMediaAsts(): MediaAstPlugin[] {
     aacAst(),
     latmAst(),
     amrAst(),
+    g726Ast(),
     ac3Ast(),
     wavAst(),
     wavAst("w64"),

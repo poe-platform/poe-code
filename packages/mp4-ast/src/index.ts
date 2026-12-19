@@ -77,3 +77,5 @@ export { amrAst } from "./containers/amr.js";
 
 export { encodeH264PresetTrack } from "./h264-preset.js";
 export { h264Presets } from "@poe-code/media-codecs";
+
+export { g726Ast } from "./containers/raw-g726.js";

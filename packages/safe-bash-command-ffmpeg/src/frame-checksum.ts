@@ -294,8 +294,12 @@ export async function serializeFrameChecksum(
           packet === track.samples.at(-1) && packet.duration === 0 && "data" in packet &&
           (packet.data.length === 0 || packet.data.length === 2 && packet.data[0] === 0 && packet.data[1] === 0)) continue;
       const sampleCount = Math.round(packet.duration * rate / track.timescale);
+      const ticks = packet.duration * clockRate / track.timescale;
+      // Passthrough video uses llrint for retained positive durations; packet
+      // rescaling otherwise retains its nearest-away rounding.
+      const durationTicks = "frame" in packet && packet.duration > 0 && ticks % 1 === 0.5
+        ? 2 * Math.round(ticks / 2) : Math.round(ticks);
       // Encoded video packets occupy at least one tick, including partial tile sheets.
-      const durationTicks = Math.round(packet.duration * clockRate / track.timescale);
       const duration = "frame" in packet ? Math.max(1, durationTicks) : durationTicks;
       const bytes = "frame" in packet ? await serializeRawVideo(
         { ...track, decodedVideoFrames: [packet.frame] }, videoCodec, pixelFormat ?? codec?.pixFmt ?? "rgba", budget, signal)

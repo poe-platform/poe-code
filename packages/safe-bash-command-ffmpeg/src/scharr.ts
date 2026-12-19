@@ -52,7 +52,7 @@ export async function scharr(
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height ? source : undefined;
     const gray = native ? native.format === 8 : pixelFormat === "gray" || pixelFormat === "gray8";
-    if (native ? ![0, 4, 5, 8, 12, 13, 14].includes(native.format) : !gray) {
+    if (native ? ![0, 4, 5, 8, 12, 13, 14, 33, 79].includes(native.format) : !gray) {
       throw new Error("scharr: requires 8-bit grayscale or planar YUV input");
     }
     const input = native?.pixels ?? frame.data;
@@ -62,12 +62,14 @@ export async function scharr(
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       pixels.set(input.subarray(offset, offset + 65536), offset);
     }
-    const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
+    const alpha = native && [33, 79].includes(native.format);
+    const hsub = native && [0, 4, 12, 13, 33].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33].includes(native.format) ? 2 : 1;
     let offset = 0;
-    for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
-      const width = Math.ceil(frame.width / (plane ? hsub : 1));
-      const height = Math.ceil(frame.height / (plane ? vsub : 1));
+    for (let plane = 0; plane < (gray ? 1 : alpha ? 4 : 3); plane++) {
+      const chroma = plane === 1 || plane === 2;
+      const width = Math.ceil(frame.width / (chroma ? hsub : 1));
+      const height = Math.ceil(frame.height / (chroma ? vsub : 1));
       const start = offset;
       const stride = native ? 1 : 4;
       offset += width * height;

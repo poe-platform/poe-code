@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
+import yuvaCases from "./fixtures/scharr-yuva.json" with { type: "json" };
 
 const gray = Buffer.from(Array.from({ length: 256 }, (_, i) =>
   35 + 30 * Number(i % 16 >= 4) + 100 * Number(i % 16 >= 9) + 35 * Number(Math.floor(i / 16) >= 8)));
@@ -12,13 +13,13 @@ const yuv = Buffer.from(Array.from({ length: 768 }, (_, i) => {
   return 30 + 12 * plane + 35 * Number(i % 16 >= 3 + plane) + 75 * Number(Math.floor(i % 256 / 16) >= 8 - plane);
 }));
 
-async function run(filter: string, input = gray, format = "gray") {
+async function run(filter: string, input = gray, format = "gray", size = "16x16") {
   const volume = Volume.fromJSON({ "/in.raw": input });
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "error", "-f", "rawvideo", "-pixel_format", format,
-      "-video_size", "16x16", "-framerate", "4", "-i", "/in.raw", "-vf", filter,
+      "-video_size", size, "-framerate", "4", "-i", "/in.raw", "-vf", filter,
       "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
 
@@ -97,4 +98,26 @@ for (const options of ["planes=-1", "planes=16", "scale=-1", "scale=65536", "del
     assert.match(stderr, /scharr/);
     assert.equal(output.length, 0);
   });
+}
+
+// Recorded with independent FFmpeg 5.1.4 WASM and checked against the n7.0.2
+// scalar kernel. Two odd-sized frames exercise full-size alpha after rounded-up chroma.
+for (const fixture of yuvaCases) {
+  for (const planes of [8, 15]) {
+    it(`filters retained ${fixture.format} scharr planes=${planes}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const { result, stderr, output } = await run(`scharr=planes=${planes}:scale=0.25:delta=3`,
+        input, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, stderr);
+      assert.deepEqual(output, Buffer.from(planes === 8 ? fixture.alpha : fixture.filtered, "hex"));
+    });
+  }
+  for (const filter of ["scharr=planes=0:scale=0.25:delta=3", "scharr=planes=8:scale=0.25:delta=3:enable=0"]) {
+    it(`preserves retained ${fixture.format} with ${filter}`, async () => {
+      const input = Buffer.from(fixture.input, "hex");
+      const { result, stderr, output } = await run(filter, input, fixture.format, `${fixture.width}x${fixture.height}`);
+      assert.equal(result.exitCode, 0, stderr);
+      assert.deepEqual(output, input);
+    });
+  }
 }

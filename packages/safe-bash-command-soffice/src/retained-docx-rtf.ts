@@ -170,7 +170,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
     let uri: SofficeSnapshot | undefined;
-    let conditional: number | undefined;
+    let field: number | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     for await (const chunk of bytes) {
       await yieldTurn(signal);
@@ -179,20 +179,24 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         while (!next.done && position >= next.value.start + next.value.length) {
           if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
           next = await iterator.next();
-          const conditionalEnd = conditional !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== conditional);
-          if (uri && (conditionalEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
+          const fieldEnd = field !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== field);
+          if (uri && (fieldEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
             await append("}}"); uri = undefined;
           }
-          if (conditionalEnd) { await append("}}"); conditional = undefined; }
+          if (fieldEnd) { await append("}}"); field = undefined; }
         }
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
-          if (run.documentField?.name === "conditional-text" && conditional === undefined) {
-            conditional = run.documentField.id;
-            const {condition, whenTrue, whenFalse} = run.documentField.conditional;
+          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display") && field === undefined) {
+            field = run.documentField.id;
             // Quote field operands before escaping RTF syntax; keep the original cache.
-            const instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
+            let instruction: string;
+            if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
+            else {
+              const {condition, whenTrue, whenFalse} = run.documentField.conditional;
+              instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
+            }
             await append(`{\\field{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
@@ -218,7 +222,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         position += end - offset; offset = end;
       }
     }
-    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + (conditional !== undefined ? "}}" : "") + "}");
+    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + (field !== undefined ? "}}" : "") + "}");
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {

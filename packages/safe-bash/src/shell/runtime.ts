@@ -61,7 +61,7 @@ import { diagnosticCommandName } from "./diagnostic-name.js";
 import { isWellFormedString, projectParameterBytes, prepareParameterTrim } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, exportedFunctionText, functionDisplay, scriptText } from "./display.js";
-import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional, type ConditionalCollationCache } from "./conditional.js";
+import { ConditionalUnsupported, evaluateConditional, isCwdIndependentConditional, type ConditionalCollationCache } from "./conditional.js";
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
@@ -5970,12 +5970,12 @@ export class Runtime {
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
     const raw = stateMonitor(state)?.raw ?? state;
     const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
-    const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression)
+    const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && checkedCwd && isCwdIndependentConditional(command.expression)
       || checkedCwd && (command.kind === "function" || command.kind === "subshell" || command.kind === "simple" && this.isLiteralPathIndependentBuiltin(command, state)))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state);
     // Arithmetic expansion resolves cwd when it needs a path. Function registration
-    // and literal builtins keep the initial pin; commands that can observe or rename cwd refresh it.
+    // and path-independent conditionals/builtins keep the initial pin; commands that can observe or rename cwd refresh it.
     if (!checkedCwd && !deferredCwd) await this.refreshCwd(state);
     originalIO = this.persistentIO(state, originalIO);
     const terminal = originalIO.terminal?.target === command ? originalIO.terminal : undefined;
@@ -12675,12 +12675,19 @@ export class Runtime {
     }
     if (binding) {
       const pairs: string[] = [];
+      let lastValue: ShellValue | undefined;
+      let lastQuote = "";
       for (const idx of [...binding.values.keys()].sort((l, r) => l < r ? -1 : l > r ? 1 : 0)) {
         const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
         const v = binding.getValue(idx) ?? "";
         if (part.transform === "K") {
+          this.signal.throwIfAborted();
           const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, "key")) : k;
-          pairs.push(`${qk} ${shellValueText(await this.transformValue(v, "Q", state, io, "double"))}`);
+          if (v !== lastValue) {
+            lastQuote = shellValueText(await this.transformValue(v, "Q", state, io, "double"));
+            lastValue = v;
+          }
+          pairs.push(`${qk} ${lastQuote}`);
         } else pairs.push(shellValueText(k), shellValueText(v));
       }
       return pairs.join(" ") + (part.transform === "K" && binding.associative && pairs.length ? " " : "");

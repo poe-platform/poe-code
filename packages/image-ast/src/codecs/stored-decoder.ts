@@ -1,3 +1,4 @@
+import { decodeMtvToStorage } from "./mtv-input.js";
 import { decodeAvsToStorage } from "./avs-input.js";
 import { decodeHrzToStorage } from "./hrz-input.js";
 import { decodeAaiToStorage } from "./aai-input.js";
@@ -61,6 +62,7 @@ export async function storedImageDecoder(source:ImageByteSource,signal:AbortSign
  signal.throwIfAborted();
  if(options?.format === "avs")return decodeAvsToStorage;
  if(options?.format === "hrz")return decodeHrzToStorage;
+ if(options?.format === "mtv")return decodeMtvToStorage;
  if(options?.format === "aai")return decodeAaiToStorage;
  const length=Math.min(54,source.size),prefix=await source.read(0,length,{signal});signal.throwIfAborted();
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated image source");

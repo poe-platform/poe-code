@@ -1,3 +1,4 @@
+import { readMtvEntry, decodeMtvImage } from "./mtv-input.js";
 import { readAvsEntry, decodeAvsImage } from "./avs-input.js";
 import { readHrzMetadata, decodeHrzImage } from "./hrz-input.js";
 import { readAaiEntry, decodeAaiImage } from "./aai-input.js";
@@ -278,6 +279,7 @@ export function readImageMetadata(
       break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
     case "hrz": meta = readHrzMetadata(bytes.length, options); break;
+    case "mtv": meta = readMtvEntry(bytes, options).metadata; break;
     case "aai": meta = readAaiEntry(bytes, options).metadata; break;
     case "fl32": meta = readFl32Metadata(bytes); break;
     case "pfm": meta = readPfmHeader(bytes, options?.page).metadata; break;
@@ -547,6 +549,7 @@ export function decodeImage(
       break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
     case "hrz": decoded = decodeHrzImage(bytes, options); break;
+    case "mtv": decoded = decodeMtvImage(bytes, options); break;
     case "aai": decoded = decodeAaiImage(bytes, options); break;
     case "fl32": decoded = decodeFl32Image(bytes, options); break;
     case "pfm": decoded = decodePfmImage(bytes, options); break;

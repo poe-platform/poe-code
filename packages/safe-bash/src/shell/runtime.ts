@@ -2939,6 +2939,7 @@ interface GlobDirectoryListing {
   entries?: Awaited<ReturnType<typeof readDirectory>>;
 }
 interface GlobDirectoryCache {
+  names?: Map<string, Set<string>>;
   sizes?: Map<string, bigint>;
   sizeBytes?: number;
   entries: Map<string, Awaited<ReturnType<typeof readDirectory>> | null>;
@@ -14788,6 +14789,33 @@ export class Runtime {
         }
         try {
           const path = pathOf(state, candidate);
+          const slash = path.lastIndexOf("/");
+          const name = path.slice(slash + 1);
+          // Only complete listings can prove a literal child absent. Dot
+          // components and present symlinks still need normal path resolution.
+          if (directories && name && name !== "." && name !== "..") {
+            const parent = path.slice(0, slash) || "/";
+            const entries = directories.entries.get(parent);
+            if (entries) {
+              let names = directories.names?.get(parent);
+              if (!names) {
+                const bytes = 64 + entries.length * 32 + (directories.names ? 0 : 64);
+                const usage = this.budget.values.usage;
+                if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+                  directories.scope.reserveBytes(bytes);
+                  directories.remainingBytes -= bytes;
+                  names = new Set();
+                  for (const entry of entries) {
+                    const pending = stringCheckpoint(work);
+                    if (pending) await pending;
+                    names.add(entry.name);
+                  }
+                  (directories.names ??= new Map()).set(parent, names);
+                }
+              }
+              if (names && !names.has(name)) continue;
+            }
+          }
           const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });
           const stat = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
           if (!wantDir || stat.type === "directory") found[writeIdx++] = rendered;

@@ -97,6 +97,10 @@ function mpegAudio(bytes: Uint8Array): boolean {
 function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Classification> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!options.exclude?.has("soft")) {
+    if (bytes.length >= 100 && view.getUint32(0) > 99 && view.getUint32(4) === 7
+      && view.getUint32(8) < 3 && view.getUint32(12) < 33) {
+      yield result("X-Window screen dump image data, version X11", "image/x-xwindowdump");
+    }
     if (matches(bytes, [0x44, 0x44, 0x53, 0x20, 124, 0, 0, 0])) yield result("Microsoft DirectDraw Surface (DDS)", "application/octet-stream");
     if (matches(bytes, [0x59, 0xa6, 0x6a, 0x95])) yield result("Sun raster image data", "application/octet-stream");
     if (matches(bytes, [0x01, 0xda])) yield result("SGI image data", "application/octet-stream");

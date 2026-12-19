@@ -159,7 +159,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
   if (layout.attributes.bgcolor)
     append(
       hyperlink(
-        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor))}"/>`,
+        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(graphvizColor(layout.attributes.bgcolor, layout.attributes.colorscheme))}"/>`,
         layout.attributes
       )
     );

@@ -45,7 +45,10 @@ package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
 attributes or `layoutGraph` options to customize their appearance. Graph background
 `bgcolor` names use Graphviz’s default X11 colors (for example, `green` is
-`#00ff00`); literal RGB values and transparent backgrounds are preserved. Reopening a named
+`#00ff00`). Brewer backgrounds use one-based indices with `colorscheme=accent3;
+bgcolor="1"`, or an explicit override such as `bgcolor="/greens9/9"`. Literal RGB
+values and transparent backgrounds are preserved. This product includes color
+specifications and designs developed by Cynthia Brewer (http://colorbrewer.org/). Reopening a named
 subgraph retains its defaults, attributes and combined node membership; anonymous
 subgraphs keep independent scopes. Comma-separated node lists retain ports and
 shared attributes: `a,b -> c,d` creates all four edges. Semicolons separate

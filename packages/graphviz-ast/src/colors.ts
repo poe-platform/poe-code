@@ -1,3 +1,5 @@
+import { brewer } from "./brewer-colors.js";
+
 // Default Graphviz X11 colors: https://graphviz.org/doc/info/colors.html#x11
 // Resolve DOT names here so SVG/CSS consumers receive unambiguous RGB values.
 const x11 = new Map<string, string>(Object.entries({
@@ -680,10 +682,23 @@ const x11 = new Map<string, string>(Object.entries({
   "yellowgreen": "#9acd32"
 }));
 
-export function graphvizColor(value: string): string {
+export function graphvizColor(value: string, scheme = ""): string {
   // lightgoldenrodyellow is the longest X11 name. Do not normalize arbitrary input.
   if (value.length > 20 || value.startsWith("#")) return value;
-  const name = value.toLowerCase();
+  let name = value.toLowerCase();
+  if (name.startsWith("/")) {
+    const parts = name.split("/");
+    if (parts.length !== 3) return value;
+    scheme = parts[1] || scheme;
+    name = parts[2]!;
+  }
+  // Brewer schemes have at most 11 entries. Bound normalization and use direct
+  // palette/index lookup instead of scanning the color table for each element.
+  if (scheme.length <= 10 && name.length <= 2 && name.length > 0
+      && [...name].every(character => character >= "0" && character <= "9")) {
+    return brewer.get(scheme.toLowerCase())?.[Number(name) - 1] ?? value;
+  }
+  if (value.startsWith("/")) return value;
   if (name === "none" || name === "transparent") return name;
   return x11.get(name) ?? value;
 }

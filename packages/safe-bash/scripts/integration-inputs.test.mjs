@@ -296,7 +296,7 @@ test("alternate typecheck emission guards output before compilation and preserve
   await buildForTypecheck("/package", (label, args) => {
     compilations++;
     assert.equal(label, "build");
-    assert.deepEqual(args, ["/package/scripts/build.mjs"]);
+    assert.deepEqual(args, ["/package/scripts/build-optional-cli.mjs"]);
     return { status: 0 };
   }, fileSystem);
   assert.equal(compilations, 1);

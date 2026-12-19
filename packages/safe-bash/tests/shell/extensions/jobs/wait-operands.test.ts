@@ -15,6 +15,7 @@ function fixture(context: TestContext) {
       if (typeof key === "number" && value && typeof value === "object" && "jobId" in value && "completion" in value) visited++;
       yield entry;
     }
+    return undefined;
   };
   context.after(async () => {
     Map.prototype[Symbol.iterator] = iterate;

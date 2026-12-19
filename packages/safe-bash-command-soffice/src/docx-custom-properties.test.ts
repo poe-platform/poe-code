@@ -82,6 +82,34 @@ it("decodes recorded custom string escapes once before ODT serialization", async
   assert.deepEqual(actual.custom, rows.map(({name, value}) => ({name, type: "string", value})));
 });
 
+// Recorded actual WASM custom-date exports and ODT-to-DOCX rereads use the
+// same oracle as above. Offset ODT dates reread as filetime 07:30:00Z/15:00:00Z;
+// the previous offset-bearing ODT values reread with no value child.
+// Fractional .125 versus .125000000 is a passing semantic control, not a defect.
+for (const [input, value] of [
+  ["2024-05-17T09:30:00+02:00", "2024-05-17T07:30:00"],
+  ["2024-05-17T09:30:00-05:30", "2024-05-17T15:00:00"],
+  ["2024-05-17T09:30:00.125Z", "2024-05-17T09:30:00.125"],
+  ["2024-05-17T09:30:00Z", "2024-05-17T09:30:00"]
+]) it(`retains the recorded reloadable ODT custom date for ${input}`, async () => {
+  const actual = inspect(await convert(customDocument(property("ReviewDate", "filetime", input!))));
+  assert.deepEqual(actual.custom, [{name: "ReviewDate", type: "date", value}]);
+});
+
+it("normalizes both custom date types across calendar boundaries without losing fractional precision", async () => {
+  const cases = [
+    ["previous year", "filetime", "2024-01-01T00:15:00.123456789+02:00", "2023-12-31T22:15:00.123456789"],
+    ["next year", "date", "2024-12-31T23:45:59.999999999-05:30", "2025-01-01T05:15:59.999999999"],
+    ["leap day", "date", "2024-03-01T00:15:00+00:30", "2024-02-29T23:45:00"],
+    ["month end", "filetime", "2023-03-01T00:15:00+00:30", "2023-02-28T23:45:00"],
+    ["zero offset", "filetime", "2024-05-17T09:30:00.1200+00:00", "2024-05-17T09:30:00.1200"],
+    ["negative zero", "date", "2024-05-17T09:30:00-00:00", "2024-05-17T09:30:00"],
+    ["no offset", "date", "2024-05-17T09:30:00.123456789", "2024-05-17T09:30:00.123456789"]
+  ];
+  const actual = inspect(await convert(customDocument(cases.map(([name, type, input]) => property(name!, type!, input!)).join(""))));
+  assert.deepEqual(actual.custom, cases.map(([name, , , value]) => ({name, type: "date", value})).sort((a, b) => a.name!.localeCompare(b.name!)));
+});
+
 it("keeps typed values, empty strings and custom Title separate from core metadata with alternate prefixes", async () => {
   const name = '  R&D <名> "draft" \t\n\r🚀  ', value = "  Résumé 中文 🚀 & <draft>\r\n\t  ";
   const input = customDocument(property(name, "lpwstr", value) + property("Empty", "lpwstr", "") + property("False", "bool", "false") + property("Zero", "i4", "0") + property("Title", "lpwstr", "Custom title"),

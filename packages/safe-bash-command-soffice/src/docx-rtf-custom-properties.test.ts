@@ -58,6 +58,11 @@ it("retains recorded typed RTF userprops independently of visible fields", async
   assert.ok(!output.includes("\\field"));
 });
 
+it("keeps the day-only RTF date contract after offset normalization crosses midnight", async () => {
+  const output = await convert(customDocument(property("ReviewDate", "filetime", "2024-01-01T00:15:00.123456789+02:00")));
+  assert.ok(output.includes("{\\propname ReviewDate}\\proptype64{\\staticval 2023. 12. 31.}"), output);
+});
+
 it("preserves integer versus float, false, empty and escaped custom names and values", async () => {
   const output = await convert(customDocument(property("Integer", "i4", "42") + property("Float", "r8", "42")
     + property("False", "bool", "0") + property("Empty", "lpwstr", "") + property("Title", "lpwstr", "Custom title")

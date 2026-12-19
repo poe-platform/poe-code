@@ -71,6 +71,14 @@ export async function* docxCustomProperties(storage: PagedStorage, source: Soffi
           if (!["true", "false", "1", "0"].includes(scalar)) continue;
           scalar = scalar === "true" || scalar === "1" ? "true" : "false";
         }
+        if (propertyType === "date" && scalar[10] === "T" && ["+", "-"].includes(scalar.at(-6) ?? "") && scalar.at(-3) === ":") {
+          const date = new Date(scalar);
+          if (Number.isFinite(date.getTime())) {
+            // Normalize the offset but retain sub-millisecond precision verbatim.
+            const fraction = scalar.indexOf(".", 16);
+            scalar = date.toISOString().slice(0, -5) + (fraction < 0 ? "" : scalar.slice(fraction, -6)) + "Z";
+          }
+        }
         yield {name: xml.text(name), type: propertyType, value: propertyType === "string" ? customString(xml.text(value), signal) : scalar};
         break;
       }

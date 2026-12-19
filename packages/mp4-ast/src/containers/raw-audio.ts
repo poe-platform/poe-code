@@ -125,6 +125,7 @@ export function parseRawAudio(bytes: Uint8Array, format: string, options: ParseM
     metadata: {}, byteLength: bytes.length,
     tracks: [{
       id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration: frames, language: "und", enabled: true,
+      disposition: { default: 0 },
       codecDescriptions: [{ formatFourCC: "\0\0\0\0", codecName: `pcm_${format}`, sampleRate, channels, bitsPerSample: bits }],
       samples,
       ...(channelData ? { decodedAudio: { sampleRate, channels, channelData } } : {})

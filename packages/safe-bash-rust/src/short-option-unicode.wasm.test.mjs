@@ -14,7 +14,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} short-option Unic
     for (const character of ["?", "é", "😀", "𐐀"]) {
       for (const position of ["single", "first", "after-known"]) {
         for (const [command, args, exitCode, hint] of [
-          ["basenc", `--base64 '-${position === "after-known" ? "di" : ""}${character}${position === "single" ? "" : "z"}'`, 1, ""],
+          ["basenc", `--base64 '-${position === "after-known" ? "di" : ""}${character}${position === "single" ? "" : "z"}'`, 1, "Try 'basenc --help' for more information.\n"],
           ["col", `'-${position === "after-known" ? "bx" : ""}${character}${position === "single" ? "" : "z"}'`, 1, "Try 'col --help' for more information.\n"],
           ["zgrep", `'-${position === "after-known" ? "in" : ""}${character}${position === "single" ? "" : "z"}' x`, 2, ""],
         ]) await t.test(`${command} ${args}`, async () => {
@@ -28,6 +28,13 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} short-option Unic
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, `1:${character}\n`, ""]);
       });
     }
+    await t.test("basenc rejects an unknown short option before reading input", async () => {
+      const result = await shell.exec("basenc --base64 -? /missing", {
+        stdin: { [Symbol.asyncIterator]() { return { next() { assert.fail("invalid option consumed stdin"); } }; } },
+      });
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr],
+        [1, "", "basenc: invalid option -- '?'\nTry 'basenc --help' for more information.\n"]);
+    });
     await t.test("col rejects an unknown short option before reading input", async () => {
       const result = await shell.exec("col '-?z'", {
         stdin: { [Symbol.asyncIterator]() { return { next() { assert.fail("invalid option consumed stdin"); } }; } },

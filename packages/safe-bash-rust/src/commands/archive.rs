@@ -1317,10 +1317,11 @@ pub(super) fn run_base_cmd(
                     break;
                 }
                 other => {
-                    return err_out(
-                        &format!("{name}: invalid option -- '{other}'\n"),
-                        usage_failure_code,
-                    );
+                    let mut message = format!("{name}: invalid option -- '{other}'\n");
+                    if name == "basenc" {
+                        message.push_str("Try 'basenc --help' for more information.\n");
+                    }
+                    return err_out(&message, usage_failure_code);
                 }
             }
             c_idx += 1;

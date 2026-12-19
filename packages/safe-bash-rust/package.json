@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@poe-code/config-mutations-rust": "*",
-    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.43.tgz",
+    "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.487.tgz",
     "esbuild": "0.28.1",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "workerd": "1.20260708.1",

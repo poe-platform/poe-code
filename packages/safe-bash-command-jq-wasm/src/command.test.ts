@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandDefinition } from 'safe-bash-contracts';
 import { createJqCommand, preloadJqWasm } from './index.js';
 
@@ -79,3 +79,20 @@ test('output limits terminate jq instead of retaining an unbounded result', asyn
     assert.ok(result.stderr.includes('output limit exceeded'), result.stderr);
   } finally { await fs.destroy(); }
 });
+
+for (const [operand, diagnostic] of [
+  ['/dir', 'jq: error: Is a directory\n'],
+  ['/missing.json', 'jq: error: Could not open file /missing.json: No such file or directory\n'],
+] as const) {
+  test(`jq reports ${operand} and continues to the next input`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, '/dir');
+      await writeFuseFile(fs, '/good.json', new TextEncoder().encode('{"a":1}\n'));
+      const result = await run(createJqCommand(), ['-c', '.', operand, '/good.json'], fs);
+      assert.equal(result.stdout, '{"a":1}\n');
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stderr, diagnostic);
+    } finally { await fs.destroy(); }
+  });
+}

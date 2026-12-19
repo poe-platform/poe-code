@@ -16,6 +16,7 @@ const link = ['-O2', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONME
   '-sINITIAL_MEMORY=33554432', '-sMAXIMUM_MEMORY=268435456', '-sSTACK_SIZE=2097152',
   '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1'];
 const directory = join(root, 'jq-1.8.2');
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/directory-input.patch')]);
 run('./configure', ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-docs', '--with-oniguruma=builtin', '--disable-maintainer-mode'], directory);
 // Emscripten's linkable pthread stubs satisfy configure, but this build cannot

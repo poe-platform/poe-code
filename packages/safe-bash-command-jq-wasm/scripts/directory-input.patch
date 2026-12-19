@@ -1,0 +1,16 @@
+--- a/src/util.c
++++ b/src/util.c
+@@ -284,7 +284,12 @@
+         state->current_input = fopen(f, "r");
+         state->current_filename = jv_string(f);
+         if (!state->current_input) {
+-          state->err_cb(state->err_cb_data, f);
++          // Emscripten rejects directories at open; Linux reports EISDIR
++          // when reading the stream. Preserve the Linux input diagnostic.
++          if (errno == EISDIR)
++            fprintf(stderr,"jq: error: %s\n", strerror(errno));
++          else
++            state->err_cb(state->err_cb_data, f);
+           state->failures++;
+         }
+       }

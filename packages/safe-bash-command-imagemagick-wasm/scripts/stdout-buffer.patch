@@ -1,0 +1,11 @@
+--- a/utilities/magick.c
++++ b/utilities/magick.c
+@@ -197,6 +197,8 @@
+ #if !defined(MAGICKCORE_WINDOWS_SUPPORT) || defined(__CYGWIN__)
+ int main(int argc,char **argv)
+ {
++  static char stdout_buffer[65536];
++  setvbuf(stdout,stdout_buffer,_IOFBF,sizeof(stdout_buffer));
+   return(MagickMain(argc,argv));
+ }
+ #else

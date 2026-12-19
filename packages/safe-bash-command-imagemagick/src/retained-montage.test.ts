@@ -6,7 +6,11 @@ import { createCommandArguments, type CommandContext } from "safe-bash-contracts
 import { createMontageCommand, createMagickCommand, runMontageCli, runMagickCli } from "./index.js";
 
 for (const entry of ["sdk", "magick-sdk", "command", "magick-command"] as const)
-for (const settings of [[], ["-tile", "2x1"], ["-geometry", "7x9+1+3", "-gravity", "southeast"], ["-border", "2", "-bordercolor", "#13579b81", "-background", "#2468ac71"], ["-geometry", "13x11+0+0", "-border", "1", "-background", "none"]])
+// Compare both renderers across the full layout matrix once. The wrappers share
+// runMontageCli; a small multi-page layout checks their argument and file routing.
+for (const settings of entry === "sdk"
+    ? [[], ["-tile", "2x1"], ["-geometry", "7x9+1+3", "-gravity", "southeast"], ["-border", "2", "-bordercolor", "#13579b81", "-background", "#2468ac71"], ["-geometry", "13x11+0+0", "-border", "1", "-background", "none"]]
+    : [["-geometry", "7x9+1+3", "-tile", "2x1", "-gravity", "southeast", "-border", "1", "-background", "none"]])
 it(`retains montage via ${entry} ${settings.join(" ")}`, async () => {
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
@@ -33,6 +37,26 @@ it(`retains montage via ${entry} ${settings.join(" ")}`, async () => {
     const outputs = settings.includes("-tile") ? ["out-0.png", "out-1.png"] : ["out.png"];
     for (const output of outputs) expect(decodeImage(await readFuseFile(fs, "/" + output))).toEqual(decodeImage(files.get(output)!));
     expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["a", "b", "c", ...outputs]);
+});
+
+it.each(["magick-sdk", "command", "magick-command"] as const)("preserves montage errors through %s", async entry => {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const original = Uint8Array.of(5, 6, 7);
+    await writeFuseFile(fs, "/out.png", original);
+    const args = ["missing", "out.png"], expected = await runMontageCli(args, new Map());
+    expect(expected.exitCode).toBe(1);
+    if (entry === "magick-sdk") {
+        expect(await runMagickCli(["montage", ...args], { filesystem: fs, cwd: "/" })).toEqual(expected);
+    } else {
+        const command = entry === "command" ? createMontageCommand() : createMagickCommand();
+        const arguments_ = createCommandArguments(entry === "command" ? args : ["montage", ...args]);
+        let stderr = "";
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } } as CommandContext)).toEqual({ exitCode: 1 });
+        expect(stderr).toBe(expected.stderr);
+    }
+    expect(await readFuseFile(fs, "/out.png")).toEqual(original);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["out.png"]);
 });
 
 it.each([[], ["-geometry", "11x7+0+0"], ["-tile", "2x1", "-border", "2"]].map(settings => [settings]))("preserves animated input selections and generated operands: %j", async settings => {

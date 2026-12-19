@@ -1762,6 +1762,7 @@ function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = 
             codecName: "flac",
             sampleRate,
             channels,
+            channelLayout: ["mono", "stereo", "3.0", "quad", "5.0(side)", "5.1(side)", "6.1", "7.1"][channels - 1],
             bitsPerSample: 16
           }
         ],

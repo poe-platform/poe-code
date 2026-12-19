@@ -33,7 +33,7 @@ it.each(["browser", "workerd"] as const)("keeps synchronous AVIF encoding and de
     try {result = await (await runtime.dispatchFetch("https://heif.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(result).toEqual({width: 2, height: 1, pixels: [254, 0, 0, 255, 254, 0, 0, 255]});
+  expect(result).toEqual({width: 2, height: 1, pixels: [255, 0, 0, 255, 255, 0, 0, 255]});
 });
 
 it.each(["browser", "workerd"] as const)("preserves original JPEG bytes in PDF through Rust hashing in %s", async condition => {

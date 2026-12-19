@@ -259,13 +259,9 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           if (length >= 4) {
             const key = yield { offset: offset + 8, length: 4 };
             const id = new DataView(key.bytes.buffer, key.bytes.byteOffset, key.bytes.byteLength).getUint32(0, littleEndian);
-            const decoder = new TextDecoder();
-            let title = "";
-            for (let pos = 4; pos < length; pos += 16384) {
-              const text = yield { offset: offset + 8 + pos, length: Math.min(16384, length - pos) };
-              title += decoder.decode(text.bytes, { stream: true });
-            }
-            title += decoder.decode();
+            // FFmpeg reserves one byte of its 512-byte label buffer for the terminator.
+            const text = yield { offset: offset + 12, length: Math.min(511, length - 4) };
+            const title = new TextDecoder().decode(text.bytes);
             const zero = title.indexOf("\0");
             // FFmpeg resolves labels only against cue IDs encountered so far.
             const index = cueIndices.get(id);

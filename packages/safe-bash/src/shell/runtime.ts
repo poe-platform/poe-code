@@ -2464,8 +2464,11 @@ class DirectoryStackWork {
   private outputBytes = 0;
   private chunk = "";
   private chunkBytes = 0;
+  private readonly limits: ResolvedShellLimits;
 
-  constructor(private readonly name: string, private readonly signal: AbortSignal, private readonly stdout: ByteSink, private readonly limits: ResolvedShellLimits) {}
+  constructor(private readonly name: string, private readonly signal: AbortSignal, private readonly stdout: ByteSink, private readonly budget: Budget) {
+    this.limits = budget.limits;
+  }
 
   fail(text: string, status = 1): never {
     throw new CommandFailure(cdDiagnostic([this.name, ": ", text], this.limits.maxDirectoryDiagnosticBytes), status);
@@ -2483,9 +2486,16 @@ class DirectoryStackWork {
   async flushWork(): Promise<void> {
     this.signal.throwIfAborted();
     if (this.flushed === this.spent) return;
-    await yieldTurn(this.signal);
-    this.signal.throwIfAborted();
+    this.budget.directoryStackPendingSteps += this.spent - this.flushed;
     this.flushed = this.spent;
+    // Partial phases share a turn budget across operations within this execution.
+    if (this.budget.directoryStackPendingSteps < 128 && !hasYieldCheckpoint(this.signal)) {
+      runInternalYieldCheckpoint(this.signal);
+    } else {
+      this.budget.directoryStackPendingSteps = 0;
+      await yieldTurn(this.signal);
+    }
+    this.signal.throwIfAborted();
   }
   async scan(value: string, kind: "argument" | "path" | "HOME"): Promise<number> {
     let bytes = 0;
@@ -4163,7 +4173,7 @@ export class Runtime {
         if (previous !== undefined && !state.variableAttributes?.get(name)?.includes("i")) value = await this.arrayJoin(operation, [previous, value], "");
         value = await this.attributeValue(state, name, value, io, "assignment", previous);
         const path = shellValueText(value);
-        const work = new DirectoryStackWork(name, this.signal, io.stdout, this.budget.limits);
+        const work = new DirectoryStackWork(name, this.signal, io.stdout, this.budget);
         try {
           const removedBytes = await work.scan(directoryStackEntry(tail, index - 1)!, "path");
           const addedBytes = await work.scan(path, "path");
@@ -10254,7 +10264,7 @@ export class Runtime {
   }
   private async directoryStackBuiltin(context: CommandContext & IO, state: State, diagnose?: (error: unknown, diagnostic: string) => void): Promise<number> {
     const { command, args } = context;
-    const work = new DirectoryStackWork(command, this.signal, context.stdout, this.budget.limits);
+    const work = new DirectoryStackWork(command, this.signal, context.stdout, this.budget);
     const tail = state.directoryStack ?? { entries: [""], head: 0, bytes: 0 };
     const count = tail.entries.length - 1;
     let noCd = false;

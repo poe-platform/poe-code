@@ -1,3 +1,4 @@
+import { scaleVideoPicture } from "@poe-code/mp4-ast";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -70,9 +71,13 @@ for (const [chroma, format, hsub, vsub, depth] of [
     }));
     assert.deepEqual(await run(source, "tinterlace=interleave_top", format), expected);
 
-    // Downstream RGB consumers must render the woven chroma, including 4:2:0.
-    const woven = Buffer.concat([Buffer.from(`YUV4MPEG2 W4 H4 F3:1 It A1:1 C${chroma}\nFRAME\n`), expected]);
-    assert.deepEqual(await run(source, "tinterlace=4,format=rgba", "rgba"), await run(woven, "scale=iw:ih,format=rgba", "rgba"));
+    // Render the expected woven planes directly; identity scale preserves the decoder preview.
+    const data = new Uint8Array(4 * 4 * 4);
+    const native = { width: 4, height: 4, pixels: expected, rgba: data,
+      format: depth === 10 ? 68 : depth === 16 ? 49 : hsub === 1 ? 5 : vsub === 1 ? 4 : 0,
+      colorspace: 5, fullRange: 0 };
+    const rendered = scaleVideoPicture({ width: 4, height: 4, data, native }, 4, 4)!;
+    assert.deepEqual(await run(source, "tinterlace=4,format=rgba", "rgba"), Buffer.from(rendered));
   });
 }
 

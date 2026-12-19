@@ -1,3 +1,4 @@
+import { scaleVideoPicture } from "@poe-code/mp4-ast";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -91,14 +92,18 @@ for (const [chroma, format, depth] of [
       const pixels = Buffer.concat(expected);
       assert.deepEqual(result.output, pixels);
       const frameSize = frames[0]!.length * 2;
-      const woven = Buffer.concat([Buffer.from(`YUV4MPEG2 W4 H8 F${mode === "merge" ? 3 : 6}:1 It A2:1 C${chroma}${depth === 8 ? "" : `p${depth}`}\n`),
-        ...Array.from({ length: pixels.length / frameSize }, (_, i) => [Buffer.from("FRAME\n"), pixels.subarray(i * frameSize, (i + 1) * frameSize)]).flat()]);
+      // Match the filter renderer; identity scale preserves the decoder preview.
+      const reference = Buffer.concat(Array.from({ length: pixels.length / frameSize }, (_, i) => {
+        const data = new Uint8Array(4 * 8 * 4);
+        const native = { width: 4, height: 8, rgba: data,
+          pixels: pixels.subarray(i * frameSize, (i + 1) * frameSize),
+          format: depth === 10 ? 68 : depth === 16 ? 49 : chroma === "444" ? 5 : chroma === "422" ? 4 : 0,
+          colorspace: 5, fullRange: 0 };
+        return scaleVideoPicture({ width: 4, height: 8, data, native }, 4, 8)!;
+      }));
       const rendered = await run(input, `tinterlace=${mode},format=rgba`, "rgba", "rawvideo");
-      // Match the filter renderer rather than the demuxer's integer RGB conversion.
-      const reference = await run(woven, "scale=iw:ih,format=rgba", "rgba", "rawvideo");
       assert.equal(rendered.exitCode, 0, rendered.stderr);
-      assert.equal(reference.exitCode, 0, reference.stderr);
-      assert.deepEqual(rendered.output, reference.output);
+      assert.deepEqual(rendered.output, reference);
     });
   }
 }

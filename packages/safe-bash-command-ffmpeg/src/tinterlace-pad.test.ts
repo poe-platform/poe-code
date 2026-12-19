@@ -1,3 +1,4 @@
+import { scaleVideoPicture } from "@poe-code/mp4-ast";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -130,11 +131,16 @@ it("renders padded subsampled chroma for downstream RGB consumers", async () => 
   const input = fixture(true, "420jpeg").input;
   const padded = await run(input, "tinterlace=pad", "yuv420p");
   assert.equal(padded.exitCode, 0, padded.stderr);
-  const expected = await run(padded.output, "scale=iw:ih,format=rgba", "rgba", "rawvideo");
+  const frames = [];
+  for (let offset = padded.output.indexOf(10) + 1; offset < padded.output.length; offset += 6 + 48) {
+    const data = new Uint8Array(4 * 8 * 4);
+    const native = { width: 4, height: 8, rgba: data, pixels: padded.output.subarray(offset + 6, offset + 6 + 48),
+      format: 0, colorspace: 5, fullRange: 0 };
+    frames.push(scaleVideoPicture({ width: 4, height: 8, data, native }, 4, 8)!);
+  }
   const result = await run(input, "tinterlace=pad,format=rgba", "rgba", "rawvideo");
-  assert.equal(expected.exitCode, 0, expected.stderr);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(result.output, expected.output);
+  assert.deepEqual(result.output, Buffer.concat(frames));
 });
 
 for (const filter of ["tinterlace=pad:unknown=1", "tinterlace=pad:enable=0"]) {

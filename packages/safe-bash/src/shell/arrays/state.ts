@@ -207,6 +207,7 @@ export class StateMonitor {
     oldest: Map<string, number>;
   } | undefined;
   declare private _wrapperCount: number;
+  declare private _wrapperReservations: Admission[] | undefined;
   declare private _enrollment: Admission | undefined;
   declare private _internalEnrollment: Admission | undefined;
   declare snapshotOwner: ArrayOwner | undefined;
@@ -298,6 +299,10 @@ export class StateMonitor {
     if (this._getoptsInput) this.invalidateGetoptsInput();
     this.replaceExplicitGetoptsInput(undefined);
     this.store?.bindings.close();
+    if (this._wrapperReservations) {
+      for (const reservation of this._wrapperReservations) reservation.release();
+      this._wrapperReservations = undefined;
+    }
     if (this._internalEnrollment) {
       this._internalEnrollment.release();
       this._internalEnrollment = undefined;
@@ -677,7 +682,8 @@ export class StateMonitor {
 
   private _reserveWrapSlot(): void {
     if (this._enrollment || this._internalEnrollment) {
-      (this._enrollment ? this.session.guestOwner! : this.session.owner!).reserve({ slots: 2, metadata: 128, work: 8 });
+      const reservation = (this._enrollment ? this.session.guestOwner! : this.session.owner!).reserve({ slots: 2, metadata: 128, work: 8 });
+      (this._wrapperReservations ??= []).push(reservation);
     }
     this._wrapperCount++;
   }
@@ -747,6 +753,7 @@ Object.assign(StateMonitor.prototype, {
   _exportedProxy: undefined,
   _localsProxy: undefined,
   _globalLocalFrames: undefined,
+  _wrapperReservations: undefined,
   _enrollment: undefined,
   _internalEnrollment: undefined,
   snapshotOwner: undefined,

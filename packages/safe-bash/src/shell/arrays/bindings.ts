@@ -671,6 +671,8 @@ class BindingTable extends Map<string, NamedBinding> {
     this.names = undefined;
     for (const name of super.keys()) void this.store.remove(name, { generation: 0, version: 0, epoch: 0 });
     for (const name of this.store.recycledBindings.keys()) this.store.releaseRecycled(name);
+    this.store.header?.release();
+    this.store.header = undefined;
     source?.children.delete(this);
     if (source && !source.source && !source.children.size) {
       source.names = undefined;
@@ -685,11 +687,10 @@ export class BindingStore {
   readonly watches = new Map<string, Watch>();
   epoch = 0;
 
-  private constructor(public owner: ArrayOwner) {}
+  private constructor(public owner: ArrayOwner, public header: Admission | undefined) {}
 
   static create(parent: ArrayOwner): BindingStore {
-    parent.reserve({ metadata: 192, work: 10 });
-    return new BindingStore(parent);
+    return new BindingStore(parent, parent.reserve({ metadata: 192, work: 10 }));
   }
 
   get(name: string): IndexedBinding | undefined { return this.bindings.get(name)?.binding; }

@@ -71,6 +71,25 @@ for (const operation of ["identify", "resize", "compare"] as const) {
     });
 }
 
+for (const magick of [false, true]) {
+    it(`checks the ${magick ? "magick compare" : "compare"} owner after scratch cleanup before reporting AE`, async () => {
+        const fixture = await mountedInput();
+        const command = magick ? createMagickCommand() : createCompareCommand();
+        const args = createCommandArguments([...(magick ? ["compare"] : []), "-metric", "AE", "/input.png", "/input.png", "null:"]);
+        const reason = new Error("execution budget exhausted during scratch cleanup");
+        const stdout = vi.fn(async () => {}), stderr = vi.fn(async () => {});
+        await expect(command.execute({ command: command.name, args: args.args, argumentValues: args,
+            cwd: "/", env: { TMPDIR: "/scratch" }, fs: fixture.fs, signal: new AbortController().signal,
+            stdin: (async function* () {})(), stdout: { write: stdout }, stderr: { write: stderr },
+            checkBudget() { if (vi.mocked(fixture.scratch.release).mock.calls.length) throw reason; }
+        })).rejects.toBe(reason);
+        expect(stdout).not.toHaveBeenCalled();
+        expect(stderr).not.toHaveBeenCalled();
+        await fixture.retired();
+        expect(await readFuseDirectory(fixture.scratch, "/")).toEqual([]);
+    });
+}
+
 it("passes the SDK environment to verbose identify storage and preserves the cwd default", async () => {
     const fixture = await mountedInput();
     const expected = await runIdentifyCli(["-verbose", "/input.png"], { filesystem: fixture.fs, cwd: "/scratch" });

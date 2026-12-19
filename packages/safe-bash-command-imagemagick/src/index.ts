@@ -27049,6 +27049,7 @@ async function executeVfsMagickTool(
     const fileInput: ConvertFileInput = { ...(memoryBudget ? { memoryBudget } : {}), filesystem: context.fs, cwd: context.cwd, env: context.env, stdin: context.stdin, stderr: context.stderr, stdout: invocation.child(context.stdout).output, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}), inputBudget: { check(total) { chargeInput(total - accountedBytes); } } };
     if(runner===runCompareCli||(runner===runMagickCli&&argv[0]==="compare")){
       const result=await runCompareCli(runner===runMagickCli?argv.slice(1):argv,fileInput,undefined,invocation.signal);
+      runYieldCheckpoint(invocation.signal);
       if(result.stderr)await writeBytes(context.stderr,new TextEncoder().encode(result.stderr),invocation.signal);
       if(result.stdout)await writeBytes(invocation.child(context.stdout).output,new TextEncoder().encode(result.stdout),invocation.signal);
       return {exitCode:result.exitCode};

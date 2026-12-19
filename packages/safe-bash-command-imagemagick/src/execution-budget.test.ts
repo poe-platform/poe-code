@@ -5,7 +5,7 @@ import { FsError } from "safe-bash-contracts/errors";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { registerYieldCheckpoint, runYieldCheckpoint } from "safe-bash-contracts/yield";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { createMagickCommand, createMontageCommand, createCompositeCommand, createMogrifyCommand, runConvertCli } from "./index.js";
+import { createCompareCommand, createMagickCommand, createMontageCommand, createCompositeCommand, createMogrifyCommand, runConvertCli } from "./index.js";
 
 async function invocation(command: string, args: string[]) {
   const files = new Map<string, Uint8Array>();
@@ -32,6 +32,44 @@ const cases = [
   { command: createMogrifyCommand(), args: ["-negate", "in.png"], output: "/in.png", dimensions: [64, 64] },
   { command: createMagickCommand(), args: ["in.png", "-sharpen", "1x1", "-depth", "16", "out.png"], output: "/out.png", dimensions: [64, 64] },
 ];
+
+for (const magick of [false, true]) {
+  test(`${magick ? "magick compare" : "compare"} preserves AE results and owner refusals`, async () => {
+    const command = magick ? createMagickCommand() : createCompareCommand();
+    const args = [...(magick ? ["compare"] : []), "-metric", "AE", "in.png", "second.png", "null:"];
+    const run = await invocation(command.name, args);
+    await writeFuseFile(run.context.fs, "/second.png", run.png);
+    const checkBudget = vi.fn(), inputBudget = { maxBytes: run.png.length * 2, check: vi.fn() };
+    expect(await command.execute({ ...run.context, checkBudget, inputBudget })).toEqual({ exitCode: 0 });
+    expect(checkBudget.mock.calls.length).toBeGreaterThan(20);
+    expect(inputBudget.check).toHaveBeenLastCalledWith(run.png.length * 2);
+    expect(run.stdout).not.toHaveBeenCalled();
+    expect(run.stderr).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(run.stderr.mock.calls[0]![0])).toBe("0 (0)");
+    const checkpoints = checkBudget.mock.calls.length;
+    for (const refusal of [1, Math.floor(checkpoints / 2), checkpoints]) {
+      run.stderr.mockClear();
+      let checks = 0;
+      const reason = new FsError("ENOENT", { message: "execution owner refused comparison" });
+      await expect(command.execute({ ...run.context, checkBudget() {
+        if (++checks === refusal) throw reason;
+      } })).rejects.toBe(reason);
+      expect(checks).toBe(refusal);
+      expect(run.stdout).not.toHaveBeenCalled();
+      expect(run.stderr).not.toHaveBeenCalled();
+      expect(await readFuseFile(run.context.fs, "/in.png")).toEqual(run.png);
+      expect(await readFuseFile(run.context.fs, "/second.png")).toEqual(run.png);
+      expect(new TextDecoder().decode(await readFuseFile(run.context.fs, "/out.png"))).toBe("original");
+    }
+    const reason = new Error("input budget refused comparison");
+    await expect(command.execute({ ...run.context, inputBudget: { maxBytes: run.png.length - 1, check(bytes) {
+      expect(bytes).toBe(run.png.length);
+      throw reason;
+    } } })).rejects.toBe(reason);
+    expect(run.stdout).not.toHaveBeenCalled();
+    expect(run.stderr).not.toHaveBeenCalled();
+  });
+}
 
 for (const { command, args, output, dimensions } of cases) {
   for (const refusal of [1, 20]) test(`${command.name} propagates owner refusal ${refusal} without publishing`, async () => {

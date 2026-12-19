@@ -37,7 +37,7 @@ import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, fo
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
-import { wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker,
+import { wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
   type MediaAstPlugin, type MediaProbeSource, type MediaFeatureOptions, type MediaProbeResult, type MediaProbeRecords, type MediaProbeSourceRecords, type MediaProbeStream, type MediaProbeSourceStream, type MediaProbeText, type MediaResourceLimits } from "@poe-code/mp4-ast";
 
 export interface MediaCommandsOptions {
@@ -1589,6 +1589,10 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           }
         }
 
+        // Admit the complete stream count before selection or output staging. The
+        // format already owns this count, including one-shot metadata sources.
+        if ("format" in probeResult && probeResult.format) budget.checkStreams(probeResult.format.nb_streams);
+
         if (readIntervals && "packets" in probeResult && probeResult.packets) {
           let streams = probeResult.streams;
           const selected = selectStreams ? new Set<number>() : undefined;
@@ -1630,7 +1634,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parentFailed) throw parentFailure;
         rethrowRuntimeError(context, err);
         let failure = err;
-        if (parsed?.showError && !publishing) {
+        if (parsed?.showError && !publishing && !(err instanceof MediaLimitExceededError)) {
           try {
             await writeProbeOutput(context, formatFfprobeSourceChunks({
               streams: [], chapters: [], error: isFsError(err, "ENOENT")

@@ -8657,6 +8657,20 @@ function validateSubtitleText(doc: MediaDocument, exitOnError: boolean, modeOpti
   };
 }
 
+function validateSubtitleDecoder(doc: MediaDocument, decoder: string | undefined): void {
+  if (decoder === undefined) return;
+  // Container parsers decode their native subtitle codecs. Do not silently
+  // substitute that decoder when an incompatible one was explicitly requested.
+  for (const track of doc.tracks) {
+    if (track.type !== "subtitle") continue;
+    for (const codec of track.codecDescriptions) {
+      if (codec.codecName !== decoder) {
+        throw new Error(`Subtitle decoder '${decoder}' is not supported for ${codec.codecName}`);
+      }
+    }
+  }
+}
+
 function transcodeSubtitles(doc: MediaDocument, outputFormat: string | undefined, subtitleCodec: string | undefined): MediaDocument {
   const containerCodec = outputFormat === "webm" ? "webvtt"
     : outputFormat === "mkv" ? subtitleCodec === "ass" ? "ass" : subtitleCodec === "webvtt" ? "webvtt" : "subrip" : undefined;
@@ -9444,6 +9458,7 @@ export function evalSyncFfmpeg(
     let pendingDecoder: string | undefined;
     let pendingAudioDecoder: string | undefined;
     let pendingVideoDecoder: string | undefined;
+    let pendingSubtitleDecoder: string | undefined;
     let pendingTimestampOffset = 0;
     let pendingSyncReference: number | undefined;
     let copyInitialNonKeyframes = false;
@@ -9803,10 +9818,12 @@ export function evalSyncFfmpeg(
         pendingAudioDecoder = undefined;
         if (pendingVideoDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedVideoCodecs.includes(pendingVideoDecoder!))) return undefined;
         pendingVideoDecoder = undefined;
+        if (pendingSubtitleDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedSubtitleCodecs?.includes(pendingSubtitleDecoder!))) return undefined;
         inputs.push({
           stripAudio, stripVideo, stripSubtitles, stripData,
           path: args[++i] ?? "",
           format: pendingFormat,
+          subtitleDecoder: pendingSubtitleDecoder,
           sampleRate: audioRateOptions.length ? audioRateOptions.at(-1)?.[1] : pendingSampleRate,
           // The raw demuxer uses the last -ac value regardless of stream selector.
           channels: audioChannelOptions.at(-1)?.[1],
@@ -9832,6 +9849,7 @@ export function evalSyncFfmpeg(
           fps: pendingFps,
           startNumber: pendingStartNumber,
         });
+        pendingSubtitleDecoder = undefined;
         stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
         audioRateOptions = []; audioChannelOptions = [];
         pendingSampleRate = undefined;
@@ -9855,6 +9873,7 @@ export function evalSyncFfmpeg(
           pendingDecoder = value;
           pendingAudioDecoder = undefined;
           pendingVideoDecoder = undefined;
+          pendingSubtitleDecoder = undefined;
         } else {
           videoCodec = value; audioCodec = value; subtitleCodec = value;
         }
@@ -9877,7 +9896,11 @@ export function evalSyncFfmpeg(
         if (i < lastInputIndex) pendingAudioDecoder = value;
         else audioCodec = value;
       }
-      else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") subtitleCodec = args[++i];
+      else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") {
+        const value = args[++i];
+        if (i < lastInputIndex) pendingSubtitleDecoder = value;
+        else subtitleCodec = value;
+      }
       else if (arg === "-an") stripAudio = true;
       else if (arg === "-vn") stripVideo = true;
       else if (arg === "-sn") stripSubtitles = true;
@@ -10264,6 +10287,7 @@ export function evalSyncFfmpeg(
       if ((videoCodec === "copy" || audioCodec === "copy") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
       doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
       if (inp.autorotate && videoCodec !== "copy" && doc.tracks.some(track => inputDisplayFilter(track))) return undefined;
+      if (subtitleCodec !== "copy") validateSubtitleDecoder(doc, inp.subtitleDecoder);
       if (inp.subtitleCharsets?.length && subtitleCodec !== "copy") doc = recodeSubtitles(doc, inp.subtitleCharsets, inp.subtitleCharencModes);
       if (inp.fixSubDuration && subtitleCodec !== "copy") doc = fixSubtitleDurations(doc);
       // Standalone text subtitles have cue bounds, but no demuxer duration for -sseof.
@@ -10643,6 +10667,7 @@ interface InputSpec {
   readonly stripSubtitles: boolean;
   readonly stripData: boolean;
   readonly videoDecoder?: string | undefined;
+  readonly subtitleDecoder?: string | undefined;
   readonly channelLayout?: string | undefined;
   readonly guessLayoutMax?: number | undefined;
   readonly videoSize?: string | undefined;
@@ -10765,6 +10790,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingDecoder: string | undefined;
       let pendingAudioDecoder: string | undefined;
       let pendingVideoDecoder: string | undefined;
+      let pendingSubtitleDecoder: string | undefined;
       let pendingTimestampOffset = 0;
       let pendingSyncReference: number | undefined;
       let copyInitialNonKeyframes = false;
@@ -12162,6 +12188,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown decoder '${pendingVideoDecoder}'\n`), context.signal);
               return { exitCode: 1 };
             }
+            if (pendingSubtitleDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedSubtitleCodecs?.includes(pendingSubtitleDecoder!))) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown decoder '${pendingSubtitleDecoder}'\n`), context.signal);
+              return { exitCode: 1 };
+            }
             const path = args[++i] ?? "";
             if (pendingFormat !== undefined && !["lavfi", "rawvideo", "concat", "image2", "image2pipe", "exr_pipe", "bmp_pipe", "pgm_pipe", "qoi_pipe"].includes(pendingFormat) &&
                 !registry.findByFormatName(pendingFormat)?.canDemux) {
@@ -12207,6 +12237,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               fps: pendingFps,
               videoSize: pendingVideoSize,
               videoDecoder: pendingVideoDecoder ?? pendingDecoder,
+              subtitleDecoder: pendingSubtitleDecoder,
               pixelFormat: pendingPixelFormat,
               startNumber: pendingStartNumber,
               patternType: pendingPatternType,
@@ -12252,6 +12283,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingVideoSize = undefined;
             pendingDecoder = undefined;
             pendingVideoDecoder = undefined;
+            pendingSubtitleDecoder = undefined;
             pendingPixelFormat = undefined;
             pendingStartNumber = undefined;
             pendingStartNumberRange = undefined;
@@ -12264,6 +12296,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               pendingDecoder = value;
               pendingAudioDecoder = undefined;
               pendingVideoDecoder = undefined;
+              pendingSubtitleDecoder = undefined;
             } else {
               videoCodec = value;
               indexedVideoCodec = false;
@@ -12316,7 +12349,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             indexedAudioCodecs.set(Number(ordinal), value);
           } else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") {
-            subtitleCodec = args[++i];
+            const value = args[++i];
+            if (i < lastInputIndex) pendingSubtitleDecoder = value;
+            else subtitleCodec = value;
           } else if (arg === "-an") {
             stripAudio = true;
           } else if (arg === "-vn") {
@@ -13805,6 +13840,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   })) };
                 }) };
               }
+              if (subtitleCodec !== "copy") validateSubtitleDecoder(doc, inp.subtitleDecoder);
               for (const [track, mode] of subtitleOptionValues(doc, inp.subtitleCharencModes)) {
                 if (track.type !== "subtitle" || ["ignore", "do_nothing", "auto", "pre_decoder"].includes(mode)) continue;
                 await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid sub_charenc_mode: ${mode}\n`), context.signal);

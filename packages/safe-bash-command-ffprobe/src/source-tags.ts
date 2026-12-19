@@ -49,37 +49,52 @@ export class SourceAudioTags {
       for (const unit of part) { units += unit.length; if (unit.trimEnd()) kept = units; }
       if (zero >= 0) break;
     }
+    const key = encoding === 255 ? span.key.toLowerCase() : span.key;
     let hash = 2166136261;
     for (let i = 0; i < span.key.length; i++) {
-      hash = Math.imul(hash ^ span.key.charCodeAt(i), 16777619) >>> 0;
+      hash = Math.imul(hash ^ key.charCodeAt(i), 16777619) >>> 0;
       if (i % 8192 === 8191) await yieldTurn(this.context.signal);
     }
     const first = Number(await this.keys.get(BigInt(hash)) ?? 0n);
-    let existing = 0;
+    let existing = 0, renamed = false;
     for (let candidate = first; candidate;) {
       const bytes = await this.storage.read(candidate, 64), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-      if (view.getFloat64(40, true) === span.key.length && await this.keyText(view.getFloat64(32, true), span.key.length) === span.key) { existing = candidate; break; }
+      if (view.getFloat64(40, true) === span.key.length) {
+        const stored = await this.keyText(view.getFloat64(32, true), span.key.length);
+        if ((encoding === 255 ? stored.toLowerCase() : stored) === key) { existing = candidate; renamed = stored !== span.key; break; }
+      }
       candidate = view.getFloat64(48, true);
     }
-    // Records: insertion-next, value offset/length/units, key offset/units, collision-next, encoding/unsync/binary.
-    const position = existing || this.storage.allocate(64);
-    const bytes = existing ? await this.storage.read(position, 64) : new Uint8Array(64);
+    // Records: insertion-next, value offset/length/units, key offset/units, collision-next, encoding/unsync/binary, insertion-previous.
+    const position = existing || this.storage.allocate(72);
+    const bytes = existing ? await this.storage.read(position, 72) : new Uint8Array(72);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     view.setFloat64(8, span.offset, true); view.setFloat64(16, span.length, true); view.setFloat64(24, kept, true);
-    if (!existing) {
-      const offset = this.storage.allocate(span.key.length * 2);
+    if (!existing || encoding === 255) {
+      const offset = existing ? view.getFloat64(32, true) : this.storage.allocate(span.key.length * 2);
       for (let at = 0; at < span.key.length; at += 8192) {
         const part = new Uint8Array(Math.min(8192, span.key.length - at) * 2), key = new DataView(part.buffer);
         for (let i = 0; i < part.length / 2; i++) key.setUint16(i * 2, span.key.charCodeAt(at + i), true);
         await this.storage.write(offset + at * 2, part);
         if (at + 8192 < span.key.length) await yieldTurn(this.context.signal);
       }
-      view.setFloat64(32, offset, true); view.setFloat64(40, span.key.length, true); view.setFloat64(48, first, true);
+      view.setFloat64(32, offset, true); view.setFloat64(40, span.key.length, true);
+      if (!existing) view.setFloat64(48, first, true);
     }
     bytes[56] = encoding; bytes[57] = (unsynchronized ? 1 : 0) | (binary ? 2 : 0);
+    if (renamed) {
+      // A renamed object key moves to the end, matching resident WAV tag order.
+      const previous = view.getFloat64(64, true), next = view.getFloat64(0, true), link = new Uint8Array(8);
+      new DataView(link.buffer).setFloat64(0, next, true);
+      if (previous) await this.storage.write(previous, link); else this.head = next;
+      new DataView(link.buffer).setFloat64(0, previous, true);
+      if (next) await this.storage.write(next + 64, link); else this.tail = previous;
+      view.setFloat64(0, 0, true);
+    }
+    if (!existing || renamed) view.setFloat64(64, this.tail, true);
     await this.storage.write(position, bytes);
-    if (existing) return;
-    await this.keys.set(BigInt(hash), BigInt(position)); this.count++;
+    if (existing && !renamed) return;
+    if (!existing) { await this.keys.set(BigInt(hash), BigInt(position)); this.count++; }
     const numeric = Number(span.key);
     if (Number.isInteger(numeric) && numeric >= 0 && numeric < 0xffffffff && String(numeric) === span.key) await this.numeric.set(BigInt(numeric), BigInt(position));
     else {

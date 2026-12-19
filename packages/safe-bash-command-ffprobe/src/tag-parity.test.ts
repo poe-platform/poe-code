@@ -55,7 +55,7 @@ it("preserves every writer, field selection, numeric order and duplicate-tag sem
 
 it("retains a large tag index with ordered updates in caller backing", async () => {
   const many: [string, string][] = Array.from({ length: 1500 }, (_, i) => ["k" + i.toString(36).padStart(3, "0"), "value " + i]);
-  many.push(["k000", "updated"], ["k074", "changed"]);
+  many.push(["K000", "updated"], ["K074", "changed"], ["k000", "final"]);
   const bytes = input(many), base = createMemoryFuseFileSystem(); let opened = 0;
   const core = base;
   const fs = new Proxy(core, { get(target, key) { if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opened++; return target.createAnonymous!(...args); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });

@@ -70,6 +70,11 @@ it("preserves integer versus float, false, empty and escaped custom names and va
   ]) assert.ok(output.includes(entry), entry);
 });
 
+it("uses the common one-pass custom string decoder for RTF userprops", async () => {
+  const output = await convert(customDocument(property("_x0041_", "lpwstr", "_x0041_da_x000D__x005F_x0041_da")));
+  assert.ok(output.includes("{\\propname _x0041_}\\proptype30{\\staticval Ada\\u13?_x0041_da}"));
+});
+
 it("retains custom metadata without changing a stale visible custom-property field cache", async () => {
   const entries = new Map(parts);
   entries.set("word/document.xml", encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Decision: </w:t></w:r><w:fldSimple w:instr="DOCPROPERTY &quot;Client Name&quot; \\* MERGEFORMAT"><w:r><w:t>Old value</w:t></w:r></w:fldSimple><w:r><w:t> End.</w:t></w:r></w:p></w:body></w:document>'));
@@ -102,7 +107,7 @@ for (const mode of ["file", "command", "storage", "cancel metadata", "cancel pub
 it(`bounds custom RTF metadata and preserves atomic output (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const name = "n".repeat(16383) + "🚀", value = "a".repeat(16383) + "🚀 {\\}".repeat(3000);
-  const input = mode === "command" ? fixture : customDocument(property(name, "lpwstr", value));
+  const input = mode === "command" ? fixture : customDocument(property(name, "lpwstr", value.replaceAll("🚀", "_xD83D__xDE80_")));
   const saved = encode("previous RTF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

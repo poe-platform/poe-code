@@ -64,6 +64,24 @@ function property(name: string, type: string, value: string) {
   return `<c:property name="${escape(name)}"><v:${type}>${escape(value)}</v:${type}></c:property>`;
 }
 
+// Compact values from actual Matbee WASM 2.7.2 ODT exports (same wrapper above).
+// Input / ODT SHA-256 pairs, in row order:
+// d5bc07e1f83176fa886b84d880e5e53c83e17a3087e2d399df830d7114b59cbc / 3e71bd9d9b1dc6ff51d9c35bdd432963543f2a00bf903c1c46ec8413031b180d
+// bbac6eccd9d281bd06c8bd956da90c19421ccf5141bacac83855291873f2c212 / 4a6f39eb59b2b1bf1b19aca46d86f1257ccc018f32af26d4ed14827f3657a29f
+// 32c84e4dca0da68cdfe894b732dd78a6cd7239afb23757abd52b11435f8cd041 / 95bbdf42f5e4853a8f6251275bf7ab01141b4095130d8037c860620c7cbb1c4e
+// 2bd73ac7cf95499bad3172148b55b3192c646eedbc39f50618ec3331fa9efcdf / 3f7cfd5e80d7a308ead468c693ecd87196236db71800a0448e16a440e30f7071
+it("decodes recorded custom string escapes once before ODT serialization", async () => {
+  const recorded = [
+    ["Ada_x000D_Lovelace", "Ada\rLovelace"], ["_x0041_da", "Ada"],
+    ["_x005F_x0041_da", "_x0041_da"], ["", ""]
+  ];
+  const rows = ["bstr", "lpstr", "lpwstr"].flatMap(type => recorded.map(([input, value], index) => ({
+    name: `${type} ${index} _x0041_`, input: property(`${type} ${index} _x0041_`, type, input!), value
+  })));
+  const actual = inspect(await convert(customDocument(rows.map(row => row.input).join(""))));
+  assert.deepEqual(actual.custom, rows.map(({name, value}) => ({name, type: "string", value})));
+});
+
 it("keeps typed values, empty strings and custom Title separate from core metadata with alternate prefixes", async () => {
   const name = '  R&D <名> "draft" \t\n\r🚀  ', value = "  Résumé 中文 🚀 & <draft>\r\n\t  ";
   const input = customDocument(property(name, "lpwstr", value) + property("Empty", "lpwstr", "") + property("False", "bool", "false") + property("Zero", "i4", "0") + property("Title", "lpwstr", "Custom title"),
@@ -97,7 +115,7 @@ for (const mode of ["file", "command", "storage", "cancel import", "cancel publi
 it(`keeps custom metadata bounded, cleans scratch and preserves atomic output (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const name = "n".repeat(16383) + "🚀<&\t\n", value = "a".repeat(16383) + "🚀 &<\r".repeat(3000);
-  const input = mode === "command" ? fixture : customDocument(property(name, "lpwstr", value)), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = mode === "command" ? fixture : customDocument(property(name, "lpwstr", value.replaceAll("\r", "_x000D_"))), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

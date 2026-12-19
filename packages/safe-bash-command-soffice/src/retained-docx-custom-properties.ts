@@ -1,7 +1,35 @@
+import {decodeXlsxString} from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import {openRetainedXmlDocument} from "@poe-code/office-xml";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {escapeHtmlText} from "./html-escape.js";
 import type {RetainedSofficeContext, SofficeSnapshot} from "./retained-input.js";
+
+/** Decode ST_Xstring once after XML entities, retaining only partial escapes and UTF-16 pairs. */
+async function* customString(source: AsyncIterable<Uint8Array>, signal: AbortSignal) {
+  const decoder = new TextDecoder("utf-8", {ignoreBOM: true}), encoder = new TextEncoder();
+  let pending = "", surrogate = "";
+  for await (const bytes of source) {
+    signal.throwIfAborted();
+    pending += decoder.decode(bytes, {stream: true});
+    let end = 0;
+    while (end < pending.length - 6)
+      end += pending[end] === "_" && decodeXlsxString(pending.slice(end, end + 7)).length === 1 ? 7 : 1;
+    let decoded = surrogate + decodeXlsxString(pending.slice(0, end));
+    pending = pending.slice(end);
+    // Encoding a high surrogate before the next chunk would replace it with U+FFFD.
+    const last = decoded.charCodeAt(decoded.length - 1);
+    surrogate = last >= 0xd800 && last <= 0xdbff ? decoded.slice(-1) : "";
+    if (surrogate) decoded = decoded.slice(0, -1);
+    const output = encoder.encode(decoded);
+    for (let at = 0; at < output.length; at += 16384) {
+      signal.throwIfAborted();
+      yield output.subarray(at, at + 16384);
+    }
+  }
+  signal.throwIfAborted();
+  const tail = encoder.encode(surrogate + decodeXlsxString(pending + decoder.decode()));
+  if (tail.length) yield tail;
+}
 
 /** Stream typed custom properties without normalizing integer types for an output format. */
 export async function* docxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext) {
@@ -43,7 +71,7 @@ export async function* docxCustomProperties(storage: PagedStorage, source: Soffi
           if (!["true", "false", "1", "0"].includes(scalar)) continue;
           scalar = scalar === "true" || scalar === "1" ? "true" : "false";
         }
-        yield {name: xml.text(name), type: propertyType, value: propertyType === "string" ? xml.text(value) : scalar};
+        yield {name: xml.text(name), type: propertyType, value: propertyType === "string" ? customString(xml.text(value), signal) : scalar};
         break;
       }
     }

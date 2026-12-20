@@ -11600,6 +11600,8 @@ export class Runtime {
           }
           if (controlNames.has(targetName) && targetName !== "IFS" && targetName !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
           const existingLocal = locals?.get(targetName);
+          const current = arrayStore(state)?.get(targetName);
+          if (indexedLocal && (!locals || existingLocal || inheritLocal) && current && current.associative !== associativeDeclaration) throw new ArrayFailure("cannot convert array kind");
           const saved = !locals || existingLocal ? undefined : assignments.get(targetName) ?? saveVariable(state, targetName);
           let operation: ArrayOwner | undefined;
           let holding: ReturnType<ArrayOwner["hold"]> | undefined;
@@ -11655,9 +11657,7 @@ export class Runtime {
               const watch = await store.watch(targetName, operation, this.signal);
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
               const prepared = await store.prepareName(targetName, operation, this.signal);
-              const current = store.get(targetName);
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
-              if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
               // Indexed global declarations promote the global, then write the visible local.
               const assignElement = assignedText !== undefined && !(globalFrame && indexed);
               // Reasserting the type or attributes does not change existing elements.

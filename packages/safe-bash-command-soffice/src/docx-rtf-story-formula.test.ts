@@ -130,7 +130,7 @@ for (const complex of [false, true]) it(`preserves story formula boundaries, esc
 
 for (const complex of [false, true]) it(`keeps unsupported story formulas and excessive caches bounded (${complex})`, async () => {
   for (const [instruction, cache] of [
-    ["= SUM(ABOVE)", "77"], ["= A1 + 2", "77"], ['= 2 + 3 \\# "0.00"', "77"],
+    ["= SUM(ABOVE)", "77"], ["= A1 + 2", "77"], ['= 2 + \\# "0.00"', "77"],
     ["= 2 + 3".padEnd(257), "77"], ["= 2 + 3", "cache ".repeat(10000)]
   ]) {
     const input = source(complex, cache!, instruction), saved = encode("previous RTF");

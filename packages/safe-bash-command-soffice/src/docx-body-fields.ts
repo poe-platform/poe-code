@@ -46,8 +46,11 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
 export function docxArithmeticInstruction(instruction: string, listSeparator = ",", decimalSymbol = "."): string | undefined {
   if (instruction.length > 256) return;
-  const command = instruction.trim();
+  let command = instruction.trim();
   if (!command.startsWith("=")) return;
+  // DomainMapper_Impl::handleFieldFormula ignores number formatting to the end.
+  const numberFormat = command.indexOf("\\#");
+  if (numberFormat >= 0) command = command.slice(0, numberFormat).trim();
   const formula = command.slice(1);
   const translated = formula.split("");
   const groups: {name: string; start: number; open: number; separator?: number}[] = [];

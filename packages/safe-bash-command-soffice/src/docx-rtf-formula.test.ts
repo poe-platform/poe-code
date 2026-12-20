@@ -111,7 +111,7 @@ for (const complex of [false, true]) it(`keeps formula identity across styled ca
 });
 
 it("keeps unsupported arithmetic instructions as opaque cached RTF text", async () => {
-  const instructions = ["= SUM(ABOVE)", "= A1 + B1", '= 2/3 \\# "0.00"', "= (2 + 3", "= 2 +", "= 2 + 3".padEnd(257)];
+  const instructions = ["= SUM(ABOVE)", "= A1 + B1", '= 2/ \\# "0.00"', "= (2 + 3", "= 2 +", "= 2 + 3".padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("77"), true)).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "77".repeat(instructions.length) + "\n");
@@ -124,6 +124,17 @@ for (const complex of [false, true]) it(`retains translated comparison identity 
   // The shared parsed identity uses Writer operators, as in actual ODT-to-DOCX rereads.
   assert.equal(decode(fields[0]).split("\\fldinst ")[1]!.split("}")[0], "=2 LEQ 3");
   assert.equal(inspect(fields[0]!).text, "77");
+});
+
+// Shared parser qualification only: the number-switch recordings contain no
+// direct RTF output. The formula identity and stale presentation must survive.
+for (const complex of [false, true]) it(`exports the parsed identity after ignoring a number switch (${complex})`, async () => {
+  const output = await convert(run("Before ") + field('= 2 / 3 \\# "0.00"', run("77"), complex) +
+    field('= 2 + 3 \\# "$0.00"', run("77"), complex) + run(" After"));
+  const fields = fieldGroups(decode(output));
+  assert.deepEqual(fields.map(field => decode(field).split("\\fldinst ")[1]!.split("}")[0]), ["=2 / 3", "=2 + 3"]);
+  assert.deepEqual(fields.map(field => inspect(field).text), ["77", "77"]);
+  assert.equal(inspect(output).text, "Before 7777 After\n");
 });
 
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)

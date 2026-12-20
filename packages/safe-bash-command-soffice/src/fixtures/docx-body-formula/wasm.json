@@ -262,5 +262,69 @@
     "size": "12pt",
     "txt": "Answer: 77 End.\nBody page two.\n",
     "rereadInstruction": "=SUM(2|3)"
+  },
+  {
+    "name": "number-switch-decimal-simple",
+    "inputSHA256": "dc78c0c33918b9301ba80782cb2660684536bb3bb67a8c22e505354563e1e127",
+    "formula": "ooow: 2 / 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 / 3"
+  },
+  {
+    "name": "number-switch-decimal-complex",
+    "inputSHA256": "255095957f822309f9114c3b5dd7ec3d7a6bee39a9738bd339cf0708657ca70d",
+    "formula": "ooow: 2 / 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 / 3"
+  },
+  {
+    "name": "number-switch-currency-simple",
+    "inputSHA256": "4fbdeca4e322180bfc6d53263fed975b3d9b18ff04100b4418937eb32a0aacc5",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "number-switch-currency-complex",
+    "inputSHA256": "dcab051266b040704d2db11f6594fa9d023e9145cc463cbdb3b815f788bc1497",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "number-switch-control-simple",
+    "inputSHA256": "af674a8bdd5a6f7cf9be66b765973362acf8354308ea4a107509c3388d284eb6",
+    "formula": "ooow: 2 / 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n"
+  },
+  {
+    "name": "number-switch-control-complex",
+    "inputSHA256": "306fb7eb35219781cb4938fcd46b6e88498563965a256b8245b99d1385dc7fb5",
+    "formula": "ooow: 2 / 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n"
   }
 ]

@@ -19,7 +19,13 @@
     "not-equal-simple": "0e6615233cd0b2ae4cabff538cc17b629dae30faab3ba0e2ac9646ff40cdcedd",
     "not-equal-complex": "e6abf455b3a3a46203369e4c03788e63a868f3517c3fafc5a144227c73456b97",
     "sum-semicolon-simple": "08fe1ef10d77b63918f3765f84c40262f26fe79903d6cd430925fbb5935b6df2",
-    "sum-semicolon-complex": "742a687ea3abf905fef4d53329395c6c5a1be9a2ebc7ddc11ac65ad857d030e5"
+    "sum-semicolon-complex": "742a687ea3abf905fef4d53329395c6c5a1be9a2ebc7ddc11ac65ad857d030e5",
+    "number-switch-decimal-simple": "48c3c7a8fbdd438efdbb7bf3d35b8d0c701a80526224a7bb5fc0ad002730b7df",
+    "number-switch-decimal-complex": "70ea3a96b319cce81f9daa8c92b91196a26c047340f657d96011c6beada3e272",
+    "number-switch-currency-simple": "bde224bde5b9ab0a818acb9f18e8aa4b83c027343f10893254966ea32ab4576b",
+    "number-switch-currency-complex": "ff564fe6edbf62f71465c5b9ca93833dfae49897fae07fa76d047ce490b5d793",
+    "number-switch-control-simple": "10824902bb6c4e7207a8aecdb329db316da4fe37d390a113f52b9ea4845babe2",
+    "number-switch-control-complex": "cd458db29d81224712ed2ff357830249b5eb01ad82a317434d3fcfe1a9c90d2a"
   },
   "pages": [
     {

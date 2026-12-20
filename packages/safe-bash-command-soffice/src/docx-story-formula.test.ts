@@ -189,7 +189,7 @@ it(`keeps arithmetic story export atomic and releases scratch storage (${format}
 });
 
 for (const complex of [false, true]) it(`rejects unsupported and oversized arithmetic story instructions atomically (${complex})`, async () => {
-  for (const instruction of ["= SUM(ABOVE)", "= A1 + 2", '= 2 + 3 \\# "0.00"', "=", "= 2 +", "= (2 + 3", "= 2 + 3".padEnd(257)]) {
+  for (const instruction of ["= SUM(ABOVE)", "= A1 + 2", '= 2 + \\# "0.00"', "=", "= 2 +", "= (2 + 3", "= 2 + 3".padEnd(257)]) {
     const input = source(complex, instruction), saved = encode("previous ODT");
     const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);

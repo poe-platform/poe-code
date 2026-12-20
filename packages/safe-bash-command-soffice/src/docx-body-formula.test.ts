@@ -35,7 +35,8 @@ function inspect(output: Uint8Array) {
 // DomainMapper_Impl::convertFieldFormula/handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
 // The arithmetic and comparison WASM PDFs have the same recorded glyph metrics. Formula fields
 // create separate Writer portions: their cache and following text have their own
-// origins, even though the visible cache is unchanged. No live oracle runs here.
+// origins, even though the visible cache is unchanged. Number-switch recordings
+// retain N0 and 77 and reread without the ignored switch. No live oracle runs here.
 for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-formula/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
@@ -120,8 +121,45 @@ for (const complex of [false, true]) it(`retains function operands and operator-
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), formulas.map(formula => [`ooow:${formula}`, "77"]));
   assert.equal(body, "77".repeat(formulas.length));
 });
+// handleFieldFormula strips everything from the first backslash-hash before
+// parsing; the suffix is neither validated nor interpreted as a number format.
+for (const complex of [false, true]) it(`ignores number switches while retaining operands, separators and neighboring text (${complex})`, async () => {
+  const formulas = [
+    ['= 2 / 3 \\# "0.00"', " 2 / 3"],
+    ['= 2 + 3 \\# "$0.00"', " 2 + 3"],
+    ['= ABS(-2)\\#0', " ABS(-2)"],
+    ['= SUM(2,5;3,5) \\# "0,00"', " SUM(2.5|3.5)"],
+    ['= ROUND(2,125;2) \\# "0.00"', " ((2.125) ROUND (2))"],
+    ['= 2,5 <= 3,5 \\# "0.0"', " 2.5 LEQ 3.5"],
+    ['= 2 + 3 \\#', " 2 + 3"],
+    ['= 2 + 3 \\# "unfinished', " 2 + 3"],
+    ['= 2 + 3 \\# "0" \\* MERGEFORMAT \\# "other"', " 2 + 3"]
+  ];
+  const literal = 'Literal \\# "0.00"; 2,5';
+  const {fields, nodes, body} = await convert(run(literal) + formulas.map(([instruction]) => field(instruction!, run("7") + run("7"), complex)).join("") +
+    field('FILLIN "Prompt \\# unchanged"', run(literal), complex) + field("= 3 + 4", run("88"), complex),
+    '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]),
+    [...formulas.map(([, formula]) => [`ooow:${formula}`, "N0", "77"]), ["ooow: 3 + 4", "N0", "88"]]);
+  assert.equal(body, literal + "77".repeat(formulas.length) + literal + "88");
+  assert.equal(attr(nodes.find(node => node.name === "text:text-input")!, "text:description"), "Prompt \\# unchanged");
+});
+for (const complex of [false, true]) it(`does not repair malformed operands before a number switch (${complex})`, async () => {
+  const malformed = ["=", "= 2 +", "= (2 + 3", "= 2 3", "= 2.3.4", "= 2,5.6", "= A1 + 2", "= SUM(ABOVE)", "= SUM(2;;3)", "= ABS(2)3", "= 2<=", '= 2 + 3 \\* MERGEFORMAT'];
+  const {fields, body} = await convert(field('= 2 / 3 \\# "0.00"', run(""), complex) +
+    malformed.map(instruction => field(instruction + ' \\# "0.00"', run("Cache"), complex)).join("") +
+    field('= 2 + 3 \\# "0.00"', run(" 77 "), complex), '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2 / 3", ""], ["ooow: 2 + 3", " 77 "]]);
+  assert.equal(body, "Cache".repeat(malformed.length) + " 77 ");
+});
+it("bounds the complete instruction before discarding the number-format suffix", () => {
+  const instruction = '= 2 / 3 \\# "0.00"';
+  assert.equal(docxArithmeticInstruction(instruction.padEnd(256)), " 2 / 3");
+  assert.equal(docxArithmeticInstruction(instruction.padEnd(257)), undefined);
+  assert.equal(docxArithmeticInstruction('= 2 + 3 # "0.00"'), undefined);
+});
 for (const complex of [false, true]) it(`bounds instructions and leaves unsupported formulas opaque (${complex})`, async () => {
-  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4", "= ABS(-2)".padEnd(257), "= ABS", "= ABS -2", "= ABS()", "= ABS(-2", "= ABS(-2))", "= ABS(2+)", "= ABS(2)3", "= ABS(2)(3)"];
+  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", '= A1 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4", "= ABS(-2)".padEnd(257), "= ABS", "= ABS -2", "= ABS()", "= ABS(-2", "= ABS(-2))", "= ABS(2+)", "= ABS(2)3", "= ABS(2)(3)"];
   const {fields, body} = await convert(field("= (2 + 3) * 4".padEnd(256), run("77"), complex) + field("= ABS(-2)".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"], ["ooow: ABS(-2)", "77"]]);
   assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
@@ -226,20 +264,20 @@ for (const complex of [false, true]) it(`normalizes configured decimals independ
   assert.equal(attr(nodes.find(node => node.name === "text:text-input")!, "text:description"), "Prompt 2,5; unchanged");
 });
 for (const complex of [false, true]) it(`bounds decimal operands and leaves unsupported syntax opaque (${complex})`, async () => {
-  const unsupported = ["= ,5 + 2", "= 2, + 3", "= 2,,5 + 3", "= 2,5,6", "= 2.5,6", "= 2,5.6", "= 2, 5", "= 2,5e2", '= 2,5 + 3,5 \\# "0.00"', "= 2,5 + 3,5".padEnd(257)];
+  const unsupported = ["= ,5 + 2", "= 2, + 3", "= 2,,5 + 3", "= 2,5,6", "= 2.5,6", "= 2,5.6", "= 2, 5", "= 2,5e2", '= 2,5 + \\# "0.00"', "= 2,5 + 3,5".padEnd(257)];
   const settings = '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>';
   const {fields, body} = await convert(field("= 2,5 + 3,5".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache 2,5;"), complex)).join(""), settings);
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2.5 + 3.5", "77"]]);
   assert.equal(body, "77" + "Cache 2,5;".repeat(unsupported.length));
 });
-it("passes decimal settings to simple header and complex footer formulas", async () => {
+for (const suffix of ["", ' \\# "0.00"']) it(`passes decimal settings and ignored number switches to header and footer formulas (${suffix})`, async () => {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="h"/><w:footerReference w:type="default" r:id="f"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h" Type="${r}/header" Target="header.xml"/><Relationship Id="f" Type="${r}/footer" Target="footer.xml"/></Relationships>`),
     "word/settings.xml": encode(`<w:settings xmlns:w="${w}"><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>`),
-    "word/header.xml": encode(`<w:hdr xmlns:w="${w}"><w:p>${field("= 2,5 + 3,5", run("77"), false)}</w:p></w:hdr>`),
-    "word/footer.xml": encode(`<w:ftr xmlns:w="${w}"><w:p>${field("= SUM(2,5;3,5)", run("77"), true)}</w:p></w:ftr>`)
+    "word/header.xml": encode(`<w:hdr xmlns:w="${w}"><w:p>${field("= 2,5 + 3,5" + suffix, run("77"), false)}</w:p></w:hdr>`),
+    "word/footer.xml": encode(`<w:ftr xmlns:w="${w}"><w:p>${field("= SUM(2,5;3,5)" + suffix, run("77"), true)}</w:p></w:ftr>`)
   });
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -256,7 +294,7 @@ it("requires the declared decimal comma and preserves list-separator precedence"
   const {fields} = await convert(field("= SUM(2,3)", run("77"), false), '<w:decimalSymbol w:val=","/>');
   assert.deepEqual(fields.map(node => attr(node, "text:formula")), ["ooow: SUM(2|3)"]);
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)", "= 2,5 + 3,5", "= SUM(2,5;3,5)"])
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)", "= 2,5 + 3,5", '= 2 / 3 \\# "0.00"', "= SUM(2,5;3,5)"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

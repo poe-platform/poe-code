@@ -399,7 +399,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
-      (format >> 3n ? `<w:sz w:val="${format >> 3n}"/>` : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
+      (format >> 5n ? `<w:sz w:val="${format >> 5n}"/>` : "") +
+      (format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
     if (properties || familySize) {
       await markup("<w:rPr>");

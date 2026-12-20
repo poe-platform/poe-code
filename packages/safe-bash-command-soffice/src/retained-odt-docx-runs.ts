@@ -19,7 +19,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   let face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   let format = 0n, depth = 0, hasRuns = false;
-  // Low bits: bold, italic, explicit upright. Remaining bits: size in DOCX half-points.
+  // Low bits: bold, italic, explicit upright, superscript, baseline reset.
+  // Remaining bits: unscaled size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
     // Counted spaces inherit the current run even without adjacent lexical text.
@@ -51,10 +52,11 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
           const bytes = new TextEncoder().encode("Liberation Sans");
           headingFace = {position: await storage.append(bytes), size: bytes.length};
         }
-        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
+        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 5n ? Number(format >> 5n) / 2 : undefined, textPosition: format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         face = resolved.face;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
-        format = (size << 3n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
+        format = (size << 5n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
+          (resolved.textPosition?.offset === 101 && resolved.textPosition.scale === 58 ? 8n : resolved.textPosition?.offset === 0 ? 16n : 0n);
         if (name !== "span") {
           if (face) {
             await families.set(BigInt(token.range.start * 2), BigInt(face.position));

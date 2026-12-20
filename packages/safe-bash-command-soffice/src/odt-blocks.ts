@@ -64,15 +64,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const style = styles.get(`paragraph:${name}`);
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
       const bottom = properties && attribute(properties, "margin-bottom");
-      // ODT top/bottom margins share one vertical-spacing item. An authored
-      // top creates a local item whose absent bottom is zero, not the parent.
-      if (bottom !== undefined || properties && attribute(properties, "margin-top") !== undefined) {
-        const points = bottom === undefined ? 0 : odtLength(bottom);
+      if (bottom !== undefined) {
+        const points = odtLength(bottom);
         if (points < 0 || points > 14400) throw new Error("Invalid ODT paragraph bottom margin");
         return points;
       }
       if (!name) return 0;
-      name = style && attribute(style, "parent-style-name") || "";
+      // ODT top/bottom margins share one vertical-spacing item. An authored
+      // top fills its missing bottom from document defaults, not the parent.
+      name = properties && attribute(properties, "margin-top") !== undefined ? "" : style && attribute(style, "parent-style-name") || "";
     }
   };
   const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {color: string | undefined; fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; italic: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {

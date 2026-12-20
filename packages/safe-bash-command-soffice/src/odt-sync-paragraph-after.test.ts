@@ -26,16 +26,22 @@ function convert(parts: ReturnType<typeof document>) {
 // Actual Matbee 2.7.2 WASM / LibreOfficeDev 24.8.8.0.0, three Arial 12pt
 // paragraphs: a 13.8pt line advance plus exactly the authored after gap.
 // The 5pt control already passed. These checks do not fit glyph paint origins.
-for (const [name, properties, defaults, recorded] of [
+const defaultSeven = '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="7pt"/></style:default-style>';
+for (const [name, properties, defaults, recorded, parent] of [
   ["absent", "", "", [83.25, 97.05, 110.85]],
   ["document default zero", "", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0pt"/></style:default-style>', [83.25, 97.05, 110.85]],
-  ["document default seven", "", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="7pt"/></style:default-style>', [83.25, 104.05, 124.85]],
+  ["document default seven", "", defaultSeven, [83.25, 104.05, 124.85]],
+  ["automatic top only with default seven", 'fo:margin-top="0pt"', defaultSeven, [83.25, 104.05, 124.85]],
+  ["named top only with default seven", 'fo:text-align="left"', defaultSeven, [83.25, 104.05, 124.85], '<style:paragraph-properties fo:margin-top="0pt"/>'],
+  ["top only with default zero", 'fo:margin-top="0pt"', '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0pt"/></style:default-style>', [83.25, 97.05, 110.85]],
+  ["direct zero over default seven", 'fo:margin-top="0pt" fo:margin-bottom="0pt"', defaultSeven, [83.25, 97.05, 110.85]],
+  ["direct five over default seven", 'fo:margin-top="0pt" fo:margin-bottom="5pt"', defaultSeven, [83.25, 102.05, 120.85]],
   ["direct zero", 'fo:margin-top="0pt" fo:margin-bottom="0pt"', "", [83.25, 97.05, 110.85]],
   ["direct five", 'fo:margin-bottom="5pt"', "", [83.25, 102.05, 120.85]],
   ["direct twelve", 'fo:margin-top="0pt" fo:margin-bottom="12pt"', "", [83.25, 109.05, 134.85]]
 ] as const)
 it(`sync ODT preserves recorded ${name} paragraph after spacing`, () => {
-  const pdf = convert(document(properties, {defaults}));
+  const pdf = convert(document(properties, {defaults, parent}));
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
   assert.deepEqual([page.width, page.height], [612, 792]);
@@ -54,6 +60,21 @@ it(`sync ODT resolves recorded parent bottom12 with child ${properties || "absen
   const page = pdf.getPage(0), baselines = [...new Set(page.evaluateDisplayList().glyphs.map(g => page.height - g.matrix[5]))];
   assert.equal(baselines.length, 3);
   for (let i = 1; i < 3; i++) assert.ok(Math.abs(baselines[i]! - baselines[i - 1]! - 13.8 - gap) < 0.0001);
+});
+
+// A local vertical-margin pair uses document defaults for its missing half,
+// even when a named ancestor supplies a different bottom margin.
+for (const bottom of [undefined, 7]) it(`sync ODT keeps paired named inheritance with default bottom ${bottom ?? "absent"}`, () => {
+  const resources = new Map([["styles.xml", encode(`<office:document-styles ${ns}><office:styles>${bottom === undefined ? "" : defaultSeven}
+    <style:style style:name="Base" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="12pt"/></style:style>
+    <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:margin-top="0pt"/></style:style>
+    <style:style style:name="Grand" style:family="paragraph" style:parent-style-name="Child"/>
+    </office:styles></office:document-styles>`)]]);
+  const content = encode(`<office:document-content ${ns}><office:automatic-styles>
+    <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:margin-top="0pt"/></style:style>
+    <style:style style:name="Alignment" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:text-align="left"/></style:style>
+    </office:automatic-styles><office:body><office:text>${["Base", "Child", "Grand", "Automatic", "Alignment"].map(name => `<text:p text:style-name="${name}">${name}</text:p>`).join("")}</office:text></office:body></office:document-content>`);
+  assert.deepEqual(odtPdfBlocks(content, resources).map(block => block.spaceAfter), [12, bottom ?? 0, bottom ?? 0, bottom ?? 0, 12]);
 });
 
 it("sync ODT small-page capacity changes only with the actual paragraph after gap", () => {
@@ -104,8 +125,9 @@ it("sync ODT reuses physical length parsing, defaults Word spacing to zero and l
 });
 
 it("sync ODT rejects invalid paragraph after lengths without replacing source or existing output", () => {
-  for (const value of ["NaNpt", "1e309pt", "-1pt", "14401pt", "9".repeat(65) + "pt"]) {
-    const input = createStoredZipArchive(document(`fo:margin-bottom="${value}"`)), original = input.slice(), previous = encode("previous PDF");
+  for (const value of ["NaNpt", "1e309pt", "-1pt", "14401pt", "9".repeat(65) + "pt"]) for (const defaults of [false, true]) {
+    const parts = defaults ? document('fo:margin-top="0pt"', {defaults: `<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="${value}"/></style:default-style>`}) : document(`fo:margin-bottom="${value}"`);
+    const input = createStoredZipArchive(parts), original = input.slice(), previous = encode("previous PDF");
     const files = new Map([["/input.odt", input], ["/input.pdf", previous]]);
     const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
     assert.equal(result.exitCode, 1, value);

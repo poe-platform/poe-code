@@ -3,13 +3,61 @@ import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 import {word97Picture} from "./word97-picture.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, scoped paragraph and character formatting. */
+/** MS-DOC Word97: Unicode body, one CLX piece, simple tables and scoped paragraph and character formatting. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240): Uint8Array {
   signal.throwIfAborted();
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
-  if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
-    throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
+  const paragraphs: {block: DocBlock; ending: string; properties: number[]}[] = [];
+  for (const block of blocks) {
+    signal.throwIfAborted();
+    if (block.kind === "paragraph" || block.kind === "heading") {
+      const alignment = block.alignment === "center" ? 1 : block.alignment === "right" ? 2 : block.alignment === "both" ? 3 : 0;
+      // sprmPJc80 applies to this paragraph, including its terminating mark.
+      const properties = alignment ? [0x03, 0x24, alignment] : [];
+      const before = Math.round((block.spaceBefore ?? 0) * 20);
+      if (!Number.isSafeInteger(before) || before < 0 || before > 0xffff)
+        throw new Error("DOC paragraph before-spacing exceeds the Word97 unsigned 16-bit twip range");
+      if (before) properties.push(0x13, 0xa4, before & 255, before >>> 8); // sprmPDyaBefore.
+      paragraphs.push({block, ending: "\r", properties});
+      continue;
+    }
+    if (block.kind !== "table") throw new Error("DOC export: embedded objects and non-paragraph blocks are unsupported");
+    const widths = block.columnWidths, rows = block.rows;
+    if (!widths?.length || !rows?.length || rows.some(row => row.length !== widths.length))
+      throw new Error("DOC export supports rectangular tables with explicit column widths");
+    // TDefTable: cb includes its extra length byte, then itcMac, rgdxaCenter
+    // and one unmerged, borderless 20-byte TC80 per cell.
+    const definitionSize = 5 + (widths.length + 1) * 2 + widths.length * 20;
+    if (definitionSize + 14 > 488) throw new Error("DOC table row properties exceed a Word97 formatting page");
+    const definition = new Uint8Array(definitionSize);
+    const view = new DataView(definition.buffer);
+    view.setUint16(0, 0xd608, true);
+    view.setUint16(2, definition.length - 3, true);
+    definition[4] = widths.length;
+    let edge = 0;
+    for (const [index, width] of widths.entries()) {
+      const twips = Math.round(width * 20);
+      edge += twips;
+      if (!Number.isSafeInteger(twips) || twips <= 0 || edge > 32767)
+        throw new Error("DOC table width exceeds the Word97 signed 16-bit twip range");
+      view.setInt16(7 + index * 2, edge, true);
+    }
+    const cell = [0x16, 0x24, 1, 0x49, 0x66, 1, 0, 0, 0]; // PFInTable, PItap.
+    const row = [...cell, 0x17, 0x24, 1, ...definition, 0x02, 0x96, 108, 0]; // PFTtp, TDefTable, TDxaGapHalf.
+    for (const cells of rows) {
+      signal.throwIfAborted();
+      for (const text of cells) {
+        if (text.includes("\x07") || text.includes("\r") || text.includes("\n"))
+          throw new Error("DOC table export supports one plain paragraph per cell");
+        paragraphs.push({block: {kind: "paragraph", text}, ending: "\x07", properties: cell});
+      }
+      paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\x07", properties: row});
+    }
+  }
+  // Word's main story must finish with a paragraph outside the final table.
+  if (!paragraphs.length || paragraphs.at(-1)!.ending === "\x07")
+    paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
   const leftMargin = blocks[0]?.pageSize?.margins?.left;
   const leftTwips = leftMargin === undefined ? undefined : Math.round(leftMargin * 20);
   if (leftTwips !== undefined && (!Number.isSafeInteger(leftTwips) || leftTwips < 0 || leftTwips > 0xffff))
@@ -32,7 +80,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
-  for (const block of blocks) {
+  for (const {block, ending} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
     let styleIndex = 0;
@@ -48,7 +96,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         const bytes = word97Picture(style.image, pictures.length + 1, defaultSsconvertLimits.outputBytes - pictureSize, signal);
         picture = pictureSize; pictureSize += bytes.length; pictures.push(bytes);
       }
-      text += i === source.length ? "\r" : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i];
+      text += i === source.length ? ending : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i];
       const bold = i < source.length && style !== undefined && style.start <= i && style.bold;
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
@@ -126,21 +174,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   }
   const paragraphRuns: {end: number; properties: number[]}[] = [];
   position = start;
-  for (const block of blocks) {
+  for (const {block, ending, properties} of paragraphs) {
     signal.throwIfAborted();
-    position += ((block.text ?? "").replaceAll("\r\n", "\n").length + 1) * 2;
-    const alignment = block.alignment === "center" ? 1 : block.alignment === "right" ? 2 : block.alignment === "both" ? 3 : 0;
-    // sprmPJc80 applies to this paragraph, including its terminating mark.
-    const properties = alignment ? [0x03, 0x24, alignment] : [];
-    const before = Math.round((block.spaceBefore ?? 0) * 20);
-    if (!Number.isSafeInteger(before) || before < 0 || before > 0xffff)
-      throw new Error("DOC paragraph before-spacing exceeds the Word97 unsigned 16-bit twip range");
-    if (before) properties.push(0x13, 0xa4, before & 255, before >>> 8); // sprmPDyaBefore.
+    position += ((block.text ?? "").replaceAll("\r\n", "\n").length + ending.length) * 2;
     const previous = paragraphRuns.at(-1);
     if (!properties.length && previous?.properties.length === 0) previous.end = position;
     else paragraphRuns.push({end: position, properties});
   }
-  if (!paragraphRuns.length) paragraphRuns.push({end, properties: []});
   const paragraphPages: {bytes: Uint8Array; end: number}[] = [];
   for (let first = 0; first < paragraphRuns.length;) {
     signal.throwIfAborted();

@@ -539,6 +539,22 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
     if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
+      if (outputFormat === "doc") {
+        // Reject features before the general-purpose reader flattens nested or
+        // merged cells. This binary writer currently supports plain text tables.
+        const allowed = new Set(["tbl", "tblPr", "tblW", "tblGrid", "gridCol", "tr", "tc", "tcPr", "tcW", "p", "pPr", "spacing", "r", "rPr", "rFonts", "sz", "t"]);
+        const pending = [element];
+        while (pending.length) {
+          const part = pending.pop()!;
+          if (!allowed.has(part.localName) || part.localName === "tbl" && part !== element ||
+              part.localName === "tc" && part.children.filter(child => child.localName === "p").length !== 1 ||
+              part.localName === "spacing" && part.attributes.some(attr => !["before", "after"].includes(attr.localName) || attr.value !== "0") ||
+              part.localName === "rFonts" && part.attributes.some(attr => !["ascii", "hAnsi", "cs"].includes(attr.localName) || attr.value !== "Times New Roman") ||
+              part.localName === "sz" && attribute(part, "val") !== "24")
+            throw new Error("DOC export: nested, merged and rich tables are unsupported");
+          pending.push(...part.children);
+        }
+      }
       const resolvedTable = pdf ? tableProperties(element) : undefined;
       const tableRows = element.children.filter(child => child.localName === "tr");
       const cellColSpans = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
@@ -663,7 +679,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           emptyRows[rowIndex] &&= paragraphCount <= 1 && text.length === 0;
           const trim = text.length - text.trimStart().length;
           styles.push(spans.map(span => ({...span, start: span.start - trim, end: span.end - trim})));
-          return text.trim();
+          return outputFormat === "doc" ? text : text.trim();
         });
       });
       const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
@@ -701,7 +717,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       }
       let columnWidths: number[] | undefined;
       const properties = element.children.find(child => child.localName === "tblPr");
-      if (pdf) {
+      if (pdf || outputFormat === "doc") {
         const geometry = new DocxTableWidths();
         for (const width of properties?.children.filter(child => child.localName === "tblW" || child.localName === "tblLayout") ?? []) geometry.add(width.localName, attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])

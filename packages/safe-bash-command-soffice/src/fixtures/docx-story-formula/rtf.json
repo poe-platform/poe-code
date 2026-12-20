@@ -1,0 +1,22 @@
+[
+  {
+    "name": "sum-header-simple",
+    "rtfSHA256": "8c876a2a0366e949239d8aab7a4bd462b5dd20a02e1b457dced5dfc65b68000a",
+    "field": "{\\field{\\*\\fldinst  =2 + 3}{\\fldrslt 77}}"
+  },
+  {
+    "name": "sum-footer-complex",
+    "rtfSHA256": "9e7b4ff5bdc0a967816a7fa138346502222f6c43a4cf286bd06623ec9a8d202e",
+    "field": "{\\field{\\*\\fldinst  =2 + 3}{\\fldrslt 77}}"
+  },
+  {
+    "name": "precedence-header-simple",
+    "rtfSHA256": "b39f02ac92e24fac8c5da28d8248ffb7cfce7be5e948641279659390908ebe04",
+    "field": "{\\field{\\*\\fldinst  =(2 + 3) * 4}{\\fldrslt 77}}"
+  },
+  {
+    "name": "precedence-footer-complex",
+    "rtfSHA256": "fcb243c1743dc72b6a916607ec0aed8e806b58f4a16d85ccf2a9b45ce003f676",
+    "field": "{\\field{\\*\\fldinst  =(2 + 3) * 4}{\\fldrslt 77}}"
+  }
+]

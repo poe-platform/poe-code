@@ -739,18 +739,9 @@ pub(in super::super) fn rewrite(
     if !edits.qdf && next > limit / 20 {
         return Err(TOO_LARGE.into());
     }
-    let ids = objects.xref.keys().chain(changed.keys()).filter(|id| retained(id)).map(|id| id.0).collect::<BTreeSet<_>>();
+    let ids = objects.xref.keys().chain(changed.keys()).filter(|id| retained(id)).copied().collect::<BTreeSet<_>>();
     let mut rows = BTreeMap::new();
-    for n in ids {
-        let original = objects
-            .xref
-            .range((n, 0)..=(n, usize::MAX))
-            .next()
-            .map(|(&id, _)| id);
-        let id = original.unwrap_or((n, 0));
-        if !retained(&id) || original.is_none() && !changed.contains_key(&id) {
-            continue;
-        }
+    for id @ (n, _) in ids {
         let start = out.len();
         rows.insert(n, (1, start, id.1));
         writeln!(out, "{n} {} obj", id.1).unwrap();

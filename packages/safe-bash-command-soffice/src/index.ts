@@ -4579,7 +4579,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "doc") {
-          outBytes = writeWord97(blocks, signal);
+          outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined);
         } else if (targetExt === "odt") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {

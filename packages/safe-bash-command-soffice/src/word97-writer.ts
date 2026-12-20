@@ -3,7 +3,7 @@ import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
 /** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike/color/size character runs. */
-export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): Uint8Array {
+export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792): Uint8Array {
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
@@ -88,8 +88,11 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   }
   const characterPages = pages.length;
   const chp = Math.ceil(end / 512), pap = chp + characterPages;
-  const section = (pap + 1) * 512;
+  const section = (pap + 1) * 512, hasHeight = height !== 792;
+  const twips = Math.round(height * 20);
+  if (!Number.isSafeInteger(twips) || twips <= 0 || twips > 65535) throw new Error("Invalid Word97 page height");
   const sectionProperties: number[] = [];
+  if (hasHeight) sectionProperties.push(0x20, 0xb0, twips & 255, twips >>> 8); // sprmSYaPage.
   if (leftTwips !== undefined) sectionProperties.push(0x21, 0xb0, leftTwips & 255, leftTwips >>> 8); // sprmSDxaLeft.
   const word = new Uint8Array(section + (sectionProperties.length ? 2 + sectionProperties.length : 0)), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);

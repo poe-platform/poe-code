@@ -2342,15 +2342,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         } else for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = y + rise + offset;
-          await pdf.append(`ET\nq\n${color} RG\n${double?.width ?? overline.width} w\n${active.overline === "dotted" ? `[${overline.width}] 0 d\n` : ""}${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+          await pdf.append(`ET\nq\n${color} RG\n${double?.width ?? overline.width} w\n${active.overline === "dotted" ? `[${overline.width}] 0 d\n` : active.overline === "dash" ? `[${4 * overline.width} ${2 * overline.width}] 0 d\n` : ""}${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };
-      let joinedWave: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; size: number; rise: number; paint: string} | undefined;
-      const finishWave = async () => {
-        if (!joinedWave) return;
-        const {active, left, right, size, rise, paint} = joinedWave;
+      let joinedOverline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; size: number; rise: number; paint: string} | undefined;
+      const finishOverline = async () => {
+        if (!joinedOverline) return;
+        const {active, left, right, size, rise, paint} = joinedOverline;
         await paintOverline(active, left, right, size, rise, paint);
-        joinedWave = undefined;
+        joinedOverline = undefined;
       };
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
         if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
@@ -2365,10 +2365,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
-        if (joinedWave && (!sameDocxRunProperties(joinedWave.active, active) || joinedWave.rise !== rise || joinedWave.paint !== paint || Math.abs(joinedWave.right - runLeft) > 0.001)) await finishWave();
-        if (active.overline === "wave" && !active.overlineWords && !active.rotation) {
-          if (joinedWave) joinedWave.right = runRight;
-          else joinedWave = {active, left: runLeft, right: runRight, size: paintSize, rise, paint};
+        if (joinedOverline && (!sameDocxRunProperties(joinedOverline.active, active) || joinedOverline.rise !== rise || joinedOverline.paint !== paint || Math.abs(joinedOverline.right - runLeft) > 0.001)) await finishOverline();
+        if ((active.overline === "wave" || active.overline === "dash") && !active.overlineWords && !active.rotation) {
+          if (joinedOverline) joinedOverline.right = runRight;
+          else joinedOverline = {active, left: runLeft, right: runRight, size: paintSize, rise, paint};
         } else if (active.overline && !active.overlineWords) await paintOverline(active, runLeft, runRight, paintSize, rise, paint);
         const isolated = await isolatedUnderline(active);
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
@@ -2478,7 +2478,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           paintedCharacter = "";
           await finishJoinedUnderline();
           await finishStrike();
-          await finishWave();
+          await finishOverline();
           await finishLink();
           const next = lineLeft + Number(await words.get(BigInt(word * 9 + 8))) / unitScale;
           const offset = Number(await words.get(BigInt(word * 9)));
@@ -2613,7 +2613,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
             const rotationOrigin = rotation ? x : undefined;
             if (rotation) {
-              await finishWave();
+              await finishOverline();
               textOriginOffset = decorationOriginOffset = 0;
               await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
@@ -3145,7 +3145,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       }
       await finishRunBorder();
-      await finishWave();
+      await finishOverline();
       await finishStrike();
       await finishJoinedUnderline();
       await finishPatternUnderline();

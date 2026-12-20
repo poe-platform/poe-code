@@ -277,7 +277,7 @@ export class RetainedPdf {
           await this.append("Q\nBT\n");
         } else for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = bottom + offset;
-          await this.append(`ET\nq\n${paint} RG\n${double?.width ?? overline.width} w\n${style.overline === "dotted" ? `[${overline.width}] 0 d\n` : ""}${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
+          await this.append(`ET\nq\n${paint} RG\n${double?.width ?? overline.width} w\n${style.overline === "dotted" ? `[${overline.width}] 0 d\n` : style.overline === "dash" ? `[${4 * overline.width} ${2 * overline.width}] 0 d\n` : ""}${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
         }
       }
       if (style?.underline || style?.strike) {

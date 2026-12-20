@@ -1,0 +1,210 @@
+[
+  {
+    "name": "hidden-body-simple",
+    "inputSHA256": "2d1fd2a91f6a8c2ceaf1f49536f1b319bcfd497ed0e742cbf297c09e50b1e6a2",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    }
+  },
+  {
+    "name": "hidden-body-complex",
+    "inputSHA256": "cd6c020edbb9baeb630b1e21b07253f2fd2be3bb0dbce62f291eef51701da9b1",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    }
+  },
+  {
+    "name": "reference-body-simple",
+    "inputSHA256": "9575d4e98c584a3dde2d8a79b409e511d1a6935edd873b60feaa669c01b736a8",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    }
+  },
+  {
+    "name": "reference-body-complex",
+    "inputSHA256": "445ba0d04535e4470790762488dc20c825bcab207ccec5cd111464a40c57bb9f",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    }
+  },
+  {
+    "name": "default-body-simple",
+    "inputSHA256": "73255dd534c210505fd576a279cfb9c7015e53395bda3935297121c37a199f20",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    }
+  },
+  {
+    "name": "default-body-complex",
+    "inputSHA256": "20c5cd4a3e23f0373b4bd870cd897b63bdeab3b807dd2706e4d4913a85cfd085",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    }
+  }
+]

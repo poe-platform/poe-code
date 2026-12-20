@@ -17,7 +17,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -584,6 +584,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
+          const input = stringVariables ? docxAskInstruction(instruction) : undefined;
+          if (input) {
+            const key = await literal(stringVariableKey(input.variable));
+            await stringVariables!.set(key, key);
+            const previous = simpleDocument;
+            simpleDocument = {name: "variable-input", id: run.first, fixed: false, ...input};
+            const start = length;
+            yield* content(run);
+            if (length === start) yield run;
+            simpleDocument = previous;
+            continue;
+          }
           const variable = stringVariables || pdfStringReferences ? docxReferenceInstruction(instruction) : undefined;
           if (variable !== undefined && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(run.first))) : await stringVariables!.get(await literal(stringVariableKey(variable))))) {
             const previous = simpleDocument;
@@ -693,10 +705,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (stringVariables && type === "end" && previous?.name === "variable-set" && !fields.document) {
+        if (stringVariables && type === "end" && (previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) {
           const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);
         }
+        if (type === "separate" && stringVariables && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
         const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
@@ -725,7 +738,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         if (type === "end" && pdf && previous?.name === "variable-get" && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
@@ -738,6 +751,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       const documentField = documentBlocks ? fieldEnd ?? simpleDocument ?? fields.document : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
+      if (documentField?.name === "variable-input") hiddenAssignment = true;
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
       const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
       if (name === "drawing" && image === undefined) continue;
@@ -772,7 +786,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedSequence = documentField.id;
         span = autoNumberDisplay;
       }
-      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "text-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
+      else if (fieldEnd || name === "fldSimple" && (documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "variable-get")) span = {position: 0, size: 0};
       else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
@@ -1025,7 +1039,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Literal field caches have one outer ODT span. Resolve
           // its style at closure: the last simple cache run, or complex end marker.
           // Update the retained record in place so split caches stay bounded.
-          if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && documentBlocks?.preserveTextCase) {
+          if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "variable-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-get") && documentBlocks?.preserveTextCase) {
             if (fixedStyle?.id !== documentField.id) {
               fixedStyle = {id: documentField.id, position: storage.allocate(120), start: length};
               await styles.add({position: fixedStyle.position, size: 120});

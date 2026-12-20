@@ -9,6 +9,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "form-text"} |
   {name: "table-formula"; formula: string} |
   {name: "variable-set"; variable: string; value: string} |
+  {name: "variable-input"; variable: string; description: string} |
   {name: "variable-get"; variable: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
@@ -49,7 +50,20 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
   return {variable, value};
 }
 
-/** Parse REF identity independently of whether it names a SET or a bookmark. */
+/** Writer keeps the ASK hint, including quotes and the space before switches. */
+export function docxAskInstruction(instruction: string): {variable: string; description: string} | undefined {
+  if (instruction.length > 256 || instruction.includes("\0")) return;
+  const source = instruction.trim();
+  if (source.slice(0, 3).toUpperCase() !== "ASK" || !source[3] || source[3]!.trim()) return;
+  const command = source.slice(3).trimStart().split("\\", 1)[0]!;
+  let offset = 0;
+  while (offset < command.length && command[offset]!.trim()) offset++;
+  const variable = command.slice(0, offset);
+  if (!variable || variable.includes('"')) return;
+  return {variable, description: command.slice(offset + 1) || variable};
+}
+
+/** Parse REF identity independently of whether it names a string variable or a bookmark. */
 export function docxReferenceInstruction(instruction: string): string | undefined {
   const words = docxFieldWords(instruction);
   if (words[0]?.toUpperCase() !== "REF" || !(words.length === 2 ||
@@ -375,6 +389,11 @@ export class DocxBodyFields {
   get stringReference(): Extract<DocxDocumentField, {name: "variable-get"}> | undefined {
     const variable = this.depth === 1 && this.result ? docxReferenceInstruction(this.instruction) : undefined;
     return variable === undefined ? undefined : {name: "variable-get", id: this.id, fixed: false, variable};
+  }
+
+  get stringInput(): Extract<DocxDocumentField, {name: "variable-input"}> | undefined {
+    const input = this.depth === 1 && this.result ? docxAskInstruction(this.instruction) : undefined;
+    return input === undefined ? undefined : {name: "variable-input", id: this.id, fixed: false, ...input};
   }
 
   arithmeticFormula(listSeparator = ",", decimalSymbol = "."): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {

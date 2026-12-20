@@ -8,6 +8,25 @@ import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { SvgRenderOptions } from "safe-bash-svg-engine";
 import { inheritYieldCheckpoint, registerInternalYieldCheckpoint, runInternalYieldCheckpoint } from "safe-bash-contracts/yield";
 
+function isDecimal(value: string): boolean {
+  let i = value[0] === "+" || value[0] === "-" ? 1 : 0;
+  let digits = 0;
+  while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") { i++; digits++; }
+  if (value[i] === ".") {
+    i++;
+    while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") { i++; digits++; }
+  }
+  if (digits === 0) return false;
+  if (value[i] === "e" || value[i] === "E") {
+    i++;
+    if (value[i] === "+" || value[i] === "-") i++;
+    const start = i;
+    while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") i++;
+    if (i === start) return false;
+  }
+  return i === value.length;
+}
+
 export interface RsvgConvertLimits { readonly maxInputBytes: number; readonly maxNodes: number; readonly maxPixels: number }
 export interface RsvgConvertCommandsOptions { readonly limits?: Partial<RsvgConvertLimits>; readonly replace?: boolean }
 export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {}): CommandDefinition {
@@ -84,6 +103,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
             else if (Object.hasOwn(strings, name)) renderOptions[strings[name as keyof typeof strings]] = value;
             else if (Object.hasOwn(lengths, name)) renderOptions[lengths[name as keyof typeof lengths]] = value;
             else {
+              if (!isDecimal(value)) return diagnostic(`invalid value for ${name}`);
               const number = Number(value);
               if (!Number.isFinite(number) || number <= 0) return diagnostic(`invalid value for ${name}`);
               renderOptions[numbers[name as keyof typeof numbers]] = number;

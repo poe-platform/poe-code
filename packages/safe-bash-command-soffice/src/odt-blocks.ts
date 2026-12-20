@@ -32,7 +32,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {strike: boolean | "double" | undefined; underline: number | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {turkishCase: boolean | undefined; strike: boolean | "double" | undefined; underline: number | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const raw = text && attribute(text, "text-scale");
@@ -43,6 +43,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         characterSpacing = spacing === "normal" ? 0 : Math.round(odtLength(spacing) * 20);
         if (!Number.isSafeInteger(characterSpacing) || characterSpacing < -2147483648 || characterSpacing > 2147483647) throw new Error("Invalid ODT character spacing");
       }
+      const language = text && attribute(text, "language");
       const transform = text && attribute(text, "text-transform");
       const variant = text && attribute(text, "font-variant");
       const combine = text && attribute(text, "text-combine");
@@ -54,7 +55,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const strikeType = text && attribute(text, "text-line-through-type");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
-      return {characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : true : undefined,
+      return {turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : true : undefined,
         underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
         emboss: hasRelief ? relief === "embossed" : undefined, imprint: hasRelief ? relief === "engraved" : undefined, shadow: shadow ? shadow !== "none" : undefined, combine: combine === "lines" ? true : combine === "none" ? false : undefined, horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
@@ -64,18 +65,18 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
     let strike: boolean | "double" | undefined;
-    let underline: number | undefined, emboss: boolean | undefined, imprint: boolean | undefined, shadow: boolean | undefined, combine: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, outline: boolean | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
+    let turkishCase: boolean | undefined, underline: number | undefined, emboss: boolean | undefined, imprint: boolean | undefined, shadow: boolean | undefined, combine: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, outline: boolean | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Invalid ODT font style inheritance cycle");
       const style = styles.get(`${family}:${name}`);
       if (!style) break;
       const resolved = properties(style);
-      strike ??= resolved.strike; underline ??= resolved.underline; emboss ??= resolved.emboss; imprint ??= resolved.imprint; shadow ??= resolved.shadow; combine ??= resolved.combine; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; outline ??= resolved.outline; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
-      if (strike !== undefined && underline !== undefined && emboss !== undefined && imprint !== undefined && shadow !== undefined && combine !== undefined && horizontalScale !== undefined && characterSpacing !== undefined && outline !== undefined && smallCaps !== undefined && textTransform !== undefined) return {strike, underline, emboss, imprint, shadow, combine, horizontalScale, characterSpacing, outline, smallCaps, textTransform};
+      turkishCase ??= resolved.turkishCase; strike ??= resolved.strike; underline ??= resolved.underline; emboss ??= resolved.emboss; imprint ??= resolved.imprint; shadow ??= resolved.shadow; combine ??= resolved.combine; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; outline ??= resolved.outline; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
+      if (turkishCase !== undefined && strike !== undefined && underline !== undefined && emboss !== undefined && imprint !== undefined && shadow !== undefined && combine !== undefined && horizontalScale !== undefined && characterSpacing !== undefined && outline !== undefined && smallCaps !== undefined && textTransform !== undefined) return {turkishCase, strike, underline, emboss, imprint, shadow, combine, horizontalScale, characterSpacing, outline, smallCaps, textTransform};
       name = attribute(style, "parent-style-name");
     }
     const defaults = family === "paragraph" ? properties(styles.get("paragraph:")) : undefined;
-    return {strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
+    return {turkishCase: turkishCase ?? inherited?.turkishCase ?? defaults?.turkishCase, strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
       shadow: shadow ?? inherited?.shadow ?? defaults?.shadow, combine: combine ?? inherited?.combine ?? defaults?.combine, horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,
       characterSpacing: characterSpacing ?? inherited?.characterSpacing ?? defaults?.characterSpacing,
       outline: outline ?? inherited?.outline ?? defaults?.outline,
@@ -126,10 +127,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
+            const {strike, turkishCase, ...font} = format;
             const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart) : undefined;
-            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text);
+            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text);
             if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
-            const {strike, ...font} = format;
             if (strike !== undefined || format.underline !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...font, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;
           }

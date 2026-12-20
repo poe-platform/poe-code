@@ -88,7 +88,7 @@ it(`overrides ${transform} with the opposite case and restores nested resets (${
 
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves ${transform} source, previous output and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<text:p text:style-name="On">Test</text:p>', style("On", "paragraph", `fo:text-transform="${transform}"`)), previous = encode("previous PDF");
+  const input = document('<text:p text:style-name="On">Test</text:p>', style("On", "paragraph", `fo:language="tr" fo:country="TR" fo:text-transform="${transform}"`)), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error(`cancel ${transform} conversion`);
@@ -213,5 +213,59 @@ it("keeps capitalize context and UTF-8 offsets across bounded storage chunks", a
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
     actual += decoder.decode();
     assert.equal(actual, "A" + "a".repeat(16382) + "éb C" + "c".repeat(16379) + " FFIé E\u0301FdE\tFG  HI");
+  } finally {await xml.close(); await storage.close(); await fs.destroy();}
+});
+
+// Recorded LibreOffice WASM 2.7.2: Turkish uppercase is İZMİR ISTANBUL;
+// absent/English language gives IZMIR ISTANBUL. Untransformed ASCII is unchanged.
+for (const route of ["command", "sync"] as const)
+for (const transform of ["uppercase", "none"] as const)
+for (const language of ["absent", "english", "turkish", "inherited", "span", "reset"] as const)
+it(`honors ${language} language for ODT ${transform} (${route})`, async () => {
+  const turkish = 'fo:language="tr" fo:country="TR"', english = 'fo:language="en" fo:country="US"';
+  const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:color="#000000" fo:text-transform="${transform}"/></style:default-style>`;
+  const styles = defaults + style("Base", "paragraph", turkish);
+  const automatic = style("Paragraph", "paragraph", language === "turkish" || language === "reset" ? turkish : language === "english" || language === "span" ? english : "", language === "inherited" ? "Base" : "") +
+    style("Span", "text", language === "span" ? turkish : english);
+  const text = "izmir ISTANBUL";
+  const body = `<text:p text:style-name="Paragraph">${language === "span" || language === "reset" ? `<text:span text:style-name="Span">${text}</text:span>` : text}</text:p>`;
+  const glyphs = (await convert(document(body, styles, automatic), route)).getPage(0).evaluateDisplayList().glyphs;
+  const expected = transform === "none" ? text : ["turkish", "inherited", "span"].includes(language) ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL";
+  assert.equal(glyphs.map(g => g.unicode).join(""), expected);
+  assert.ok(glyphs.every(g => g.fontSize === 11), JSON.stringify(glyphs.map(g => [g.unicode, g.fontSize, g.fontName])));
+  assert.ok(glyphs.every(g => ["Helvetica", "LiberationSans"].includes(g.fontName)), JSON.stringify(glyphs.map(g => [g.unicode, g.fontName])));
+});
+
+for (const route of ["command", "sync"] as const)
+it(`restores Turkish uppercase defaults after nested English spans (${route})`, async () => {
+  const defaults = '<style:default-style style:family="paragraph"><style:text-properties fo:language="tr" fo:country="TR" fo:text-transform="uppercase"/></style:default-style>';
+  const styles = defaults + style("English", "text", 'fo:language="en" fo:country="US"') +
+    style("Turkish", "text", 'fo:language="tr"') + style("Child", "text", "", "Turkish") +
+    style("Tail", "text", 'fo:text-transform="none" fo:font-size="12pt" fo:color="#A33466"');
+  const body = '<text:p>iﬃ<text:span text:style-name="English">i<text:span text:style-name="Child">i<text:span>i</text:span></text:span>i</text:span>i<text:span text:style-name="Tail"> tail</text:span></text:p><text:p>i</text:p>';
+  const actual = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(actual.map(g => g.unicode).join(""), "İFFIIİİIİ tailİ");
+  const tail = actual.slice(-6, -1);
+  const plain = (await convert(document('<text:p><text:span text:style-name="Tail">tail</text:span></text:p>', styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(tail.slice(1).map(g => [g.fontSize, g.fontName, g.color]), plain.map(g => [g.fontSize, g.fontName, g.color]));
+});
+
+it("keeps Turkish uppercase UTF-8 offsets across bounded storage chunks", async () => {
+  const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+  const { openRetainedXml } = await import("@poe-code/office-xml");
+  const { SpanMap } = await import("./retained-office-xml.js");
+  const { RetainedOfficeBlocks } = await import("./retained-office-blocks.js");
+  const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const text = "i".repeat(16383) + "ﬃi I ";
+  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "paragraph", 'fo:text-transform="uppercase" fo:language="tr"')}${style("English", "text", 'fo:language="en"')}</styles><text:p text:style-name="On">${text}<text:span text:style-name="English">izmir</text:span>i</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
+  try {
+    const blocks = new RetainedOfficeBlocks(storage, signal);
+    await retainOdtBlocks(xml, storage, signal, blocks, new SpanMap(storage, signal));
+    const decoder = new TextDecoder(); let actual = "";
+    for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
+    actual += decoder.decode();
+    assert.equal(actual, "İ".repeat(16383) + "FFIİ I IZMIRİ");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });

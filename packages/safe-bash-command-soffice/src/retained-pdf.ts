@@ -2649,11 +2649,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
             if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
-            const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+            const gridSpaces = roundBodySpaces && (active?.fontFamily === "Courier" || odtBodyPaint && alignment === "both" && currentLine.end < count && paintFamily === "Arial") && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
             if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;
-            if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+            if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, paintFamily, paintFamily === "Arial" ? x + textOriginOffset : undefined);
             let underlineGap = 0;
             while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
@@ -2810,7 +2810,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const point = character.codePointAt(0)!;
                       const length = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
                       const spacing = character === " " ? wordSpacing : 0;
-                      const twips = justifiedSpaces && spacing ? Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(spacing * 20);
+                      // CalcNewBlock uses the stored twip width inside Writer's
+                      // inclusive line boundary; painting drops fractional twips.
+                      const twips = justifiedSpaces && spacing
+                        ? odtBodyPaint && paintFamily === "Arial" && alignment === "both"
+                          ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(justificationWidth * 20)) / gaps)
+                          : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps))
+                        : Math.floor(spacing * 20);
                       const before = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < spaceOffset
                         ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
                       let beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;

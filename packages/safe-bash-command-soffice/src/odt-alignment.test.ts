@@ -133,12 +133,10 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) {
   });
 }
 
-for (const mode of ["fixture", "inherited", "left", "single"] as const) {
+for (const mode of ["inherited", "left", "single"] as const) {
   it(`justifies ODT word gaps while preserving final lines (command, ${mode})`, async () => {
     const text = mode === "single" ? "One short line" : Array(5).fill("One two three four five six seven eight nine ten.").join(" ");
-    const make = async (left: boolean) => mode === "fixture"
-      ? new Uint8Array(await readFile(new URL(`./fixtures/odt-paragraph-wrap-${left ? "plain" : "justify"}.odt`, import.meta.url)))
-      : document(`<text:p text:style-name="Child">${text}</text:p>`, style("Child", left || mode === "left" ? "left" : "", "Parent"), style("Parent", "justify") + '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>');
+    const make = (left: boolean) => document(`<text:p text:style-name="Child">${text}</text:p>`, style("Child", left || mode === "left" ? "left" : "", "Parent"), style("Parent", "justify") + '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>');
     const lines = async (left: boolean) => {
       const {result, diagnostic, output} = await convert(await make(left), "command");
       assert.equal(result.exitCode, 0, diagnostic);
@@ -164,10 +162,8 @@ for (const mode of ["fixture", "inherited", "left", "single"] as const) {
       else {
         assert.equal(line[0]!.matrix[4], 54.1);
         const last = line.at(-1)!;
-        // @matbee/libreoffice-converter 2.7.2's fixture ends at 557.452/557.620, not 558,
-        // and expands on both sides of spaces. Its unexpanded glyph metrics
-        // differ from ours. Keep our layout/metrics and check the whole-twip
-        // expansion (18/21 twips) after 12pt PDF advance quantization.
+        // Default-family expansion retains its standard-font metrics. Authored
+        // Arial has complete recorded-origin coverage in odt-justified-advances.
         const [beforeSpace, afterSpace] = index === 0 ? [0.444, 0.444] : [0.492, 0.54];
         const expectedRight = index === 0 ? 556.996 : 556.924;
         assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - expectedRight) < 0.02, `right edge ${last.matrix[4] + last.advanceWidth}`);

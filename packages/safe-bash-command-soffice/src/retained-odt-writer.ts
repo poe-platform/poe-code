@@ -64,7 +64,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const sequenceDeclarations = new RetainedSpans(storage, signal), sequences = new SpanMap(storage, signal);
   const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), imageSources = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
-  let serial = 0, imageCount = 0, frameCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
+  const frameNames = new SpanMap(storage, signal);
+  let firstFrameName = 1, nextFrameName = 2;
+  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
   const dataStyles = new Set<"N0" | "N99">();
   const pictureDashes = new Set<keyof typeof docxPictureDashes>();
   const gutterAtTop = document.stories?.gutterAtTop;
@@ -206,13 +208,34 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // subtracts one hundredth-mm before rounding; its importer restores it.
       return `${Math.round((twips + 1) * 127 / 72 - 1) / 100}mm`;
     });
-    frameCount++;
+    let frameName = image.name;
+    if (!frameName?.size || await frameNames.get(frameName)) {
+      let number = firstFrameName, temporary = Boolean(frameName?.size);
+      for (;;) {
+        signal.throwIfAborted();
+        const bytes = encoder.encode(`Image${number}`);
+        frameName = {position: await storage.append(bytes), size: bytes.length};
+        if (await frameNames.get(frameName)) {number++; continue;}
+        if (temporary) {
+          // SetFlyName sees the new frame's temporary first-free name while
+          // resolving an authored collision. Renaming then frees that name.
+          firstFrameName = number;
+          number = Math.max(number + 1, nextFrameName);
+          temporary = false;
+          continue;
+        }
+        // Final names only accumulate. Both cursors move forward, so repeated
+        // collisions do not rescan the occupied generated-name prefix.
+        if (image.name?.size) nextFrameName = number + 1;
+        else firstFrameName = number + 1;
+        break;
+      }
+    }
+    await frameNames.set(frameName, frameName);
     await append(output, '<draw:frame draw:name="');
-    if (image.name?.size) {
-      const decoder = new TextDecoder();
-      for await (const bytes of read(image.name)) await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;"));
-      await append(output, escape(decoder.decode()));
-    } else await append(output, `Image${frameCount}`);
+    const decoder = new TextDecoder();
+    for await (const bytes of read(frameName)) await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\t", "&#9;").replaceAll("\n", "&#10;"));
+    await append(output, escape(decoder.decode()));
     await append(output, `"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;

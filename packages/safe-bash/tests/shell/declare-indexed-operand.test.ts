@@ -5,6 +5,8 @@ import { setup } from "./helpers.js";
 
 // Recorded GNU Bash 5.2 results, with LC_ALL=C.
 for (const [source, stdout] of [
+  ["x=(outer); f(){ local x=(inner); declare -g -i 'x[1]'; x[0]=2+3; echo \"in $x\"; }; f; x[0]=3+4; echo \"out $x\"", "in 2+3\nout 7\n"],
+  ["x=(outer); f(){ local x=(inner); declare -g -i x; x[0]=2+3; echo \"in $x\"; }; f; x[0]=3+4; echo \"out $x\"", "in 2+3\nout 7\n"],
   ['x="one flag=changed"; flag=old; declare v[0]=$x; echo "$? [${v[0]}] $flag"', "0 [one flag=changed] old\n"],
   ['x="one flag=changed"; flag=old; v=(outer); f(){ local v[0]=$x; echo "$? [${v[0]}] $flag"; }; f; echo "[${v[0]}] $flag"', "0 [one flag=changed] old\n[outer] old\n"],
   ['x="two words"; key="key with spaces"; declare -A v; declare v[$key]=$x; echo "$? [${v[$key]}] ${#v[@]}"', "0 [two words] 1\n"],

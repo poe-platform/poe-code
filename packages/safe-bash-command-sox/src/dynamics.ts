@@ -188,9 +188,9 @@ export function silenceAudio(
   if (above < 0) throw new Error("Negative above periods");
   const startDuration = above ? duration() : 1;
   const startThreshold = above ? threshold() : 0;
-  const below = index < args.length ? periods("below periods") : 0;
-  const stopDuration = below ? duration() : 1;
-  const stopThreshold = below ? threshold() : 0;
+  const below = index < args.length ? periods("below periods") : undefined;
+  const stopDuration = below !== undefined ? duration() : 1;
+  const stopThreshold = below !== undefined ? threshold() : 0;
   if (index < args.length) throw new Error("Unexpected silence argument");
   const windowLength = Math.max(1, Math.floor((pcm.sampleRate / 50) * pcm.channels.length));
   const length = pcm.channels[0]!.length;
@@ -247,7 +247,7 @@ export function silenceAudio(
           held = 0;
         }
       } else held = 0;
-    } else if (!below || allAbove) {
+    } else if (below === undefined || allAbove) {
       if (held && !leave) copy(i - held, i);
       held = 0;
       copy(i, i + 1);
@@ -256,7 +256,7 @@ export function silenceAudio(
       if (++held >= stopDuration) {
         if (++found >= Math.abs(below)) {
           held = 0;
-          if (below > 0) {
+          if (below >= 0) {
             stopped = true;
             consumed = i + 1;
             break;

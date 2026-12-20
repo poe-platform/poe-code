@@ -119,3 +119,45 @@ it("charges repeated RMS window resets", () => {
   expect(result.pcm.channels[0]).toHaveLength(2);
   expect(charge.mock.calls.filter(([samples]) => samples > 0)).toEqual([[176], [160], [160]]);
 });
+
+// SoX 14.4.2 silence.c: a supplied stop group is active even at count zero.
+// Seven nonzero frames outlive the 20 ms RMS window by six mono frames or
+// seven stereo frames; count two retains one additional two-frame holdoff.
+for (const sampleRate of [8000, 16000]) {
+  for (const count of [1, 2]) {
+    for (const above of [0, 1]) {
+      it.each([undefined, 0, 1, 2])(
+        `distinguishes stop count %s at ${sampleRate} Hz, ${count} channels, above ${above}`,
+        (below) => {
+          const leading = above ? 5 : 0;
+          const frames = sampleRate / 50 + 12;
+          const channels = Array.from({ length: count }, () =>
+            new Float64Array(leading + frames).fill(1 / 8, leading, leading + 7));
+          const input = encodeWav({ sampleRate, channels }, { bitsPerSample: 32 });
+          const args = ["silence", ...(above ? ["1", "2s", "0%"] : ["0"]),
+            ...(below === undefined ? [] : [String(below), "2s", "0%"])];
+          const result = processAudio([input], args, { bits: 32 }, { maxSamples: 4096 });
+          const expectedFrames = below === undefined ? frames
+            : sampleRate / 50 + 5 + count + (below === 2 ? 2 : 0);
+          expect(result.stderr).toBe("");
+          expect(result.outputs).toHaveLength(1);
+          expect(decodePcm(result.outputs[0]!)).toEqual({
+            sampleRate,
+            channels: channels.map(() => new Float64Array(expectedFrames).fill(1 / 8, 0, 7))
+          });
+        }
+      );
+    }
+  }
+}
+
+it.each([
+  ["0", "0"],
+  ["0", "0", "2s"],
+  ["1", "2s", "0%", "0"],
+  ["1", "2s", "0%", "0", "2s"]
+])("rejects incomplete zero stop groups before replacing output: %j", async (...args) => {
+  const result = await run(["silence", ...args]);
+  expect(result.exitCode).toBe(1);
+  expect(encodeWav).not.toHaveBeenCalled();
+});

@@ -64,32 +64,35 @@ function document(body: string) {
 }
 
 // Derived simple/complex and split-cache controls supplement the recordings.
-for (const complex of [false, true]) it(`formats whole cached values and keeps neighboring sequences independent (${complex})`, async () => {
-  const whole = await convert(document(run("A/") + field(["91"], complex) + run("/") + field(["92"], complex) + run("/") + field(["93"], complex) + run("/Z")));
-  const split = await convert(document(run("A/") + field(["9", "1"], complex) + run("/") + field(["9", "2"], complex) + run("/") + field(["9", "3"], complex) + run("/Z")));
+for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"]] as const)
+for (const complex of [false, true]) it(`formats whole cached values and keeps neighboring sequences independent (${format}, ${complex})`, async () => {
+  const instruction = `AUTONUM \\* ${format}`;
+  const whole = await convert(document(run("A/") + field(["91"], complex, instruction) + run("/") + field(["92"], complex, instruction) + run("/") + field(["93"], complex, instruction) + run("/Z")));
+  const split = await convert(document(run("A/") + field(["9", "1"], complex, instruction) + run("/") + field(["9", "2"], complex, instruction) + run("/") + field(["9", "3"], complex, instruction) + run("/Z")));
   const glyphs = split.getPage(0).evaluateDisplayList().glyphs, control = whole.getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "A/XCI/XCII/XCIII/Z");
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected);
   for (const [index, glyph] of glyphs.entries()) {
     assert.deepEqual(glyph.matrix, control[index]!.matrix);
     assert.equal(glyph.fontName, "LiberationSans-Bold");
     assert.equal(glyph.fontSize, 10);
     assert.deepEqual(glyph.color, {r: 0.4, g: 0.2, b: 0.6});
   }
-  const mixed = await convert(document(field(["91"], complex) + run("/") + field(["stale"], complex, "SEQ AutoNr") + run("/")
-    + field(["92"], complex, "AUTONUM") + run("/") + field(["93"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["94"], complex)));
-  assert.equal(mixed.getPage(0).extractText().trim(), "XCI/1/92/93/XCIV");
+  const mixed = await convert(document(field(["91"], complex, instruction) + run("/") + field(["stale"], complex, "SEQ AutoNr") + run("/")
+    + field(["92"], complex, "AUTONUM") + run("/") + field(["93"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["94"], complex, instruction)));
+  assert.equal(mixed.getPage(0).extractText().trim(), mixedExpected);
 });
 
+for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"]] as const)
 for (const mode of ["storage", "cancel expansion", "cancel publication", "output limit", "expansion limit"] as const)
-it(`bounds Roman AUTONUM expansion and preserves atomic output (${mode})`, async t => {
+it(`bounds Roman AUTONUM expansion and preserves atomic output (${format}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field([mode === "expansion limit" ? "17000000" : "9", mode === "expansion limit" ? "" : "1"], true) + run("Z"));
+  const input = document(field([mode === "expansion limit" ? "17000000" : "9", mode === "expansion limit" ? "" : "1"], true, `AUTONUM \\* ${format}`) + run("Z"));
   const saved = new TextEncoder().encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
-    if (new TextDecoder().decode(bytes) === "XCI") {
+    if (new TextDecoder().decode(bytes) === display) {
       reached = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel expansion") controller.abort(failure);

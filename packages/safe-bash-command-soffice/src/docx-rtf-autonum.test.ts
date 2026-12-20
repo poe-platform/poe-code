@@ -51,6 +51,8 @@ function fieldGroups(rtf: string) {
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
 // Actual RTF excerpts have empty results, including authored caches 91/92/93.
 // Explicit Arabic/ROMAN fields reopen as SEQ AutoNr and display 1/2/3 or I/II/III.
+// Explicit roman reopens as i/ii/iii; a first-field restart of 5 yields v/vi/vii.
+// Unlike ODT literal formulas, these empty RTF results use the live counter.
 // Bare aliases have a reference importer limitation: reread loses the name and
 // displays empty text. Assert their exported structure, not live reread parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:

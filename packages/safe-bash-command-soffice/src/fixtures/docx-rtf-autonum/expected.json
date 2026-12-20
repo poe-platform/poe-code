@@ -78,5 +78,45 @@
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ROMAN }{\\fldrslt }}",
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ROMAN }{\\fldrslt }}"
     ]
+  },
+  {
+    "name": "autonum-simple-roman",
+    "inputSHA256": "46407ccdc8a109af44537eed07e0ac97d135379fdd80b1507b130c289844ee6f",
+    "referenceRTFSHA256": "3496af766a7d68d3332ffefed52d7b7085de02d26258b71792c977c94ab25684",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-complex-roman",
+    "inputSHA256": "b05002cf1f285f3c6fc94082c143e12969e85a541c23259032ef3c17974aa50f",
+    "referenceRTFSHA256": "3496af766a7d68d3332ffefed52d7b7085de02d26258b71792c977c94ab25684",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumlgl-simple-roman",
+    "inputSHA256": "8b713d853b7fb7840c72854c4e36e902efd55c3d2280e410545f8ab2bc878aa6",
+    "referenceRTFSHA256": "3496af766a7d68d3332ffefed52d7b7085de02d26258b71792c977c94ab25684",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumout-simple-roman",
+    "inputSHA256": "c7b2743a80cfada44ebef4d4605365ca4688a24920c680078a9fab42ab70aa5e",
+    "referenceRTFSHA256": "5c5332bb86bae968f857c074dd1b30963382671931ee899c741df82d0806301a",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}"
+    ]
   }
 ]

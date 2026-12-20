@@ -23,6 +23,8 @@ function text(node: XmlElement): string {
 // ODT retains literal 91/92/93 formulas and empty presentations. Actual reference
 // ODT reload displays those values; changing only the first formula to ooow:3+4
 // displays 7/92/93. DOCX reload restores SEQ AutoNr. No live oracle runs in CI.
+// Lowercase roman retains format i: recorded reload displays xci/xcii/xciii;
+// editing only the first formula to ooow:3+4 displays vii/xcii/xciii.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx handleAutoNum attaches all three aliases to AutoNr.
 for (const reference of references) it(`preserves editable body AUTONUM sequences: ${reference.name}`, async () => {

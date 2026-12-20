@@ -475,7 +475,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
   const autoNumberPdf = async (field: typeof DocxBodyFields.prototype.document, first: number, end: number): Promise<SofficeSnapshot | undefined> => {
-    if (!pdf || field?.name !== "sequence" || !field.formulaFromCache || field.numberFormat !== "I") return;
+    if (!pdf || field?.name !== "sequence" || !field.formulaFromCache || field.numberFormat !== "I" && field.numberFormat !== "i") return;
     // Format the complete authored cache, never the AutoNr sequence counter.
     // Read digits incrementally so split runs need no unbounded cache string.
     let value = 0;
@@ -489,7 +489,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (!Number.isSafeInteger(value)) return;
       }
     }
-    if (value > 0) return literal(formatCounter(value, "upperRoman"));
+    if (value > 0) return literal(formatCounter(value, field.numberFormat === "I" ? "upperRoman" : "lowerRoman"));
   };
   const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<Extract<import("./docx-body-fields.js").DocxDocumentField, {name: "user-defined"}> | undefined> => {
     if (property === undefined || !customProperties) return;

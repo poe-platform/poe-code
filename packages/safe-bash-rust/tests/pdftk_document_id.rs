@@ -76,6 +76,59 @@ fn fresh(pair: &Option<Value>, sources: &[Option<Value>]) {
 }
 
 #[test]
+fn reports_only_authored_ids_in_both_text_encodings() {
+    for id in [None, Some(0), Some(17)] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let source = input(id);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(ids(&mut shell, "/in").is_some(), id.is_some());
+        let prefix = id
+            .map(|n| {
+                format!(
+                    "PdfID0: {}\nPdfID1: {}\n",
+                    format!("{n:02x}").repeat(16),
+                    format!("{:02x}", n + 1).repeat(16)
+                )
+            })
+            .unwrap_or_default();
+        let expected = format!(
+            "{prefix}NumberOfPages: 2\nPageMediaBegin\nPageMediaNumber: 1\nPageMediaRotation: 0\nPageMediaRect: 0 0 100 100\nPageMediaDimensions: 100 100\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: 90\nPageMediaRect: 0 0 200 100\nPageMediaDimensions: 200 100\n"
+        );
+        for operation in ["dump_data", "dump_data_utf8"] {
+            let args = ["/in", operation, "output", "/report"].map(str::to_owned);
+            let budget = ExecutionBudget::new(Default::default(), None);
+            let result = try_run_archive_command(
+                "pdftk",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/report", &Default::default()))
+                    .unwrap(),
+                expected.as_bytes()
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+                source
+            );
+        }
+    }
+}
+
+#[test]
 fn assemblies_get_fresh_ids_and_keep_flags_select_declared_inputs() {
     for authored in [false, true] {
         let (mut shell, fs) = Shell::with_memory_fs();

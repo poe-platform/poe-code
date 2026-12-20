@@ -1607,7 +1607,7 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>, e
         doc.trailer_id = Some(encoded);
         for (id, target) in ids.iter().zip([&mut doc.pdf_id0, &mut doc.pdf_id1]) {
             if let Value::String { bytes, .. } = id {
-                *target = super::hex_enc(bytes);
+                *target = Some(super::hex_enc(bytes));
             }
         }
     }

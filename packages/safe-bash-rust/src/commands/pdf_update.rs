@@ -217,7 +217,7 @@ impl Updates {
             .zip([&mut doc.pdf_id0, &mut doc.pdf_id1])
         {
             if let Some(v) = v {
-                *slot = hex_enc(&v);
+                *slot = Some(hex_enc(&v));
             }
         }
         if !self.bookmarks.is_empty() {

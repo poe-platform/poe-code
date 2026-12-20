@@ -490,12 +490,11 @@ function formatDumpData(doc: PdfDocument, utf8 = true): string {
       }
     }
   }
-  const id0Node = doc.cos.idArray?.items[0] ? doc.cos.resolve(doc.cos.idArray.items[0]) : undefined;
-  const id1Node = doc.cos.idArray?.items[1] ? doc.cos.resolve(doc.cos.idArray.items[1]) : undefined;
-  const id0Hex = id0Node?.kind === "string" ? bytesToHexLower(id0Node.bytes) : "00000000000000000000000000000000";
-  const id1Hex = id1Node?.kind === "string" ? bytesToHexLower(id1Node.bytes) : "00000000000000000000000000000000";
-  lines.push(`PdfID0: ${id0Hex}`);
-  lines.push(`PdfID1: ${id1Hex}`);
+  for (let i = 0; i < 2; i++) {
+    const id = doc.cos.idArray?.items[i];
+    const node = id ? doc.cos.resolve(id) : undefined;
+    if (node?.kind === "string") lines.push(`PdfID${i}: ${bytesToHexLower(node.bytes)}`);
+  }
   lines.push(`NumberOfPages: ${doc.pageCount}`);
 
   const catalog = doc.cos.resolveDict(doc.cos.rootRef);

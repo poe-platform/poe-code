@@ -580,8 +580,8 @@ struct PdfDoc {
     title: String,
     author: String,
     trailer_id: Option<Vec<u8>>,
-    pdf_id0: String,
-    pdf_id1: String,
+    pdf_id0: Option<String>,
+    pdf_id1: Option<String>,
     encrypted: Option<String>,
     linearized: bool,
     metadata_stream: bool,
@@ -828,8 +828,8 @@ impl PdfDoc {
             title: String::new(),
             author: String::new(),
             trailer_id: None,
-            pdf_id0: "00000000000000000000000000000000".to_string(),
-            pdf_id1: "00000000000000000000000000000000".to_string(),
+            pdf_id0: None,
+            pdf_id1: None,
             encrypted: None,
             linearized: false,
             metadata_stream: false,
@@ -885,9 +885,9 @@ impl PdfDoc {
                 } else if line == "LIN:1" {
                     doc.linearized = true;
                 } else if let Some(v) = line.strip_prefix("ID0:") {
-                    doc.pdf_id0 = v.to_string();
+                    doc.pdf_id0 = Some(v.to_string());
                 } else if let Some(v) = line.strip_prefix("ID1:") {
-                    doc.pdf_id1 = v.to_string();
+                    doc.pdf_id1 = Some(v.to_string());
                 } else if let Some(v) = line.strip_prefix("SIZE:") {
                     if let Some((ws, hs)) = v.split_once(':') {
                         doc.page_w = ws.parse().unwrap_or(612.0);
@@ -1070,11 +1070,11 @@ impl PdfDoc {
         if self.linearized {
             out.push_str("LIN:1\n");
         }
-        if self.pdf_id0 != "00000000000000000000000000000000" {
-            out.push_str(&format!("ID0:{}\n", self.pdf_id0));
+        if let Some(id) = &self.pdf_id0 {
+            out.push_str(&format!("ID0:{id}\n"));
         }
-        if self.pdf_id1 != "00000000000000000000000000000000" {
-            out.push_str(&format!("ID1:{}\n", self.pdf_id1));
+        if let Some(id) = &self.pdf_id1 {
+            out.push_str(&format!("ID1:{id}\n"));
         }
         if (self.page_w - 612.0).abs() > 1e-6 || (self.page_h - 792.0).abs() > 1e-6 {
             out.push_str(&format!("SIZE:{}:{}\n", self.page_w, self.page_h));
@@ -9440,8 +9440,12 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 ));
             }
         }
-        out.push_str(&format!("PdfID0: {}\n", doc.pdf_id0));
-        out.push_str(&format!("PdfID1: {}\n", doc.pdf_id1));
+        if let Some(id) = &doc.pdf_id0 {
+            out.push_str(&format!("PdfID0: {id}\n"));
+        }
+        if let Some(id) = &doc.pdf_id1 {
+            out.push_str(&format!("PdfID1: {id}\n"));
+        }
         out.push_str(&format!("NumberOfPages: {}\n", doc.pages.len()));
         for (t, l, p) in &doc.bookmarks {
             out.push_str(&format!(

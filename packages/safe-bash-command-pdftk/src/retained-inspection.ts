@@ -108,8 +108,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
     }
     if (kind === "document") for (let i = 0; i < 2; i++) {
       const id = await resolve(document.crossReference.idArray?.items[i]);
-      if (id?.kind !== "string") yield* line(`PdfID${i}: `, "00000000000000000000000000000000");
-      else {
+      if (id?.kind === "string") {
         yield encoder.encode(`PdfID${i}: `);
         for (let at = 0; at < id.bytes.length; at += 2048) { await checkpoint(); let text = ""; for (const byte of id.bytes.subarray(at, at + 2048)) text += byte.toString(16).padStart(2, "0"); yield encoder.encode(text); }
         yield encoder.encode("\n");

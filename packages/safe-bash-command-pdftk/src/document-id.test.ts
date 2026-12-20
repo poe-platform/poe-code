@@ -54,6 +54,22 @@ async function execute(retained: boolean, args: string[], files: Map<string, Uin
 afterEach(() => vi.restoreAllMocks());
 
 for (const retained of [false, true]) {
+  for (const operation of ["dump_data", "dump_data_utf8"]) {
+    it(`reports only authored IDs in ${operation} (retained=${retained})`, async () => {
+      for (const id of [undefined, 0, 17]) {
+        const source = input("A", id), files = new Map([["/in", source.slice()]]);
+        if (id === undefined) expect(ids(source)).toBeUndefined();
+        else expect(ids(source)).toHaveLength(2);
+        expect(await execute(retained, ["/in", operation, "output", "/report"], files)).toMatchObject({ exitCode: 0, stderr: "" });
+        const report = new TextDecoder().decode(files.get("/report")!);
+        const prefix = id === undefined ? "" : `PdfID0: ${id.toString(16).padStart(2, "0").repeat(16)}\nPdfID1: ${(id + 1).toString(16).padStart(2, "0").repeat(16)}\n`;
+        expect(report).toBe(prefix + "NumberOfPages: 2\n" + [0, 90].map((rotation, index) =>
+          `PageMediaBegin\nPageMediaNumber: ${index + 1}\nPageMediaRotation: ${rotation}\nPageMediaRect: 0 0 100 100\nPageMediaDimensions: 100 100\n`
+        ).join(""));
+        expect(files.get("/in")).toEqual(source);
+      }
+    });
+  }
   for (const flag of ["", "keep_first_id", "keep_final_id"]) {
     it(`assigns fresh IDs to each burst page ${flag} (retained=${retained})`, async () => {
       // Recorded with pdftk-java 3.3.3: burst ignores source-ID keep flags.

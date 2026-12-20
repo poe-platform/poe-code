@@ -13593,8 +13593,9 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
             stack[0] = { ...previous, disposal: 3 };
             if (n === stack.length - 1) stack[n] = current = { ...current, disposal: 3 };
         }
-        if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            !restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+        // OptimizePlus may already have cropped the preceding display. Compare
+        // its positioned pixels; different patch dimensions do not prevent a crop.
+        if (!restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
         const bounds = compareLayerBounds(restoreInitial ? { ...previous, width: 0, height: 0 } : previous, current, fuzz, "compareany");
@@ -13714,8 +13715,9 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
             await stack.set(0, { ...previous, disposal: 3 });
             if (n === stack.length - 1) await stack.set(n, current = { ...current, disposal: 3 });
         }
-        if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            !restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+        // OptimizePlus may already have cropped the preceding display. Compare
+        // its positioned pixels; different patch dimensions do not prevent a crop.
+        if (!restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
         const bounds = compareLayerBounds(restoreInitial ? { ...previous, width: 0, height: 0 } : previous, current, fuzz, "compareany");

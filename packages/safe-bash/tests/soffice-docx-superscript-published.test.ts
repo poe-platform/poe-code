@@ -9,11 +9,11 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
-test("bundled soffice preserves automatic DOCX superscript around a baseline reset", async () => {
+for (const effect of ["super", "sub"] as const) test(`bundled soffice preserves automatic DOCX ${effect}script around a baseline reset`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(
-      '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="24pt" style:text-position="super 58%"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Normal">B</text:span>C</text:p></office:text></office:body></office:document-content>'
+      `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="24pt" style:text-position="${effect} 58%"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Normal">B</text:span>C</text:p></office:text></office:body></office:document-content>`
     )});
     await writeFuseFile(fs, "/input.odt", input);
     let diagnostic = "";
@@ -31,6 +31,6 @@ test("bundled soffice preserves automatic DOCX superscript around a baseline res
       assert.equal(value("position"), undefined);
       return [run.children.find(node => node.localName === "t")!.text, value("vertAlign")];
     });
-    assert.deepEqual(actual, [["A", "superscript"], ["B", "baseline"], ["C", "superscript"]]);
+    assert.deepEqual(actual, [["A", `${effect}script`], ["B", "baseline"], ["C", `${effect}script`]]);
   } finally {await fs.destroy();}
 });

@@ -14,7 +14,7 @@ export type CodecMetadataChild =
   | { type: 'vpcC'; profile: number; level: number }
   | { type: 'esds' | 'wave-esds'; config: Mp4AudioSpecificMetadata }
   | { type: 'dOps'; inputSampleRate: number; outputChannelCount: number }
-  | { type: 'colr'; payload: Uint8Array }
+  | { type: 'colr' | 'st3d'; payload: Uint8Array }
   | { type: 'pasp'; sarWidth: number; sarHeight: number };
 
 /** Scalar interpretation shared by resident entries and caller-owned source ranges. */
@@ -55,7 +55,10 @@ export function sampleEntryHeader(formatFourCC: string, body: Uint8Array): Codec
 export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataChild): void {
   const metadata = state.metadata;
   if (state.kind === 'video') {
-    if (child.type === 'colr') {
+    if (child.type === 'st3d') {
+      if (child.payload.length >= 5 && child.payload[0] === 0 && child.payload[4]! <= 2)
+        metadata.mp4StereoMode ??= child.payload[4];
+    } else if (child.type === 'colr') {
       if (child.payload.length >= 11 && new BinaryReader(child.payload).readFourCC() === 'nclx')
         state.nclx = child.payload.subarray(0, 11);
     } else if (child.type === 'avcC') {

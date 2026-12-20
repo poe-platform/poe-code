@@ -373,6 +373,8 @@ export interface MediaCodecDescription {
   readonly esds?: Mp4AudioSpecificConfig | undefined;
   readonly dOps?: Mp4OpusConfig | undefined;
   readonly extraData?: Uint8Array | undefined;
+  /** MP4 st3d stereo mode: 0 mono, 1 top/bottom, 2 side-by-side. */
+  readonly mp4StereoMode?: number | undefined;
   /** Matroska StereoMode layout value, retained for stream copy. */
   readonly stereoMode?: number | undefined;
   /** Matroska Colour element payload, retained verbatim for stream copy. */

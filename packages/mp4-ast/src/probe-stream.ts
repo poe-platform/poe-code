@@ -120,6 +120,18 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const scaleX = matrix ? Math.hypot(matrix[0]!, matrix[3]!) : 0;
   const scaleY = matrix ? Math.hypot(matrix[1]!, matrix[4]!) : 0;
 
+  const sideData: Readonly<Record<string, unknown>>[] = hasDisplayMatrix
+      ? [{ side_data_type: "Display Matrix",
+          displaymatrix: "\n" + [0, 1, 2].map(row =>
+            `${String(row).padStart(8, "0")}:  ${matrix.slice(row * 3, row * 3 + 3).map(value => String(value).padStart(11, " ")).join(" ")}\n`
+          ).join(""),
+          rotation: scaleX && scaleY ? Math.trunc(-Math.atan2(matrix[1]! / scaleY, matrix[0]! / scaleX) * 180 / Math.PI) || 0 : -2147483648 }]
+      : track.rotation && !matrix
+        ? [{ side_data_type: "Display Matrix", rotation: ((180 - track.rotation) % 360 + 360) % 360 - 180 }]
+        : [];
+  if (track.type === "video" && desc?.mp4StereoMode !== undefined)
+    sideData.push({ side_data_type: "Stereo 3D", type: ["2D", "top and bottom", "side by side"][desc.mp4StereoMode]!, inverted: 0 });
+
   return {
     index: idx,
     id: adts || matroska || containerFormat === "webvtt" || containerFormat === "sln" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,
@@ -212,15 +224,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       ...track.disposition
     },
     tags: (standaloneAudio || adts || containerFormat === "webvtt" || containerFormat === "wav") && Object.keys(streamTags).length === 0 ? undefined : streamTags,
-    side_data_list: hasDisplayMatrix
-      ? [{ side_data_type: "Display Matrix",
-          displaymatrix: "\n" + [0, 1, 2].map(row =>
-            `${String(row).padStart(8, "0")}:  ${matrix.slice(row * 3, row * 3 + 3).map(value => String(value).padStart(11, " ")).join(" ")}\n`
-          ).join(""),
-          rotation: scaleX && scaleY ? Math.trunc(-Math.atan2(matrix[1]! / scaleY, matrix[0]! / scaleX) * 180 / Math.PI) || 0 : -2147483648 }]
-      : track.rotation && !matrix
-        ? [{ side_data_type: "Display Matrix", rotation: ((180 - track.rotation) % 360 + 360) % 360 - 180 }]
-        : undefined
+    side_data_list: sideData.length ? sideData : undefined
 
   };
 }

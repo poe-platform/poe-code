@@ -1,0 +1,46 @@
+[
+  {
+    "name": "sum-body-simple",
+    "inputSHA256": "263b27eca9d3f82a8b749eea34bafd2cd6c40250c262693cbd8349aa3b145423",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "sum-body-complex",
+    "inputSHA256": "ef26719f5bd0247fce875ff2cd64901dbc34b24d83b80e14554d94823b6d0b24",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "precedence-body-simple",
+    "inputSHA256": "053c028fbe64c3ff6590fc316a55ca8b26e98b53686099e653d72244ae7b9b15",
+    "formula": "ooow: (2 + 3) * 4",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=(2 + 3) * 4"
+  },
+  {
+    "name": "precedence-body-complex",
+    "inputSHA256": "8cb776cee336cf52ce3f13341200bd57388552bdee263b9f85a6e3c0af78fe08",
+    "formula": "ooow: (2 + 3) * 4",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=(2 + 3) * 4"
+  }
+]

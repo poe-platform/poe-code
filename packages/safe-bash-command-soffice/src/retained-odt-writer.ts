@@ -275,8 +275,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(decoder.decode()) : text(decoder.decode()));
-      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") {
+      await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula") ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula") {
         if (documentField.name === "sequence" && documentField.formulaFromCache) await append(output, '">');
         await append(output, `</text:${documentField.name}>`);
         documentField = undefined;
@@ -296,10 +296,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       opened = false;
     };
     const activate = async (active: typeof current) => {
-      // Writer imports fixed, conditional, database and sequence field caches from direct character data only.
+      // Writer imports these field caches from direct character data only.
       // Keep the retained closure formatting outside the whole field, including
       // when its cache crosses text chunks.
-      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") && documentField.id === active?.documentField?.id) return;
+      if ((documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula") && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -353,7 +353,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "sequence" && documentField.name !== "user-defined") await append(output, `<text:${documentField.name}>`);
+          if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -426,6 +426,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             dataStyles.add(documentField.dataStyle);
             const name = escape(documentField.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
             await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
+          } else if (documentField?.name === "table-formula") {
+            dataStyles.add("N0");
+            await append(output, `<text:table-formula text:formula="ooow:${escape(documentField.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">`);
           } else if (documentField?.name === "sequence") {
             await declareSequence(documentField.sequence);
             const format = documentField.numberFormat ?? (documentField.formulaFromCache ? undefined : "1");
@@ -445,8 +448,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const advanceRuns = async () => {
       while (!run.done && run.value.start + run.value.length <= position) {
-        // Empty citations and sequence caches still own a semantic anchor, including at paragraph end.
-        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "sequence")) {
+        // Empty citations and field caches still own a semantic anchor, including at paragraph end.
+        if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "table-formula")) {
           // At a shared text offset, XML position orders empty anchors and pictures.
           if (run.value.endnote) await insertPictures(run.value.endnote.source);
           await activate(run.value);
@@ -493,7 +496,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
             else if (documentField?.name === "sequence" && documentField.formulaFromCache) await append(output, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
-            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined") ? escape(value) : text(value));
+            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }

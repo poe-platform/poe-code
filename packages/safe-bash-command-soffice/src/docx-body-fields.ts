@@ -6,11 +6,43 @@ export interface DocxConditionalInstruction {
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
+  {name: "table-formula"; formula: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
+
+/** Retain bounded standalone arithmetic verbatim; never evaluate its presentation. */
+export function docxArithmeticInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256) return;
+  const command = instruction.trim();
+  if (!command.startsWith("=")) return;
+  const formula = command.slice(1);
+  let operand = true, depth = 0;
+  for (let offset = 0; offset < formula.length;) {
+    const char = formula[offset++]!;
+    if (!char.trim()) continue;
+    if (operand) {
+      if (char === "+" || char === "-") continue;
+      if (char === "(") { depth++; continue; }
+      let digits = 0, point = false;
+      offset--;
+      while (offset < formula.length) {
+        const digit = formula[offset]!;
+        if (digit >= "0" && digit <= "9") digits++;
+        else if (digit === "." && !point) point = true;
+        else break;
+        offset++;
+      }
+      if (!digits) return;
+      operand = false;
+    } else if (char === ")" && depth) depth--;
+    else if ("+-*/^".includes(char)) operand = true;
+    else return;
+  }
+  return !operand && depth === 0 ? formula : undefined;
+}
 
 /** Keep the bounded numeric less-than grammar separate from display evaluation. */
 export function docxConditionalInstruction(instruction: string): DocxConditionalInstruction | undefined {
@@ -210,6 +242,11 @@ export class DocxBodyFields {
   document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
+
+  get arithmeticFormula(): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
+    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction) : undefined;
+    return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula};
+  }
 
   get sequenceFormula(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
     const sequence = this.depth === 1 && this.result ? docxSequenceFormulaInstruction(this.instruction) : undefined;

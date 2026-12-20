@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import references from "./fixtures/docx-body-formula/wasm.json" with {type: "json"};
+
+const encode = (value: string) => new TextEncoder().encode(value);
+const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.name === name)?.value;
+function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.name === "text:s") return " ".repeat(Number(attr(node, "text:c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array) {
+  const root = parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true});
+  const nodes = [...elements(root)];
+  return {root, nodes, fields: nodes.filter(node => node.name === "text:table-formula"), body: text(nodes.find(node => node.name === "office:text")!)};
+}
+
+// Recorded @matbee/libreoffice-converter 2.7.2, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0, embedded LibreOfficeDev 24.8.8.0.0.
+// Standalone fields keep cache 77 in ODT/PDF/TXT. Actual ODT-to-DOCX rereads
+// restore the recorded instructions. Text assertions do not establish PDF pixel parity.
+// Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
+// DomainMapper_Impl::handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
+// No live oracle runs in these tests.
+for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-formula/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "odt", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    const {root, nodes, fields, body} = inspect(await readFuseFile(fs, "/source.odt"));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), [[reference.formula, reference.dataStyle, reference.cache]]);
+    assert.equal(attr(root, "xmlns:ooow"), "http://openoffice.org/2004/writer");
+    assert.equal(body, reference.txt.split("\n").join(""));
+    assert.equal(fields[0]!.children.length, 0, "Writer imports the presentation as direct character data");
+    const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
+    const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+    const properties = style.children.find(node => node.name === "style:text-properties")!;
+    assert.equal(attr(properties, "fo:font-family"), reference.font);
+    assert.equal(attr(properties, "fo:font-size"), reference.size);
+    const dataStyle = nodes.find(node => node.name === "number:number-style" && attr(node, "style:name") === reference.dataStyle)!;
+    assert.equal(attr(dataStyle.children[0]!, "number:min-integer-digits"), "1");
+    const files = new Map([["/source.docx", input]]);
+    for (const format of ["txt", "pdf"]) {
+      const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
+      assert.equal(result.exitCode, 0, result.stderr);
+    }
+    assert.equal(decode(files.get("/source.txt")), reference.txt);
+    const pdf = PdfDocument.load(files.get("/source.pdf")!);
+    assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), reference.txt.trim().split("\n"));
+  } finally {await fs.destroy();}
+});
+
+const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
+function field(instruction: string, cache: string, complex: boolean) {
+  return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 4))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(4))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cache}<w:r><w:rPr><w:b/><w:color w:val="224466"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
+    : `<w:fldSimple w:instr="${escape(instruction)}">${cache}</w:fldSimple>`;
+}
+function document(body: string) {
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p></w:body></w:document>`)});
+}
+async function convert(body: string) {
+  const files = new Map([["/source.docx", document(body)]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  return inspect(files.get("/source.odt")!);
+}
+for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${complex})`, async () => {
+  const cache = "a".repeat(16383) + "🚀 & <old>  tail";
+  const {nodes, fields, body} = await convert(run("Before ") + field("= (2 + 3) * 4", run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("= 2 + 3", run("77"), complex) + run(" After"));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node), node.children.length]), [["ooow: (2 + 3) * 4", cache, 0], ["ooow: 2 + 3", "77", 0]]);
+  assert.equal(body, `Before ${cache}77 After`);
+  const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
+  const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+  const properties = style.children.find(node => node.name === "style:text-properties")!;
+  assert.equal(attr(properties, "fo:font-weight"), complex ? "bold" : "normal");
+  assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
+  assert.equal(attr(properties, "fo:color"), complex ? "#224466" : "#663399");
+});
+for (const complex of [false, true]) it(`bounds instructions and leaves unsupported formulas opaque (${complex})`, async () => {
+  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", "= 2 < 3", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4"];
+  const {fields, body} = await convert(field("= (2 + 3) * 4".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"]]);
+  assert.equal(body, "77" + "Cache".repeat(unsupported.length));
+});
+for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
+it(`keeps formula output atomic and releases scratch storage (${mode})`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = document(field("= (2 + 3) * 4", run("77"), true));
+  const saved = encode("previous ODT"), scratch = new Set<unknown>();
+  let reached = false, diagnostic = "";
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes("<text:table-formula ")) {
+      reached = true;
+      if (mode === "storage failure") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/source.docx", input);
+    await writeFuseFile(backing, "/source.odt", saved);
+    const pending = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem: fs, signal: controller.signal,
+      ...(mode === "output limit" ? {limits: {maxOutputBytes: 100}} : {}),
+      stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    if (mode === "storage failure") {
+      assert.equal((await pending).exitCode, 1);
+      assert.ok(diagnostic.includes("storage failure"), diagnostic);
+    } else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
+    assert.ok(reached);
+    assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
+    assert.deepEqual(await readFuseFile(backing, "/source.odt"), saved);
+    assert.equal(scratch.size, 0);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await backing.destroy();}
+});
+
+for (const complex of [false, true]) it(`keeps empty formulas and existing numbered field types independent (${complex})`, async () => {
+  const {fields, nodes, body} = await convert(field("= (2 + 3) * 4", run(""), complex) +
+    ["ROMAN", "alphabetic", "ARABIC"].map(format => field(`SEQ Figure \\* ${format}`, run("77"), complex)).join("") +
+    field("TITLE", run("Title cache"), complex) + field("= 2 + 3", run(""), complex));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", ""], ["ooow: 2 + 3", ""]]);
+  assert.deepEqual(nodes.filter(node => node.name === "text:sequence").map(node => [attr(node, "style:num-format"), text(node)]), [["I", "77"], ["a", "77"], ["1", "77"]]);
+  assert.equal(text(nodes.find(node => node.name === "text:title")!), "Title cache");
+  assert.equal(body, "777777Title cache");
+});

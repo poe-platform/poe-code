@@ -130,6 +130,7 @@ Document-title fields (`TITLE` and `DOCPROPERTY Title`), subject fields (`SUBJEC
 remain linked to their document metadata, including simple and
 complex fields with stale cached text. Authored title-field locks stay fixed.
 Direct `AUTHOR` fields stay editable in ODT and keep their fixed cached text, even after author metadata changes.
+Standalone body arithmetic fields such as `= 2 + 3` and `= (2 + 3) * 4` retain their expressions, cached text, and formatting in ODT. PDF and TXT keep the saved result; these exports do not evaluate standalone arithmetic. Table calculations, header/footer formulas, and numeric-format switches are outside this support.
 It preserves authored creation timestamps, including timezone offsets and fractional seconds; absent or empty timestamps stay absent.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables with ordinary solid borders (including widths, colors, and cleared cell sides),

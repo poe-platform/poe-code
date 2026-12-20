@@ -182,12 +182,14 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       if (position) {
         const parts = position.split(" ").filter(Boolean);
         let offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
-          : parts[0]?.endsWith("%") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
+          : parts[0]?.endsWith("%") && !parts[0].startsWith("+") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
         // Writer imports integer percentages, rounding ties away from zero.
         offset = Math.sign(offset) * Math.round(Math.abs(offset));
-        const scale = parts[1]?.endsWith("%") ? Math.round(Number(parts[1].slice(0, -1))) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;
-        if (parts.length <= 2 && Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super")
-          && Number.isFinite(scale) && scale > 0 && scale <= 100) result.textPosition = {offset, scale};
+        const scale = parts[1]?.endsWith("%") && !parts[1].startsWith("+") ? Math.round(Number(parts[1].slice(0, -1))) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;
+        const hasOffset = Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super");
+        const hasScale = Number.isFinite(scale) && scale > 0 && scale <= 100;
+        // The fields import independently. Neither importing preserves inheritance.
+        if (parts.length <= 2 && (hasOffset || hasScale)) result.textPosition = {offset: hasOffset ? offset : 0, scale: hasScale ? scale : 100};
       }
       const relative = await value(owner, properties, "font-size-rel");
       if (relative !== undefined) result.sizeDelta = odtLength(relative);

@@ -70,7 +70,7 @@ const close = (actual: number, expected: number, label: string, tolerance = 0.01
     close(glyphs[0]!.baselineY - glyphs[6]!.baselineY, offset < 0 ? size === 12 ? 16.5 : 32.95 : size === 12 ? 13.8 : 27.6, "following paragraph", size === 24 ? 0.06 : 0.01);
   });
 }
-for (const [position, scale, rise] of [["10% 100%", 12, 1.35], ["-50% 80%", 9.6, -6.9], ["+25% 70%", 8.4, 3.45]] as const) test(`ODT numeric offset and scale are independent: ${position}`, async () => {
+for (const [position, scale, rise] of [["10% 100%", 12, 1.35], ["-50% 80%", 9.6, -6.9], ["+25% 70%", 8.4, 0]] as const) test(`ODT numeric offset and scale are independent: ${position}`, async () => {
   const {glyphs} = await convert(document('A<text:span text:style-name="Child">B</text:span>C', 12, position), "command");
   close(glyphs[1]!.fontSize, scale, "independent scale");
   close(glyphs[1]!.baselineY - glyphs[0]!.baselineY, rise, "independent offset");

@@ -43,6 +43,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=al:out=ml` selects the left eye from pairs of alternating full frames; `in=ar` reverses the input eye order and `out=mr` selects the right eye. Output keeps the full image and original RGB24/GBRP samples at half the input frame rate.
 
+`stereo3d=in=al:out=sbsl` packs adjacent alternating-eye frames side by side; `out=sbsr` puts the right eye first. Use `out=abl` or `out=abr` for above/below packing, or `in=ar` for right-first input. RGB24/GBRP samples and sample aspect ratio are preserved, and output runs at half the input frame rate. An unpaired final frame is dropped.
+
 `stereo3d=in=al:out=ar` (or `in=ar:out=al`) swaps each adjacent pair of alternating-eye frames. Frame dimensions, rate, ascending timestamps, and native samples are preserved.
 
 `stereo3d=in=icl:out=ml` extracts the left eye from alternating columns; `in=icr` reverses the eye order and `out=mr` selects the right eye. Output width is halved, with original frame timing and RGB24/GBRP samples preserved.

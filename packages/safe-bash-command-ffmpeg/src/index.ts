@@ -57,6 +57,7 @@ import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
 import { swapRect } from "./swaprect.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
+import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { lutyuv } from "./lutyuv.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -4130,6 +4131,21 @@ async function applyVideoFilterChain(
         }
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
+      }
+      if (["al", "ar"].includes(options.in ?? "") && ["sbsl", "sbsr", "abl", "abr"].includes(options.out ?? "")) {
+        const vertical = options.out === "abl" || options.out === "abr";
+        const eye = (options.in === "al") === (options.out === "sbsl" || options.out === "abl") ? 0 : 1;
+        const packed: typeof current = [];
+        for (let index = 0; index + 1 < current.length; index += 2) {
+          const first = current[index]!;
+          const frame = await packStereoPair(current[index + eye]!, current[index + 1 - eye]!, vertical, budget, signal);
+          packed.push({ ...frame,
+            ptsSeconds: Math.trunc(Math.round(first.ptsSeconds * timescale) / 2) * 2 / timescale,
+            durationSeconds: first.durationSeconds * 2 });
+        }
+        current = packed;
+        timescale /= 2;
+        continue;
       }
       if (["al", "ar"].includes(options.in ?? "") && ["ml", "mr"].includes(options.out ?? "")) {
         const eye = (options.in === "al") === (options.out === "ml") ? 0 : 1;

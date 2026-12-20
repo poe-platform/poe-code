@@ -1,0 +1,334 @@
+[
+  {
+    "pixelFormat": "rgb24",
+    "input": "111c2718232e1f2a3526313c242f3a2b3641323d4839444f37424d3e495445505b4c57624a5560515c6758636e5f6a7536414c3d4853444f5a4b566149545f505b6657626d5e69745c6772636e796a7580717c876f7a8576818c7d8893848f9a5b6671626d7869747f707b866e798475808b7c8792838e99818c9788939e8f9aa596a1ac949faa9ba6b1a2adb8a9b4bf808b9687929d8e99a495a0ab939ea99aa5b0a1acb7a8b3bea6b1bcadb8c3b4bfcabbc6d1b9c4cfc0cbd6c7d2ddced9e4",
+    "outputs": [
+      {
+        "conversion": "in=al:out=sbsl",
+        "samples": "111c2718232e1f2a3526313c36414c3d4853444f5a4b5661242f3a2b3641323d4839444f49545f505b6657626d5e697437424d3e495445505b4c57625c6772636e796a7580717c874a5560515c6758636e5f6a756f7a8576818c7d8893848f9a5b6671626d7869747f707b86808b9687929d8e99a495a0ab6e798475808b7c8792838e99939ea99aa5b0a1acb7a8b3be818c9788939e8f9aa596a1aca6b1bcadb8c3b4bfcabbc6d1949faa9ba6b1a2adb8a9b4bfb9c4cfc0cbd6c7d2ddced9e4",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            123412496
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            1233533904
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=sbsr",
+        "samples": "36414c3d4853444f5a4b5661111c2718232e1f2a3526313c49545f505b6657626d5e6974242f3a2b3641323d4839444f5c6772636e796a7580717c8737424d3e495445505b4c57626f7a8576818c7d8893848f9a4a5560515c6758636e5f6a75808b9687929d8e99a495a0ab5b6671626d7869747f707b86939ea99aa5b0a1acb7a8b3be6e798475808b7c8792838e99a6b1bcadb8c3b4bfcabbc6d1818c9788939e8f9aa596a1acb9c4cfc0cbd6c7d2ddced9e4949faa9ba6b1a2adb8a9b4bf",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1520115728
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2630237136
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=abl",
+        "samples": "111c2718232e1f2a3526313c242f3a2b3641323d4839444f37424d3e495445505b4c57624a5560515c6758636e5f6a7536414c3d4853444f5a4b566149545f505b6657626d5e69745c6772636e796a7580717c876f7a8576818c7d8893848f9a5b6671626d7869747f707b866e798475808b7c8792838e99818c9788939e8f9aa596a1ac949faa9ba6b1a2adb8a9b4bf808b9687929d8e99a495a0ab939ea99aa5b0a1acb7a8b3bea6b1bcadb8c3b4bfcabbc6d1b9c4cfc0cbd6c7d2ddced9e4",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            4115406864
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            931544016
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=abr",
+        "samples": "36414c3d4853444f5a4b566149545f505b6657626d5e69745c6772636e796a7580717c876f7a8576818c7d8893848f9a111c2718232e1f2a3526313c242f3a2b3641323d4839444f37424d3e495445505b4c57624a5560515c6758636e5f6a75808b9687929d8e99a495a0ab939ea99aa5b0a1acb7a8b3bea6b1bcadb8c3b4bfcabbc6d1b9c4cfc0cbd6c7d2ddced9e45b6671626d7869747f707b866e798475808b7c8792838e99818c9788939e8f9aa596a1ac949faa9ba6b1a2adb8a9b4bf",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1114251280
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2224372688
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=sbsl",
+        "samples": "36414c3d4853444f5a4b5661111c2718232e1f2a3526313c49545f505b6657626d5e6974242f3a2b3641323d4839444f5c6772636e796a7580717c8737424d3e495445505b4c57626f7a8576818c7d8893848f9a4a5560515c6758636e5f6a75808b9687929d8e99a495a0ab5b6671626d7869747f707b86939ea99aa5b0a1acb7a8b3be6e798475808b7c8792838e99a6b1bcadb8c3b4bfcabbc6d1818c9788939e8f9aa596a1acb9c4cfc0cbd6c7d2ddced9e4949faa9ba6b1a2adb8a9b4bf",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1520115728
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2630237136
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=sbsr",
+        "samples": "111c2718232e1f2a3526313c36414c3d4853444f5a4b5661242f3a2b3641323d4839444f49545f505b6657626d5e697437424d3e495445505b4c57625c6772636e796a7580717c874a5560515c6758636e5f6a756f7a8576818c7d8893848f9a5b6671626d7869747f707b86808b9687929d8e99a495a0ab6e798475808b7c8792838e99939ea99aa5b0a1acb7a8b3be818c9788939e8f9aa596a1aca6b1bcadb8c3b4bfcabbc6d1949faa9ba6b1a2adb8a9b4bfb9c4cfc0cbd6c7d2ddced9e4",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            123412496
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            1233533904
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=abl",
+        "samples": "36414c3d4853444f5a4b566149545f505b6657626d5e69745c6772636e796a7580717c876f7a8576818c7d8893848f9a111c2718232e1f2a3526313c242f3a2b3641323d4839444f37424d3e495445505b4c57624a5560515c6758636e5f6a75808b9687929d8e99a495a0ab939ea99aa5b0a1acb7a8b3bea6b1bcadb8c3b4bfcabbc6d1b9c4cfc0cbd6c7d2ddced9e45b6671626d7869747f707b866e798475808b7c8792838e99818c9788939e8f9aa596a1ac949faa9ba6b1a2adb8a9b4bf",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1114251280
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2224372688
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=abr",
+        "samples": "111c2718232e1f2a3526313c242f3a2b3641323d4839444f37424d3e495445505b4c57624a5560515c6758636e5f6a7536414c3d4853444f5a4b566149545f505b6657626d5e69745c6772636e796a7580717c876f7a8576818c7d8893848f9a5b6671626d7869747f707b866e798475808b7c8792838e99818c9788939e8f9aa596a1ac949faa9ba6b1a2adb8a9b4bf808b9687929d8e99a495a0ab939ea99aa5b0a1acb7a8b3bea6b1bcadb8c3b4bfcabbc6d1b9c4cfc0cbd6c7d2ddced9e4",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            4115406864
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            931544016
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "pixelFormat": "gbrp",
+    "input": "1c232a312f363d4442495057555c636a272e353c3a41484f4d545b6260676e7511181f26242b3239373e454c4a51585f41484f56545b6269676e757c7a81888f4c535a615f666d7472798087858c939a363d444b4950575e5c636a716f767d84666d747b7980878e8c939aa19fa6adb471787f86848b9299979ea5acaab1b8bf5b6269706e757c8381888f96949ba2a98b9299a09ea5acb3b1b8bfc6c4cbd2d9969da4aba9b0b7bebcc3cad1cfd6dde480878e95939aa1a8a6adb4bbb9c0c7ce",
+    "outputs": [
+      {
+        "conversion": "in=al:out=sbsl",
+        "samples": "1c232a3141484f562f363d44545b626942495057676e757c555c636a7a81888f272e353c4c535a613a41484f5f666d744d545b627279808760676e75858c939a11181f26363d444b242b32394950575e373e454c5c636a714a51585f6f767d84666d747b8b9299a07980878e9ea5acb38c939aa1b1b8bfc69fa6adb4c4cbd2d971787f86969da4ab848b9299a9b0b7be979ea5acbcc3cad1aab1b8bfcfd6dde45b62697080878e956e757c83939aa1a881888f96a6adb4bb949ba2a9b9c0c7ce",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            3874168848
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            690306000
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=sbsr",
+        "samples": "41484f561c232a31545b62692f363d44676e757c424950577a81888f555c636a4c535a61272e353c5f666d743a41484f727980874d545b62858c939a60676e75363d444b11181f264950575e242b32395c636a71373e454c6f767d844a51585f8b9299a0666d747b9ea5acb37980878eb1b8bfc68c939aa1c4cbd2d99fa6adb4969da4ab71787f86a9b0b7be848b9299bcc3cad1979ea5accfd6dde4aab1b8bf80878e955b626970939aa1a86e757c83a6adb4bb81888f96b9c0c7ce949ba2a9",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            45752336
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            1155873744
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=abl",
+        "samples": "1c232a312f363d4442495057555c636a41484f56545b6269676e757c7a81888f272e353c3a41484f4d545b6260676e754c535a615f666d7472798087858c939a11181f26242b3239373e454c4a51585f363d444b4950575e5c636a716f767d84666d747b7980878e8c939aa19fa6adb48b9299a09ea5acb3b1b8bfc6c4cbd2d971787f86848b9299979ea5acaab1b8bf969da4aba9b0b7bebcc3cad1cfd6dde45b6269706e757c8381888f96949ba2a980878e95939aa1a8a6adb4bbb9c0c7ce",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            3773505552
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            589642704
+          ]
+        ]
+      },
+      {
+        "conversion": "in=al:out=abr",
+        "samples": "41484f56545b6269676e757c7a81888f1c232a312f363d4442495057555c636a4c535a615f666d7472798087858c939a272e353c3a41484f4d545b6260676e75363d444b4950575e5c636a716f767d8411181f26242b3239373e454c4a51585f8b9299a09ea5acb3b1b8bfc6c4cbd2d9666d747b7980878e8c939aa19fa6adb4969da4aba9b0b7bebcc3cad1cfd6dde471787f86848b9299979ea5acaab1b8bf80878e95939aa1a8a6adb4bbb9c0c7ce5b6269706e757c8381888f96949ba2a9",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1341792272
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2451913680
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=sbsl",
+        "samples": "41484f561c232a31545b62692f363d44676e757c424950577a81888f555c636a4c535a61272e353c5f666d743a41484f727980874d545b62858c939a60676e75363d444b11181f264950575e242b32395c636a71373e454c6f767d844a51585f8b9299a0666d747b9ea5acb37980878eb1b8bfc68c939aa1c4cbd2d99fa6adb4969da4ab71787f86a9b0b7be848b9299bcc3cad1979ea5accfd6dde4aab1b8bf80878e955b626970939aa1a86e757c83a6adb4bb81888f96b9c0c7ce949ba2a9",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            45752336
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            1155873744
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=sbsr",
+        "samples": "1c232a3141484f562f363d44545b626942495057676e757c555c636a7a81888f272e353c4c535a613a41484f5f666d744d545b627279808760676e75858c939a11181f26363d444b242b32394950575e373e454c5c636a714a51585f6f767d84666d747b8b9299a07980878e9ea5acb38c939aa1b1b8bfc69fa6adb4c4cbd2d971787f86969da4ab848b9299a9b0b7be979ea5acbcc3cad1aab1b8bfcfd6dde45b62697080878e956e757c83939aa1a881888f96a6adb4bb949ba2a9b9c0c7ce",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            3874168848
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            690306000
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=abl",
+        "samples": "41484f56545b6269676e757c7a81888f1c232a312f363d4442495057555c636a4c535a615f666d7472798087858c939a272e353c3a41484f4d545b6260676e75363d444b4950575e5c636a716f767d8411181f26242b3239373e454c4a51585f8b9299a09ea5acb3b1b8bfc6c4cbd2d9666d747b7980878e8c939aa19fa6adb4969da4aba9b0b7bebcc3cad1cfd6dde471787f86848b9299979ea5acaab1b8bf80878e95939aa1a8a6adb4bbb9c0c7ce5b6269706e757c8381888f96949ba2a9",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            1341792272
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            2451913680
+          ]
+        ]
+      },
+      {
+        "conversion": "in=ar:out=abr",
+        "samples": "1c232a312f363d4442495057555c636a41484f56545b6269676e757c7a81888f272e353c3a41484f4d545b6260676e754c535a615f666d7472798087858c939a11181f26242b3239373e454c4a51585f363d444b4950575e5c636a716f767d84666d747b7980878e8c939aa19fa6adb48b9299a09ea5acb3b1b8bfc6c4cbd2d971787f86848b9299979ea5acaab1b8bf969da4aba9b0b7bebcc3cad1cfd6dde45b6269706e757c8381888f96949ba2a980878e95939aa1a8a6adb4bbb9c0c7ce",
+        "packets": [
+          [
+            0,
+            0,
+            1,
+            96,
+            3773505552
+          ],
+          [
+            1,
+            1,
+            1,
+            96,
+            589642704
+          ]
+        ]
+      }
+    ]
+  }
+]

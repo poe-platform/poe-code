@@ -152,6 +152,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const strikeWidth = await value(owner, properties, "text-line-through-width");
       if (strikeStyle === "none" || strikeType === "none") result.strike = false;
       else if (strikeStyle === "solid") result.strike = strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true;
+      else if (strikeStyle === undefined && strikeType === undefined) {
+        if (strikeWidth === "bold") result.strike = "bold";
+        else if (strikeWidth === "auto") result.strike = false;
+      }
       const position = await value(owner, properties, "text-position");
       if (position) {
         const parts = position.split(" ").filter(Boolean);

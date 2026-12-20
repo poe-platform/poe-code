@@ -1,7 +1,7 @@
 import type { MediaProbeResult } from "@poe-code/mp4-ast";
 
-export function applyImageFrameRate(probe: MediaProbeResult, frameRate: string): MediaProbeResult {
-  const rate = frameRate.split("/").map(Number);
+export function parseImageFrameRate(frameRate: string) {
+  const rate = (frameRate === "film" ? "24" : frameRate === "ntsc" ? "30000/1001" : frameRate).split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
     throw new Error("image2 input requires a positive integer or fraction for -framerate");
@@ -9,6 +9,11 @@ export function applyImageFrameRate(probe: MediaProbeResult, frameRate: string):
   while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
   numerator /= divisor;
   denominator /= divisor;
+  return { numerator, denominator };
+}
+
+export function applyImageFrameRate(probe: MediaProbeResult, frameRate: string): MediaProbeResult {
+  const { numerator, denominator } = parseImageFrameRate(frameRate);
   const duration = (denominator / numerator).toFixed(6);
   return { ...probe,
     streams: probe.streams.map(stream => ({ ...stream,

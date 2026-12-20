@@ -1,3 +1,4 @@
+import { parseImageFrameRate } from "./image-framerate.js";
 import { ImageSequenceRate } from "./image-sequence-rate.js";
 import type { MediaAstPlugin, MediaBudgetTracker } from "@poe-code/mp4-ast";
 import type { ProbeResult, ProbePacket, ProbeFrame } from "./probe-types.js";
@@ -32,14 +33,7 @@ export async function probeImageSequence(
   budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number, startNumberRange: number,
   showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>, expandSequence = true
 ): Promise<ProbeResult> {
-  const rate = (frameRate ?? "25").split("/").map(Number);
-  let numerator = rate[0]!, denominator = rate[1] ?? 1;
-  if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
-    throw new Error("image2 input requires a positive integer or fraction for -framerate");
-  let divisor = numerator, remainder = denominator;
-  while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
-  numerator /= divisor;
-  denominator /= divisor;
+  const { numerator, denominator } = parseImageFrameRate(frameRate ?? "25");
   const fps = numerator / denominator;
   const timestampRate = tsFromFile === 2 ? new ImageSequenceRate() : undefined;
   const numbered = expandSequence && !filenames && imageSequenceFilename(pattern, 0) !== undefined;

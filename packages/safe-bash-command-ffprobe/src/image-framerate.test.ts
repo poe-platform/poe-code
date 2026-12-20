@@ -11,8 +11,10 @@ for (const input of ["literal", "pipe", "numbered", "detected"] as const) {
   it.each([
     { rate: "30000/1001", timeBase: "1001/30000", duration: "0.033367" },
     { rate: "24000/1001", timeBase: "1001/24000", duration: "0.041708" },
+    { rate: "film", expectedRate: "24/1", timeBase: "1/24", duration: "0.041667" },
+    { rate: "ntsc", expectedRate: "30000/1001", timeBase: "1001/30000", duration: "0.033367" },
     { rate: undefined, timeBase: "1/25", duration: "0.040000" }
-  ])(`honors image framerate $rate for ${input} input`, async ({ rate, timeBase, duration }) => {
+  ])(`honors image framerate $rate for ${input} input`, async ({ rate, expectedRate = rate ?? "25/1", timeBase, duration }) => {
     const fs = createMemoryFuseFileSystem();
     if (input !== "pipe") await writeFuseFile(fs, "/frame001.png", png);
     const target = input === "pipe" ? "pipe:0" : input === "numbered" ? "/frame%03d.png" : "/frame001.png";
@@ -33,7 +35,7 @@ for (const input of ["literal", "pipe", "numbered", "detected"] as const) {
     const probe = JSON.parse(output);
     expect(probe.streams).toHaveLength(1);
     expect(probe.streams[0]).toMatchObject({
-      r_frame_rate: rate ?? "25/1", avg_frame_rate: rate ?? "25/1", time_base: timeBase, duration
+      r_frame_rate: expectedRate, avg_frame_rate: expectedRate, time_base: timeBase, duration
     });
     expect(probe.format.duration).toBe(duration);
     expect(probe.packets_and_frames).toHaveLength(2);

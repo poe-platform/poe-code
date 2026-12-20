@@ -76,7 +76,7 @@ function document(story: string, kind = "header", body = run("Body")) {
 }
 
 // Derived invariants supplement the recorded simple-header/complex-footer cases.
-for (const suffix of ["", " \\* Arabic"])
+for (const suffix of ["", " \\* Arabic", " \\* ROMAN"])
 for (const complex of [false, true]) for (const kind of ["header", "footer"])
 it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kind}, ${complex}, ${suffix || "bare"})`, async () => {
   const story = run("A/") + field("AUTONUM" + suffix, ["9", "1"], complex) + run("/")
@@ -85,18 +85,19 @@ it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kin
   const pdf = await convert(document(story, kind));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const text = glyphs.map(glyph => glyph.unicode).join("");
-  assert.equal(text.split("Body").join(""), "A/91/1/92/2/93/Z");
+  assert.equal(text.split("Body").join(""), suffix.endsWith("ROMAN") ? "A/XCI/1/XCII/2/XCIII/Z" : "A/91/1/92/2/93/Z");
   for (const glyph of glyphs) {
     assert.equal(glyph.fontName, "LiberationSans-Bold");
     assert.equal(glyph.fontSize, 10);
     assert.deepEqual(glyph.color, {r: 0.4, g: 0.2, b: 0.6});
   }
+  if (suffix.endsWith("ROMAN")) return;
   const empty = await convert(document(run("A/") + field("AUTONUM" + suffix, [], complex) + field("AUTONUMLGL" + suffix, ["9007199254740993"], complex) + run("/Z"), kind));
   assert.equal(empty.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").split("Body").join(""), "A/9007199254740993/Z");
 });
 
 for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switches and oversized caches atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* Arabic \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT \\* Arabic', 'AUTONUM \\* ROMAN', 'AUTONUM \\* roman', 'AUTONUM \\* Arabic extra', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), 'AUTONUM \\* Arabic'.padEnd(257), "AUTONUM", 'AUTONUM \\* Arabic']) {
+  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* Arabic \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT \\* Arabic', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\* roman', 'AUTONUM \\* Arabic extra', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), 'AUTONUM \\* Arabic'.padEnd(257), "AUTONUM", 'AUTONUM \\* Arabic']) {
     const oversizedCache = instruction === "AUTONUM" || instruction === 'AUTONUM \\* Arabic';
     const input = document(field(instruction, [oversizedCache ? "cache ".repeat(10000) : "91"], complex));
     const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
@@ -108,11 +109,12 @@ for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switc
   }
 });
 
-for (const suffix of ["", " \\* Arabic"])
-for (const mode of ["storage", "cancel retention", "cancel publication", "output limit"] as const)
+for (const suffix of ["", " \\* Arabic", " \\* ROMAN"])
+for (const mode of ["storage", "cancel retention", "cancel publication", "output limit", "expansion limit"] as const)
+if (mode !== "expansion limit" || suffix.endsWith("ROMAN"))
 it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bare"})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("AUTONUM" + suffix, ["9", "1"], true), "footer"), saved = encode("previous PDF");
+  const input = document(field("AUTONUM" + suffix, mode === "expansion limit" ? ["999999999"] : ["9", "1"], true), "footer"), saved = encode("previous PDF");
   const scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -138,12 +140,25 @@ it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bar
       ...createCommandArguments(["--headless", "--convert-to", "pdf", "/source.docx"]),
       signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
-    if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
+    if (mode === "storage" || mode === "expansion limit") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes(mode === "storage" ? "conversion failed: storage" : "Roman list number exceeds supported range"), diagnostic);}
     else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
-    assert.ok(reached, "exercised story AUTONUM retention");
+    if (mode !== "expansion limit") assert.ok(reached, "exercised story AUTONUM retention");
     assert.deepEqual(await readFuseFile(backing, "/source.pdf"), saved);
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
     assert.equal(scratch.size, 0);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.pdf"]);
   } finally {await backing.destroy();}
+});
+
+for (const complex of [false, true])
+it(`keeps ROMAN story caches positive, decimal and bounded (${complex})`, async () => {
+  for (const cache of ["", "0", "-1", "91.5", "+91", " 91", "0x5b", "9e1", "XCI", "9007199254740993", "999999999"]) {
+    const input = document(field('AUTONUM \\* ROMAN', [cache], complex));
+    const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(cache === "999999999" ? "Roman list number exceeds supported range" : "Unsupported DOCX header/footer AUTONUM cache"), result.stderr);
+    assert.deepEqual(files.get("/source.docx"), input);
+    assert.deepEqual(files.get("/source.pdf"), saved);
+  }
 });

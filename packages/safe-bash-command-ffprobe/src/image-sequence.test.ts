@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import countCases from "./fixtures/image-sequence-counts.json" with { type: "json" };
 import startNumberCases from "./fixtures/image-start-number.json" with { type: "json" };
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=", "base64"));
@@ -220,4 +221,23 @@ it.each(["-1", "2147483648", "1.5", "no", ""])("rejects invalid start number %s"
   const result = await run(["in0.png"], "in%d.png", ["-start_number", start]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-start_number requires an integer from 0 to 2147483647");
+});
+
+// Recorded with FFprobe 7.0.2: image2 has observed packets, but no declared frame count.
+it.each(countCases)("matches recorded image2 stream counts $name", async ({ args, files, expected }) => {
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, [hex, mtime]] of Object.entries(files)) {
+    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
+    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
+  }
+  let output = "", diagnostic = "";
+  const result = await createFfprobeCommand().execute({
+    command: "ffprobe", ...createCommandArguments(args),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
+  });
+  expect(result.exitCode, diagnostic).toBe(0);
+  expect(JSON.parse(output)).toEqual(expected);
 });

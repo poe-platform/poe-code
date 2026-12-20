@@ -81,7 +81,7 @@ export async function probeImageSequence(
       avg_frame_rate: tsFromFile ? "0/0" : `${numerator}/${denominator}`,
       time_base: tsFromFile ? `1/${ticksPerSecond}` : `${denominator}/${numerator}`,
       duration_ts: tsFromFile ? undefined : count, duration: tsFromFile ? undefined : duration,
-      nb_frames: tsFromFile ? undefined : String(count), nb_read_packets: String(count), nb_read_frames: String(count),
+      nb_frames: undefined, nb_read_packets: String(count), nb_read_frames: String(count),
       ...(tsFromFile ? { start_pts: startPts, start_time: (Number(startPts) / ticksPerSecond).toFixed(6) } : {}) })),
     format: { ...first.format, filename: pattern, duration: tsFromFile ? "N/A" : duration,
       size: tsFromFile ? "N/A" : String(size), bit_rate: tsFromFile ? "N/A" : String(Math.floor(size * 8 * fps / count)),

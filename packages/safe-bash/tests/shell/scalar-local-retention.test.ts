@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
+import { setup } from "./helpers.js";
 import { stateMonitor } from "../../src/shell/arrays/state.js";
 import { Runtime } from "../../src/shell/runtime.js";
-import { setup } from "./helpers.js";
 
 for (const calls of [2, 20]) {
   test(`scalar shadowing scans each outer payload once across ${calls} calls`, async context => {

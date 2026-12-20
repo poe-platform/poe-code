@@ -1,0 +1,73 @@
+{
+  "reference": "SoX 14.4.2, LC_ALL=C; generated from mono signed 16-bit 8000 Hz input with sox -D -t s16 -L -c 1 -r 8000 - clip.cdda (or clip.cdr).",
+  "cases": [
+    {
+      "fixture": "256.cdda",
+      "name": "clip.cdda",
+      "stdout": {
+        "": "\nInput File     : 'clip.cdda'\nChannels       : 2\nSample Rate    : 44100\nPrecision      : 16-bit\nDuration       : 00:00:00.04 = 1764 samples = 3 CDDA sectors\nFile Size      : 7.06k\nBit Rate       : 1.41M\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+        "-t": "cdda\n",
+        "-r": "44100\n",
+        "-c": "2\n",
+        "-s": "1764\n",
+        "-D": "0.040000\n",
+        "-d": "00:00:00.04\n",
+        "-b": "16\n",
+        "-B": "1.41M\n",
+        "-e": "Signed Integer PCM\n",
+        "-a": ""
+      }
+    },
+    {
+      "fixture": "256.cdda",
+      "name": "clip.cdr",
+      "stdout": {
+        "": "\nInput File     : 'clip.cdr'\nChannels       : 2\nSample Rate    : 44100\nPrecision      : 16-bit\nDuration       : 00:00:00.04 = 1764 samples = 3 CDDA sectors\nFile Size      : 7.06k\nBit Rate       : 1.41M\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+        "-t": "cdr\n",
+        "-r": "44100\n",
+        "-c": "2\n",
+        "-s": "1764\n",
+        "-D": "0.040000\n",
+        "-d": "00:00:00.04\n",
+        "-b": "16\n",
+        "-B": "1.41M\n",
+        "-e": "Signed Integer PCM\n",
+        "-a": ""
+      }
+    },
+    {
+      "fixture": "512.cdda",
+      "name": "clip.cdda",
+      "stdout": {
+        "": "\nInput File     : 'clip.cdda'\nChannels       : 2\nSample Rate    : 44100\nPrecision      : 16-bit\nDuration       : 00:00:00.07 = 2940 samples = 5 CDDA sectors\nFile Size      : 11.8k\nBit Rate       : 1.41M\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+        "-t": "cdda\n",
+        "-r": "44100\n",
+        "-c": "2\n",
+        "-s": "2940\n",
+        "-D": "0.066667\n",
+        "-d": "00:00:00.07\n",
+        "-b": "16\n",
+        "-B": "1.41M\n",
+        "-e": "Signed Integer PCM\n",
+        "-a": ""
+      }
+    },
+    {
+      "fixture": "512.cdda",
+      "name": "clip.cdr",
+      "stdout": {
+        "": "\nInput File     : 'clip.cdr'\nChannels       : 2\nSample Rate    : 44100\nPrecision      : 16-bit\nDuration       : 00:00:00.07 = 2940 samples = 5 CDDA sectors\nFile Size      : 11.8k\nBit Rate       : 1.41M\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+        "-t": "cdr\n",
+        "-r": "44100\n",
+        "-c": "2\n",
+        "-s": "2940\n",
+        "-D": "0.066667\n",
+        "-d": "00:00:00.07\n",
+        "-b": "16\n",
+        "-B": "1.41M\n",
+        "-e": "Signed Integer PCM\n",
+        "-a": ""
+      }
+    }
+  ]
+}

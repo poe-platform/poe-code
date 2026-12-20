@@ -81,7 +81,7 @@ for (const mode of ["write", "cancel", "output-limit"]) it(`preserves outputs an
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file appearance I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
-  const carrier = createCommandArguments(["in.pdf", "out.pdf", "--generate-appearances"]);
+  const carrier = createCommandArguments(["in.pdf", "out.pdf", "--generate-appearances", "--remove-acroform"]);
   await assert.rejects(async () => createQpdfCommand(mode === "output-limit" ? { limits: { maxOutputBytes: 10 } } : {}).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } }), error => mode === "output-limit" ? error instanceof Error && error.message.includes("limit") : error === reason);
   assert.equal(injected, mode !== "output-limit"); assert.equal(opens, closes); assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);

@@ -24,7 +24,7 @@ for (const backend of ["sync", "async", "retained"]) {
     return { ...result, stderr: Buffer.concat(errors).toString(), output: await readFuseFile(fs, "/out.pdf") };
   }
   for (const mode of ["all", "print", "screen"]) {
-    for (const scenario of ["stale", "generate", "two-step", "current", "warning-exit-0", "no-warn"]) {
+    for (const scenario of ["stale", "generate", "generate-remove", "two-step", "current", "warning-exit-0", "no-warn"]) {
       it(`${backend}: ${mode} flatten handles ${scenario} form appearances`, async () => {
         const doc = PdfDocument.create(), page = doc.addPage([200, 180]);
         page.drawText("Page", { x: 10, y: 150, size: 10 });
@@ -45,7 +45,8 @@ for (const backend of ["sync", "async", "retained"]) {
           input = generated.output;
         }
         const options = [`--flatten-annotations=${mode}`];
-        if (scenario === "generate") options.push("--generate-appearances");
+        if (scenario === "generate" || scenario === "generate-remove") options.push("--generate-appearances");
+        if (scenario === "generate-remove") options.push("--remove-acroform");
         if (scenario === "warning-exit-0" || scenario === "no-warn") options.push(`--${scenario}`);
         const result = await run(input, options);
         const stale = ["stale", "warning-exit-0", "no-warn"].includes(scenario);
@@ -69,7 +70,7 @@ for (const backend of ["sync", "async", "retained"]) {
         dictDelete(output.getPage(0).dict, "Annots");
         const text = output.extractText();
         assert.ok(text.includes("STAMP"));
-        assert.equal(text.includes("abc"), scenario === "generate" || scenario === "two-step", text);
+        assert.equal(text.includes("abc"), scenario === "generate" || scenario === "generate-remove" || scenario === "two-step", text);
       });
     }
   }

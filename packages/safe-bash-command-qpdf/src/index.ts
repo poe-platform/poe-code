@@ -2562,7 +2562,7 @@ function* executeQpdfCli(
     }
   }
 
-  if (generateAppearances && !removeAcroform) {
+  if (generateAppearances) {
     try { yield* generateDocumentFormAppearancesSteps(workingDoc.cos); }
     catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;

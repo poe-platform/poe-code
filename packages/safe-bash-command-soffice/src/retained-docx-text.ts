@@ -1543,7 +1543,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
             const story = await open(part, !documentBlocks.preserveHiddenText), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
-            const storyVariables = documentBlocks.preserveTextCase ? new SpanMap(storage, signal) : undefined;
+            const storyVariables = documentBlocks.preserveTextCase || pdf ? new SpanMap(storage, signal) : undefined;
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               const styleXml = styles ? await open(styles) : undefined;
@@ -1851,15 +1851,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await story.xml.close(); }
             lines.finish();
             if (storyVariables) {
-              // Writer saves repeated-story presentations after the final SET.
-              // Keep every assignment/get in place so reopening stays positional.
+              // Writer saves ODT presentations after the final SET. PDF keeps the
+              // first occurrence positional; later occurrences see that final value.
               const present = async (parts: typeof lines.parts): Promise<void> => {
                 for (const part of parts) {
                   signal.throwIfAborted();
                   if ("row" in part) for (const cell of part.row) await present(cell.parts);
                   else if ("text" in part && part.reference !== undefined) {
                     const value = (await storyVariables.get(await literal(part.reference)))!;
-                    part.text = new TextDecoder().decode(await storage.read(value.position, value.size));
+                    const presentation = new TextDecoder().decode(await storage.read(value.position, value.size));
+                    if (pdf) part.repeatedReference = presentation;
+                    else part.text = presentation;
                   }
                 }
               };

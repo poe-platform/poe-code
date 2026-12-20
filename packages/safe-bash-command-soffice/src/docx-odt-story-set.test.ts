@@ -209,15 +209,13 @@ it("does not treat bookmark or unsupported story REF instructions as string vari
   }
 });
 
-it("keeps variable story PDF and RTF unsupported and leaves TXT unchanged", async () => {
+it("keeps variable story RTF unsupported and leaves TXT unchanged", async () => {
   const input = source(field('SET Customer "Ada"', true) + field('REF Customer', true));
   const files = new Map([["/source.docx", input]]);
-  for (const format of ["pdf", "rtf"]) {
-    const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
-    assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes("field instruction"), result.stderr);
-    assert.equal(files.has(`/source.${format}`), false);
-  }
+  const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("field instruction"), result.stderr);
+  assert.equal(files.has("/source.rtf"), false);
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/source.docx"], files)).exitCode, 0);
   assert.deepEqual(files.get("/source.txt"), encode("\ufeffBody\n"));
 });

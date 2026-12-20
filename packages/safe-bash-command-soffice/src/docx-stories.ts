@@ -94,7 +94,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; firstLineIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedFamily" | "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; assignment?: ReturnType<typeof docxSetInstruction>; reference?: string; repeatedReference?: string; custom?: Extract<DocxDocumentField, {name: "user-defined"}>; sequence?: string; formula?: string; formulaFromCache?: true; numberFormat?: string; sequenceValue?: number; mergefield?: string; fillin?: string; conditional?: DocxConditionalInstruction; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image; name?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -240,10 +240,11 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
   } else yield {text, style};
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false, repeated = false): DocxStoryLine<Image>[] {
   // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
-  if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined))) parts = parts.map(part => {
+  if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined || repeated && part.repeatedReference !== undefined))) parts = parts.map(part => {
     if (!("text" in part)) return part;
+    if (repeated && part.repeatedReference !== undefined) return {...part, text: part.repeatedReference};
     if (part.sequenceValue !== undefined) return {...part, text: part.sequenceValue <= 0 && ["I", "i", "A", "a"].includes(part.numberFormat ?? "") ? "" : formatCounter(part.sequenceValue, part.numberFormat === "I" ? "upperRoman" : part.numberFormat === "i" ? "lowerRoman" : part.numberFormat === "A" ? "upperLetter" : part.numberFormat === "a" ? "lowerLetter" : "decimal")};
     if (!part.conditional) return part;
     const {conditional, ...display} = part;
@@ -339,7 +340,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure).entries()) {
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure, false, signal, false, false, repeated).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
           if (line.ascent !== undefined) {
             const descent = Math.max(target.runs.length ? target.height - (target.ascent ?? target.height - 4) : 0, line.height - line.ascent);
@@ -861,6 +862,11 @@ export class DocxStoryLines<Image = never> {
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal, measure = stories?.bodyFontMetrics ? docxFitWidth : docxRunWidth) {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
+  // Only an earlier physical page using this variant counts as a repetition.
+  // Page-number restarts and repeated layout probes do not reset SET state.
+  const previousSectionPage = sectionPage - (stories.even ? 2 : 1);
+  const repeated = selected !== stories.first && previousSectionPage > 0
+    && !(previousSectionPage === 1 && stories.titlePage !== false && stories.first);
   const sideGutter = stories.gutterAtTop ? 0 : stories.gutter ?? 0;
   const left = (stories.mirrorMargins && page % 2 === 0 ? margins.right : margins.left) + (stories.rtlGutter ? 0 : sideGutter);
   const storyWidth = width - margins.left - margins.right - sideGutter;
@@ -878,15 +884,15 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     : stories.columnGap === undefined ? undefined : docxAutomaticColumnFrames(stories.columnCount ?? 2, stories.columnGap, storyWidth);
   if (columns?.some(column => !Number.isFinite(column.left) || !Number.isFinite(column.width) || column.width <= 0))
     throw new Error("Invalid DOCX columns: no usable column width");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;

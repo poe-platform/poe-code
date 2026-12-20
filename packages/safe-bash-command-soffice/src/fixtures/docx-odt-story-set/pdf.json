@@ -1,0 +1,274 @@
+[
+  {
+    "name": "hidden-header-simple",
+    "story": "header",
+    "inputSHA256": "dc9cd44f14a0bee8ed448352dad1b9f7f113c774f4e3217fcf0d4b95753997d5",
+    "referenceSHA256": "53d3d7054c4b60bec16e47c7d4880658cf10b2c9dce1bdbac4fea0d3f78f973c",
+    "pages": [
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 83.25
+        }
+      ],
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 83.25
+        }
+      ]
+    ]
+  },
+  {
+    "name": "reference-header-simple",
+    "story": "header",
+    "inputSHA256": "252686ffed0efddf492f5f739c73c4a56eaab947c943779981d29777d6f8eb5b",
+    "referenceSHA256": "791be78a99c04a2ad905d52647500513ab95ae632203314914dbe2cb471c76ca",
+    "pages": [
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 73.10000000000002
+        },
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 98.95000000000005
+        }
+      ],
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 73.10000000000002
+        },
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 98.95000000000005
+        }
+      ]
+    ]
+  },
+  {
+    "name": "reassign-header-simple",
+    "story": "header",
+    "inputSHA256": "83bd70fa12460e0fbfd498d305769d7523433335ad62c9ef42c10e3c04547280",
+    "referenceSHA256": "fb3a5c679263916e4e668474912fed77e7afce9dc8794f3e470a7a229611d6b7",
+    "pages": [
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 73.10000000000002
+        },
+        {
+          "text": "Field 3:  End.",
+          "x": 90.1,
+          "y": 98.95000000000005
+        },
+        {
+          "text": "Field 4: Grace Hopper End.",
+          "x": 90.1,
+          "y": 124.79999999999995
+        },
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 150.64999999999998
+        }
+      ],
+      [
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 47.25
+        },
+        {
+          "text": "Field 2: Grace Hopper End.",
+          "x": 90.1,
+          "y": 73.10000000000002
+        },
+        {
+          "text": "Field 3:  End.",
+          "x": 90.1,
+          "y": 98.95000000000005
+        },
+        {
+          "text": "Field 4: Grace Hopper End.",
+          "x": 90.1,
+          "y": 124.79999999999995
+        },
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 150.64999999999998
+        }
+      ]
+    ]
+  },
+  {
+    "name": "hidden-footer-complex",
+    "story": "footer",
+    "inputSHA256": "a9bb1d858da388b5b98827e4c7569450fa069f111cacd68de6972549f3652d1a",
+    "referenceSHA256": "0f6f08c10c2ffb83394d5a834ae314e05e0b778410b3a5a01c198f0a9ebc4c4a",
+    "pages": [
+      [
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ],
+      [
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ]
+    ]
+  },
+  {
+    "name": "reference-footer-complex",
+    "story": "footer",
+    "inputSHA256": "458919912d891b6e8f71bc4aa3689f922772fd98e1b4819d893720548b63618a",
+    "referenceSHA256": "7aa9286756a9fa3043a8cd6707fc3f2bfd130eddd509893d00d78bed37666884",
+    "pages": [
+      [
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 715.55
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ],
+      [
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 715.55
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ]
+    ]
+  },
+  {
+    "name": "reassign-footer-complex",
+    "story": "footer",
+    "inputSHA256": "aebb6b1bbe8dca5c46c3499d395b43f85cc92793aac901c039983b7b9a51cbbf",
+    "referenceSHA256": "5f8e231c0aecdbb70f4294e8b5433ccef211020c80f7cda719c18ee4ac99a5c0",
+    "pages": [
+      [
+        {
+          "text": "Body page one.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 663.85
+        },
+        {
+          "text": "Field 2: Ada Lovelace End.",
+          "x": 90.1,
+          "y": 689.7
+        },
+        {
+          "text": "Field 3:  End.",
+          "x": 90.1,
+          "y": 715.55
+        },
+        {
+          "text": "Field 4: Grace Hopper End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ],
+      [
+        {
+          "text": "Body page two.",
+          "x": 90.1,
+          "y": 83.25
+        },
+        {
+          "text": "Field 1:  End.",
+          "x": 90.1,
+          "y": 663.85
+        },
+        {
+          "text": "Field 2: Grace Hopper End.",
+          "x": 90.1,
+          "y": 689.7
+        },
+        {
+          "text": "Field 3:  End.",
+          "x": 90.1,
+          "y": 715.55
+        },
+        {
+          "text": "Field 4: Grace Hopper End.",
+          "x": 90.1,
+          "y": 741.4
+        }
+      ]
+    ]
+  }
+]

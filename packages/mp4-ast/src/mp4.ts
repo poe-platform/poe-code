@@ -2674,21 +2674,29 @@ export function buildProbeResultFromDoc(
       formatStart = Math.min(formatStart, start);
       formatEnd = Math.max(formatEnd, start + duration / Math.max(1, track.timescale));
     }
+    // Raw MOV pictures are independently decodable; omit packets outside the edit.
+    const rawVideoEdit = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
+      track.type === "video" && desc?.codecName === "rawvideo" &&
+      track.editList?.filter(edit => edit.mediaTime >= 0).length === 1
+      ? track.editList.find(edit => edit.mediaTime >= 0) : undefined;
+    const samples = rawVideoEdit ? materialized.samples.filter(sample => sample.pts >= rawVideoEdit.mediaTime &&
+      sample.pts < rawVideoEdit.mediaTime + Math.round(rawVideoEdit.segmentDuration * track.timescale / doc.timescale))
+      : materialized.samples;
     // Edit lists belong to the underlying track, including tracks carried by playlists.
     const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb", "opus"].includes(desc?.codecName ?? "")
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const frameRate = track.type === 'video' && (doc.containerFormat === 'mp4' || doc.containerFormat === 'mov')
       ? new Mp4FrameRate(track.timescale) : undefined;
-    if (frameRate) for (const sample of materialized.samples) frameRate.add(sample.dts, sample.duration);
+    if (frameRate) for (const sample of samples) frameRate.add(sample.dts, sample.duration);
     let stream = buildProbeStream({ ...track, duration }, desc, {
       frameRate: frameRate?.rate(),
-      totalBytes: materialized.samples.reduce((total, sample) => total + sample.size, 0),
-      count: materialized.samples.length,
-      ticks: materialized.samples.reduce((total, sample) => total + sample.duration, 0),
+      totalBytes: samples.reduce((total, sample) => total + sample.size, 0),
+      count: samples.length,
+      ticks: samples.reduce((total, sample) => total + sample.duration, 0),
       firstPts,
       initialPadding: audioMediaStart === undefined || !firstSample ? 0
         : Math.max(0, Math.round((audioMediaStart - firstSample.pts) * (desc?.sampleRate ?? track.timescale) / track.timescale)),
-      hasReorderedSamples: materialized.samples.some((sample, i, samples) => i > 0 && sample.pts < samples[i - 1]!.pts)
+      hasReorderedSamples: samples.some((sample, i, samples) => i > 0 && sample.pts < samples[i - 1]!.pts)
     }, idx, doc.containerFormat);
     // IRCAM and standalone AMR have no header sample count; buffering does not establish source size.
     if (unknownStreamDuration) {
@@ -2720,18 +2728,18 @@ export function buildProbeResultFromDoc(
     const timestampOffset = mediaStart === undefined ? 0 : firstPts - mediaStart;
     // MOV demuxing shifts decode timestamps for negative composition offsets only.
     const dtsShift = doc.containerFormat === "mp4" || doc.containerFormat === "mov"
-      ? materialized.samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
-    const hiddenFrames = materialized.samples.reduce((count, sample) => count + (
+      ? samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
+    const hiddenFrames = samples.reduce((count, sample) => count + (
       audioMediaStart !== undefined && sample.pts + sample.duration <= audioMediaStart ||
       videoMediaStart !== undefined && (sample.pts < videoMediaStart || sample.pts >= videoMediaStart + duration) ? 1 : 0), 0);
-    streams.push(hiddenFrames ? { ...stream, nb_read_frames: String(materialized.samples.length - hiddenFrames) } : stream);
+    streams.push(hiddenFrames ? { ...stream, nb_read_frames: String(samples.length - hiddenFrames) } : stream);
     const w = stream.width, h = stream.height, sampleFormat = stream.sample_fmt;
 
     if (options.showPackets || options.showFrames) {
       let bytePos = 0, firstPacket = true;
       const subtitleMediaStart = track.type === "subtitle"
         ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
-      for (const rawSample of materialized.samples) {
+      for (const rawSample of samples) {
         if (subtitleMediaStart !== undefined && rawSample.pts >= subtitleMediaStart + duration) continue;
         const s = timestampOffset || dtsShift ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);

@@ -136,7 +136,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       if (['stts', 'ctts', 'stsc', 'stsz', 'stco', 'co64', 'stss'].includes(box.type)) { const name = box.type as keyof Mp4SampleTables; tables[name] ??= box; }
     }
     let codec: Mp4CodecMetadata | undefined;
-    if (withCodec || type === 'audio') {
+    if (withCodec || type === 'audio' || type === 'video') {
       const stsd = await first(stbl, 'stsd');
       if (stsd) for await (const description of scanMp4CodecDescriptions(source, stsd, work)) { codec = description; break; }
     }
@@ -230,7 +230,9 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     }
     // FFmpeg disables advanced indexing for empty fragmented sample tables.
     const advanced = options.advancedEditList !== false;
-    const replayEdits = advanced && mediaEdits > 1 && !(fragmented && !declaredSampleCount);
+    // Raw pictures need no decoder preroll; even one edit selects a packet window.
+    const replayEdits = advanced && (mediaEdits > 1 || mediaEdits === 1 && codec?.codecName === 'rawvideo')
+      && !(fragmented && !declaredSampleCount);
     const trackDuration = (advanced ? editInfo?.duration : undefined)
       ?? (duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale));
     maxDuration = Math.max(maxDuration, trackDuration / Math.max(1, timescale)); budget.checkDuration(maxDuration);

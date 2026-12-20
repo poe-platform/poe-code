@@ -272,7 +272,7 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
     changes.push({ start: 33, end: 33, bytes: chunk("eXIf", profile, true) });
     if (dpi) { const bytes = new Uint8Array(9); view(bytes).setUint32(0, Math.round(x / 0.0254)); view(bytes).setUint32(4, Math.round(y / 0.0254)); bytes[8] = 1; changes.push({ start: 33, end: 33, bytes: chunk("pHYs", bytes, true) }); }
   } else if (format === "jpeg") {
-    let position = 2;
+    let position = 2, insertion = 2;
     while (position + 4 <= size) {
       const header = yield { position, length: 4 };
       if (header[0] !== 255 || header[1] === 218 || header[1] === 217) break;
@@ -282,10 +282,14 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
         const prefix = yield { position: position + 4, length: Math.min(legacyKeyword.length + 1, length - 2) };
         if (properties.has("description") || new TextDecoder().decode(prefix) === `${legacyKeyword}\0`) changes.push({ start: position, end, bytes: new Uint8Array() });
       }
-      if ((header[1] === 225 && length >= 8) || (header[1] === 224 && length >= 16)) {
+      if ((header[1] === 225 || header[1] === 224) && length >= 8) {
         const prefix = yield { position: position + 4, length: 6 };
         if (header[1] === 225 && new TextDecoder().decode(prefix) === "Exif\0\0") changes.push({ start: position, end, bytes: new Uint8Array() });
-        if (header[1] === 224 && dpi && new TextDecoder().decode(prefix.subarray(0, 5)) === "JFIF\0") {
+        const identifier = new TextDecoder().decode(prefix.subarray(0, 5));
+        const jfif = header[1] === 224 && length >= 16 && identifier === "JFIF\0";
+        // JFIF and its contiguous JFXX extensions must stay directly after SOI.
+        if (header[1] === 224 && position === insertion && (position === 2 ? jfif : identifier === "JFXX\0")) insertion = end;
+        if (jfif && dpi) {
           const density = new Uint8Array(5); density[0] = 1; view(density).setUint16(1, Math.min(65535, Math.round(x))); view(density).setUint16(3, Math.min(65535, Math.round(y)));
           changes.push({ start: position + 11, end: position + 16, bytes: density });
         }
@@ -294,7 +298,7 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
       position = end;
     }
     const segment = new Uint8Array(profile.length + 10); segment.set([255, 225]); view(segment).setUint16(2, profile.length + 8); segment.set(encoder.encode("Exif\0\0"), 4); segment.set(profile, 10);
-    changes.push({ start: 2, end: 2, bytes: segment });
+    changes.push({ start: insertion, end: insertion, bytes: segment });
   } else {
     let position = 12, extended = false;
     while (position + 8 <= size) {

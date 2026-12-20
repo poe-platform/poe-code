@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeId3, parseId3 } from "./id3.js";
 import { probeId3Source, readId3Text, type Id3TextSpan } from "./id3-source.js";
-import { cleanText } from "./binary.js";
 
 function source(bytes: Uint8Array) {
   return { size: bytes.length, async read(offset: number, length: number) { expect(length).toBeLessThanOrEqual(16384); return bytes.slice(offset, offset + length); } };
@@ -39,7 +38,7 @@ async function compare(bytes: Uint8Array) {
   const input = source(bytes), spans: Id3TextSpan[] = [];
   const result = await probeId3Source(input, { onTag: async span => { spans.push(span); } });
   const tags: Record<string,string> = {};
-  for (const span of spans) { let value = ""; for await (const part of readId3Text(input, span)) value += part; tags[span.key] = cleanText(value); }
+  for (const span of spans) { let value = ""; for await (const part of readId3Text(input, span)) value += part; tags[span.key] = value.split("\0", 1)[0]!; }
   const expected = parseId3(bytes);
   expect({ ...result, tags }).toEqual({ size: expected.size, version: expected.version, tags: expected.tags });
   expect(await probeId3Source(input)).toEqual({ size: expected.size, version: expected.version, tags: expected.tags });

@@ -51,7 +51,7 @@ export function id3TextEncoding(encoding: number, bytes: Uint8Array): string {
   throw new Error("Invalid ID3 text encoding");
 }
 function text(bytes: Uint8Array, encoding: number): string {
-  return cleanText(new TextDecoder(id3TextEncoding(encoding, bytes)).decode(bytes));
+  return new TextDecoder(id3TextEncoding(encoding, bytes)).decode(bytes).split("\0", 1)[0]!;
 }
 function terminated(bytes: Uint8Array, start: number, encoding: number): number {
   const width = encoding === 1 || encoding === 2 ? 2 : 1;

@@ -2,7 +2,7 @@
 
 Get the audio information a workflow needs without launching a media utility for every file. Audio AST exposes container metadata, tags, timing, and PCM operations as JavaScript data, with retained probes for cases that only need stream details.
 
-Use it to catalog recordings, update tags, or prepare samples for another stage. Metadata-only probes can skip audio payloads where supported; full parsing and processing retain the format-specific limits below.
+Use it to catalog recordings, update tags, or prepare samples for another stage. ID3v2 tags preserve whitespace up to their text terminator; ID3v1 fixed-width padding is trimmed. Metadata-only probes can skip audio payloads where supported; full parsing and processing retain the format-specific limits below.
 
 ```mermaid
 flowchart LR

@@ -1,4 +1,4 @@
-import { Reader, cleanText } from "./binary.js";
+import { Reader } from "./binary.js";
 import { id3PrivateText, id3TagName, id3TextEncoding, synchsafe } from "./id3.js";
 import type { AudioTags } from "./types.js";
 import type { AudioProbeSource } from "./wav-source.js";
@@ -83,7 +83,7 @@ class Cursor {
   }
 }
 
-/** Replay bounded decoded fragments. Only text spans need NUL termination and trailing trimming. */
+/** Replay bounded decoded fragments. Callers stop text spans at NUL without trimming whitespace. */
 export async function* readId3Text(source: AudioProbeSource, span: Id3TextSpan, options: SourceOptions = {}): AsyncGenerator<string> {
   const cursor = new Cursor(source, span.offset, span.offset + span.length, span.unsynchronized, options);
   if (span.binary) {
@@ -143,7 +143,7 @@ export async function probeId3Source(source: AudioProbeSource, options: SourceOp
       key = "";
       for await (const part of readId3Text(source, { key, offset, length: frame.position - offset,
         unsynchronized: frame.unsynchronized, encoding }, options)) key += part;
-      key = cleanText(key);
+      key = key.split("\0", 1)[0]!;
     } else if (id === "PRIV") {
       encoding = 0; key = "id3v2_priv.";
       while (true) {
@@ -171,7 +171,7 @@ export async function probeId3Source(source: AudioProbeSource, options: SourceOp
         let value = "";
         for await (const text of readId3Text(source, span, options)) value += text;
         Object.defineProperty(tags, key, {
-          value: span.binary ? value : cleanText(value), enumerable: true, configurable: true, writable: true
+          value: span.binary ? value : value.split("\0", 1)[0]!, enumerable: true, configurable: true, writable: true
         });
       }
     }

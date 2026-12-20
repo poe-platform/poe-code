@@ -28,6 +28,7 @@ import { probeStoredOgg } from "./ogg-probe.js";
 import { probeOggOpusRecords } from "./ogg-records.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
+import { canProbeFlacAudio } from "./flac-audio.js";
 import { SourceAudioTags } from "./source-tags.js";
 import { resolveFfprobeLimits } from "./options.js";
 import { formatTaggedAudio, formatTaggedRows, type TaggedAudioRow, type StoredAudioTags } from "./tag-format.js";
@@ -1231,6 +1232,27 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
       if (opus) return opus;
     }
     return onAudio ? { oggRows: ogg.rows } : probeOggStreamMetadata(ogg.first, source.size, probeOptions);
+  }
+  // Ordinary FLAC audio rows need STREAMINFO and retained tags, not a frame scan.
+  if (onAudio && plugin.formatName === "flac" && await canProbeFlacAudio(source, context.signal, budget)) {
+    const tags = new FlacTags(source, context, { flac: true });
+    retain(tags.close);
+    try {
+      const audio = await probeFlacSource(source, { signal: context.signal, onComment: async span => {
+        budget.checkCpu();
+        try { await tags.add(span); } catch (error) { sourceFailed = true; throw error; }
+      } });
+      if (audio.duration > 0 && Number.isFinite(audio.duration) && !tags.requiresMediaProbe) {
+        budget.checkCpu(); budget.checkStreams(audio.streams.length);
+        onAudio(audio, input.size, tags);
+        return { streams: [], chapters: [] };
+      }
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (sourceFailed || error instanceof MediaLimitExceededError) throw error;
+      // Strict validation failures retain the media parser's fallback semantics.
+    }
+    await tags.close();
   }
   let result: MediaProbeSourceRecords = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits });
   if (result.close) retain(result.close.bind(result));

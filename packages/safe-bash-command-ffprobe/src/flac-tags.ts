@@ -14,6 +14,7 @@ export class FlacTags {
   private tail = 0;
   private work = 0;
   count = 0;
+  requiresMediaProbe = false;
   readonly close: () => Promise<void>;
   constructor(private readonly source: AudioProbeSource, private readonly context: PagedStorageContext, private readonly options: { raw?: boolean; flac?: boolean } = {}) {
     this.storage = new PagedStorage(context);
@@ -72,10 +73,11 @@ export class FlacTags {
   async add(span: FlacCommentSpan) {
     if (++this.work % 256 === 0) await yieldTurn(this.context.signal);
     let split = -1;
-    for (let at = 0; at < span.length; at += 16384) {
-      const bytes = await this.read(span.offset + at, Math.min(16384, span.length - at)), found = bytes.indexOf(61);
+    // A short key must not pull a large, possibly unselected value into memory.
+    for (let at = 0; at < span.length; at += 64) {
+      const bytes = await this.read(span.offset + at, Math.min(64, span.length - at)), found = bytes.indexOf(61);
       if (found >= 0) { split = at + found; break; }
-      if ((at / 16384 + 1) % 256 === 0) await yieldTurn(this.context.signal);
+      if ((at / 64 + 1) % 256 === 0) await yieldTurn(this.context.signal);
     }
     if (split <= 0) return;
     let keyPosition = this.storage.allocate(0), units = 0, hash = 2166136261, short = "";
@@ -93,6 +95,8 @@ export class FlacTags {
     };
     for await (const part of this.decoded(span.offset, split, false)) await appendKey(this.options.raw || this.options.flac ? part : part.toUpperCase());
     if (!units) return;
+    const prefix = short.toUpperCase();
+    this.requiresMediaProbe ||= prefix.startsWith("CHAPTER") || prefix.startsWith("REPLAYGAIN_") || prefix.startsWith("WAVEFORMATEXTENSIBLE_");
     if (this.options.raw && short === "__proto__" && units === 9) return;
     const converted = units > 12 ? undefined : this.options.flac ? flacFormatTagName(short)
       : this.options.raw && ["discnumber", "disc", "albumartist", "album_artist"].includes(short.toLowerCase()) ? flacFormatTagName(short) : undefined;

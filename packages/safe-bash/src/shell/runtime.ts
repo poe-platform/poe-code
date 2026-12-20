@@ -4209,7 +4209,11 @@ export class Runtime {
       if (assignment.kind === "element") {
         operation.reserve({ work: assignment.index.decimal.length + 1 }).release();
       } else for (const entry of assignment.entries) {
-        if (isAssociative && !associativePairs && !entry.index) throw new ArrayFailure("associative compound entry requires a subscript");
+        if (isAssociative && !associativePairs && !entry.index) {
+          const error = new ArrayFailure("associative compound entry requires a subscript");
+          if (origin === "assignment") throw new FatalCommandFailure(error.message, 1);
+          throw error;
+        }
         operation.reserve({ work: entry.value.parts.length + (entry.index?.decimal.length ?? 0) + 2 }).release();
         if (entry.index) {
           const index = numericIndex(entry.index);

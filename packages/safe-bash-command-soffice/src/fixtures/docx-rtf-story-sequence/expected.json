@@ -1,0 +1,50 @@
+[
+  {
+    "name": "base-header-simple",
+    "story": "header",
+    "input": "docx-odt-story-sequence/base-header-simple.docx",
+    "inputSHA256": "281adc6336121679b1a1513df96270a504e2a47253a029f4f35171fb50bf99ad",
+    "referenceRTFSHA256": "ced3fd385fbe8fbf34cec43d687606364d15806b1b0cc8ff19f235f417ce3be5",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "base-footer-complex",
+    "story": "footer",
+    "input": "docx-odt-story-sequence/base-footer-complex.docx",
+    "inputSHA256": "dfaefe85075174b0ec7599efaa9e8bb63ea9b72f35a5349e2ef13bfd0af72fac",
+    "referenceRTFSHA256": "e01567e35273ee0e89cbec000025475c3b9ba5c35da3b94ca3ae32196b94811f",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "roman-header-simple",
+    "story": "header",
+    "input": "docx-odt-sequence-format/roman-header-simple.docx",
+    "inputSHA256": "204db22873b0888abba5d9f5ed22498f615a602596e64a6bb2d41599c8421c8c",
+    "referenceRTFSHA256": "c86da5c4f14ee1394e7715d361273f92bdb35a897ab0857838c62dcca5bd08b9",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* roman }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ALPHABETIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "roman-footer-complex",
+    "story": "footer",
+    "input": "docx-odt-sequence-format/roman-footer-complex.docx",
+    "inputSHA256": "8abd2b61f2ee669c0d87e827c359881b68a83f03aef2ba53582a002f25fce774",
+    "referenceRTFSHA256": "1083a5356f150ef933664136cde1c87ea5c897b6dc1887afc6c68da512ba7b41",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* roman }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ALPHABETIC }{\\fldrslt 99}}"
+    ]
+  }
+]

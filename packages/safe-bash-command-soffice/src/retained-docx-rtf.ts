@@ -9,6 +9,12 @@ import { SpanMap } from "./retained-office-xml.js";
 import type { RetainedTextBlocks } from "./retained-blocks.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
+// Writer keeps name/format/cache in RTF but drops restart/repeat formulas.
+function sequenceInstruction(name: string, numberFormat: string | undefined): string {
+  const formats: Record<string, string> = {I: "ROMAN", i: "roman", A: "ALPHABETIC", a: "alphabetic"};
+  return `SEQ ${name} \\* ${formats[numberFormat ?? "1"] ?? "ARABIC"}`;
+}
+
 /** Write source font names and scoped run selections using caller-owned storage. */
 export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, maxOutputBytes: number): Promise<SofficeSnapshot> {
   const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
@@ -195,9 +201,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "sequence") {
-              const formats: Record<string, string> = {I: "ROMAN", i: "roman", A: "ALPHABETIC", a: "alphabetic"};
-              // Writer keeps name/format/cache in RTF but drops restart/repeat formulas.
-              instruction = `SEQ ${run.documentField.sequence} \\* ${formats[run.documentField.numberFormat ?? "1"] ?? "ARABIC"}`;
+              instruction = sequenceInstruction(run.documentField.sequence, run.documentField.numberFormat);
             }
             else {
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
@@ -257,8 +261,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        if ("text" in part && (part.conditional || part.mergefield || part.custom)) {
+        if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence && !part.formulaFromCache)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
+          if (part.sequence) instruction = sequenceInstruction(part.sequence, part.numberFormat);
           if (part.custom) instruction = `DOCPROPERTY "${part.custom.property.replaceAll('"', '\\"')}"`;
           if (part.conditional) {
             const {condition, whenTrue, whenFalse} = part.conditional;
@@ -269,7 +274,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         await append(`{\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
         await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : "1"}}}` : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
-        await append("text" in part && (part.conditional || part.mergefield || part.custom) ? "}}}" : "}");
+        await append("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence && !part.formulaFromCache) ? "}}}" : "}");
       }
     }
     await append("}\n");

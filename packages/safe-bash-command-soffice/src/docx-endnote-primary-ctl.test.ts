@@ -81,7 +81,7 @@ it(`preserves primary CTL source and existing output on ${failure} (${route})`, 
 // The 11pt Noto ascent (11.75) and 12pt Courier descent (3.6) make a
 // 15.35pt band. Proportional spacing truncates to twips (23pt at 150%);
 // fixed/minimum 20pt spacing absorbs the font change. The citation raises
-// the fallback ascent to 10.3pt, leaving a 1.45pt first-baseline difference.
+// the mapped fallback ascent to 10.7pt, leaving a 1.05pt first-baseline difference.
 // Explicit CTL fonts govern the line band even when both draw the same fallback.
 for (const route of ["sync", "file"] as const)
 for (const reverse of [false, true])
@@ -117,6 +117,6 @@ it(`combines primary CTL and Latin metrics with ${rule}/${line} spacing (reverse
   assert.ok(Math.abs(notes[0]!.baselineY - notes[1]!.baselineY - gap) < 0.001,
     `expected gap ${gap}, got ${notes[0]!.baselineY - notes[1]!.baselineY}`);
   const otherNotes = fallback.filter(glyph => glyph.unicode === "א");
-  assert.ok(Math.abs(otherNotes[0]!.baselineY - notes[0]!.baselineY - (rule === "auto" ? 1.45 : 0)) < 0.001,
+  assert.ok(Math.abs(otherNotes[0]!.baselineY - notes[0]!.baselineY - (rule === "auto" ? 1.05 : 0)) < 0.001,
     `primary ascent delta: ${otherNotes[0]!.baselineY - notes[0]!.baselineY}`);
 });

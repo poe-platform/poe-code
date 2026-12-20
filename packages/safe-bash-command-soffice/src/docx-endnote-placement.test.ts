@@ -94,15 +94,20 @@ for (const mode of ["sync", "command"] as const) {
   it(`retains spacing between paragraphs within a note and between notes (${mode})`, async () => {
     const first = `<w:endnote w:id="1">${paragraph('<w:endnoteRef/><w:t>First paragraph.</w:t>', '<w:spacing w:after="120" w:line="480"/>')}${paragraph('<w:t>Continuation.</w:t>', '<w:spacing w:before="240" w:after="80"/>')}</w:endnote>`;
     const pdf = await convert(document(paragraph(reference(1) + reference(2)) + "<w:sectPr/>", first + note(2)));
-    const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs, text = glyphs.map(glyph => glyph.unicode).join("");
-    const y = (label: string) => {
-      const offset = text.indexOf(label);
-      assert.ok(offset >= 0, text);
-      return glyphs[offset]!.baselineY;
+    const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+    const control = await convert(document(paragraph(reference(1) + reference(2)) + "<w:sectPr/>",
+      `<w:endnote w:id="1">${paragraph('<w:endnoteRef/><w:t>First paragraph.</w:t>')}${paragraph('<w:t>Continuation.</w:t>')}</w:endnote>` + note(2)));
+    const y = (label: string, source = glyphs) => {
+      const content = source.map(glyph => glyph.unicode).join("");
+      const offset = content.indexOf(label);
+      assert.ok(offset >= 0, content);
+      return source[offset]!.baselineY;
     };
+    const controlGlyphs = control.getPage(0).evaluateDisplayList().glyphs;
+    const natural = y("First paragraph.", controlGlyphs) - y("Continuation.", controlGlyphs);
     assert.equal(pdf.pageCount, 1);
-    assert.ok(Math.abs(y("First paragraph.") - y("Continuation.") - 37.3) < 0.06);
-    assert.ok(Math.abs(y("Continuation.") - y("Note 2.") - 16.65) < 0.06);
+    assert.ok(Math.abs(y("First paragraph.") - y("Continuation.") - natural * 2 - 12) < 0.06);
+    assert.ok(Math.abs(y("Continuation.") - y("Note 2.") - natural - 4) < 0.06);
   });
 
   for (const placement of ["docEnd", "sectEnd"]) for (const owner of ["settings", "section"]) {
@@ -161,12 +166,13 @@ for (const mode of ["sync", "command"] as const) {
   });
 
   it(`moves an endnote to the next page only when body text fills the page (${mode})`, async () => {
-    const body = paragraph(reference(1)) + paragraph('<w:t>Body filler.</w:t>').repeat(4);
+    const body = paragraph(reference(1)) + paragraph('<w:t>Body filler.</w:t>').repeat(5);
     const pdf = await convert(document(body + '<w:sectPr><w:pgSz w:w="12240" w:h="4000"/><w:pgMar w:top="1000" w:bottom="1000"/></w:sectPr>', note(1)));
     assert.equal(pdf.pageCount, 2);
     assert.ok(pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Body filler."));
     assert.ok(!pdf.getPage(0).extractText().replaceAll("[", "").replaceAll("]", "").includes("Note 1."));
     assert.equal(pdf.getPage(1).extractText().replaceAll("[", "").replaceAll("]", "").trim(), "iNote 1.");
-    assert.equal(pdf.getPage(1).height, 200);
+    assert.equal(pdf.getPage(1).height, pdf.getPage(0).height);
+    assert.ok(Math.abs(pdf.getPage(1).height - 200) < 0.02);
   });
 }

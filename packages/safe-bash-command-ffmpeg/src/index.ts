@@ -4125,13 +4125,17 @@ async function applyVideoFilterChain(
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
       }
-      if (options.in !== "sbsl" || !["ml", "mr", "abl"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversion is sbsl to ml, mr or abl");
+      const interleavedRows = options.in === "irl" || options.in === "irr";
+      if (interleavedRows ? !["ml", "mr"].includes(options.out ?? "") :
+          options.in !== "sbsl" || !["ml", "mr", "abl"].includes(options.out ?? "")) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr or abl, and irl/irr to ml or mr");
       }
       current = await mapWork(current, async f => {
-        if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
-        const width = f.width / 2;
-        const height = options.out === "abl" ? f.height * 2 : f.height;
+        if (interleavedRows) {
+          if (f.height % 2 !== 0) throw new Error("stereo3d: interleaved input height must be even");
+        } else if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
+        const width = interleavedRows ? f.width : f.width / 2;
+        const height = interleavedRows ? f.height / 2 : options.out === "abl" ? f.height * 2 : f.height;
         const source = f.native?.format === 5 && f.native.rgba === f.data &&
           f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
         budget.recordFrame(width, height);
@@ -4142,7 +4146,9 @@ async function applyVideoFilterChain(
           if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           // Above-below keeps the left eye first, then the right eye's rows.
           const left = options.out === "mr" || row >= f.height ? width : 0;
-          const start = (row % f.height) * f.width + left;
+          // FFmpeg selects the same row parity for irl and irr mono output.
+          const start = interleavedRows ? (row * 2 + Number(options.out === "mr")) * f.width :
+            (row % f.height) * f.width + left;
           data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
           if (source && pixels) {
             for (let plane = 0; plane < 3; plane++) {

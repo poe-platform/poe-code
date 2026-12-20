@@ -2620,15 +2620,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && !paintedStyle.revision && !active?.revision
                 && (paintedStyle.horizontalScale ?? 100) === 100
                 && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
+              // Effective posture changes complete a layout portion; equivalent
+              // declarations keep using the current portion's glyph advances.
+              const odtPortionBoundary = paintedStyle && (paintedStyle.color !== active?.color
+                || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary);
               const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
-                && paintedStyle.color === active?.color && !odtUnderlineBoundary;
+                && !odtPortionBoundary;
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Body page fields complete a
               // portion too; equivalent XML runs share one without rounding glyphs.
               // ODT's authored Arial uses Helvetica layout metrics and real Arial
               // glyph paint; complete that layout portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
-                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && (paintedStyle.color !== active?.color || odtUnderlineBoundary)
+                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)

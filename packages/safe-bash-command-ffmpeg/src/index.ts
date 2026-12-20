@@ -4164,12 +4164,13 @@ async function applyVideoFilterChain(
         current = await mapWork(current, f => extractStereoColumns(f, firstColumn, budget, signal), signal);
         continue;
       }
+      const halfWidth = options.in === "sbs2l" || options.in === "sbs2r";
       const interleavedRows = options.in === "irl" || options.in === "irr";
       const interleavedOutput = options.out === "irl" || options.out === "irr";
       const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : undefined;
-      if (interleavedRows ? !["ml", "mr"].includes(options.out ?? "") :
+      if (interleavedRows || halfWidth ? !["ml", "mr"].includes(options.out ?? "") :
           options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr to ml or mr");
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr or sbs2l/sbs2r to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows) {
@@ -4187,7 +4188,8 @@ async function applyVideoFilterChain(
         for (let row = 0; row < height; row++) {
           if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           // Row output alternates eyes; above-below keeps each eye's rows together.
-          const right = interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
+          const right = halfWidth ? (options.in === "sbs2r") !== (options.out === "mr") :
+            interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
             leftChannel !== undefined || options.out === "mr" || row >= f.height;
           const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.
@@ -4220,6 +4222,14 @@ async function applyVideoFilterChain(
         const { native: ignoredNative, ...frame } = f;
         return { ...frame, width, height, data };
       }, signal);
+      if (halfWidth) {
+        diagnostics.sarWidth *= 2;
+        if (diagnostics.sarHeight % 2 === 0) {
+          diagnostics.sarWidth /= 2;
+          diagnostics.sarHeight /= 2;
+        }
+        diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
+      }
     } else if (name === "crop") {
       const crop: Record<string, string> = {};
       let exact = false;

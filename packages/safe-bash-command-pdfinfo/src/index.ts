@@ -16,7 +16,7 @@ import {
 } from "safe-bash-contracts/command";
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
-import { PdfMemoryBudget, PdfMemoryArena } from "@poe-code/pdf-ast";
+import { resolvePdfUri, PdfMemoryBudget, PdfMemoryArena } from "@poe-code/pdf-ast";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { readPdfHeader, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type PdfCosStream, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
 
@@ -903,6 +903,9 @@ function dumpDests(doc: PdfDocument, cos: ParsedCosDocument, firstPage = 1, last
 function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, lastPage: number): Uint8Array {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [encoder.encode("Page  Type          URL\n")];
+  const root = cos.resolveDict(cos.rootRef);
+  const uriDictionary = root && cos.resolveDict(dictGet(root, "URI"));
+  const base = uriDictionary && cos.resolve(dictGet(uriDictionary, "Base"));
   for (let p = firstPage; p <= lastPage; p++) {
     const page = doc.getPage(p - 1);
     const annots = cos.resolveArray(dictGet(page.pageDict, "Annots"));
@@ -916,7 +919,7 @@ function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, l
           visited.add(action);
           const uri = cos.resolve(dictGet(action, "URI"));
           if (uri?.kind === "string") {
-            chunks.push(encoder.encode(`${String(p).padStart(4, " ")}  Annotation    `), uri.bytes, encoder.encode("\n"));
+            chunks.push(encoder.encode(`${String(p).padStart(4, " ")}  Annotation    `), resolvePdfUri(uri.bytes, base?.kind === "string" ? base.bytes : undefined), encoder.encode("\n"));
           }
           const nextNode = cos.resolve(dictGet(action, "Next"));
           if (nextNode?.kind === "array") {

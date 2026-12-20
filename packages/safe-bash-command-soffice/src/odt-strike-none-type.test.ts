@@ -8,8 +8,8 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties: string, parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
-function document(family: string, type: "none" | "single" | "double", lineStyle: "none" | "solid") {
-  const attributes = [`style:text-line-through-style="${lineStyle}"`, `style:text-line-through-type="${type}"`, 'style:text-line-through-width="auto"'];
+function document(family: string, type: "none" | "single" | "double", lineStyle: "none" | "solid", width: "auto" | "bold") {
+  const attributes = [`style:text-line-through-style="${lineStyle}"`, `style:text-line-through-type="${type}"`, `style:text-line-through-width="${width}"`];
   const strike = attributes.join(" ");
   const solid = `style:text-line-through-style="solid" style:text-line-through-type="${type === "double" ? "double" : "single"}" style:text-line-through-width="auto"`;
   const off = 'style:text-line-through-style="none" style:text-line-through-type="none" style:text-line-through-width="auto"';
@@ -68,12 +68,12 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 for (const route of ["command", "sync"] as const)
 for (const family of ["Arial", "Times New Roman", "Courier New"])
-for (const [lineStyle, type] of [["none", "single"], ["none", "double"], ["solid", "none"]] as const)
-it(`merges local strike style and type before inheritance (${lineStyle}/${type}, ${family}, ${route})`, async () => {
-  // Recorded LibreOffice WASM 2.7.2: a positive local style or type survives
-  // the other component being none when width is auto, before inheritance.
-  const actual = await convert(document(family, type, lineStyle), route);
-  const target = await convert(document(family, type === "double" ? "double" : "single", "solid"), route);
+for (const [lineStyle, type, width] of [["none", "single", "auto"], ["none", "double", "auto"], ["solid", "none", "auto"], ["none", "none", "bold"]] as const)
+it(`merges local strike style and type before inheritance (${lineStyle}/${type}/${width}, ${family}, ${route})`, async () => {
+  // Recorded LibreOffice WASM 2.7.2: positive local style/type with auto width,
+  // or bold width with both style/type none, survives before inheritance.
+  const actual = await convert(document(family, type, lineStyle, width), route);
+  const target = await convert(document(family, type === "double" ? "double" : "single", "solid", width), route);
   assert.deepEqual(actual.glyphs, target.glyphs, "preserve text, font, size, color and baselines");
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "PACABCACBBBABCAAAAAA");
   assert.deepEqual(actual.paths, target.paths, "match positive strike, including complete and partial resets and all attribute orders");
@@ -87,9 +87,9 @@ it(`merges local strike style and type before inheritance (${lineStyle}/${type},
   }
 });
 
-for (const [lineStyle, type] of [["none", "double"], ["solid", "none"]] as const)
-it(`preserves ${lineStyle}/${type} input and previous output when the PDF exceeds its limit`, async () => {
-  const input = document("Arial", type, lineStyle), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
+for (const [lineStyle, type, width] of [["none", "double", "auto"], ["solid", "none", "auto"], ["none", "none", "bold"]] as const)
+it(`preserves ${lineStyle}/${type}/${width} input and previous output when the PDF exceeds its limit`, async () => {
+  const input = document("Arial", type, lineStyle, width), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     await assert.rejects(async () => createSofficeCommand({limits: {maxOutputBytes: 1}}).execute({fs, cwd: "/", signal: new AbortController().signal, command: "soffice", env: {},

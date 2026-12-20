@@ -168,6 +168,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       // Writer merges explicit local style and type before inheritance.
       if (strikeStyle === "solid" && strikeType === "none" && strikeWidth === "auto") result.strike = true;
       else if (strikeStyle === "none" && (strikeType === "single" || strikeType === "double") && strikeWidth === "auto") result.strike = strikeType === "double" ? "double" : true;
+      else if (strikeStyle === "none" && strikeType === "none" && strikeWidth === "bold") result.strike = "bold";
       else if (strikeStyle === "none" || strikeType === "none") result.strike = false;
       else if (strikeStyle === "solid" || strikeStyle === "dot-dash" || strikeStyle === "dot-dot-dash" || strikeStyle === "wave" || strikeStyle === "long-dash" || strikeStyle === "dash" || strikeStyle === "dotted" || strikeStyle === undefined && (strikeType === "single" || strikeType === "double")) result.strike = strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true;
       else if (strikeStyle === undefined && strikeType === undefined) {

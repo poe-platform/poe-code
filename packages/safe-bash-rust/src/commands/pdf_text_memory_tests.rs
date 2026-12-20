@@ -2,6 +2,10 @@ use crate::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file}
 use crate::{ExecutionBudget, ShellLimits};
 
 fn input(kind: &str) -> Vec<u8> {
+    if kind == "simple-map" {
+        return include_bytes!("../../tests/fixtures/pdf-codespaces/simple-inconsistent.pdf")
+            .to_vec();
+    }
     if kind == "legacy" {
         return b"%PDF-1.4\n%%PAGE%%\nCaller owned text\n".to_vec();
     }
@@ -26,7 +30,7 @@ fn input(kind: &str) -> Vec<u8> {
 
 #[test]
 fn pdftotext_shares_caller_memory_and_retires_only_its_own_allocations() {
-    for kind in ["plain", "compressed", "recovered", "legacy"] {
+    for kind in ["plain", "compressed", "recovered", "legacy", "simple-map"] {
         let input = input(kind);
         let (shell, _) = crate::Shell::with_memory_fs();
         let fs = shell.fs().as_ref();
@@ -108,7 +112,12 @@ fn pdftotext_shares_caller_memory_and_retires_only_its_own_allocations() {
                         } else {
                             &output
                         };
-                        assert!(text.windows(6).any(|bytes| bytes == b"Caller"));
+                        let mapped = if kind == "simple-map" {
+                            b"XYZ".as_slice()
+                        } else {
+                            b"Caller"
+                        };
+                        assert!(text.windows(mapped.len()).any(|bytes| bytes == mapped));
                         if let Some(expected) = &expected {
                             assert_eq!(text, expected);
                         } else {

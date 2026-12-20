@@ -13,3 +13,11 @@ pdftotext command (0.0.19, PDF AST 0.0.248) returned exactly `XYZ\n` for all fou
 Helvetica files and `t\n` for both CID files. PDFium independently returned
 `XYZ` and `t`; qpdf accepted all six files without syntax or stream errors.
 The tests use these recorded expectations without running reference tools.
+
+`simple-consistent.pdf` and `simple-inconsistent.pdf` are tiny Helvetica PDFs
+mapping `(ABC)` to `XYZ` with one-byte bfchar sources. The latter changes only
+the codespace from `<00> <FF>` to `<0000> <FFFF>` (plus stream length and xref).
+Poppler 24.02 and published Safe Bash 1.0.293 returned exactly `XYZ\n`, exit 0,
+and no warnings for both; PDFium independently extracted `XYZ`. The second
+CMap is inconsistent: its expected output records bounded simple-font recovery,
+not valid CMap syntax.

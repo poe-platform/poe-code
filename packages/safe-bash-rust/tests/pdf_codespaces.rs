@@ -14,6 +14,17 @@ fn bounded_and_multiple_tounicode_codespaces_match_recorded_text() {
         },
     );
     let cases: &[(&str, &[u8], &[u8])] = &[
+        // Recorded Poppler 24.02 output; PDFium also extracts XYZ for both.
+        (
+            "simple-consistent",
+            include_bytes!("fixtures/pdf-codespaces/simple-consistent.pdf"),
+            b"XYZ\n",
+        ),
+        (
+            "simple-width-mismatch",
+            include_bytes!("fixtures/pdf-codespaces/simple-inconsistent.pdf"),
+            b"XYZ\n",
+        ),
         (
             "full",
             include_bytes!("fixtures/pdf-codespaces/codespace-full.pdf"),

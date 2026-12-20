@@ -308,7 +308,7 @@ impl<'a> Resources<'a> {
                             font.cmap = cmap;
                             font.unicode = dict.get(b"ToUnicode").and_then(Value::reference)
                                 .and_then(|id| objects.decoded_stream(id))
-                                .and_then(|bytes| pdf_unicode::read(&bytes, &mut objects.tokens, &mut objects.remaining_bytes));
+                                .and_then(|bytes| pdf_unicode::read(&bytes, false, &mut objects.tokens, &mut objects.remaining_bytes));
                             font.extractable = font.unicode.is_some() || cmap.is_some() && dict.get(b"ToUnicode").is_none();
                             for (i,key) in [b"Descent".as_slice(),b"Ascent".as_slice()].into_iter().enumerate() {
                                 if let Some(n)=descriptor.get(key).and_then(|v|objects.resolve(v)).and_then(|v|v.number())
@@ -382,7 +382,7 @@ impl<'a> Resources<'a> {
                 }
                 let mut unicode = dict.get(b"ToUnicode").and_then(Value::reference)
                     .and_then(|id| objects.decoded_stream(id))
-                    .and_then(|bytes| pdf_unicode::read(&bytes, &mut objects.tokens, &mut objects.remaining_bytes));
+                    .and_then(|bytes| pdf_unicode::read(&bytes, true, &mut objects.tokens, &mut objects.remaining_bytes));
                 if dict.get(b"ToUnicode").is_none()
                     && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
                     && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")

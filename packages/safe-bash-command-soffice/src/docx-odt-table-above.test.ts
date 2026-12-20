@@ -111,6 +111,13 @@ for (const sample of [
   {name: "middle digit label", values: ["7", "Item 1", "3"], range: "A3:A3", result: "3"},
   {name: "near digit label", values: ["2", "3", "Item 1"], range: "A3:A1", result: "5"},
   {name: "all digit labels", values: ["Item 1", "Item 2"], range: "A2:A1", result: "0"},
+  // Recorded Unicode labels use the same text boundary, including uncased letters.
+  {name: "accented digit label", values: ["Étage 1", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "CJK digit label", values: ["項目 1", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "Arabic digit label", values: ["بند 1", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "accented label control", values: ["Étage", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "CJK label control", values: ["項目", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "Arabic label control", values: ["بند", "2", "3"], range: "A3:A2", result: "5"},
   {name: "negative", values: ["-2", "3"], range: "A2:A1", result: "1"},
   // Actual ODT/PDF reopening retains 25% and displays 3.25, not cache 77.
   {name: "percent", values: ["25%", "3"], range: "A2:A1", result: "3.25"},
@@ -148,13 +155,32 @@ for (const sample of [
 });
 it("keeps leading-letter labels split across runs and preserves the live field", async () => {
   // Additional spelling/field-encoding checks, not fresh reference recordings.
-  for (const label of ["Item1", "item2.5", "Item 1,2", "Item 25%", " Item 1 "]) {
+  for (const label of ["Item1", "item2.5", "Item 1,2", "Item 25%", " Item 1 ", "Étage 1", "項目 1", "بند 1", "𠀀 1", "Étage 1"]) {
     const {fields, cells, root} = await convert(document(row(cell(run("2"))) + row(cell(run("3"))) +
       row(cell(run(label.slice(0, 2)) + run(label.slice(2)))) +
       row(cell(run("Answer: ") + field(true) + run(" End.")))));
     assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(<A3:A1>)", "5"]]);
     assert.deepEqual(cells, ["2", "3", label, "Answer: 5 End."]);
     assert.ok(text(root).includes("Body page two."));
+  }
+});
+it("keeps Unicode label qualification within the existing value bound", async () => {
+  for (const length of [254, 255]) {
+    const label = "É" + "1".repeat(length);
+    const {fields, cells} = await convert(document(row(cell(run(label))) + row(cell(run("2"))) +
+      row(cell(run("3"))) + row(cell(field(false)))));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]),
+      length === 254 ? [["ooow: SUM(<A3:A2>)", "5"]] : []);
+    assert.deepEqual(cells, [label, "2", "3", length === 254 ? "5" : "77"]);
+  }
+});
+it("does not broaden qualification to numeric-leading or nonletter labels", async () => {
+  // These remain outside the qualified subset, not recorded parity claims.
+  for (const value of ["1Item", "1 Item", "١ Item 1", "１ Item 1", "① Item 1", "Ⅰ Item 1", "€2.50", "😀 1", "_Item 1", "́Item 1"]) {
+    const {fields, cells} = await convert(document(row(cell(run(value))) + row(cell(run("2"))) +
+      row(cell(run("3"))) + row(cell(field(false)))));
+    assert.equal(fields.length, 0, value);
+    assert.deepEqual(cells, [value, "2", "3", "77"]);
   }
 });
 it("recalculates decimal inputs without changing the instruction or stale cache", async () => {
@@ -246,10 +272,10 @@ for (const complex of [false, true]) it(`replaces a complete large cache once, i
   assert.deepEqual(fields.map(text), ["5"]);
   assert.equal(cells.at(-1), "Answer: 5 End.");
 });
-for (const inputKind of ["integer", "percentage", "comma", "decimal", "digit label"]) for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
+for (const inputKind of ["integer", "percentage", "comma", "decimal", "digit label", "Unicode label"]) for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
 it(`keeps table formula output atomic and releases scratch storage (${mode}, ${inputKind})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const values = inputKind === "digit label" ? ["2", "3", "Item 1"] : inputKind === "decimal" ? ["-2.5", "0.125", "2.50"] : inputKind === "comma" ? ["2,5", "2,500", "1,234.5"] : inputKind === "percentage" ? ["12.5%", "25 %", "3"] : mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
+  const values = inputKind === "Unicode label" ? ["2", "3", "項目 1"] : inputKind === "digit label" ? ["2", "3", "Item 1"] : inputKind === "decimal" ? ["-2.5", "0.125", "2.50"] : inputKind === "comma" ? ["2,5", "2,500", "1,234.5"] : inputKind === "percentage" ? ["12.5%", "25 %", "3"] : mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
   const input = document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(true))));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "", rangeRows = 0;
@@ -289,7 +315,7 @@ it(`keeps table formula output atomic and releases scratch storage (${mode}, ${i
   } finally {await backing.destroy();}
 });
 
-for (const value of ["1", "", "text", "Item 1", "25%", "12.5 %", "2,5", "2,500", "0.125"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
+for (const value of ["1", "", "text", "Item 1", "項目 1", "25%", "12.5 %", "2,5", "2,500", "0.125"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
   const source = `<w:tbl>${row(cell(run(value))).repeat(1023)}${row(cell(field(false))).repeat(2)}</w:tbl>`;

@@ -2330,6 +2330,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         if (concat.v !== 0 || concat.a < 1) throw new Error("concat: incompatible audio pad layout");
         if (sources.length !== concat.n * concat.a) throw new Error(`concat requires ${concat.n * concat.a} inputs`);
         const tracks: MediaTrack[] = [];
+        const formats: string[] = [];
         for (const [index, source] of sources.entries()) {
           let track = source.expression && source.expression !== "anull"
             ? await filterAudio(source.track, source.expression) : source.track;
@@ -2341,6 +2342,17 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           if (target && track.decodedAudio?.sampleRate !== target.sampleRate) {
             track = await filterAudio(track, `aresample=${target.sampleRate}`);
           }
+          const sourceFormat = audioGraphFormats.get(track)
+            ?? pcmSampleFormat(track.codecDescriptions[0]?.codecName) ?? "flt";
+          const format = formats[index % concat.a] ??= sourceFormat;
+          // Corresponding inputs share the first segment's negotiated format.
+          // Convert before packing so integer narrowing precedes downstream gain.
+          if (sourceFormat !== format && track.decodedAudio) {
+            track = { ...track, decodedAudio: { ...track.decodedAudio,
+              channelData: [...await convertAudioSampleFormat(
+                track.decodedAudio.channelData, sourceFormat, format, budget, signal)] } };
+          }
+          audioGraphFormats.set(track, format);
           tracks.push(track);
         }
         const segments: MediaDocument[] = [];
@@ -2398,7 +2410,9 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           offset += end;
         }
         // Concat's output link uses microseconds, including across labeled nodes.
-        return { track: { ...track, samples, timescale: 1_000_000, duration: offset },
+        const result = { ...track, samples, timescale: 1_000_000, duration: offset };
+        audioGraphFormats.set(result, formats[node.concatOutput ?? 0]!);
+        return { track: result,
           expression: serializeFilterChain(["asettb=1/1000000", ...filters.slice(1)]) };
       }
       if (filters[0] === "headphone" || filters[0]?.startsWith("headphone=")) {
@@ -16098,8 +16112,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   let filteredChannelNames = inputChannelNames;
                   const inputCodec = t.codecDescriptions[0]?.codecName;
-                  let filteredSampleFormat = inputCodec === "pcm_u8" ? "u8" : inputCodec === "pcm_s16le" ? "s16" : ["pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be"].includes(inputCodec ?? "") ? "s32"
-                    : inputCodec === "pcm_f32le" ? "flt" : "dbl";
+                  let filteredSampleFormat = audioGraphFormats.get(t) ?? (inputCodec === "pcm_u8" ? "u8" : inputCodec === "pcm_s16le" ? "s16" : ["pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be"].includes(inputCodec ?? "") ? "s32"
+                    : inputCodec === "pcm_f32le" ? "flt" : "dbl");
                   if (!autoConversionFilters) filteredSampleFormat = pcmSampleFormat(inputCodec) ?? filteredSampleFormat;
                   let panSampleFormat = inputCodec === "pcm_s16be" ? "s16" : filteredSampleFormat;
                   const volFactor = t.volume ?? 1.0;

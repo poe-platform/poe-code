@@ -1,0 +1,46 @@
+[
+  {
+    "mode": "whole",
+    "page": [612,792],
+    "size": 12.0,
+    "y": 83.25,
+    "color": [0.0,0.0,1.0],
+    "fonts": ["LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic"],
+    "x": [72.0999984741211,80.09199523925781,86.76399230957031,90.0879898071289,96.75999450683594,100.75599670410156,107.42799377441406,110.75199127197266,117.42399597167969,124.09599304199219,130.7679901123047,134.7639923095703,142.75599670410156,146.0800018310547,149.4040069580078,156.0760040283203],
+    "outlineSha256": "0897c80ea7ce8b018707142df060aec19b1bd488866ddb92f9acd49344591931",
+    "lines": [{"start":[72.0999984741211,84.55000305175781],"end":[160.10000610351562,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]}]
+  },
+  {
+    "mode": "same-split",
+    "page": [612,792],
+    "size": 12.0,
+    "y": 83.25,
+    "color": [0.0,0.0,1.0],
+    "fonts": ["LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic"],
+    "x": [72.0999984741211,80.09199523925781,86.76399230957031,90.0879898071289,96.75999450683594,100.75599670410156,107.42799377441406,110.75199127197266,117.42399597167969,124.09599304199219,130.7679901123047,134.7639923095703,142.75599670410156,146.0800018310547,149.4040069580078,156.0760040283203],
+    "outlineSha256": "0897c80ea7ce8b018707142df060aec19b1bd488866ddb92f9acd49344591931",
+    "lines": [{"start":[72.0999984741211,84.55000305175781],"end":[160.10000610351562,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]}]
+  },
+  {
+    "mode": "mixed",
+    "page": [612,792],
+    "size": 12.0,
+    "y": 83.25,
+    "color": [0.0,0.0,1.0],
+    "fonts": ["LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic"],
+    "x": [72.0999984741211,80.09199523925781,86.76399230957031,90.0879898071289,96.75999450683594,100.75599670410156,107.44999694824219,110.77399444580078,117.44599914550781,124.11799621582031,130.7899932861328,134.8000030517578,142.79200744628906,146.1160125732422,149.4400177001953,156.1120147705078],
+    "outlineSha256": "9523a2968d8d873fa67c0d06f0e9a578cdde44ff720be96a915b7ef3b99e3498",
+    "lines": [{"start":[72.0,84.55000305175781],"end":[107.30000305175781,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]},{"start":[107.3499984741211,84.55000305175781],"end":[134.64999389648438,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]},{"start":[134.6999969482422,84.55000305175781],"end":[160.0,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]}]
+  },
+  {
+    "mode": "nested-reset",
+    "page": [612,792],
+    "size": 12.0,
+    "y": 83.25,
+    "color": [0.0,0.0,1.0],
+    "fonts": ["LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic","LiberationSans-Italic"],
+    "x": [72.0999984741211,80.09199523925781,86.76399230957031,90.0879898071289,96.75999450683594,100.75599670410156,107.44999694824219,110.77399444580078,117.44599914550781,124.11799621582031,130.7899932861328,134.8000030517578,142.79200744628906,146.1160125732422,149.4400177001953,156.1120147705078],
+    "outlineSha256": "9523a2968d8d873fa67c0d06f0e9a578cdde44ff720be96a915b7ef3b99e3498",
+    "lines": [{"start":[72.0,84.55000305175781],"end":[107.30000305175781,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]},{"start":[107.3499984741211,84.55000305175781],"end":[134.64999389648438,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]},{"start":[134.6999969482422,84.55000305175781],"end":[160.0,84.55000305175781],"width":0.6000000238418579,"color":[0.0,0.0,1.0]}]
+  }
+]

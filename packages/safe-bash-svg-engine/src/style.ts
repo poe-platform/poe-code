@@ -63,7 +63,8 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
     const apply = (entries: Declaration[], specificity: number[], user = false) => {
       for (const entry of entries) {
         const property = entry.property.startsWith("--") ? entry.property : entry.property.replace(/[A-Z]/g, character => character.toLowerCase());
-        const rank = [Number(entry.important), Number(user), ...specificity];
+        // Normal author declarations win; important declarations reverse origin order.
+        const rank = [Number(entry.important), Number(entry.important ? user : !user), ...specificity];
         const previous = winners.get(property);
         const comparison = previous ? rank.findIndex((value, i) => value !== previous.rank[i]) : -1;
         if (!previous || comparison === -1 || rank[comparison]! > previous.rank[comparison]!) winners.set(property, { rank, value: generate(entry.value) });

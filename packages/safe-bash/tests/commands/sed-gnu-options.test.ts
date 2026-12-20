@@ -23,6 +23,10 @@ test("bundled sed exposes GNU options through the shell", async t => {
   assert.equal(trace.exitCode, 0, trace.stderr);
   assert.ok(trace.stdout.includes("  regex[1] = 1-2 'a'\n"));
   assert.ok(trace.stdout.endsWith("PATTERN: X\nEND-OF-CYCLE:\nX\n"));
+  const append = await shell.exec("sed --debug -nz 'h;G'", { stdin: "aa\0" });
+  assert.equal(append.exitCode, 0, append.stderr);
+  assert.equal(append.stderr, "");
+  assert.ok(append.stdout.endsWith("COMMAND: G\nPATTERN: aa\\o000aa\nEND-OF-CYCLE:\n"));
   await writeFuseFile(fs, "/out", Buffer.from("old"));
   const sandbox = await shell.exec("sed --sandbox 's/a/A/w /out'", { stdin: "a\n" });
   assert.equal(sandbox.exitCode, 1);

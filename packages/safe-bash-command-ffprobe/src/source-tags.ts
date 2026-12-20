@@ -42,13 +42,6 @@ export class SourceAudioTags {
     const encoding = literal ? 254 : "encoding" in tag ? tag.encoding : 255;
     const unsynchronized = "unsynchronized" in tag && tag.unsynchronized;
     const binary = "binary" in tag && tag.binary === true;
-    let units = 0, kept = 0;
-    for await (const text of this.decoded(span.offset, span.length, encoding, unsynchronized, binary)) {
-      if (binary) { kept += text.length; continue; }
-      const zero = text.indexOf("\0"), part = zero < 0 ? text : text.slice(0, zero);
-      for (const unit of part) { units += unit.length; if (unit.trimEnd()) kept = units; }
-      if (zero >= 0) break;
-    }
     const key = encoding === 255 ? span.key.toLowerCase() : span.key;
     let hash = 2166136261;
     for (let i = 0; i < span.key.length; i++) {
@@ -58,40 +51,40 @@ export class SourceAudioTags {
     const first = Number(await this.keys.get(BigInt(hash)) ?? 0n);
     let existing = 0, renamed = false;
     for (let candidate = first; candidate;) {
-      const bytes = await this.storage.read(candidate, 64), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-      if (view.getFloat64(40, true) === span.key.length) {
-        const stored = await this.keyText(view.getFloat64(32, true), span.key.length);
+      const bytes = await this.storage.read(candidate, 56), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      if (view.getFloat64(32, true) === span.key.length) {
+        const stored = await this.keyText(view.getFloat64(24, true), span.key.length);
         if ((encoding === 255 ? stored.toLowerCase() : stored) === key) { existing = candidate; renamed = stored !== span.key; break; }
       }
-      candidate = view.getFloat64(48, true);
+      candidate = view.getFloat64(40, true);
     }
-    // Records: insertion-next, value offset/length/units, key offset/units, collision-next, encoding/unsync/binary, insertion-previous.
-    const position = existing || this.storage.allocate(72);
-    const bytes = existing ? await this.storage.read(position, 72) : new Uint8Array(72);
+    // Records: insertion-next, value offset/length, key offset/units, collision-next, encoding/unsync/binary, insertion-previous.
+    const position = existing || this.storage.allocate(64);
+    const bytes = existing ? await this.storage.read(position, 64) : new Uint8Array(64);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    view.setFloat64(8, span.offset, true); view.setFloat64(16, span.length, true); view.setFloat64(24, kept, true);
+    view.setFloat64(8, span.offset, true); view.setFloat64(16, span.length, true);
     if (!existing || encoding === 255) {
-      const offset = existing ? view.getFloat64(32, true) : this.storage.allocate(span.key.length * 2);
+      const offset = existing ? view.getFloat64(24, true) : this.storage.allocate(span.key.length * 2);
       for (let at = 0; at < span.key.length; at += 8192) {
         const part = new Uint8Array(Math.min(8192, span.key.length - at) * 2), key = new DataView(part.buffer);
         for (let i = 0; i < part.length / 2; i++) key.setUint16(i * 2, span.key.charCodeAt(at + i), true);
         await this.storage.write(offset + at * 2, part);
         if (at + 8192 < span.key.length) await yieldTurn(this.context.signal);
       }
-      view.setFloat64(32, offset, true); view.setFloat64(40, span.key.length, true);
-      if (!existing) view.setFloat64(48, first, true);
+      view.setFloat64(24, offset, true); view.setFloat64(32, span.key.length, true);
+      if (!existing) view.setFloat64(40, first, true);
     }
-    bytes[56] = encoding; bytes[57] = (unsynchronized ? 1 : 0) | (binary ? 2 : 0);
+    bytes[48] = encoding; bytes[49] = (unsynchronized ? 1 : 0) | (binary ? 2 : 0);
     if (renamed) {
       // A renamed object key moves to the end, matching resident WAV tag order.
-      const previous = view.getFloat64(64, true), next = view.getFloat64(0, true), link = new Uint8Array(8);
+      const previous = view.getFloat64(56, true), next = view.getFloat64(0, true), link = new Uint8Array(8);
       new DataView(link.buffer).setFloat64(0, next, true);
       if (previous) await this.storage.write(previous, link); else this.head = next;
       new DataView(link.buffer).setFloat64(0, previous, true);
-      if (next) await this.storage.write(next + 64, link); else this.tail = previous;
+      if (next) await this.storage.write(next + 56, link); else this.tail = previous;
       view.setFloat64(0, 0, true);
     }
-    if (!existing || renamed) view.setFloat64(64, this.tail, true);
+    if (!existing || renamed) view.setFloat64(56, this.tail, true);
     await this.storage.write(position, bytes);
     if (existing && !renamed) return;
     if (!existing) { await this.keys.set(BigInt(hash), BigInt(position)); this.count++; }
@@ -115,10 +108,18 @@ export class SourceAudioTags {
   }
 
   private async record(position: number) {
-    const bytes = await this.storage.read(position, 64), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    const key = await this.keyText(view.getFloat64(32, true), view.getFloat64(40, true));
-    const offset = view.getFloat64(8, true), length = view.getFloat64(16, true), kept = view.getFloat64(24, true), decoded = this.decoded.bind(this), encoding = bytes[56]!, unsynchronized = !!(bytes[57]! & 1), binary = !!(bytes[57]! & 2);
+    const bytes = await this.storage.read(position, 56), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const key = await this.keyText(view.getFloat64(24, true), view.getFloat64(32, true));
+    const offset = view.getFloat64(8, true), length = view.getFloat64(16, true), decoded = this.decoded.bind(this), encoding = bytes[48]!, unsynchronized = !!(bytes[49]! & 1), binary = !!(bytes[49]! & 2);
     return { key, next: view.getFloat64(0, true), async *text() {
+      // Measure only selected values; replay keeps trailing whitespace bounded.
+      let units = 0, kept = 0;
+      for await (const text of decoded(offset, length, encoding, unsynchronized, binary)) {
+        if (binary) { kept += text.length; continue; }
+        const zero = text.indexOf("\0"), part = zero < 0 ? text : text.slice(0, zero);
+        for (const unit of part) { units += unit.length; if (unit.trimEnd()) kept = units; }
+        if (zero >= 0) break;
+      }
       let remaining = kept;
       if (!remaining) return;
       for await (const part of decoded(offset, length, encoding, unsynchronized, binary)) {

@@ -46,6 +46,7 @@ import { updateAudioMetadata } from "./audio-metadata.js";
 import { measureReplayGain } from "./audio-replaygain.js";
 import { colorcontrast } from "./colorcontrast.js";
 import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
+import { parseWavMaxSize } from "./wav-max-size.js";
 import { parseFilterFloat } from "./filter-float.js";
 import { autoConvertConcatTrack } from "./concat-auto-convert.js";
 import { filterBitstream } from "./bitstream.js";
@@ -9936,7 +9937,7 @@ export function evalSyncFfmpeg(
         if (i >= lastInputIndex) return undefined;
         pendingFixSubDuration = true;
       } else if (arg === "-max_size") {
-        const value = Number(args[++i]);
+        const value = parseWavMaxSize(args[++i] ?? "", budget);
         if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || i >= lastInputIndex) {
           throw new Error("-max_size requires an integer from 0 to 2147483647 before an input");
         }
@@ -12282,7 +12283,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             pendingFixSubDuration = true;
           } else if (arg === "-max_size") {
-            const value = Number(args[++i]);
+            const value = parseWavMaxSize(args[++i] ?? "", budget);
             if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff || i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -max_size requires an integer from 0 to 2147483647 before an input\n"), context.signal);
               return { exitCode: 1 };

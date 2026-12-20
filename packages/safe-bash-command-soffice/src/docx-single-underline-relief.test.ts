@@ -161,7 +161,7 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
   const samples = [
     {family: "Courier New", size: 8, color: "000000", line: "CC3300", relief: 0, foreground: orange},
     {family: "Times New Roman", size: 12, color: "FfFfFf", line: "000000", relief: 0, foreground: {r: 1, g: 1, b: 1}},
-    {family: "Arial", size: 18, color: "006699", line: "auto", relief: 192 / 255, foreground: {r: 0, g: 0.4, b: 0.6}}
+    {family: "Arial", size: 18, color: "006699", line: "auto", relief: 192 / 255, foreground: {r: 1, g: 1, b: 1}}
   ];
   const source = (enabled: boolean, reset: boolean) => createStoredZipArchive({
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Raised"><w:rPr><w:${effect} w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/></w:style></w:styles>`),

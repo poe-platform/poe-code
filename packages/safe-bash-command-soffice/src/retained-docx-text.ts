@@ -334,7 +334,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               for await (const bytes of xml.xml.value(paint, true)) color += new TextDecoder().decode(bytes);
             }
             const themed = !!(await xml.attribute(property, "themeColor") || await xml.attribute(property, "themeTint") || await xml.attribute(property, "themeShade"));
-            underlineColor = docxRunUnderlineColor(color, themed);
+            underlineColor = docxRunUnderlineColor(color, themed, pdf);
           }
           continue;
         }
@@ -2584,13 +2584,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       if (html && !styles) {
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
-        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode, pdf);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, pdf);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
       }
       if (documentBlocks && !styles) {
-        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode, pdf);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, pdf, documentBlocks.addParaTableSpacing, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks, pdf);
@@ -2600,7 +2600,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const owner = await open(styles); let styleFailed = true;
         try {
           if (documentBlocks) {
-            tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
+            tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode, pdf);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, pdf, documentBlocks.addParaTableSpacing, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, pdf, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
@@ -2609,7 +2609,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (html) {
             outlineLevels ??= await retainDocxOutline(xml, owner, storage, context);
-            tableProperties ??= await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
+            tableProperties ??= await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode, pdf);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, pdf);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
@@ -3081,7 +3081,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   bytes.set(await storage.read(Number(indentPointer) + 16, 8), 168);
                   bytes.set(await storage.read(Number(indentPointer), 16), 176);
                 }
-                const list = await lists?.next(xml, paragraph);
+                const list = await lists?.next(xml, paragraph, pdf);
                 if (list && (list.ordered || list.format === "bullet")) {
                   const rgb = (markRun >> 17n) & 33554431n;
                   const marker = (list.caps ?? Boolean(markRun & 1n))
@@ -3259,7 +3259,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         const paragraphHeading = await heading(block);
-        const paragraphList = await lists?.next(xml, block);
+        const paragraphList = await lists?.next(xml, block, pdf);
         let indent: DocxIndent | undefined;
         const indentPosition = await paragraphProperties?.indents.get(BigInt(block.first));
         if (indentPosition !== undefined) {

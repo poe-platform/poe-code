@@ -68,9 +68,12 @@ for (const route of routes) {
   it(`keeps underline color independent across mixed DOCX runs (${route})`, async () => {
     const cases = [
       {text: "Red Words", properties: '<w:color w:val="000000"/><w:u w:val="single" w:color="FF0000"/><w:strike/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
-      {text: "Auto", properties: '<w:color w:val="0000FF"/><w:u w:val="single" w:color="auto"/>', textColor: [0, 0, 255], lineColor: [0, 0, 255]},
+      {text: "Auto", properties: '<w:color w:val="0000FF"/><w:u w:val="single" w:color="auto"/>', textColor: [0, 0, 255], lineColor: [255, 255, 255]},
       {text: "Fallback", properties: '<w:color w:val="008000"/><w:u w:val="single"/>', textColor: [0, 128, 0], lineColor: [0, 128, 0]},
       {text: "Themed", properties: '<w:color w:val="000000"/><w:u w:val="single" w:color="ff0000" w:themeColor="accent1" w:themeShade="80"/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
+      {text: "ThemeAuto", properties: '<w:color w:val="0000FF"/><w:u w:val="single" w:color="auto" w:themeColor="accent1"/>', textColor: [0, 0, 255], lineColor: [255, 255, 255]},
+      {text: "TextAuto", properties: '<w:color w:val="auto"/><w:u w:val="single"/>', textColor: [0, 0, 0], lineColor: [0, 0, 0]},
+      {text: "OffAuto", properties: '<w:u w:val="none" w:color="auto"/>', textColor: [0, 0, 0]},
       {text: "Black", properties: '<w:color w:val="FF0000"/><w:u w:val="single" w:color="000000"/>', textColor: [255, 0, 0], lineColor: [0, 0, 0]},
       {text: "Off", properties: '<w:u w:val="none" w:color="FF0000"/>', textColor: [0, 0, 0]},
       {text: "Plain", properties: '', textColor: [0, 0, 0]},
@@ -166,4 +169,32 @@ it(`preserves shaped dotted red underline (${route})`, async () => {
   const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
   assert.ok(display.paths.length > 0);
   assert.ok(display.paths.every(p => p.strokeColor?.r === 1 && p.strokeColor.g === 0 && p.strokeColor.b === 0));
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 paints explicit auto like FFFFFF;
+// omitted paint follows the blue glyphs. Shading makes the white line visible.
+for (const route of ["command", "sync"] as const)
+for (const family of ["Arial", "Courier New"])
+for (const [kind, kern] of [["single", 0], ["dotted", 20]] as const)
+for (const shading of ["", '<w:shd w:fill="333333"/>'])
+it(`distinguishes explicit auto underline paint: ${family}, ${kind}, shaded=${!!shading} (${route})`, async () => {
+  const displays = [];
+  const outputs = [];
+  for (const color of [undefined, "auto", "FFFFFF", "FF0000"]) {
+    const result = await convert(document(`<w:p>${run("HH HH", `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/><w:kern w:val="${kern}"/><w:color w:val="0000FF"/>${shading}<w:u w:val="${kind}"${color === undefined ? "" : ` w:color="${color}"`}/>`)}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "HH HH");
+    assert.ok(display.glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 1));
+    const strokes = display.paths.filter(path => path.strokeColor);
+    assert.ok(strokes.length > 0);
+    const expected = color === undefined ? {r: 0, g: 0, b: 1} : color === "FF0000" ? {r: 1, g: 0, b: 0} : {r: 1, g: 1, b: 1};
+    for (const path of strokes) assert.deepEqual(path.strokeColor, expected);
+    displays.push(display); outputs.push(result.output);
+  }
+  assert.deepEqual(outputs[1], outputs[2], "explicit auto and white produce identical PDF bytes");
+  for (const display of displays.slice(1)) {
+    assert.deepEqual(display.glyphs, displays[0]!.glyphs);
+    assert.deepEqual(display.paths.map(({strokeColor: _color, ...path}) => path), displays[0]!.paths.map(({strokeColor: _color, ...path}) => path));
+  }
 });

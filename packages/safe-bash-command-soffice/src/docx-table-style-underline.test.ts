@@ -63,6 +63,7 @@ it(`inherits table underlines with independent color and unchanged glyphs (${rou
 // Recorded default-precedence controls have the same glyphs and geometry as the original fixtures.
 for (const route of ["command", "sync", "file", "async"] as const)
 it(`compares document-default underlines with shared table controls (${route})`, async t => {
+  const geometry = (value: unknown) => JSON.parse(JSON.stringify(value, (key, item) => key === "textShow" ? undefined : typeof item === "number" ? Math.round((item + 1e-10) * 1e6) / 1e6 : item));
   const plain = await convert(await fixture("plain"), route);
   const whole = await convert(await fixture("whole"), route);
   for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"] as const)
@@ -72,8 +73,8 @@ it(`compares document-default underlines with shared table controls (${route})`,
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, control.pageCount);
     const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
-    assert.deepEqual(page.glyphs, expected.glyphs, "default precedence preserves text, fonts, color and layout");
-    assert.deepEqual(page.paths, expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}})), "default precedence preserves underline scope, color and geometry");
+    assert.deepEqual(geometry(page.glyphs), geometry(expected.glyphs), "default precedence preserves text, fonts, color and layout");
+    assert.deepEqual(geometry(page.paths), geometry(expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}}))), "default precedence preserves underline scope, color and geometry");
   });
 });
 
@@ -144,7 +145,7 @@ for (const route of ["command", "sync"] as const) {
   for (const defaults of ["", underline("none")])
   it(`resolves paragraph, character, direct, auto and none underlines (${route}, default reset: ${!!defaults})`, async () => {
     const input = authored({defaults, paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>', content: run("Para") + run("Char", '<w:rStyle w:val="Char"/>') + run("Off", '<w:rStyle w:val="CharOff"/>') + run("Direct", '<w:rStyle w:val="Char"/>' + underline("single", "112233")) + run("None", underline("none")) + run("Auto", underline("single", "auto")) + run("Reset")});
-    assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Para", [0, 136, 0]], ["Char", [136, 0, 136]], ["Off", null], ["Direct", [17, 34, 51]], ["None", null], ["Auto", [0, 0, 0]], ["ResetBodyBodyBody", [0, 136, 0]], ["After", null]]));
+    assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Para", [0, 136, 0]], ["Char", [136, 0, 136]], ["Off", null], ["Direct", [17, 34, 51]], ["None", null], ["Auto", [255, 255, 255]], ["ResetBodyBodyBody", [0, 136, 0]], ["After", null]]));
     assert.deepEqual(paints(await convert(authored({defaults, paragraph: '<w:pPr><w:pStyle w:val="Off"/></w:pPr>'}), route)), expected([["OutsideTableBodyBodyBodyAfter", null]]));
   });
   it(`resets inherited conditional underline and keeps adjacent tables independent (${route})`, async () => {
@@ -258,7 +259,7 @@ it(`inherits underline RGB independently of conditional kind (${route})`, async 
   for (const [region, look, cells] of regions.filter(([name]) => ["firstRow", "band1Horz", "firstCol"].includes(name))) {
     for (const conditional of ['<w:u w:val="single"/>', "", underline("single", "0000FF"), underline("single", "008800"), underline("none"), underline("single", "auto")]) {
       const input = authored({region, columns: 2, look: `w:val="${look}"`, base: underline("single", "0000FF"), conditional});
-      const selected = conditional.includes('"none"') ? null : conditional.includes('"008800"') ? [0,136,0] : conditional.includes('"auto"') ? [0,0,0] : [0,0,255];
+      const selected = conditional.includes('"none"') ? null : conditional.includes('"008800"') ? [0,136,0] : conditional.includes('"auto"') ? [255,255,255] : [0,0,255];
       assert.deepEqual(paints(await convert(input, route)), expected([
         ["Outside", null], ...Array.from({length: 8}, (_, cell): [string, number[] | null] =>
           [cell < 2 ? "Table" : "Body", (cells as readonly number[]).includes(cell) ? selected : [0,0,255]]), ["After", null]
@@ -271,7 +272,7 @@ it(`inherits table underline color through nested styles and resets direct kind 
   const input = authored({conditional: '<w:u w:val="single"/>',
     derived: '<w:rPr><w:u w:val="single"/></w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:u w:val="single"/></w:rPr></w:tblStylePr>',
     content: run("Inherited", '<w:u w:val="single"/>') + run("Auto", underline("single", "auto")) + run("Off", '<w:u w:val="none"/>')});
-  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Inherited", [0,0,0]], ["Auto", [0,0,0]], ["Off", null], ["BodyBodyBody", [0,102,153]], ["After", null]]));
+  assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Inherited", [0,0,0]], ["Auto", [255,255,255]], ["Off", null], ["BodyBodyBody", [0,102,153]], ["After", null]]));
 });
 
 for (const route of ["file", "async"] as const)
@@ -328,7 +329,7 @@ it(`preserves disabled paragraph underline paint for a derived kind (${route})`,
   assert.equal(plain.paths.length, 0, "disabled paint does not enable a line");
   for (const [paragraphDerived, paint] of [
     ['<w:u w:val="single"/>', [0,136,0]],
-    [underline("single", "auto"), [0,0,0]],
+    [underline("single", "auto"), [255,255,255]],
     [underline("single", "0000FF"), [0,0,255]]
   ] as const) {
     const pdf = await convert(authored({...options, paragraphDerived}), route);

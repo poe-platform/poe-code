@@ -849,7 +849,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       if (pdf && marker) {
         const value = labelUnderline && attribute(labelUnderline, "val");
         styles[0]!.underline = labelUnderline ? docxRunUnderline(value) : 0;
-        styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined)) : undefined;
+        styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined), pdf) : undefined;
         styles[0]!.underlineTab = styles[0]!.underline !== 0 && styles[0]!.underline !== 3;
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
@@ -1036,7 +1036,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             }
             if (pdf && property.localName === "u") {
               if (attribute(property, "val") !== undefined) underline = docxRunUnderline(attribute(property, "val"));
-              underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined)) : undefined;
+              underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined), pdf) : undefined;
             }
             if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
             if (outputFormat === "doc" && property.localName === "rFonts") fontFamily = docxRunFont(attribute(property, "ascii"), attribute(property, "hAnsi"));
@@ -1139,7 +1139,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const anchorUnderline = run.localName === "footnoteReference" ? noteAnchorUnderlines.footnoteReference : noteAnchorUnderlines.endnoteReference;
           if (anchorUnderline) {
             underline = docxRunUnderline(attribute(anchorUnderline, "val"));
-            underlineColor = underline ? docxRunUnderlineColor(attribute(anchorUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorUnderline, name) !== undefined)) : undefined;
+            underlineColor = underline ? docxRunUnderlineColor(attribute(anchorUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorUnderline, name) !== undefined), pdf) : undefined;
           }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
           fontFamily = customMark?.fontFamily ?? fonts?.anchorFamily(run.localName === "footnoteReference" ? "footnoteReference" : "endnoteReference") ?? fontFamily;

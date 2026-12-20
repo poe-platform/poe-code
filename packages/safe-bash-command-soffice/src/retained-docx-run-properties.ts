@@ -223,7 +223,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const kind = docxRunUnderline(value ? await small(owner.text(value)) : undefined);
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
-      const color = docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed);
+      const color = docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed, implicitPdfDefaults);
       return (!value ? 1n << 33n : kind === 0 ? 1n << 32n : 0n) | (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {

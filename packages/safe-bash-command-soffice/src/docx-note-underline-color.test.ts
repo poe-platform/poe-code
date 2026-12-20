@@ -18,7 +18,7 @@ function fixture(kind: "footnote" | "endnote", colored = true, wrapped = false) 
     "word/document.xml": `<w:document ${ns}><w:body><w:p>${run("Body", underline("0000FF") + '<w:color w:val="FF0000"/>')}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:pPr><w:pStyle w:val="Note"/></w:pPr><w:r><w:${kind}Ref/></w:r>${text}</w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${underline("FF0000")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Blue"><w:rPr>${underline("0000FF")}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Blue"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="20"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${underline("FF0000")}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Blue"><w:rPr>${underline("0000FF")}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Blue"/></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 async function convert(input: Uint8Array, route: Route, failure?: "input" | "output" | "cancel" | "storage" | "publication") {
@@ -101,7 +101,7 @@ for (const kind of ["footnote", "endnote"] as const) {
         });
         // The explicit direct <w:u w:val="single"/> on F replaces the paragraph underline item.
         const expected = index < 4 ? blue : wrapped ? glyph.unicode === "Z" ? red : blue
-          : ({A: red, B: blue, C: green, D: black, E: undefined, F: black, G: black, H: red} as const)[glyph.unicode as "A"];
+          : ({A: red, B: blue, C: green, D: {r: 1, g: 1, b: 1}, E: undefined, F: black, G: black, H: red} as const)[glyph.unicode as "A"];
         assert.equal(strokes.length, expected ? 1 : 0, `underline coverage: ${glyph.unicode}`);
         if (expected) assert.deepEqual(strokes[0]!.strokeColor, expected, `underline paint: ${glyph.unicode}`);
         assert.deepEqual(glyph.color, index < 4 || glyph.unicode === "G" ? red : black);

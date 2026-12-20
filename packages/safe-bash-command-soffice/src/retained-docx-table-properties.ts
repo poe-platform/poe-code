@@ -17,7 +17,7 @@ import { docxTableCorner, docxHorizontalBand, docxTableLook, docxVerticalBand } 
 import { docxTableParagraphProperty, docxTableParagraphRegions } from "./docx-table-paragraph-property.js";
 import { docxShading } from "./docx-shading.js";
 
-export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml, defaultCompatibilityMode = 0) {
+export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml, defaultCompatibilityMode = 0, pdf = false) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage), fonts = new IntegerTable(storage);
   const inheritedCellBorders = new IntegerTable(storage);
   const cellTopMargins = new IntegerTable(storage);
@@ -614,7 +614,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               for (const name of ["themeColor", "themeTint", "themeShade"])
                 if (paint && await styles.attribute(paint, name)) themed = true;
               // Disabled underlines still supply paint to a stronger paragraph kind.
-              const color = docxRunUnderlineColor(paint ? await value(styles, paint, "color") : undefined, themed);
+              const color = docxRunUnderlineColor(paint ? await value(styles, paint, "color") : undefined, themed, pdf);
               underlinePaint = BigInt(kind) << 25n | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
             }
             const selectedBold = docxTableParagraphProperty(regionalBolds, look, index, !!next.done, header, column, !!following.done);

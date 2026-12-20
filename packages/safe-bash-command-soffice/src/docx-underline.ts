@@ -50,8 +50,10 @@ export function docxRunUnderline(value: string | undefined): number {
   return value === "double" ? 2 : 1;
 }
 
-export function docxRunUnderlineColor(value: string | undefined, themed: boolean): string | undefined {
-  if (value === "auto" || value === undefined && !themed) return undefined;
+export function docxRunUnderlineColor(value: string | undefined, themed: boolean, pdf: boolean): string | undefined {
+  // Writer PDF keeps explicit COL_AUTO underline paint (all-FF channels).
+  if (value === "auto") return pdf ? "FFFFFF" : undefined;
+  if (value === undefined && !themed) return undefined;
   try { return docxRunColor(value, themed); }
   catch { throw new Error("Unsupported DOCX run underline color: expected six-digit RGB or auto"); }
 }

@@ -36,7 +36,7 @@ import { writeProbeOutput } from "./probe-output.js";
 import { openProbeStream, sniffMediaStream, withStagedProbeSource } from "./stream-input.js";
 import { isNetworkInput, resolveInputPath, resolvePath } from "./input-path.js";
 export { resolvePath } from "./input-path.js";
-import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, formatAudioProbe, mp3HeaderBitrate } from "./probe.js";
+import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, formatAudioProbe, mp3FormatTags, mp3HeaderBitrate } from "./probe.js";
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
@@ -419,7 +419,9 @@ function formatQualifiedAudio(probe: ProbeSourceRows, opts: FfprobeFormatOptions
 function mp3Metadata<T extends ProbeSourceRows>(probe: T, audioInput?: AudioProbeInput): T {
   if (probe.format?.format_name !== "mp3" || !audioInput || !("bytes" in audioInput) || !Array.isArray(probe.streams)) return probe;
   try {
-    const { tags, streams } = parseAudio(audioInput.bytes);
+    const audio = parseAudio(audioInput.bytes);
+    const { streams } = audio;
+    const tags = mp3FormatTags(audio, parseProbeArguments(audioInput.args).inputTarget ?? "");
     const replayGain = Object.keys(tags).some(key => ["replaygain_track_gain", "replaygain_album_gain"].includes(key.toLowerCase()));
     return { ...probe, streams: probe.streams.map(stream => ({ ...stream,
       ...(stream.codec_name === "mp3" && streams[0]?.tags ? { tags: { ...stream.tags, ...streams[0].tags } } : {}),
@@ -1271,6 +1273,8 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
         : plugin.formatName === "mp3" ? await probeMp3Source(source, { signal: context.signal, checkpoint: async () => { budget.checkCpu(); if (++checkpoints % 256 === 0) await yieldTurn(context.signal); }, onTag: async span => {
+          // Literal MP3 tags come from ID3v1; leading ID3v2 tags are source spans.
+          if (!mediaOptions.seekable && "value" in span) return;
           if (["replaygain_track_gain", "replaygain_album_gain"].includes(span.key.toLowerCase())) hasReplayGain = true;
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })

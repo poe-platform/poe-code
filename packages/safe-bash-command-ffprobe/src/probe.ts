@@ -7,7 +7,7 @@ import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { iniSection, sexagesimalRow, probeJsonSteps, prefixRow } from "./probe-text.js";
-import { parseAudio, flacFormatTags, type AudioAst } from "@poe-code/audio-ast";
+import { parseAudio, parseId3, flacFormatTags, type AudioAst } from "@poe-code/audio-ast";
 
 const codecLongNames: Record<string, string> = {
   flac: "FLAC (Free Lossless Audio Codec)",
@@ -118,6 +118,13 @@ export function probe(data: Uint8Array, args: readonly string[]): string {
   return formatAudioProbe(parseAudio(data, { maxAtomDepth: 64 }), data.length, parsed);
 }
 
+/** Buffering stdin does not make its ID3v1 trailer seekable. */
+export function mp3FormatTags(audio: Pick<AudioAst, "nodes" | "tags">, filename: string) {
+  if (!isStdin(filename) && !filename.startsWith("data:")) return audio.tags;
+  const header = audio.nodes.find(node => node.type === "ID3");
+  return header ? parseId3(header.data).tags : {};
+}
+
 export function mp3HeaderBitrate(fields: Record<string, unknown> | undefined, sampleRate: number): number | undefined {
   const vbr = fields?.vbr as { type?: string; bytes?: number } | undefined;
   if (vbr?.type === "Info") return Number(fields?.bitrate);
@@ -175,7 +182,7 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
   const startTime = startPts === undefined ? undefined
     : (startPts / (audio.format === "mp3" ? mp3TimeBase : audio.streams[0]!.sampleRate)).toFixed(6);
   const mp3Bitrate = mp3HeaderBitrate(firstFrame?.fields, audio.streams[0]!.sampleRate) ?? audio.streams[0]!.bitrate;
-  const formatTags = audio.format === "ogg" ? {} : audio.format === "flac" ? flacFormatTags(audio.nodes) : { ...audio.tags };
+  const formatTags = audio.format === "ogg" ? {} : audio.format === "flac" ? flacFormatTags(audio.nodes) : audio.format === "mp3" && !retainedTags ? mp3FormatTags(audio, parsed.filename) : { ...audio.tags };
   const brands = audio.nodes.find((node) => node.type === "ftyp")?.fields;
   if (brands)
     Object.assign(formatTags, {

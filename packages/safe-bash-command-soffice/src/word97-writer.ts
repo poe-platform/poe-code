@@ -2,7 +2,7 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped character formatting. */
+/** MS-DOC Word97: Unicode body, one CLX piece, scoped paragraph and character formatting. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240): Uint8Array {
   signal.throwIfAborted();
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
@@ -109,9 +109,56 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     bytes[511] = offsets.length;
     pages.push({bytes, end: runs[first - 1]!.end});
   }
+  const paragraphRuns: {end: number; properties: number[]}[] = [];
+  position = start;
+  for (const block of blocks) {
+    signal.throwIfAborted();
+    position += ((block.text ?? "").replaceAll("\r\n", "\n").length + 1) * 2;
+    const alignment = block.alignment === "center" ? 1 : block.alignment === "right" ? 2 : block.alignment === "both" ? 3 : 0;
+    // sprmPJc80 applies to this paragraph, including its terminating mark.
+    const properties = alignment ? [0x03, 0x24, alignment] : [];
+    const previous = paragraphRuns.at(-1);
+    if (!properties.length && previous?.properties.length === 0) previous.end = position;
+    else paragraphRuns.push({end: position, properties});
+  }
+  if (!paragraphRuns.length) paragraphRuns.push({end, properties: []});
+  const paragraphPages: {bytes: Uint8Array; end: number}[] = [];
+  for (let first = 0; first < paragraphRuns.length;) {
+    signal.throwIfAborted();
+    const bytes = new Uint8Array(512), view = new DataView(bytes.buffer);
+    const properties = new Map<string, number>(), offsets: number[] = [];
+    let propertyStart = 504; // Keep the original default PAPX at byte 500.
+    view.setUint32(0, first ? paragraphRuns[first - 1]!.end : start, true);
+    while (first + offsets.length < paragraphRuns.length) {
+      const run = paragraphRuns[first + offsets.length]!;
+      // PAPX stores Normal istd and grpprl. A leading zero selects the
+      // even-byte length form; the one-byte form counts its own size byte.
+      const property = [0, 0, ...run.properties];
+      if (!run.properties.length) property.unshift(1); // Preserve the default-only record.
+      else if (property.length % 2) property.unshift((property.length + 1) / 2);
+      else property.unshift(0, property.length / 2);
+      const key = property.join(","), existing = properties.get(key);
+      const pointer = existing ?? propertyStart - Math.ceil(property.length / 2) * 2;
+      const count = offsets.length + 1;
+      // BX.Pap is 13 bytes (one word offset and twelve reserved bytes).
+      if ((count + 1) * 4 + count * 13 > (existing === undefined ? pointer : propertyStart)) break;
+      if (existing === undefined) {
+        propertyStart = pointer;
+        properties.set(key, pointer);
+        bytes.set(property, pointer);
+      }
+      view.setUint32(count * 4, run.end, true);
+      offsets.push(pointer / 2);
+    }
+    if (!offsets.length) throw new Error("DOC paragraph properties exceed a Word97 formatting page");
+    for (const [index, pointer] of offsets.entries()) bytes[(offsets.length + 1) * 4 + index * 13] = pointer;
+    bytes[511] = offsets.length;
+    first += offsets.length;
+    paragraphPages.push({bytes, end: paragraphRuns[first - 1]!.end});
+  }
   const characterPages = pages.length;
   const chp = Math.ceil(end / 512), pap = chp + characterPages;
-  const section = (pap + 1) * 512, hasHeight = height !== 792;
+  const section = (pap + paragraphPages.length) * 512, hasHeight = height !== 792;
   const twips = Math.round(height * 20);
   if (!Number.isSafeInteger(twips) || twips <= 0 || twips > 65535) throw new Error("Invalid Word97 page height");
   const sectionProperties: number[] = [];
@@ -132,9 +179,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     signal.throwIfAborted();
     word.set(page.bytes, (chp + index) * 512);
   }
-  // One Normal-style PAPX covers the body.
-  fib.setUint32(pap * 512, start, true); fib.setUint32(pap * 512 + 4, end, true); word[pap * 512 + 511] = 1;
-  word[pap * 512 + 8] = 250; word[pap * 512 + 500] = 1;
+  for (const [index, page] of paragraphPages.entries()) {
+    signal.throwIfAborted();
+    word.set(page.bytes, (pap + index) * 512);
+  }
   // SttbfFfn: count/cbExtra followed by FFN records with null-terminated UTF-16 names.
   // Omit it for the original all-default output. Font zero remains Times New Roman.
   const names = fonts.size > 1 ? [...fonts.keys()] : [];
@@ -154,7 +202,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (characterPages - 1) * 8 + fontTable.length);
+  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length);
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -172,11 +220,11 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     word.set(sectionProperties, section + 2);
   }
   for (const [index, page] of [[12, chp], [13, pap]]) {
-    const count = index === 12 ? characterPages : 1;
+    const formatting = index === 12 ? pages : paragraphPages, count = formatting.length;
     const bte = new Uint8Array(count * 8 + 4), value = new DataView(bte.buffer);
     value.setUint32(0, start, true);
     for (let i = 0; i < count; i++) {
-      value.setUint32((i + 1) * 4, index === 12 ? pages[i]!.end : end, true);
+      value.setUint32((i + 1) * 4, formatting[i]!.end, true);
       value.setUint32((count + 1) * 4 + i * 4, page! + i, true);
     }
     pair(index!, bte);

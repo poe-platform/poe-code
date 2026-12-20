@@ -107,7 +107,7 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
     }
     if (options.stamps) { await stampRetainedPages(document, store, storage, getPage, options.stamps, signal); addedObjects = true; }
     if (options.flattenRotation) { await flattenRetainedRotations(document, store, storage, signal); addedObjects = true; }
-    if (options.generateAppearances && !options.removeAcroform) { await generateRetainedFormAppearances(document, store, storage, signal, undefined, options.replacementFont); addedObjects = true; }
+    if (options.generateAppearances) { await generateRetainedFormAppearances(document, store, storage, signal, undefined, options.replacementFont); addedObjects = true; }
     if (options.flattenAnnotations) { await flattenRetainedAnnotations(document, store, storage, options.flattenAnnotations, signal, options.onWarning); addedObjects = true; }
     if (options.externalizeInlineImages) { await externalizeRetainedInlineImages(document, store, storage, options.externalizeInlineImages, signal); addedObjects = true; }
     if (options.removeUnreferencedResources) await pruneRetainedResources(document, store, storage, signal);

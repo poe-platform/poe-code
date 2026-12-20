@@ -1,0 +1,15 @@
+--- a/libavfilter/vf_feedback.c
++++ b/libavfilter/vf_feedback.c
+@@ -246,9 +246,10 @@
+ 
+     if (!s->feed || ctx->is_disabled) {
+         if (ff_outlink_frame_wanted(ctx->outputs[0])) {
+-            ff_inlink_request_frame(ctx->inputs[0]);
+-            if (!ctx->is_disabled)
++            if (!ctx->is_disabled && av_fifo_can_read(s->fifo))
+                 ff_inlink_request_frame(ctx->inputs[1]);
++            else
++                ff_inlink_request_frame(ctx->inputs[0]);
+             return 0;
+         }
+     }

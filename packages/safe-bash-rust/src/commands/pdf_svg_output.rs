@@ -40,11 +40,15 @@ struct Writer {
     limit: usize,
     work: usize,
     next: usize,
+    memory: Option<std::sync::Arc<crate::budget::alloc::AllocationScope>>,
 }
 impl Writer {
     fn push(&mut self, s: &str) -> Option<()> {
         if s.len() > self.limit.checked_sub(self.xml.len())? {
             return None;
+        }
+        if let Some(memory) = &self.memory {
+            memory.reserve(s.len().checked_mul(2)?).ok()?;
         }
         self.xml.push_str(s);
         Some(())
@@ -53,6 +57,64 @@ impl Writer {
         let id = self.next;
         self.next += 1;
         id
+    }
+    fn pattern(
+        &mut self,
+        pattern: &super::pdf_tiling_pattern::Pattern,
+        base: [f64; 6],
+    ) -> Option<usize> {
+        let transform = super::super::concat(pattern.matrix, base);
+        let [a, b, c, d, _, _] = transform;
+        let determinant = a * d - b * c;
+        if !transform.iter().all(|v| v.is_finite()) || !determinant.is_finite() || determinant == 0.
+        {
+            return None;
+        }
+        let step = pattern.step.map(f64::abs);
+        let mut ranges = [0i64..0, 0i64..0];
+        for i in 0..2 {
+            // Include all cells intersecting one repeat period, including cells
+            // whose BBox crosses its origin or overlaps a neighboring cell.
+            let start = (-pattern.bbox[i + 2] / step[i]).floor() + 1.;
+            let end = ((step[i] - pattern.bbox[i]) / step[i]).ceil();
+            if !start.is_finite() || !end.is_finite() || start.abs() > 1e9 || end.abs() > 1e9 {
+                return None;
+            }
+            ranges[i] = start as i64..end as i64;
+        }
+        let cells = (ranges[0].end - ranges[0].start) as usize;
+        let cells = cells.checked_mul((ranges[1].end - ranges[1].start) as usize)?;
+        self.work = self.work.checked_sub(cells.checked_mul(256)?)?;
+        let id = self.id();
+        let [x0, y0, x1, y1] = pattern.bbox;
+        let bounds = contours(&[vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], self)?;
+        let clip = self.clip(&bounds, false)?;
+        self.push(&format!(
+            "<defs><g id=\"t{id}\" clip-path=\"url(#c{clip})\">"
+        ))?;
+        for paint in &pattern.fills {
+            let data = contours(&paint.paths, self)?;
+            fill(
+                self,
+                &State::default(),
+                &data,
+                &color(paint.color),
+                1.,
+                paint.even,
+            )?;
+        }
+        self.push(&format!("</g><pattern id=\"p{id}\" patternUnits=\"userSpaceOnUse\" patternContentUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" patternTransform=\"matrix({})\" overflow=\"hidden\">", number(step[0]), number(step[1]), matrix(transform)))?;
+        for y in ranges[1].clone() {
+            for x in ranges[0].clone() {
+                self.push(&format!(
+                    "<use href=\"#t{id}\" transform=\"translate({} {})\"/>",
+                    number(x as f64 * step[0]),
+                    number(y as f64 * step[1])
+                ))?;
+            }
+        }
+        self.push("</pattern></defs>")?;
+        Some(id)
     }
     fn gradient_stops(&mut self, shading: &super::pdf_shading::Shading) -> Option<()> {
         let sample_work = shading.sample_work();
@@ -145,6 +207,7 @@ struct State {
     fill: [f64; 3],
     stroke: [f64; 3],
     fill_space: usize,
+    pattern: Option<usize>,
     stroke_space: usize,
     fill_alpha: f64,
     stroke_alpha: f64,
@@ -159,6 +222,7 @@ impl Default for State {
             fill: [0.; 3],
             stroke: [0.; 3],
             fill_space: 1,
+            pattern: None,
             stroke_space: 1,
             fill_alpha: 1.,
             stroke_alpha: 1.,
@@ -166,6 +230,15 @@ impl Default for State {
             clips: vec![],
             mask: None,
             blend: BlendMode::Normal,
+        }
+    }
+}
+impl State {
+    fn fill_paint(&self) -> Option<String> {
+        if self.fill_space == 0 {
+            Some(format!("url(#p{})", self.pattern?))
+        } else {
+            Some(color(self.fill))
         }
     }
 }
@@ -246,7 +319,7 @@ fn fill(
     out: &mut Writer,
     state: &State,
     data: &str,
-    rgb: [f64; 3],
+    paint: &str,
     alpha: f64,
     even: bool,
 ) -> Option<()> {
@@ -257,13 +330,14 @@ fn fill(
         state,
         &format!(
             "<path d=\"{data}\" fill=\"{}\" fill-opacity=\"{}\" fill-rule=\"{}\"/>",
-            color(rgb),
+            paint,
             number(alpha),
             if even { "evenodd" } else { "nonzero" }
         ),
     )
 }
 struct Form {
+    pattern_base: [f64; 6],
     state: State,
     path: Path,
     stack: Vec<State>,
@@ -401,6 +475,7 @@ impl PageSource<'_> {
             limit: opt.limit,
             work: opt.limit.saturating_mul(4),
             next: 0,
+            memory: self.objects.tokens.memory.clone(),
         };
         out.push(&format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"{} {} {} {}\">",number(vx),number(vy),number(vw),number(vh)))?;
         if !opt.transparent {
@@ -426,6 +501,7 @@ impl PageSource<'_> {
         );
         let mut faces = BTreeMap::new();
         let mut backdrop = false;
+        let mut pattern_base = super::super::ID;
         self.draw_page(&page,!opt.hide_annotations,!opt.hide_text,|event,objects|{
             out.work=out.work.checked_sub(1)?;
             let (op,args,ctm)=match event{
@@ -451,7 +527,8 @@ impl PageSource<'_> {
                         if mask.luminosity {out.push(&format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",number(ox),number(oy),number(pw),number(ph),color(mask.backdrop)))?;}
                     }else if isolated.is_some(){wrappers=out.open(&state)?;out.push(&format!("<g opacity=\"{}\" style=\"isolation:{}\">",number(state.fill_alpha),if isolated==Some(true){"isolate"}else{"auto"}))?;}
                     out.work=out.work.checked_sub(state.clips.len()+state.style.dash.len())?;
-                    forms.push(Form{state:state.clone(),path:std::mem::take(&mut path),stack:std::mem::take(&mut stack),pending:pending.take(),text:text_clip.take(),wrappers,group:isolated.is_some(),mask:id,nonisolated:isolated==Some(false)});
+                    forms.push(Form{pattern_base,state:state.clone(),path:std::mem::take(&mut path),stack:std::mem::take(&mut stack),pending:pending.take(),text:text_clip.take(),wrappers,group:isolated.is_some(),mask:id,nonisolated:isolated==Some(false)});
+                    pattern_base=ctm;
                     if isolated.is_some()||id.is_some(){state.fill_alpha=1.;state.stroke_alpha=1.;state.blend=BlendMode::Normal;state.mask=None;state.clips.clear();}
                     if let Some([x0,y0,x1,y1])=bounds {let p=|x,y|[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
                     let bounds=contours(&[vec![p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)]],&mut out)?;state.clips.push(out.clip(&bounds,false)?);}return Some(());
@@ -460,12 +537,13 @@ impl PageSource<'_> {
                     if pending.is_some()||text_clip.is_some(){return None;}
                     let form=forms.pop()?;
                     if form.mask.is_some(){out.push("</g></mask></defs>")?;}else if form.group{out.push("</g>")?;}
-                    state=form.state;path=form.path;stack=form.stack;pending=form.pending;text_clip=form.text;
+                    pattern_base=form.pattern_base;state=form.state;path=form.path;stack=form.stack;pending=form.pending;text_clip=form.text;
                     if let Some(id)=form.mask{state.mask=Some(id);}else {out.close(form.wrappers)?;}
                     return Some(());
                 }
                 Draw::Image(stream,ctm,colors)=>{
                     let mut image=Image::read(objects,stream,ctm,opt.limit,super::super::ImageRead::Raster,colors)??;
+                    if image.stencil && state.fill_space==0{return None;}
                     if image.stencil {let rgb=state.fill.map(|v|(v.clamp(0.,1.)*255.).round()as u8);for p in &mut image.pixels{*p=[rgb[0],rgb[1],rgb[2],255-p[0]];}}
                     if let Some(id)=image.mask{
                         let mask=Image::read(objects,ImageStream::Object(id),ctm,opt.limit,super::super::ImageRead::Raster,colors)??;
@@ -480,14 +558,20 @@ impl PageSource<'_> {
                 }
                 Draw::Glyph{code,family,program,matrix:tm,ctm,mode,..}=>{
                     if mode==3 || opt.hide_text || matches!(program, super::super::pdf_text_layout::Program::Type3(_)){return Some(());}
+                    if state.fill_space==0 && matches!(mode,0|2|4|6){return None;}
                     let outline=pdf_glyph::outline(&mut faces,family,program,code,objects,&mut out.work,|x,y|[x*tm[0]+y*tm[2]+tm[4],x*tm[1]+y*tm[3]+tm[5]])?;
                     let data=contours(&outline,&mut out)?;
                     if mode>=4{let text=text_clip.get_or_insert_with(String::new);if data.len()>out.limit.checked_sub(text.len())?{return None;}text.push_str(&data);}
-                    if matches!(mode,0|2|4|6){fill(&mut out,&state,&data,state.fill,state.fill_alpha,false)?;}
-                    if matches!(mode,1|2|5|6){let stroke=super::pdf_text_stroke::outline(&outline,&state.style,[ctm[0],ctm[1],ctm[2],ctm[3]],&mut out.work)?;let data=contours(&stroke,&mut out)?;fill(&mut out,&state,&data,state.stroke,state.stroke_alpha,false)?;}
+                    if matches!(mode,0|2|4|6){fill(&mut out,&state,&data,&state.fill_paint()?,state.fill_alpha,false)?;}
+                    if matches!(mode,1|2|5|6){let stroke=super::pdf_text_stroke::outline(&outline,&state.style,[ctm[0],ctm[1],ctm[2],ctm[3]],&mut out.work)?;let data=contours(&stroke,&mut out)?;fill(&mut out,&state,&data,&color(state.stroke),state.stroke_alpha,false)?;}
                     return Some(());
                 }
-                Draw::Pattern(..)=>return None,
+                Draw::Pattern(id,stroke)=>{
+                    if stroke || state.fill_space!=0{return None;}
+                    let pattern=super::pdf_tiling_pattern::Pattern::read(objects,id?,None,pattern_base)?;
+                    state.pattern=Some(out.pattern(&pattern,pattern_base)?);
+                    return Some(());
+                }
                 Draw::Shading(value,ctm)=>{
                     let shading=super::pdf_shading::Shading::read(objects,&value)?;
                     let[a,b,c,d,e,f]=ctm;let det=a*d-b*c;
@@ -520,9 +604,10 @@ impl PageSource<'_> {
                 b"Q"=>{if let Some(v)=stack.pop(){state=v;}}
                 b"BT"=>{if text_clip.is_some(){return None;}}
                 b"ET"=>{if let Some(data)=text_clip.take(){state.clips.push(out.clip(&data,false)?);}}
-                b"cs"|b"CS"=>{let space=match args.first()?.word()?{b"/DeviceGray"=>1,b"/DeviceRGB"=>3,b"/DeviceCMYK"=>4,_=>return None};let color=if space==4{device_cmyk([0.,0.,0.,1.])}else{[0.;3]};if op==b"cs"{state.fill_space=space;state.fill=color;}else{state.stroke_space=space;state.stroke=color;}}
+                b"cs"|b"CS"=>{let space=match args.first()?.word()?{b"/DeviceGray"=>1,b"/DeviceRGB"=>3,b"/DeviceCMYK"=>4,b"/Pattern" if op==b"cs"=>0,_=>return None};let color=if space==4{device_cmyk([0.,0.,0.,1.])}else{[0.;3]};if op==b"cs"{state.fill_space=space;state.fill=color;state.pattern=None;}else{state.stroke_space=space;state.stroke=color;}}
                 b"rg"|b"RG"|b"g"|b"G"|b"k"|b"K"|b"sc"|b"SC"|b"scn"|b"SCN"=>{
                     let lower=op[0].is_ascii_lowercase();let space=match op{b"g"|b"G"=>1,b"rg"|b"RG"=>3,b"k"|b"K"=>4,_=>if lower{state.fill_space}else{state.stroke_space}};
+                    if space==0 {if op!=b"scn" || args.len()!=1 || !args[0].word()?.starts_with(b"/"){return None;}state.pattern=None;return Some(());}
                     let rgb=match space{4=>device_cmyk([n(0)?,n(1)?,n(2)?,n(3)?]),3=>[n(0)?,n(1)?,n(2)?],_=>[n(0)?;3]};if lower{state.fill=rgb;state.fill_space=space;}else{state.stroke=rgb;state.stroke_space=space;}
                 }
                 b"w"=>state.style.width=n(0)?,b"J"=>state.style.cap=n(0)?as i32,b"j"=>state.style.join=n(0)?as i32,b"M"=>state.style.miter=n(0)?,b"d"=>state.style.set_dash(args,&mut out.work)?,
@@ -533,9 +618,9 @@ impl PageSource<'_> {
                 b"W"|b"W*"=>pending=Some(op==b"W*"),
                 b"n"|b"f"|b"F"|b"f*"|b"B"|b"B*"|b"b"|b"b*"|b"S"|b"s"=>{
                     if matches!(op,b"s"|b"b"|b"b*")&&!path.contours.is_empty(){path.close()?;}
-                    if !matches!(op,b"n"|b"S"|b"s"){fill(&mut out,&state,&path.data,state.fill,state.fill_alpha,op.ends_with(b"*"))?;}
+                    if !matches!(op,b"n"|b"S"|b"s"){fill(&mut out,&state,&path.data,&state.fill_paint()?,state.fill_alpha,op.ends_with(b"*"))?;}
                     if matches!(op,b"S"|b"s"|b"B"|b"B*"|b"b"|b"b*"){
-                        let stroke=state.style.outlines(&path.contours,[ctm[0],ctm[1],ctm[2],ctm[3]],false,&mut out.work)?;let data=contours(&stroke,&mut out)?;fill(&mut out,&state,&data,state.stroke,state.stroke_alpha,false)?;
+                        let stroke=state.style.outlines(&path.contours,[ctm[0],ctm[1],ctm[2],ctm[3]],false,&mut out.work)?;let data=contours(&stroke,&mut out)?;fill(&mut out,&state,&data,&color(state.stroke),state.stroke_alpha,false)?;
                     }
                     if let Some(even)=pending.take(){state.clips.push(out.clip(&path.data,even)?);}
                     path=Path::default();

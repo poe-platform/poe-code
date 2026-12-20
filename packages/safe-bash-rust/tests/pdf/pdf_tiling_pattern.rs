@@ -202,7 +202,7 @@ fn unsupported_invalid_and_dense_patterns_preserve_input_and_destination() {
         ),
         (SETTINGS.into(), "1 0 0 rg /Missing Do", CONTENT),
         (SETTINGS.into(), "BT /F 10 Tf (x) Tj ET", CONTENT),
-        (SETTINGS.into(), "0 0 m 10 10 l S", CONTENT),
+        (SETTINGS.into(), "/Missing sh", CONTENT),
         (SETTINGS.into(), "q 1 0 0 rg 0 0 10 10 re f", CONTENT),
         (SETTINGS.into(), "Q", CONTENT),
         (SETTINGS.into(), "0 0 10 10 re", CONTENT),

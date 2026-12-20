@@ -1,19 +1,19 @@
-//! Bounded colored and uncolored tiling cells with filled paths.
+//! Bounded colored and uncolored tiling cells with path painting.
 use super::super::{ID, Matrix, ObjectId, Objects, Value, concat};
 use super::{Bitmap, Point};
 use crate::commands::archive::pdf_reader::Cursor;
 
-struct Fill {
-    paths: Vec<Vec<Point>>,
-    color: [f64; 3],
-    even: bool,
+pub(super) struct Fill {
+    pub(super) paths: Vec<Vec<Point>>,
+    pub(super) color: [f64; 3],
+    pub(super) even: bool,
 }
 
 pub(super) struct Pattern {
-    bbox: [f64; 4],
-    step: [f64; 2],
-    matrix: Matrix,
-    fills: Vec<Fill>,
+    pub(super) bbox: [f64; 4],
+    pub(super) step: [f64; 2],
+    pub(super) matrix: Matrix,
+    pub(super) fills: Vec<Fill>,
 }
 
 fn point([a, b, c, d, e, f]: Matrix, [x, y]: Point) -> Point {
@@ -74,6 +74,8 @@ impl Pattern {
         let mut paths = Vec::new();
         let mut fills = Vec::new();
         let (mut ctm, mut color) = (ID, inherited.unwrap_or([0.; 3]));
+        let mut stroke = inherited.unwrap_or([0.; 3]);
+        let mut style = super::pdf_stroke::Stroke::default();
         let mut stack = Vec::new();
         loop {
             cursor.skip();
@@ -90,15 +92,18 @@ impl Pattern {
             }
             let op = value.word()?;
             let count = match op {
-                b"q" | b"Q" | b"f" | b"F" | b"f*" | b"n" | b"h" => 0,
+                b"q" | b"Q" | b"f" | b"F" | b"f*" | b"n" | b"h" | b"S" | b"s" | b"B" | b"B*"
+                | b"b" | b"b*" => 0,
                 b"m" | b"l" => 2,
-                b"g" => 1,
-                b"rg" => 3,
-                b"k" | b"re" | b"v" | b"y" => 4,
+                b"g" | b"G" | b"w" | b"J" | b"j" | b"M" => 1,
+                b"rg" | b"RG" => 3,
+                b"k" | b"K" | b"re" | b"v" | b"y" => 4,
                 b"cm" | b"c" => 6,
                 _ => return None,
             };
-            if args.len() != count || inherited.is_some() && matches!(op, b"g" | b"rg" | b"k") {
+            if args.len() != count
+                || inherited.is_some() && matches!(op, b"g" | b"rg" | b"k" | b"G" | b"RG" | b"K")
+            {
                 return None;
             }
             match op {
@@ -106,27 +111,36 @@ impl Pattern {
                     if stack.len() == 256 {
                         return None;
                     }
-                    stack.push((ctm, color));
+                    stack.push((ctm, color, stroke, style.clone()));
                 }
-                b"Q" => (ctm, color) = stack.pop()?,
+                b"Q" => (ctm, color, stroke, style) = stack.pop()?,
                 b"cm" => {
                     ctm = concat(args[..].try_into().ok()?, ctm);
                     if !ctm.iter().all(|v| v.is_finite()) {
                         return None;
                     }
                 }
+                b"G" => stroke = [args[0]; 3],
+                b"RG" => stroke = args[..].try_into().ok()?,
+                b"K" => stroke = super::device_cmyk(args[..].try_into().ok()?),
+                b"w" => style.width = args[0],
+                b"J" => style.cap = args[0] as i32,
+                b"j" => style.join = args[0] as i32,
+                b"M" => style.miter = args[0],
                 b"g" => color = [args[0]; 3],
                 b"rg" => color = args[..].try_into().ok()?,
                 b"k" => color = super::device_cmyk(args[..].try_into().ok()?),
                 b"re" => {
                     let (x, y, w, h) = (args[0], args[1], args[2], args[3]);
-                    objects.tokens.reserve(256)?;
+                    objects.tokens.reserve(320)?;
                     let rect =
                         [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(|p| point(ctm, p));
                     if !rect.iter().flatten().all(|v| v.is_finite()) {
                         return None;
                     }
-                    paths.push(rect.to_vec());
+                    let mut path = rect.to_vec();
+                    path.push(rect[0]);
+                    paths.push(path);
                 }
                 b"m" | b"l" => {
                     objects.tokens.reserve(64)?;
@@ -195,12 +209,63 @@ impl Pattern {
                 }
                 b"n" => paths.clear(),
                 _ => {
-                    objects.tokens.reserve(std::mem::size_of::<Fill>() * 2)?;
-                    fills.push(Fill {
-                        paths: std::mem::take(&mut paths),
-                        color,
-                        even: op == b"f*",
-                    });
+                    if matches!(op, b"s" | b"b" | b"b*")
+                        && let Some(path) = paths.last_mut()
+                    {
+                        objects.tokens.reserve(64)?;
+                        path.push(*path.first()?);
+                    }
+                    let outline = if matches!(op, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*") {
+                        // Device hairlines have no fixed vector-space width.
+                        if style.width <= 0. {
+                            return None;
+                        }
+                        // Stroke tessellation allocates at most one contour per
+                        // work item. Admit scratch before constructing it.
+                        let memory = objects.tokens.memory.clone();
+                        let initial = memory.as_ref().map_or(objects.tokens.remaining, |m| {
+                            objects.tokens.remaining.min(m.remaining_bytes() / 512)
+                        });
+                        let mut work = initial;
+                        let scratch = initial.checked_mul(128)?;
+                        let _scratch = memory
+                            .as_ref()
+                            .map(|m| m.reserve_temporary(scratch))
+                            .transpose()
+                            .ok()?;
+                        let output = style.outlines(
+                            &paths,
+                            [ctm[0], ctm[1], ctm[2], ctm[3]],
+                            false,
+                            &mut work,
+                        )?;
+                        objects.tokens.consume(initial - work)?;
+                        let points = output
+                            .iter()
+                            .try_fold(0usize, |n, path| n.checked_add(path.len()))?;
+                        objects.tokens.reserve(points.checked_mul(64)?)?;
+                        Some(output)
+                    } else {
+                        None
+                    };
+                    if !matches!(op, b"S" | b"s") {
+                        objects.tokens.reserve(std::mem::size_of::<Fill>() * 2)?;
+                        fills.push(Fill {
+                            paths: std::mem::take(&mut paths),
+                            color,
+                            even: op.ends_with(b"*"),
+                        });
+                    } else {
+                        paths.clear();
+                    }
+                    if let Some(paths) = outline {
+                        objects.tokens.reserve(std::mem::size_of::<Fill>() * 2)?;
+                        fills.push(Fill {
+                            paths,
+                            color: stroke,
+                            even: false,
+                        });
+                    }
                 }
             }
             args.clear();

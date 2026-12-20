@@ -1728,7 +1728,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
                   format: { ...probe.format, format_name: `${name}_pipe`, format_long_name: `piped ${name} sequence` } };
               }
               if (readIntervals && stream?.codec_name?.startsWith("pcm_") && stream.bits_per_sample && stream.channels &&
-                  (["aiff", "au", "sln"].includes(plugin.id) || plugin.formatName === stream.codec_name.slice(4))) {
+                  (["aiff", "au", "sln", "ircam", "nistsphere"].includes(plugin.id) || plugin.formatName === stream.codec_name.slice(4))) {
                 intervalPcm = { sampleRate: Number(stream.sample_rate), blockAlign: stream.channels * stream.bits_per_sample / 8 };
               }
               probeResult = exportPathMetadata && plugin.id === "image2" && !isStdin(inputTarget)

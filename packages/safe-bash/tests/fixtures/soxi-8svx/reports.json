@@ -1,0 +1,154 @@
+[
+  {
+    "args": [
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "\nInput File     : '8svx-1-32.8svx'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 8-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 132\nBit Rate       : 264k\nSample Encoding: 8-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "8svx\n"
+  },
+  {
+    "args": [
+      "-r",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-D",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "0.004000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "8\n"
+  },
+  {
+    "args": [
+      "-B",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "264k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "8svx-1-32.8svx"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "\nInput File     : '8svx-1-128.8svx'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 8-bit\nDuration       : 00:00:00.02 = 128 samples ~ 1.2 CDDA sectors\nFile Size      : 228\nBit Rate       : 114k\nSample Encoding: 8-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "8svx\n"
+  },
+  {
+    "args": [
+      "-r",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "128\n"
+  },
+  {
+    "args": [
+      "-D",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "0.016000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "00:00:00.02\n"
+  },
+  {
+    "args": [
+      "-b",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "8\n"
+  },
+  {
+    "args": [
+      "-B",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "114k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "8svx-1-128.8svx"
+    ],
+    "stdout": ""
+  }
+]

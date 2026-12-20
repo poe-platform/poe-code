@@ -7,12 +7,13 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import measurements from "./fixtures/docx-story-bidi-origin/metrics.json" with {type: "json"};
+import alignment from "./fixtures/docx-story-bidi-alignment/metrics.json" with {type: "json"};
 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-bidi-origin/${name}.docx`, import.meta.url)));
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 // Recorded actual Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0 (LibreOfficeDev 24.8.8.0.0).
-// RTL paragraph residuals are unchanged controls, not parity claims.
+// RTL stories retain the independent paint residual after integer alignment.
 for (const route of ["command", "sync"] as const)
 for (const sample of measurements)
 test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
@@ -34,6 +35,12 @@ test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
     const actual = page.evaluateDisplayList().glyphs.map(g => ({char: g.unicode,
       font: g.fontName.split("+").at(-1)!.replaceAll("-", ""), size: g.fontSize, x: g.matrix[4], y: g.baselineY}));
     const expected = sample.before.glyphs.map(g => ({...g}));
+    if (sample.host !== "body" && sample.direction === "rtl") {
+      const measured = alignment.find(value => value.host === sample.host && value.script === sample.script && value.size === sample.size)!;
+      const target = expected.find(g => g.char === (sample.script === "latin" ? "A" : "א"))!;
+      target.x = measured.layoutX;
+      assert.ok(Math.abs(target.x - measured.referenceX - measured.paintResidual) < 0.000001);
+    }
     if (sample.host !== "body" && sample.direction === "ltr" && sample.script === "hebrew") {
       const target = expected.find(g => g.char === "א")!, reference = sample.reference.glyphs.find(g => g.char === "א")!;
       assert.equal(reference.x, sample.size === 9 ? 90.2 : 90.25);

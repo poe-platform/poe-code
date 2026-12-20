@@ -44,7 +44,11 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
     const natural = ascent + descent, advance = docxLineAdvance(natural, paragraph.lineSpacing);
     if (paragraph.lineSpacing?.rule === "exact") ascent = Math.trunc(advance * 20 * 4 / 5) / 20;
     else if (paragraph.lineSpacing?.rule === "atLeast") ascent += advance - natural;
-    const shift = (width - shaped.width) * (paragraph.alignment === "right" ? 1 : paragraph.alignment === "center" ? 0.5 : 0);
+    // Writer's inclusive line interval moves integer-twip glue. Keep the
+    // shaped advance intact for fitting and painting, including overwide runs.
+    const shift = paragraph.alignment === "right"
+      ? Math.max(0, Math.round(width * 20) + 1 - Math.round(shaped.width * 20)) / 20
+      : paragraph.alignment === "center" ? (width - shaped.width) / 2 : 0;
     for (const glyph of shaped.glyphs) glyph.x += shift;
     for (const border of shaped.borders) {border.left += shift; border.right += shift;}
     used += advance;

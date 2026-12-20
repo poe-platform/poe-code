@@ -10,7 +10,7 @@ import measurements from "./fixtures/docx-story-origin/metrics.json" with {type:
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. All 26 controls are retained:
 // 24 are exact after glyph-width, alignment and footer-height corrections;
-// RTL retains its separate residuals. No native reference commands.
+// RTL retains its separate paint residual. No native reference commands.
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-origin/${name}.docx`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)
@@ -35,9 +35,13 @@ it(`paints the LTR page-story origin: ${sample.name} (${route})`, async () => {
     const page = pdf.getPage(0);
     assert.equal(page.width, 612); assert.equal(page.height, 792);
     const glyphs = [...page.evaluateDisplayList().glyphs].sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]);
-    const expected = (sample.exact ? sample.reference : sample.own.map(g => {
+    const expected = (sample.exact ? sample.reference : sample.own.map((g, i) => {
       const story = sample.story === "header" ? Number(g[4]) < 70 : Number(g[4]) > 700;
-      return [g[0], g[1], g[2], Number(g[3]) + (story && sample.mode !== "rtl" ? 0.1 : 0), g[4]];
+      // RTL A at 11pt now consumes integer layout glue; the omitted
+      // directional paint term still leaves it +0.1pt from recorded WASM.
+      const x = story && sample.mode === "rtl" ? Number(sample.reference[i]![3]) + 0.1
+        : Number(g[3]) + (story ? 0.1 : 0);
+      return [g[0], g[1], g[2], x, g[4]];
     })).sort((a, b) => Number(a[4]) - Number(b[4]) || Number(a[3]) - Number(b[3]));
     assert.equal(glyphs.length, expected.length);
     for (const [index, e] of expected.entries()) {

@@ -53,6 +53,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const font = await retainOdtFonts(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const underlineColors = await retainOdtColors(index, definitions, storage, signal, "text-underline-color");
+  const overlineColors = await retainOdtColors(index, definitions, storage, signal, "text-overline-color");
   const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
@@ -727,6 +728,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const insertion = !!await insertions.get(BigInt(at));
         const runUnderline = underlineWords && (underline === true || underline === 1) ? 3 : underline || insertion;
         const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
+        const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         if (combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -780,6 +782,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
+          if (overlineColor && overlineColor <= 0x1000000n) {
+            const payload = new TextEncoder().encode(JSON.stringify({
+              overlineColor: (Number(overlineColor) - 1).toString(16).padStart(6, "0"),
+              shading: background && background <= 0x1000000n ? (Number(background) - 1).toString(16).padStart(6, "0") : undefined
+            }));
+            const position = storage.allocate(payload.length);
+            await storage.write(position, payload);
+            view.setFloat64(48, position); view.setFloat64(56, payload.length);
+            bytes[88]! &= ~2;
+            bytes[118]! |= 2;
+          }
           const position = storage.allocate(120); await storage.write(position, bytes);
           await formats.add({position, size: 120});
         }

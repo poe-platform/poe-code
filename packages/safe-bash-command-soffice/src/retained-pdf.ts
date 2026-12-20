@@ -2305,7 +2305,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (active.overline) {
           const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
           const lineY = y + rise + overline.offset;
-          await pdf.append(`ET\nq\n${paint} RG\n${overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+          const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+          await pdf.append(`ET\nq\n${color} RG\n${overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const isolated = await isolatedUnderline(active);
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {

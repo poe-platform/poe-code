@@ -13705,6 +13705,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 let firstTimestamp: bigint | undefined;
                 const startNumber = input?.startNumber ?? 0;
                 const startNumberRange = input?.startNumberRange ?? 5;
+                // Only independent numbered frames can stop at this output's demand.
+                // Probe the first image even for zero output frames to retain stream validation.
+                const decodeFrames = imageDemuxer && !planeInput && !pipeBytes && !globPaths && !literalImage &&
+                  input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
+                  videoCodec !== "copy" && maps.length <= 1 && maps.every(map => ["0", "0:v", "0:v:0", "0:0"].includes(map)) &&
+                  parseFilterChain(vfFilters.join(",")).every(filter => ["null", "showinfo"].includes(filter.split("=", 1)[0]!)) &&
+                  filterComplex === undefined && outputFps === undefined &&
+                  outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
+                  input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
+                  input.endSeconds === undefined && input.durationSeconds === undefined && input.tsFromFile === undefined &&
+                  !input.streamLoop && !input.imageLoop && !input.timestampOffset &&
+                  input.timestampScales.length === 0 && encoderTimeBaseOptions.length === 0 &&
+                  frameLimits.every(([specifier]) => specifier === "v" || specifier === "") &&
+                  videoSyncOptions.every(([specifier]) => ["", "v", "v:0", "0"].includes(specifier)) &&
+                  ["passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
+                  ? Math.max(1, maxVideoFrames ?? Infinity) : Infinity;
                 for (let idx = globPaths ? 0 : startNumber; pipeBytes ? pipeOffset < pipeBytes.length : !globPaths || idx < globPaths.length; idx++) {
                   budget.checkCpu();
                   context.signal.throwIfAborted();
@@ -13819,7 +13835,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       keyframe: true
                     });
                   }
-                  if (literalImage && !globPaths) break;
+                  if (frames.length >= decodeFrames || literalImage && !globPaths) break;
                 }
                 if (frames.length === 0) {
                   if (globPaths) {

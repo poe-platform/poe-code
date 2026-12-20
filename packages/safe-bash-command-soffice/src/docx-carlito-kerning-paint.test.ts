@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 // Recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8 WASM.
 // Wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Origins are top-down points;
@@ -27,8 +29,9 @@ const reference = [
   {"family": "Arial", "mode": "italic", "text": "AVATAR WA To", "font": "LiberationSans-Italic", "y": 94.549988, "x": [72.099998, 86.788002, 101.476006, 115.708008, 128.596008, 144.580002, 161.908005, 168.556, 190.779999, 205.899994, 212.547989, 225.003983]}
 ];
 
+for (const route of ["sync", "command"] as const)
 for (const sample of reference)
-it(`matches recorded synchronous ${sample.family} ${sample.mode} body paint`, () => {
+it(`matches recorded ${route} ${sample.family} ${sample.mode} body paint`, async () => {
   const properties = `<w:rFonts w:ascii="${sample.family}" w:hAnsi="${sample.family}"/><w:sz w:val="48"/>`
     + (sample.mode === "enabled" ? '<w:kern w:val="2"/>' : sample.mode === "disabled" ? '<w:kern w:val="0"/>'
       : sample.mode === "bold" ? "<w:b/>" : sample.mode === "italic" ? "<w:i/>" : "");
@@ -38,11 +41,32 @@ it(`matches recorded synchronous ${sample.family} ${sample.mode} body paint`, ()
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs}</w:p><w:sectPr/></w:body></w:document>`)
   });
   const original = input.slice(), files = new Map([["/input.docx", input]]);
-  const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"], files);
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(files.get("/input.docx"), original);
-  assert.deepEqual([...files.keys()], ["/input.docx", "/output/input.pdf"]);
-  const pdf = PdfDocument.load(files.get("/output/input.pdf")!);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  let output: Uint8Array;
+  if (route === "sync") {
+    const result = runSofficeCliSync(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.docx"), original);
+    assert.deepEqual([...files.keys()], ["/input.docx", "/output/input.pdf"]);
+    output = files.get("/output/input.pdf")!;
+  } else {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/input.docx", input);
+      let stderr = "";
+      const result = await createSofficeCommand().execute({
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: {async write() {}},
+        stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+      assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["input.pdf"]);
+      output = await readFuseFile(fs, "/output/input.pdf");
+    } finally {await fs.destroy();}
+  }
+  const pdf = PdfDocument.load(output);
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
   assert.equal(page.width, 612);

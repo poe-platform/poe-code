@@ -1,9 +1,10 @@
 export function parseOptionalFields(value: string): "auto" | "always" | "never" {
   const mode = value.toLowerCase();
   if (mode === "auto" || mode === "always" || mode === "never") return mode;
-  if (value === "1") return "always";
-  if (value === "0") return "never";
-  if (value === "-1") return "auto";
+  const number = value.trim() === "" ? NaN : Number(value);
+  if (number === 1) return "always";
+  if (number === 0) return "never";
+  if (number === -1) return "auto";
   throw new Error(`Expected number for show_optional_fields but found: ${value}`);
 }
 

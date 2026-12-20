@@ -7,7 +7,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string, complexThemeLanguage?: string, pdf = false): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; noteLabels: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string, complexThemeLanguage?: string, pdf = false): Promise<{defaultAsianFontFamily(): Promise<string | undefined>; defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; noteLabels: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   if (!pdf) for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
@@ -56,7 +56,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   let implicitFamily: DocxFontFamily = "Carlito", implicitFont: Font | undefined;
   // Direct and inherited slots can belong to different XML parts.
   type Western = {ascii?: {owner: OfficeXml; element: OfficeElement}; hAnsi?: {owner: OfficeXml; element: OfficeElement}};
-  type Properties = {western?: Western; asian?: {position: number; size: number}; complex?: {position: number; size: number}; language?: string};
+  type Properties = {western?: Western; asian?: {position: number; size: number}; complex?: {position: number; size: number}; language?: string; asianLanguage?: string; asianTheme?: string};
   const westernFont = async (selection: Western | undefined, asciiOnly = false): Promise<Font | undefined> => {
     const ascii = selection?.ascii ? docxThemeFont(await value(selection.ascii.owner, selection.ascii.element, "asciiTheme"), await value(selection.ascii.owner, selection.ascii.element, "ascii"), themeFonts) : undefined;
     const hAnsi = asciiOnly && ascii !== undefined || !selection?.hAnsi ? undefined : docxThemeFont(await value(selection.hAnsi.owner, selection.hAnsi.element, "hAnsiTheme"), await value(selection.hAnsi.owner, selection.hAnsi.element, "hAnsi"), themeFonts);
@@ -76,6 +76,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
             (result.western ??= {})[name] = {owner, element: font};
         }
         const asianTheme = await value(owner, font, "eastAsiaTheme");
+        if (asianTheme !== undefined) result.asianTheme = asianTheme;
         const asian = (asianTheme === "majorEastAsia" || asianTheme === "minorEastAsia" ? asianThemeFonts[asianTheme] : undefined) || await value(owner, font, "eastAsia");
         if (asian !== undefined) result.asian = await key(asian);
         const complexTheme = await value(owner, font, "cstheme");
@@ -83,6 +84,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         if (complex !== undefined) result.complex = await key(complex);
       }
       for await (const language of owner.elements(property.open + 1, property.end, ["lang"], true)) {
+        const asian = await value(owner, language, "eastAsia");
+        if (asian !== undefined) result.asianLanguage = asian;
         const complex = await value(owner, language, "bidi");
         if (complex !== undefined) result.language = complex;
       }
@@ -264,6 +267,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   return {inheritedFamilies, noteLabels, runs: fonts, runsCs, runsAsian, paragraphStyles, markers,
     // Editable export needs the authored default even without notes. Resolve it
     // on demand so unused defaults do not affect other conversion paths.
+    async defaultAsianFontFamily() {
+      const resolved = {...defaults, ...await inherit(paragraphStyle)};
+      if (resolved.asian) return new TextDecoder().decode(await storage.read(resolved.asian.position, resolved.asian.size));
+      // The qualified English Word import default has an independent Asian
+      // slot. Keep it as family metadata, below authored/style/theme choices.
+      return resolved.asianTheme === undefined && resolved.asianLanguage?.toLowerCase() === "en-us" ? "Noto Serif CJK SC" : undefined;
+    },
     async defaultFontFamily() {
       const selection = (await inherit(paragraphStyle)).western ?? defaults.western;
       const font = await westernFont(selection);

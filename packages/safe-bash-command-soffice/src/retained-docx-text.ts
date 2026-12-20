@@ -389,7 +389,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
-  let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
+  let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, defaultAsianFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
@@ -2605,7 +2605,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, pdf, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage, pdf);
-            if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
+            if (documentBlocks.preserveTextCase) {
+              defaultSourceFontFamily = await fonts?.defaultFontFamily();
+              defaultAsianFontFamily = await fonts?.defaultAsianFontFamily();
+            }
           }
           if (html) {
             outlineLevels ??= await retainDocxOutline(xml, owner, storage, context);
@@ -2630,7 +2633,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (documentBlocks.preserveTextCase) documentBlocks.characterStyleDefinitions = runProperties?.characterStyleDefinitions;
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
-      documentBlocks.defaultFont = {size, sourceFontFamily: defaultSourceFontFamily, fontFamily: docxFontFamilies[family - 1], bold: !!(font & 2n), italic: !!(font & 4n)};
+      documentBlocks.defaultFont = {size, fontFamilyAsian: defaultAsianFontFamily, sourceFontFamily: defaultSourceFontFamily, fontFamily: docxFontFamilies[family - 1], bold: !!(font & 2n), italic: !!(font & 4n)};
       noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
     }
     const heading = async (block: OfficeElement) => {

@@ -1052,7 +1052,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="${escape(document.defaultFont?.sourceFontFamily ?? "Liberation Sans")}" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties${document.defaultFont?.fontFamilyAsian ? ` style:font-family-asian="${escape(document.defaultFont.fontFamilyAsian)}"` : ""} fo:font-family="${escape(document.defaultFont?.sourceFontFamily ?? "Liberation Sans")}" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
     for (const preset of pictureDashes) {
       signal.throwIfAborted();
       const [length, dots, distance] = docxPictureDashes[preset];

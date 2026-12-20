@@ -105,7 +105,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   tabOverMargin?: boolean;
   addParaTableSpacing?: boolean;
   defaultTabStop?: number;
-  defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "sourceFontFamily" | "bold" | "italic">;
+  defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "sourceFontFamily" | "bold" | "italic"> & {fontFamilyAsian?: string | undefined};
   addParagraphSpacing = false;
   preserveTextCase = false;
   preserveHiddenText = false;

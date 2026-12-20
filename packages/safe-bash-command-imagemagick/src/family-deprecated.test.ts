@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
         { options: ["-family", "Arial", "+family"], argument: 4 },
         { options: ["(", "-family", "Arial", "+family", ")"], argument: 5 },
         { options: ["-family", "Arial"], argument: 0 },
-        { options: ["-family", "Arial", "-weight", "Bold", "+weight", "-style", "Italic", "+style"], argument: 0 },
+        { options: ["-family", "Arial", "-weight", "Bold", "+font", "-style", "Italic", "+style"], argument: 0 },
     ])(`retained=${retained}: handles $options before publishing output`, async ({ options, argument }) => {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n1 1\n255\n"), 32, 64, 128]);
         const original = new TextEncoder().encode("KEEP");

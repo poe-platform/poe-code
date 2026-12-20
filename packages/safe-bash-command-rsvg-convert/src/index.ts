@@ -38,6 +38,8 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
         const lengths = { "-w": "width", "--width": "width", "-h": "height", "--height": "height", "--page-width": "pageWidth", "--page-height": "pageHeight", "--left": "left", "--top": "top", "-b": "backgroundColor", "--background-color": "backgroundColor" } as const;
         const strings = { "-i": "exportId", "--export-id": "exportId", "-l": "acceptLanguage", "--accept-language": "acceptLanguage" } as const;
         const numbers = { "-d": "dpiX", "--dpi-x": "dpiX", "-p": "dpiY", "--dpi-y": "dpiY", "-z": "zoom", "--zoom": "zoom", "-x": "xZoom", "--x-zoom": "xZoom", "-y": "yZoom", "--y-zoom": "yZoom" } as const;
+        const valueOptions: Readonly<Record<string, string>> = { "-f": "format", "--format": "format", "-o": "output", "--output": "output", "-s": "stylesheet", "--stylesheet": "stylesheet", ...lengths, ...strings, ...numbers };
+        const seenOptions = new Set<string>();
         for (let i = 0; i < args.length; i++) {
           checkBudget();
           const arg = args[i]!;
@@ -70,7 +72,10 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
             const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
             const attached = !arg.startsWith("--") && arg.length > 2;
             const name = attached ? arg.slice(0, 2) : equals < 0 ? arg : arg.slice(0, equals);
-            if (!["-f", "--format", "-o", "--output", "-s", "--stylesheet"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name) && !Object.hasOwn(strings, name)) return diagnostic(`unsupported option ${attached ? arg : name}`);
+            if (!Object.hasOwn(valueOptions, name)) return diagnostic(`unsupported option ${attached ? arg : name}`);
+            const identity = valueOptions[name]!;
+            if (seenOptions.has(identity)) return diagnostic(`option ${name} cannot be used multiple times`);
+            seenOptions.add(identity);
             const value = attached ? arg.slice(2) : equals < 0 ? args[++i] : arg.slice(equals + 1);
             if (value === undefined || value === "") return diagnostic(`missing value for ${name}`);
             if (name === "-f" || name === "--format") format = value;

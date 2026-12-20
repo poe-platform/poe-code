@@ -21,7 +21,9 @@ function parseIrcam(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   if (bytes.length < 1024 || littleEndian === undefined) {
     throw new Error("Invalid IRCAM header");
   }
-  const sampleRate = view.getFloat32(4, littleEndian);
+  const rate = view.getFloat32(4, littleEndian);
+  // Match lrintf: round halfway sample rates to the nearest even integer.
+  const sampleRate = rate % 1 === 0.5 ? 2 * Math.round(rate / 2) : Math.round(rate);
   const channels = view.getUint32(8, littleEndian);
   const encoding = view.getUint32(12, littleEndian);
   const format = encoding === 4 ? `f32${littleEndian ? "le" : "be"}`

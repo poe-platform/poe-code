@@ -11533,7 +11533,7 @@ export class Runtime {
         // A global hidden by locals or call assignments lives in the oldest saved binding.
         // Temporarily expose it so declarations use the same attributes, array
         // ownership and assignment rules as an unshadowed global.
-        const globalFrame = command === "declare" && enabled.has("g") && !indexed ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
+        const globalFrame = command === "declare" && enabled.has("g") ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
         let visibleLocal: SavedVariable | undefined;
         let visibleAssignment: ShellValue | undefined;
         if (globalFrame) {
@@ -11676,28 +11676,30 @@ export class Runtime {
               const current = store.get(targetName);
               const associative = indexedLocal ? associativeDeclaration : (!saved || inheritLocal) && current?.associative === true;
               if ((!saved || inheritLocal) && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
+              // Indexed global declarations promote the global, then write the visible local.
+              const assignElement = assignedText !== undefined && !(globalFrame && indexed);
               // Reasserting the type or attributes does not change existing elements.
-              if (saved || !current || assignedText !== undefined) {
+              if (saved || !current || assignElement) {
                 shadow = (!saved || inheritLocal) && current
-                  ? assignedText !== undefined && associative ? await current.copy(this.signal) : current.retain()
+                  ? assignElement && associative ? await current.copy(this.signal) : current.retain()
                   : IndexedBinding.create(store.owner, associative);
-                if ((indexed || append) && assignedText !== undefined && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
+                if ((indexed || append) && assignElement && (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName)) {
                   const initial = stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName]!;
                   const index = associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                   const token = await textToken(shadow.owner, initial, this.signal);
                   try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
                 }
-                let assigned = assignedText !== undefined ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
+                let assigned = assignElement ? assignedValue() : (!saved || inheritLocal) && !current && Object.hasOwn(state.variables, targetName) ? stateMonitor(state)?.values.get(targetName, state.variables[targetName]!) ?? state.variables[targetName] : undefined;
                 if (assigned !== undefined) {
-                  const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
+                  const index = indexed && assignElement ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
                     : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
-                  if (append) {
+                  if (append && assignElement) {
                     const previous = shadow.getValue(index) ?? "";
                     assigned = state.variableAttributes?.get(targetName)?.includes("i")
                       ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
                       : concatShellValues([previous, assigned], context[valueScope]);
                   }
-                  token = await textToken(operation, assignedText === undefined ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
+                  token = await textToken(operation, !assignElement ? assigned : await this.attributeValue(state, targetName, assigned, context), this.signal);
                   assignedIndex = index;
                   if (shadow === current) {
                     await this.prepareArrayObservers(state, operation);
@@ -11749,6 +11751,7 @@ export class Runtime {
             await cleanup(() => holding?.release());
           }
           if (primaryPresent) throw primary;
+          if (globalFrame && indexed && !compound && assignedText !== undefined) visibleAssignment = assignedValue();
           if (targetName === "OPTIND") this.syncGetopts(state);
           if (enabled.has("x")) state.exported.add(targetName);
           if (disabled.has("x")) state.exported.delete(targetName);
@@ -11915,12 +11918,12 @@ export class Runtime {
               if (visibleLocal.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
             }
           }
-        }
-        if (visibleAssignment !== undefined) {
-          await this.arrayAssignment({ kind: "element", name, append, index: { decimal: "0" }, value: {
-            offset: 0, parts: [{ kind: "text", value: shellValueText(visibleAssignment), quoted: true,
-              ...(typeof visibleAssignment === "string" ? {} : { byteValue: visibleAssignment }) }],
-          } }, state, context, undefined, "declaration");
+          if (visibleAssignment !== undefined) {
+            await this.arrayAssignment({ kind: "element", name, append, index: indexed?.index ?? { decimal: "0" }, value: {
+              offset: 0, parts: [{ kind: "text", value: shellValueText(visibleAssignment), quoted: true,
+                ...(typeof visibleAssignment === "string" ? {} : { byteValue: visibleAssignment }) }],
+            } }, state, context, undefined, "declaration");
+          }
         }
       }
       return status;

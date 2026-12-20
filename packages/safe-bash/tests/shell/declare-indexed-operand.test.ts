@@ -32,6 +32,17 @@ for (const [source, stdout] of [
   ["indexes=(2); declare 'a[indexes[0]]=new'; declare -p a", 'declare -a a=([2]="new")\n'],
   ["declare -A a; declare 'a[key]=new'; declare -p a", 'declare -A a=([key]="new" )\n'],
   ["a=(outer); f(){ local a=(inner); declare -g 'a[2]=new'; declare -p a; }; f; declare -p a", 'declare -a a=([0]="inner" [2]="new")\ndeclare -a a=([0]="outer")\n'],
+  ["x=outer; f(){ local x=inner; declare -g 'x[1]=new'; echo \"in ${x[@]}\"; }; f; echo \"out ${x[@]}\"; declare -p x", 'in inner new\nout outer\ndeclare -a x=([0]="outer")\n'],
+  ["x=outer; f(){ local x=inner; x[1]=new; echo \"in ${x[@]}\"; }; f; echo \"out ${x[@]}\"; declare -p x", 'in inner new\nout outer\ndeclare -- x="outer"\n'],
+  ["x=outer; f(){ local x=(inner tail); declare -g 'x[1]=new'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="inner" [1]="new")\ndeclare -a x=([0]="outer")\n'],
+  ["x=outer; f(){ local x=inner; declare -g 'x[1]'; declare -p x; }; f; declare -p x", 'declare -- x="inner"\ndeclare -a x=([0]="outer")\n'],
+  ["x=outer; f(){ local x=inner; declare -gu 'x[1]=new'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="inner" [1]="new")\ndeclare -au x=([0]="outer")\n'],
+  ["x=outer; f(){ local x=inner; declare -ga 'x[1]=(literal)'; declare -p x; }; f; declare -p x", 'declare -- x="inner"\ndeclare -a x=([0]="literal")\n'],
+  ["x=outer; f(){ local x=inner; declare -g 'x[0]+=new'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="innernew")\ndeclare -a x=([0]="outer")\n'],
+  ["x=outer; f(){ local x=middle; g; declare -p x; }; g(){ local x=inner; declare -g 'x[1]=new'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="inner" [1]="new")\ndeclare -- x="middle"\ndeclare -a x=([0]="outer")\n'],
+  ["declare -A x=([key]=outer); f(){ local x=inner; declare -g 'x[key]=new'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="new")\ndeclare -A x=([key]="outer" )\n'],
+  ["declare -i x=7; f(){ local x=inner; declare -g 'x[1]+=2+3'; declare -p x; }; f; declare -p x", 'declare -a x=([0]="inner" [1]="2+3")\ndeclare -ai x=([0]="7")\n'],
+  ["x=outer; i=0; f(){ local x=inner; declare -g 'x[i+=1]=new'; declare -p x; }; f; declare -p x; echo $i", 'declare -a x=([0]="inner" [1]="new")\ndeclare -a x=([0]="outer")\n1\n'],
 ] as const) {
   test(`indexed declaration operand: ${source}`, async t => {
     const { shell, commands } = setup({ env: { LC_ALL: "C" } });

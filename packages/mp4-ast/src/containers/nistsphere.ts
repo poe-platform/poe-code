@@ -127,9 +127,7 @@ export async function probeNistSphereMetadata(source: MediaProbeSource, options:
   budget.checkSamples(Math.ceil(payloadBytes / (packetFrames * frameBytes)));
   const duration = Number(stream.duration_ts) / sampleRate;
   return { ...result,
-    streams: [{ ...stream, bit_rate: duration > 0 ? String(Math.round((source.size - headerSize) * 8 / duration)) : "0" }],
-    format: { ...result.format, size: String(source.size),
-      bit_rate: duration > 0 ? String(Math.round(source.size * 8 / duration)) : "0" }
+    streams: [{ ...stream, bit_rate: duration > 0 ? String(Math.round((source.size - headerSize) * 8 / duration)) : "0" }]
   };
 }
 

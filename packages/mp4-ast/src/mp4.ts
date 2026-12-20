@@ -2882,7 +2882,7 @@ export function buildProbeResultFromDoc(
     : unknownDuration || options.seekable === false && doc.containerFormat === "nistsphere"
       ? undefined
       : duration > 0
-        ? String((doc.containerFormat === 'mp4' || doc.containerFormat === 'mov' || doc.containerFormat === 'aiff' || doc.containerFormat === 'au' ? Math.trunc : Math.round)((byteLength * 8) / duration))
+        ? String((['mp4', 'mov', 'aiff', 'au', 'ircam', 'nistsphere'].includes(doc.containerFormat) ? Math.trunc : Math.round)((byteLength * 8) / duration))
         : "0";
 
   return {

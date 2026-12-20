@@ -399,24 +399,21 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           && stop < text.length && embedding.levels[stop] === 0 && text[stop]! <= "~"
           && bidi.getBidiCharTypeName(text[stop]!) === "L"
           && [...value].every(char => char >= "א" && char <= "ת");
-        // RTL portions retain their existing relative paint and glyph layout;
-        // completed width rounding below only moves the following portion.
-        if (ordinary || !(level % 2)) {
-          let previousLayout = glyphs[0]?.x ?? 0;
-          let painted = previousLayout;
-          for (let i = 1; i < glyphs.length; i++) {
-            const glyph = glyphs[i]!, layout = glyph.x;
-            // Use the original hmtx width, independently of parsed metric overrides.
-            const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
-            const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
-            const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
-            painted += (nativeWidth - adjustment) * size / 1000;
-            // Newly qualified portions retain layout X for anchors and shared
-            // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
-            if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
-            else glyph.x = painted;
-            previousLayout = layout;
-          }
+        // Apply signed adjustments to every qualified portion, including RTL.
+        let previousLayout = glyphs[0]?.x ?? 0;
+        let painted = previousLayout;
+        for (let i = 1; i < glyphs.length; i++) {
+          const glyph = glyphs[i]!, layout = glyph.x;
+          // Use the original hmtx width, independently of parsed metric overrides.
+          const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
+          const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
+          const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
+          painted += (nativeWidth - adjustment) * size / 1000;
+          // Newly qualified portions retain layout X for anchors and shared
+          // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
+          if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
+          else glyph.x = painted;
+          previousLayout = layout;
         }
       }
       if (style?.rotation && glyphs.length) {

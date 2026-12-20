@@ -18,7 +18,7 @@ function fixture(sample: {size: number; kern: number; tab: boolean; text: string
 // Wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Completed RTL widths
 // and every painted glyph origin are compared with recorded actual output.
 for (const route of ["sync", "command"] as const)
-for (const sample of [...reference.map(sample => ({...sample, prefix: "א", previousRtlX: sample.referenceX.slice(0, 1)})), ...joined])
+for (const sample of [...reference.map(sample => ({...sample, prefix: "א"})), ...joined])
 it(`paints shaped portions: ${sample.size}pt kern${sample.kern} ${sample.prefix} ${sample.tab ? "tab" : "joined"} ${sample.text} (${route})`, async () => {
   const input = fixture(sample), original = input.slice(), fs = createMemoryFuseFileSystem();
   const files = new Map([["/input.docx", input]]);
@@ -39,9 +39,7 @@ it(`paints shaped portions: ${sample.size}pt kern${sample.kern} ${sample.prefix}
       assert.equal(glyph.fontName.replaceAll("-", ""), i < sample.prefix.length ? "DejaVuSans" : "LiberationSans");
       assert.equal(glyph.fontSize, sample.size);
       assert.ok(Math.abs(page.height - glyph.baselineY - sample.baseline) < 0.00004);
-      // The boundary correction must preserve the accepted Hebrew paint.
-      // Multi-letter kerned RTL paint has a separate recorded residual.
-      const expected = i < sample.prefix.length ? sample.previousRtlX[i]! : sample.referenceX[i]!;
+      const expected = sample.referenceX[i]!;
       assert.ok(Math.abs(glyph.matrix[4] - expected) < 0.00004,
         `glyph ${i}: ${glyph.matrix[4]}, expected ${expected}`);
     }
@@ -54,7 +52,7 @@ it(`paints shaped portions: ${sample.size}pt kern${sample.kern} ${sample.prefix}
 for (const tab of [false, true])
 for (const failure of ["limit", "cancel", "storage"] as const)
 it(`keeps ${tab ? "tabbed" : "joined"} kerned publication bounded and atomic on ${failure}`, async t => {
-  const input = fixture(reference.find(sample => sample.size === 11 && sample.tab === tab && sample.kern === 1 && sample.text === "AVAV")!);
+  const input = fixture({...reference.find(sample => sample.size === 11 && sample.tab === tab && sample.kern === 1 && sample.text === "AVAV")!, prefix: "אבא"});
   const fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController();
   const write = PagedStorage.prototype.write;
   let injected = false;

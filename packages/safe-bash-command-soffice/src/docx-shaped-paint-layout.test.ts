@@ -90,9 +90,10 @@ it("keeps shaping bounded and cancellable with tabs and automatic kerning", () =
 });
 
 it("retained shared hosts keep layout X until the DOCX painter opts in", async () => {
-  const text = "א\tAVAV", length = encode(text).length;
+  const text = "אבאAVAV", length = encode(text).length;
   const line = docxBidiText(text, [{start: 0, length, bold: false, italic: false, size: 11, sizeCs: 11,
-    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true}], false, new AbortController().signal)!.line(0, length, 432, new Map([[2, 120]]));
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true}], false, new AbortController().signal)!.line(0, length, 432);
+  assert.ok(line.glyphs.slice(0, 2).every(glyph => glyph.bodyPaintOffset));
   const fs = createMemoryFuseFileSystem(), context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(context), pdf = new RetainedPdf(storage, context);
   try {
@@ -141,7 +142,7 @@ it(`rounds the measured RTL portion without changing relative layout: ${text} ${
   assert.equal(rtl[0]!.x - rtl[1]!.x, advances[1], "raw relative positions stay unquantized");
   for (const glyph of rtl) {
     assert.ok(Math.abs(glyph.bidiOriginOffset! - origin - (direction === "ltr" ? 0.1 : 0)) < 1e-12);
-    assert.equal(glyph.bodyPaintOffset, undefined, "RTL relative paint remains unchanged");
+    if (glyph.x === 0) assert.equal(glyph.bodyPaintOffset, undefined, "the first painted RTL origin stays unchanged");
     assert.equal(glyph.paintIndex, undefined, "origin correction does not change paint order");
   }
 });
@@ -189,4 +190,29 @@ it(`does not round transformed joined RTL widths: ${JSON.stringify(properties)}`
   const body = docxBidiText(text, [style], false, new AbortController().signal, "ltr", undefined, true, false, true)!;
   assert.deepEqual({...body.line(0, length), anchor: undefined}, {...shared.line(0, length), anchor: undefined}, "unqualified geometry stays on its existing path");
   for (let i = 0; i < length; i++) assert.equal(body.widthAt(i), shared.widthAt(i));
+});
+
+// Raw layout recorded before the RTL paint correction; these are not PDF advances.
+for (const [size, prefix, width, positions, anchors] of [
+  [8, "אב", 39.765625, [[4.625, 5.34765625], [0, 4.625]], [9.97265625, 4.625, 4.625, 0, 0]],
+  [8, "אבא", 45.11328125, [[9.97265625, 5.34765625], [5.34765625, 4.625], [0, 5.34765625]], [15.3203125, 9.97265625, 9.97265625, 5.34765625, 5.34765625, 0, 0]],
+  [11, "אב", 54.677734375, [[6.359375, 7.35302734375], [0, 6.359375]], [13.71240234375, 6.359375, 6.359375, 0, 0]],
+  [11, "אבא", 62.03076171875, [[13.71240234375, 7.35302734375], [7.35302734375, 6.359375], [0, 7.35302734375]], [21.0654296875, 13.71240234375, 13.71240234375, 7.35302734375, 7.35302734375, 0, 0]],
+  [12, "אב", 59.6484375, [[6.9375, 8.021484375], [0, 6.9375]], [14.958984375, 6.9375, 6.9375, 0, 0]],
+  [12, "אבא", 67.669921875, [[14.958984375, 8.021484375], [8.021484375, 6.9375], [0, 8.021484375]], [22.98046875, 14.958984375, 14.958984375, 8.021484375, 8.021484375, 0, 0]]
+] as const)
+it(`keeps kerned Hebrew layout and shared-host paint: ${size}pt ${prefix}`, () => {
+  const text = prefix + "One two", length = encode(text).length;
+  const paragraph = docxBidiText<Style>(text, [{start: 0, end: text.length, length, bold: false, italic: false, size, sizeCs: size,
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true}], false, new AbortController().signal)!;
+  const line = paragraph.line(0, length), rtl = line.glyphs.slice(0, prefix.length);
+  assert.equal(line.width, width);
+  assert.deepEqual(rtl.map(glyph => [glyph.x, glyph.advance]), positions);
+  assert.deepEqual(Array.from({length: prefix.length}, (_, i) => paragraph.widthAt(i * 2)), positions.map(position => position[1]));
+  assert.deepEqual(Array.from({length: anchors.length}, (_, i) => line.anchor(i)), anchors);
+  assert.deepEqual(paragraph.line(0, length, width).glyphs, line.glyphs);
+  const pdf = PdfDocument.create(), page = pdf.addPage();
+  drawDocxBidiLine(pdf, page, line, 72, 700, size);
+  for (const [i, glyph] of page.evaluateDisplayList().glyphs.slice(0, prefix.length).entries())
+    assert.ok(Math.abs(glyph.matrix[4] - 72 - positions[i]![0]) < 0.000001, "shared-host PDF serialization keeps raw X");
 });

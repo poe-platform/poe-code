@@ -83,7 +83,7 @@ test(`paint adjustment preserves layout and is opt-in for shared hosts (${direct
 
 for (const direction of ["ltr", "rtl"] as const)
 for (const autoKerning of [false, true])
-test(`width rounding shifts only the RTL paint origin in a mixed line (${direction}, kerning ${autoKerning})`, () => {
+test(`width rounding keeps the RTL paint origin independent of relative paint in a mixed line (${direction}, kerning ${autoKerning})`, () => {
   const text = "A" + "א".repeat(12) + "B", length = new TextEncoder().encode(text).length;
   const paragraph = docxBidiText<NonNullable<DocBlock["styles"]>[number] & {length: number}>(text, [{start: 0, end: length, length, bold: false, italic: false, size: 12, fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning}], false, new AbortController().signal, direction)!;
   const line = paragraph.line(0, length);
@@ -94,7 +94,8 @@ test(`width rounding shifts only the RTL paint origin in a mixed line (${directi
   const old = control.evaluateDisplayList().glyphs, painted = body.evaluateDisplayList().glyphs;
   for (const [i, glyph] of painted.entries()) {
     const shift = (glyph.unicode === "א" ? 0.15 : 0) - (direction === "rtl" ? 0.1 : 0);
-    assert.ok(Math.abs(glyph.matrix[4] - old[i]!.matrix[4] - shift) < 0.000001);
+    assert.ok(Math.abs(line.glyphs[i]!.bidiOriginOffset! - shift) < 0.000001);
+    assert.ok(Math.abs(glyph.matrix[4] - old[i]!.matrix[4] - shift - (line.glyphs[i]!.bodyPaintOffset ?? 0)) < 0.000001);
     assert.equal(glyph.fontName, old[i]!.fontName);
     assert.equal(glyph.fontSize, old[i]!.fontSize);
     assert.equal(glyph.baselineY, old[i]!.baselineY);

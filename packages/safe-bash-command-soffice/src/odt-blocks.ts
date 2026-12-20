@@ -56,23 +56,25 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const paragraphAfter = (element: XmlElement): number | undefined => {
-    if (!word) return;
+  const paragraphSpacing = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter"> => {
+    if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
+    const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     while (true) {
       if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
       const style = styles.get(`paragraph:${name}`);
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
-      const bottom = properties && attribute(properties, "margin-bottom");
-      if (bottom !== undefined) {
-        const points = odtLength(bottom);
-        if (points < 0 || points > 14400) throw new Error("Invalid ODT paragraph bottom margin");
-        return points;
+      const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
+      if (top !== undefined || bottom !== undefined || !name) {
+        // Writer imports vertical margins as a pair. A missing half uses
+        // document defaults, while styles with neither margin inherit both.
+        const spaceBefore = odtLength(top ?? (defaults && attribute(defaults, "margin-top")) ?? "0pt");
+        const spaceAfter = odtLength(bottom ?? (defaults && attribute(defaults, "margin-bottom")) ?? "0pt");
+        if (spaceBefore < 0 || spaceBefore > 14400) throw new Error("Invalid ODT paragraph top margin");
+        if (spaceAfter < 0 || spaceAfter > 14400) throw new Error("Invalid ODT paragraph bottom margin");
+        return {spaceBefore, spaceAfter};
       }
-      if (!name) return 0;
-      // ODT top/bottom margins share one vertical-spacing item. An authored
-      // top fills its missing bottom from document defaults, not the parent.
-      name = properties && attribute(properties, "margin-top") !== undefined ? "" : style && attribute(style, "parent-style-name") || "";
+      name = style && attribute(style, "parent-style-name") || "";
     }
   };
   const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {color: string | undefined; fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; italic: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
@@ -215,7 +217,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "notes") return;
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
-      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), spaceAfter = paragraphAfter(element);
+      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), spacing = paragraphSpacing(element);
       let wordStart = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
@@ -224,7 +226,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         const preserved = styles.filter(style => style.preserveSpace);
         const trim = Math.min(text.length - text.trimStart().length, preserved[0]?.start ?? text.length);
         const end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
-        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(spaceAfter === undefined ? {} : {spaceAfter}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
         text = ""; styles = [];
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {

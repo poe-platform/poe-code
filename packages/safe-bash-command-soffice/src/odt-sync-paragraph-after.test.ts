@@ -116,7 +116,7 @@ it("sync ODT reuses physical length parsing, defaults Word spacing to zero and l
   for (const value of ["12pt", "1pc", "16px", "0.16666666666666666in"]) {
     const parts = document(`fo:margin-bottom="${value}"`);
     const blocks = odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts)));
-    assert.ok(blocks.every(block => block.spaceAfter === 12 && block.spaceBefore === undefined && block.lineSpacing === undefined));
+    assert.ok(blocks.every(block => block.spaceAfter === 12 && block.spaceBefore === 0 && block.lineSpacing === undefined));
   }
   const parts = document("");
   assert.ok(odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts))).every(block => block.spaceAfter === 0));

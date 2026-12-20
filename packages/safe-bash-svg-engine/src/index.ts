@@ -7,6 +7,7 @@ import { measureArtwork, needsArtwork, renderArtwork } from "./artwork.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
+import { lexer } from "css-tree";
 import parse from "css-tree/parser";
 import generate from "css-tree/generator";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
@@ -303,8 +304,8 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
     return [{ kind: "graphics-group", ops }];
   };
   const background: PdfContentNode[] = [];
-  if (options.backgroundColor && options.backgroundColor !== "none") {
-    const fill = color(options.backgroundColor);
+  if (layout.backgroundColor && layout.backgroundColor !== "none") {
+    const fill = color(layout.backgroundColor);
     page.setContentAst([]);
     page.drawPath([{ kind: "rect", x: 0, y: 0, width: page.width, height: page.height }], { fill });
     background.push({ kind: "graphics-group", ops: [...paintAlpha(fill.alpha), ...page.getContentAst()] });
@@ -344,6 +345,13 @@ export async function renderSvgDocument(source: string | readonly string[], form
   if (options.stylesheet !== undefined) {
     options.onAllocation?.(Math.max(1, options.stylesheet.length * 3));
     takeSvgBytes(options.stylesheet, remaining, "input");
+  }
+  if (options.backgroundColor !== undefined) {
+    options.onAllocation?.(Math.max(1, options.backgroundColor.length * 256));
+    if (options.backgroundColor === "None") options = { ...options, backgroundColor: "none" };
+    else if (options.backgroundColor !== "none" && !lexer.matchType("color", options.backgroundColor).matched) {
+      throw new SyntaxError("Invalid SVG background color");
+    }
   }
   options.onAllocation?.(4096);
   const doc = PdfDocument.create();

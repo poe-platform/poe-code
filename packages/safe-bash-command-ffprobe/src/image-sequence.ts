@@ -28,7 +28,7 @@ export function imagePathMetadata(filename: string) {
 
 export async function probeImageSequence(
   pattern: string, plugin: MediaAstPlugin, readInput: (path: string) => Promise<Uint8Array>,
-  budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number,
+  budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number, startNumberRange: number,
   showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>
 ): Promise<ProbeResult> {
   const rate = (frameRate ?? "25").split("/").map(Number);
@@ -52,10 +52,12 @@ export async function probeImageSequence(
     let bytes: Uint8Array;
     try { bytes = await readInput(filename); }
     catch (error) {
-      signal.throwIfAborted();
       if ((error as { code?: string }).code !== "ENOENT") throw error;
-      if (numbered && count === 0 && number - startNumber < 4) continue;
+      if (numbered && count === 0 && number - startNumber < startNumberRange - 1) continue;
       break;
+    } finally {
+      signal.throwIfAborted();
+      budget.checkCpu();
     }
     budget.checkSamples(count + 1);
     const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });

@@ -1,9 +1,14 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { probeImageSequence } from "./image-sequence.js";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
+import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import countCases from "./fixtures/image-sequence-counts.json" with { type: "json" };
 import startNumberCases from "./fixtures/image-start-number.json" with { type: "json" };
+
+afterEach(() => vi.restoreAllMocks());
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=", "base64"));
 
@@ -185,7 +190,7 @@ it.each([
 });
 
 // Recorded with FFprobe 7.0.2; unrelated side-data formatting is not compared.
-it.each(startNumberCases)("matches recorded image2 start number $name", async ({ args, files, packets }) => {
+it.each([...startNumberCases, startNumberRangeCase])("matches recorded image2 start number $name", async ({ args, files, packets }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -221,6 +226,53 @@ it.each(["-1", "2147483648", "1.5", "no", ""])("rejects invalid start number %s"
   const result = await run(["in0.png"], "in%d.png", ["-start_number", start]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-start_number requires an integer from 0 to 2147483647");
+});
+
+// The range includes the starting candidate and only controls the first match.
+it.each([0, 120])("searches exactly the requested range from %i and stops at a later gap", async start => {
+  const extra = ["-f", "image2", "-start_number", String(start), "-start_number_range"];
+  const names = [start + 8, start + 9, start + 11].map(number => `in${number}.png`);
+  const result = await run(names, "in%d.png", [...extra, "9"]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts: 0, pts_time: "0.000000" }, { pts: 1, pts_time: "0.040000" }]);
+  const missing = await run(names, "in%d.png", [...extra, "8"]);
+  expect(missing.exitCode).toBe(1);
+  expect(missing.diagnostic).toContain("No matching image sequence files found");
+});
+
+it("allows a one-candidate search and preserves cumulative input limits", async () => {
+  const extra = ["-start_number", "8", "-start_number_range", "1"];
+  expect((await run(["in8.png"], "in%d.png", extra)).exitCode).toBe(0);
+  const result = await run(["in8.png", "in9.png"], "in%d.png", extra, png.length);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("EFBIG");
+});
+
+it.each(["0", "-1", "2147483648", "1.5", "no", ""])("rejects invalid start number range %s", async range => {
+  const result = await run(["in0.png"], "in%d.png", ["-start_number_range", range]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("-start_number_range requires an integer from 1 to 2147483647");
+});
+
+it.each([
+  { stop: "cpu", found: false }, { stop: "cpu", found: true },
+  { stop: "abort", found: false }, { stop: "abort", found: true }
+])("checks $stop after the final candidate read with found=$found", async ({ stop, found }) => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const controller = new AbortController(), budget = new MediaBudgetTracker({ maxCpuMs: 1 });
+  const plugin = getDefaultMediaRegistry().registry.findByFormatName("image2")!;
+  const probe = vi.spyOn(plugin, "probe");
+  const read = vi.fn(async () => {
+    if (stop === "cpu") now = 2;
+    else controller.abort(new Error("cancel search"));
+    if (!found) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    return png;
+  });
+  await expect(probeImageSequence("in%d.png", plugin, read, budget, controller.signal, undefined, 0, 1,
+    true, false, false, 0, async () => 0n)).rejects.toThrow(stop === "cpu" ? "maxCpuMs" : "cancel search");
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(probe).not.toHaveBeenCalled();
 });
 
 // Recorded with FFprobe 7.0.2: image2 has observed packets, but no declared frame count.

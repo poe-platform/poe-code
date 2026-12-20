@@ -20,7 +20,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   let format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright; alignment: 8 super, 16 baseline, 24 sub.
-  // Remaining bits: unscaled size in DOCX half-points.
+  // Underline: 32 single, 64 explicit none; remaining bits: size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
     // Counted spaces inherit the current run even without adjacent lexical text.
@@ -45,19 +45,19 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
         await scopes.set(BigInt(depth++ * 3 + 2), BigInt(face?.size ?? 0));
       }
       const previousFormat = format, previousFace = face;
-      if (name === "p" || name === "h" || name === "span") {
+      if (name === "p" || name === "h" || name === "span" || name === "a") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
         const heading = name === "h" ? await odtDocxHeading(content, element) : undefined;
         if (heading && !headingFace) {
           const bytes = new TextEncoder().encode("Liberation Sans");
           headingFace = {position: await storage.append(bytes), size: bytes.length};
         }
-        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {face, bold: Boolean(format & 1n), size: format >> 5n ? Number(format >> 5n) / 2 : undefined, textPosition: (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
+        const resolved = await font(element, (name === "span" || name === "a") ? "text" : "paragraph", (name === "span" || name === "a") ? {face, underline: name === "a" ? true : format & 32n ? true : format & 64n ? false : undefined, bold: Boolean(format & 1n), size: format >> 7n ? Number(format >> 7n) / 2 : undefined, textPosition: (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         face = resolved.face;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
-        format = (size << 5n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
+        format = (size << 7n) | (resolved.underline === true || resolved.underline === 1 ? 32n : resolved.underline === false ? 64n : 0n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
           (resolved.textPosition?.offset === -101 && resolved.textPosition.scale === 58 ? 24n : resolved.textPosition?.offset === 101 && resolved.textPosition.scale === 58 ? 8n : resolved.textPosition?.offset === 0 ? 16n : 0n);
-        if (name !== "span") {
+        if (name === "p" || name === "h") {
           if (face) {
             await families.set(BigInt(token.range.start * 2), BigInt(face.position));
             await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));

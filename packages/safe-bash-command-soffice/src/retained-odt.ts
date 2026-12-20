@@ -95,15 +95,18 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           signal.throwIfAborted();
           if ("alignment" in part) {
             paragraph += `<w:pPr><w:jc w:val="${part.alignment}"/></w:pPr>`;
-          } else if ("field" in part) {
-            paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r><w:t></w:t></w:r></w:fldSimple>`;
-          } else if ("text" in part) {
+          } else if ("text" in part || "field" in part) {
             const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
             const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
             const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
             const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
             const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
-            const properties = font || size || bold || color ? `<w:rPr>${font}${bold}${color}${size}</w:rPr>` : "";
+            const underline = part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
+            const properties = font || size || bold || color || underline ? `<w:rPr>${font}${bold}${color}${size}${underline}</w:rPr>` : "";
+            if ("field" in part) {
+              paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
+              continue;
+            }
             const lines = part.text.split("\n");
             for (const [index, text] of lines.entries()) {
               if (index) { body += `<w:p>${paragraph}</w:p>`; paragraph = ""; }
@@ -399,7 +402,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
-      (format >> 5n ? `<w:sz w:val="${format >> 5n}"/>` : "") +
+      (format >> 7n ? `<w:sz w:val="${format >> 7n}"/>` : "") +
+      (format & 32n ? '<w:u w:val="single"/>' : format & 64n ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
     if (properties || familySize) {

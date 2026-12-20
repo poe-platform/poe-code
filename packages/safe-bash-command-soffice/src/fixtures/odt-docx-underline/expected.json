@@ -1,0 +1,174 @@
+[
+  {
+    "file": "decoration-arial-underline-nested.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "ABC",
+        "underline": "101",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
+  },
+  {
+    "file": "formatting-underline-footer-times-span.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "Body markerNext paragraph",
+        "underline": "0000000000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "footer1",
+        "text": "First Middle Last",
+        "underline": "00000011111100000",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
+  },
+  {
+    "file": "link-style-controls-header-courier-dark.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "Body markerNext paragraph",
+        "underline": "0000000000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "header1",
+        "text": "Alpha Beta Gamma",
+        "underline": "0000001111000000",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
+  },
+  {
+    "file": "body-link-color-implicit.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "Alpha Beta GammaBody marker",
+        "underline": "000000111100000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
+  },
+  {
+    "file": "effects-underline-paragraph-field.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "BODY 1BODY 2BODY 3",
+        "underline": "000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "header1",
+        "text": "HDR[] Reset After",
+        "underline": "11111000000111111",
+        "fields": [
+          "PAGE"
+        ],
+        "fieldUnderline": [
+          true
+        ]
+      },
+      {
+        "part": "footer1",
+        "text": "FTR[] Reset After",
+        "underline": "11111000000111111",
+        "fields": [
+          "PAGE"
+        ],
+        "fieldUnderline": [
+          true
+        ]
+      }
+    ]
+  },
+  {
+    "file": "effects-default-span-field.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "BODY 1BODY 2BODY 3",
+        "underline": "000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "header1",
+        "text": "HDR[] Reset After",
+        "underline": "00000000000000000",
+        "fields": [
+          "PAGE"
+        ],
+        "fieldUnderline": [
+          false
+        ]
+      },
+      {
+        "part": "footer1",
+        "text": "FTR[] Reset After",
+        "underline": "00000000000000000",
+        "fields": [
+          "PAGE"
+        ],
+        "fieldUnderline": [
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "file": "count-styles-underline-span-field.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "BODY 1BODY 2BODY 3",
+        "underline": "000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "footer1",
+        "text": "FTR[] Reset After",
+        "underline": "00000000000000000",
+        "fields": [
+          "NUMPAGES"
+        ],
+        "fieldUnderline": [
+          true
+        ]
+      }
+    ]
+  },
+  {
+    "file": "count-styles-underline-span-literal.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "BODY 1BODY 2BODY 3",
+        "underline": "000000000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      },
+      {
+        "part": "footer1",
+        "text": "FTR[3] Reset After",
+        "underline": "000010000000000000",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
+  }
+]

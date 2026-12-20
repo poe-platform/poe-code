@@ -33,9 +33,14 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
     if (parameters.length) {
       const parameter = parameters[0]!.trim();
       const value = parameter.slice(2);
-      if (parameters.length !== 1 || !parameter.startsWith("q=") || !value || [...value].some(char => !"0123456789.".includes(char))) throw new SyntaxError("Invalid accept-language quality");
+      // HTTP qvalue: 0 or 1, optionally followed by a dot and up to three digits.
+      if (parameters.length !== 1 || !parameter.startsWith("q=") || value.length > 5 ||
+          value[0] !== "0" && value[0] !== "1" || value.length > 1 && value[1] !== ".") throw new SyntaxError("Invalid accept-language quality");
+      for (let index = 2; index < value.length; index++) {
+        const digit = value[index]!;
+        if (digit < "0" || digit > "9" || value[0] === "1" && digit !== "0") throw new SyntaxError("Invalid accept-language quality");
+      }
       quality = Number(value);
-      if (!Number.isFinite(quality) || quality < 0 || quality > 1) throw new SyntaxError("Invalid accept-language quality");
     }
     return quality > 0 ? [tag.toLowerCase()] : [];
   });

@@ -167,6 +167,8 @@ test.each(["-f", "--folder", "operand"])(
 
 // Recorded SVGO CLI 4.0.0 selections: JavaScript whitespace includes FEFF,
 // excludes NEL (0085), and includes ordinary and nonbreaking spaces.
+// Word selections are also recorded from SVGO CLI 4.0.0: only ASCII letters,
+// digits, and underscore are word characters, including at word boundaries.
 const exclusionFiles = [
   "draft.svg", "DRAFT.SVG", "café.svg", "１２.svg", "11.svg", "a b.svg",
   "🐱.svg", "keep.svg", "two-two.svg", "a\ufeffb.svg", "a\u0085b.svg", "a\u00a0b.svg"
@@ -176,12 +178,23 @@ test.each([
   { pattern: "^a\\Sb", untouched: ["a\u0085b.svg"] },
   { pattern: "^a\\s", untouched: ["a b.svg", "a\ufeffb.svg", "a\u00a0b.svg"] },
   { pattern: "draft", untouched: ["draft.svg"] },
+  { pattern: "^caf\\b", untouched: ["café.svg"] },
+  { pattern: "^\\W+\\.svg$", untouched: ["１２.svg", "🐱.svg"] },
+  { pattern: "^\\w+\\.svg$", untouched: ["draft.svg", "11.svg", "keep.svg"] },
+  { pattern: "^caf\\B", untouched: [] },
+  { pattern: "^\\B１２", untouched: ["１２.svg"] },
+  { pattern: "^\\b１２", untouched: [] },
+  { pattern: "^[\\w]+\\.svg$", untouched: ["draft.svg", "11.svg", "keep.svg"] },
+  { pattern: "^[\\W]+\\.svg$", untouched: ["１２.svg", "🐱.svg"] },
+  { pattern: "^[^\\w]+\\.svg$", untouched: ["１２.svg", "🐱.svg"] },
+  { pattern: "^[^\\W]+\\.svg$", untouched: ["draft.svg", "11.svg", "keep.svg"] },
+  { pattern: "^[\\Wcafé]+\\.svg$", untouched: ["café.svg", "１２.svg", "🐱.svg"] },
   { pattern: "^a[\\s]b", untouched: ["a b.svg", "a\ufeffb.svg", "a\u00a0b.svg"] },
   { pattern: "^a[\\S]b", untouched: ["a\u0085b.svg"] },
   { pattern: "^a[^\\s]b", untouched: ["a\u0085b.svg"] },
   { pattern: "^a[^\\S]b", untouched: ["a b.svg", "a\ufeffb.svg", "a\u00a0b.svg"] },
   { pattern: "^a[\\S ]b", untouched: ["a b.svg", "a\u0085b.svg"] }
-])("excludes the JavaScript whitespace filenames for $pattern", async ({ pattern, untouched }) => {
+])("excludes the JavaScript filenames for $pattern", async ({ pattern, untouched }) => {
   const original = "<svg><!-- remove --><text>é</text></svg>";
   const result = await run(["-f", "assets", "--exclude", pattern],
     Object.fromEntries(exclusionFiles.map(name => [`/assets/${name}`, original])));
@@ -209,6 +222,23 @@ test("exclusion whitespace translation preserves escaped backslashes and bracket
   expect(await contents(result.fs, "/assets/a\\sb.svg")).toBe(source);
   expect(await contents(result.fs, "/assets/a[\ufeff]b.svg")).toBe(source);
   expect(await contents(result.fs, "/assets/a\ufeffb.svg")).toBe(optimized);
+});
+
+test("word exclusion translation preserves escaped tokens and class backspace", async () => {
+  const result = await run(["-f", "assets", "--exclude", "^a\\\\w", "^a\\\\b", "^a[\\b]", "^a[\\B]", "^a\\[\\w\\]"], {
+    "/assets/a\\w.svg": source,
+    "/assets/a\\b.svg": source,
+    "/assets/a\b.svg": source,
+    "/assets/aB.svg": source,
+    "/assets/a[Z].svg": source,
+    "/assets/a[é].svg": source,
+    "/assets/ab.svg": source
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  for (const name of ["a\\w", "a\\b", "a\b", "aB", "a[Z]"])
+    expect(await contents(result.fs, `/assets/${name}.svg`)).toBe(source);
+  for (const name of ["a[é]", "ab"])
+    expect(await contents(result.fs, `/assets/${name}.svg`)).toBe(optimized);
 });
 
 test("folder mode is shallow by default and defaults to in-place writes", async () => {
@@ -429,7 +459,7 @@ test("folder discovery observes cancellation before writes", async () => {
   await expect(statFusePath(fs, "/out")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-test.each(["(a+)+$", "(\\s+)+$", "[\\S]{101}"])("exclusion regex work is bounded: %s", async pattern => {
+test.each(["(a+)+$", "(\\s+)+$", "[\\S]{101}", "(\\w+)+$", "[\\W]{101}", "\\b".repeat(101), "\\B".repeat(101)])("exclusion regex work is bounded: %s", async pattern => {
   const result = await run(
     ["-f", "assets", "--exclude", pattern],
     {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
@@ -25,7 +26,11 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
     const pdf = PdfDocument.load(route === "sync" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0);
-    return page.evaluateDisplayList().glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: page.height - g.baselineY, font: g.fontName, size: g.fontSize}));
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    const display = page.evaluateDisplayList();
+    assert.deepEqual(display.paths, []);
+    assert.deepEqual(display.images, []);
+    return display.glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: page.height - g.baselineY, font: g.fontName, size: g.fontSize}));
   } finally {await fs.destroy();}
 }
 
@@ -34,6 +39,7 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 for (const route of ["command", "sync"] as const) {
   for (const sample of reference) it(`matches table pair origins: ${sample.input} (${route})`, async () => {
     const input = await readFile(new URL(`./fixtures/docx-table-pair-kerning/${sample.input}`, import.meta.url));
+    assert.equal(createHash("sha256").update(input).digest("hex"), sample.sha256);
     const glyphs = await convert(input, route);
     assert.equal(glyphs.length, sample.glyphs.length);
     for (const [i, glyph] of glyphs.entries()) {
@@ -51,21 +57,23 @@ const encode = (text: string) => new TextEncoder().encode(text);
 function run(text: string, kern = 1, color = "000000", font = "Arial") {
   return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="22"/><w:b/><w:kern w:val="${kern}"/><w:color w:val="${color}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 }
-function table(runs: string, width = 2880) {
+function table(runs: string, width = 2880, alignment = "left") {
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
     <w:tbl><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>
-    <w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p>${runs}</w:p></w:tc></w:tr></w:tbl>
+    <w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="${alignment}"/></w:pPr>${runs}</w:p></w:tc></w:tr></w:tbl>
     <w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`)});
 }
 for (const route of ["command", "sync"] as const) {
-  it(`keeps pair context across equivalent runs only (${route})`, async () => {
-    const whole = await convert(table(run("AVATAR")), route);
-    const split = await convert(table([..."AVATAR"].map(c => run(c)).join("")), route);
+  for (const alignment of ["left", "right"]) it(`keeps pair context across equivalent runs only (${route}, ${alignment})`, async () => {
+    const whole = await convert(table(run("AVATAR"), 2880, alignment), route);
+    const split = await convert(table([..."AVATAR"].map(c => run(c)).join(""), 2880, alignment), route);
     assert.deepEqual(split.map(g => ({...g, x: Number(g.x.toFixed(6))})), whole.map(g => ({...g, x: Number(g.x.toFixed(6))})));
-    const boundary = await convert(table(run("A") + run("V", 1, "FF0000")), route);
-    const disabled = await convert(table(run("A", 0) + run("V", 0, "FF0000")), route);
-    assert.deepEqual(boundary, disabled);
-    assert.ok(boundary[1]!.x > whole[1]!.x + 0.7);
+    for (const font of ["Arial", "Calibri"]) {
+      const boundary = await convert(table(run("A") + run("V", 1, "FF0000", font), 2880, alignment), route);
+      const disabled = await convert(table(run("A", 0) + run("V", 0, "FF0000", font), 2880, alignment), route);
+      assert.deepEqual(boundary, disabled);
+      assert.ok(boundary[1]!.x - boundary[0]!.x > whole[1]!.x - whole[0]!.x + 0.7);
+    }
   });
   it(`fits contracted pairs and resets them at hard wraps (${route})`, async () => {
     const enabled = await convert(table(run("AVAV"), 300), route);
@@ -79,7 +87,7 @@ for (const route of ["command", "sync"] as const) {
 }
 
 it("retains pair context across one-byte table storage chunks", async t => {
-  const input = table(run("AVATAR WAVE")), whole = await convert(input, "command");
+  const input = table(run("AVATAR WAVE"), 2880, "right"), whole = await convert(input, "command");
   const tableReader = RetainedOfficeBlocks.prototype.table;
   let chunks = 0;
   t.mock.method(RetainedOfficeBlocks.prototype, "table", async function(this: RetainedOfficeBlocks, ...args: Parameters<typeof tableReader>) {
@@ -104,7 +112,7 @@ it("retains pair context across one-byte table storage chunks", async t => {
 
 for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
 it(`bounds kerned table storage and preserves atomic output on ${failure}`, async t => {
-  const input = table(run("AVATAR WAVE")), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
+  const input = table(run("AVATAR WAVE"), 2880, "right"), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {
       const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;

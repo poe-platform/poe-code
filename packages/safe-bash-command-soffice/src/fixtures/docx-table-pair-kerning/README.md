@@ -1,0 +1,3 @@
+These exact DOCX inputs record bold 11pt Arial/Calibri WAVE and AVATAR in left- and right-aligned table cells, with kerning enabled and disabled. `reference.json` retains every glyph origin and the input SHA-256.
+
+References were exported by actual `@matbee/libreoffice-converter` 2.7.2, wrapper revision `b72a3d584bc28c5111afafcf25def7a24fb5fcb0`, LibreOfficeDev 24.8.8.0.0 WASM with pinned fonts. Tests use these compact recorded coordinates through the public command and true synchronous API; they do not invoke LibreOffice. Layout rounds the unrounded hmtx and pair advances per resolved portion to twips; PDF glyph advances remain independent.

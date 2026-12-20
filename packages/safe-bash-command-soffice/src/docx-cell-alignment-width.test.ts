@@ -3,8 +3,8 @@ import {it} from "node:test";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxCharacterSpacing, docxRunWidth} from "./docx-run-size.js";
 
-function layout(parts: {text: string; color?: string; characterSpacing?: number; autoKerning?: boolean}[], maximum = 200, size = 12) {
-  const lines = new DocxCellLines(maximum), spans = [];
+function layout(parts: {text: string; color?: string; characterSpacing?: number; autoKerning?: boolean}[], maximum = 200, size = 12, table = false) {
+  const lines = new DocxCellLines(maximum, undefined, undefined, 0, undefined, table ? 36 : undefined), spans = [];
   let start = 0;
   for (const part of parts) {
     const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing, autoKerning: part.autoKerning};
@@ -118,11 +118,23 @@ it(`keeps ordinary automatic-kerning layout independent of paint: ${characterSpa
     {text: "HH\nHH", characterSpacing, autoKerning: true}], 200, 8), control);
 });
 
-for (const text of ["WAVE", "AVATAR"])
-it(`retains the separate real-pair alignment fallback for ${text}`, () => {
-  const disabled = layout([{text, autoKerning: false}]);
-  const enabled = layout([{text, autoKerning: true}]);
-  assert.ok(Number.isFinite(disabled[0]!.alignment));
-  assert.ok(Number.isNaN(enabled[0]!.alignment));
-  assert.equal(enabled[0]!.width, disabled[0]!.width, "line-fit advances remain unchanged");
+for (const text of ["WAVE", "AVATAR", "AV"])
+it(`keeps pair layout finite and restarts it at wraps: ${text}`, () => {
+  const parts = [{text, autoKerning: true}];
+  const whole = layout(parts, 200, 12, true)[0]!;
+  assert.ok(Number.isFinite(whole.alignment));
+  assert.ok(Number.isNaN(layout(parts)[0]!.alignment), "generic story layout retains its separate path");
+  assert.ok(whole.alignment < layout([{text, autoKerning: false}], 200, 12, true)[0]!.alignment);
+  assert.deepEqual(layout([...text].map(text => ({text, autoKerning: true})), 200, 12, true), [whole]);
+  for (const separator of [" ", "", "\n"]) {
+    const wrapped = layout([{text: text + separator + text, autoKerning: true}], whole.width + 0.01, 12, true);
+    assert.deepEqual(wrapped.map(line => [line.text, line.alignment]), [[text, whole.alignment], [text, whole.alignment]]);
+    for (const line of wrapped) assert.ok(Math.abs(line.width - whole.width) < 1e-9);
+  }
+});
+
+it("does not apply pair alignment across a real formatting boundary", () => {
+  const parts = [{text: "A", color: "FF0000"}, {text: "V", color: "0000FF"}];
+  assert.deepEqual(layout(parts.map(part => ({...part, autoKerning: true})), 200, 12, true),
+    layout(parts.map(part => ({...part, autoKerning: false})), 200, 12, true));
 });

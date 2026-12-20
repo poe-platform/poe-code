@@ -138,9 +138,9 @@ export class DocxCellLines {
     const fit = tracking || style?.autoKerning ? NaN : measured;
     const kern = docxFitSpacing(style?.characterSpacing ?? tracking * 20, size);
     // Enabling automatic kerning does not change ordinary hmtx layout widths.
-    // Real pair adjustments retain their separate alignment/painting path.
+    // Word-compatible cells include unrounded pairs in their layout portions.
     const pair = Number.isFinite(measured) && style?.autoKerning && runKerning(this.previousCharacter, character, bold, italic, family);
-    let alignmentAdvance = pair || kern && (character < " " || character > "~") ? NaN : measured;
+    let alignmentAdvance = pair && this.defaultTabStop === undefined || kern && (character < " " || character > "~") ? NaN : measured;
     if (Number.isFinite(alignmentAdvance) && family === "Courier") {
       // Courier paints through Standard 14, but Writer lays it out with the
       // bundled metric-compatible face's unrounded hmtx advances.
@@ -273,11 +273,13 @@ export class DocxCellLines {
     // Positive kern also occupies a portion after the text; negative kern does
     // not. A carried word starts a fresh portion without its leading contraction.
     const leadingKern = kern < 0 && this.position - length > this.portionStart ? kern : 0;
-    alignmentAdvance += Math.max(0, kern) + leadingKern;
+    // A wrapped line starts a fresh pair context, just like its paint span.
+    const alignmentPair = this.position - length > this.portionStart ? leadingPair : 0;
+    alignmentAdvance += Math.max(0, kern) + leadingKern + alignmentPair;
     this.alignmentWidth += alignmentAdvance;
     this.alignmentPortion += alignmentAdvance;
     if (!space) {
-      const wordAdvance = alignmentAdvance - (this.position - length === this.breakEnd ? leadingKern : 0);
+      const wordAdvance = alignmentAdvance - (this.position - length === this.breakEnd ? leadingKern + alignmentPair : 0);
       this.wordAlignmentWidth += wordAdvance;
       this.wordAlignmentPortion += wordAdvance;
       // SwKernPortion::FormatEOL clears positive kern and gives negative kern

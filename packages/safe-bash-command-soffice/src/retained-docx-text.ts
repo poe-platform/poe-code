@@ -1174,7 +1174,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         // Keep numeric state separate from each occurrence’s formatted display span.
         const numeric = await literal(String(value));
         await counters.set(key, numeric);
-        const display = numberFormat ? await literal(formatCounter(value, numberFormat === "I" ? "upperRoman" : numberFormat === "i" ? "lowerRoman" : numberFormat === "A" ? "upperLetter" : "lowerLetter")) : numeric;
+        const display = numberFormat ? await literal(value <= 0 ? "" : formatCounter(value, numberFormat === "I" ? "upperRoman" : numberFormat === "i" ? "lowerRoman" : numberFormat === "A" ? "upperLetter" : "lowerLetter")) : numeric;
         await sequenceValues.set(BigInt(id * 2), BigInt(display.position));
         await sequenceValues.set(BigInt(id * 2 + 1), BigInt(display.size));
       }

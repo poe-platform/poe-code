@@ -177,7 +177,7 @@ for (const complex of [false, true]) it(`continues arbitrary body names through 
   assert.deepEqual(painted(1), painted(0));
 });
 
-for (const fixture of ["docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex", "docx-odt-sequence-format/roman-footer-complex"])
+for (const fixture of ["docx-sequence-nonpositive/zero-header-roman", "docx-sequence-nonpositive/zero-footer-alpha", "docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex", "docx-odt-sequence-format/roman-footer-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps story sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");

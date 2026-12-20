@@ -1,0 +1,630 @@
+[
+  {
+    "name": "upper26",
+    "inputSHA256": "3f761c16ad4fdfd148a841442a7febc076ff249f88dee161318f7a250091ffeb",
+    "pdfSHA256": "c1f0f0e426181defcfc156ee17cffab9a88500576a8f6cc3742ba2836db513a7",
+    "pages": [
+      {
+        "text": "Caption 1: Z End.\nCaption 2: AA End.\nCaption 3: AB End.",
+        "ends": [
+          [
+            158.824,
+            83.25
+          ],
+          [
+            167.47400000000002,
+            109.10000000000002
+          ],
+          [
+            167.47400000000002,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:26",
+        "A",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "lower52",
+    "inputSHA256": "283bd2caa90da7782b71d061dc1ad349659eb620d5b5b4c01654b53d1bdbc702",
+    "pdfSHA256": "b16458139ccc492581d36af5ee36a1aa531012bcedc4fc6bf22f35a1204f345b",
+    "pages": [
+      {
+        "text": "Caption 1: az End.\nCaption 2: ba End.\nCaption 3: bb End.",
+        "ends": [
+          [
+            164.12400000000002,
+            83.25
+          ],
+          [
+            164.824,
+            109.10000000000002
+          ],
+          [
+            164.824,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:52",
+        "a",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "header26",
+    "inputSHA256": "335f1cc69aec94e4ab721c412d42cd7b479959d833aaad08b84a5c962b6e5f40",
+    "pdfSHA256": "4b58308949c9fddfda100ac43721b5a9cfb638efc952f2b50476b58ab7281fb5",
+    "pages": [
+      {
+        "text": "Caption 1: Z End.\nCaption 2: AA End.\nCaption 3: AB End.\nBody page one.",
+        "ends": [
+          [
+            158.824,
+            47.25
+          ],
+          [
+            167.47400000000002,
+            73.10000000000002
+          ],
+          [
+            167.47400000000002,
+            98.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Caption 1: Z End.\nCaption 2: AA End.\nCaption 3: AB End.\nBody page two.",
+        "ends": [
+          [
+            158.824,
+            47.25
+          ],
+          [
+            167.47400000000002,
+            73.10000000000002
+          ],
+          [
+            167.47400000000002,
+            98.95000000000005
+          ]
+        ]
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:26",
+        "A",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "footer52",
+    "inputSHA256": "c104d9e1800ce4c6ffe8336b7f077d0a20e69377454d782cb0b96f40e687f174",
+    "pdfSHA256": "f8b1236d3b9c821e79cb058767c52ce0c8aef48a92eee0a28cb1bc68f08467f5",
+    "pages": [
+      {
+        "text": "Body page one.\n\nCaption 1: az End.\nCaption 2: ba End.\nCaption 3: bb End.",
+        "ends": [
+          [
+            164.12400000000002,
+            689.7
+          ],
+          [
+            164.824,
+            715.55
+          ],
+          [
+            164.824,
+            741.4
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.\n\nCaption 1: az End.\nCaption 2: ba End.\nCaption 3: bb End.",
+        "ends": [
+          [
+            164.12400000000002,
+            689.7
+          ],
+          [
+            164.824,
+            715.55
+          ],
+          [
+            164.824,
+            741.4
+          ]
+        ]
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:52",
+        "a",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "roman3999",
+    "inputSHA256": "c82e023d72ff911c88f81ed41d990d12108790224f2f4cd7a69525b9660888db",
+    "pdfSHA256": "6600dc8d0745913e61ac44b5b4938339b585344006a10cf08b988c7ae6c377f7",
+    "pages": [
+      {
+        "text": "Caption 1: MMMCMXCIX End.\nCaption 2: MMMM End.\nCaption 3: MMMMI End.",
+        "ends": [
+          [
+            228.12400000000002,
+            83.25
+          ],
+          [
+            191.47400000000002,
+            109.10000000000002
+          ],
+          [
+            194.774,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:3999",
+        "I",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "roman0",
+    "inputSHA256": "6a3f7db05521284827a76185ce21e018cad9b1a8214e9229c7b456ab4b68d7f3",
+    "pdfSHA256": "f3bba71364a97bb35b9f4d80f4b9bd11dc258220d2ab28f1bab3c0f406abad46",
+    "pages": [
+      {
+        "text": "Caption 1: End.\nCaption 2: I End.\nCaption 3: II End.",
+        "ends": [
+          [
+            151.47400000000002,
+            83.25
+          ],
+          [
+            154.824,
+            109.10000000000002
+          ],
+          [
+            158.12400000000002,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "I",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "zero-roman-lower",
+    "inputSHA256": "53f48b190bb114839f71ba93a35197cdc417f46701e82c92d7556b94cbc20657",
+    "pdfSHA256": "3f11ace06a2be37f4ec041624ce74eba5188414943b8a9dfa06f3429fbb08718",
+    "pages": [
+      {
+        "text": "Caption 1: End.\nCaption 2: i End.\nCaption 3: ii End.",
+        "ends": [
+          [
+            151.47400000000002,
+            83.25
+          ],
+          [
+            154.12400000000002,
+            109.10000000000002
+          ],
+          [
+            156.824,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "i",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "i",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "i",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "zero-alpha",
+    "inputSHA256": "817f538e37673e173f7ed2560c2ea34bc0c28515b92d0b7e8eea85a8cc4ad833",
+    "pdfSHA256": "48f80404dc723cdeec9d3fbe80512b765715816e0ff5cc7e3ca752a91c81bffc",
+    "pages": [
+      {
+        "text": "Caption 1: End.\nCaption 2: A End.\nCaption 3: B End.",
+        "ends": [
+          [
+            151.47400000000002,
+            83.25
+          ],
+          [
+            159.47400000000002,
+            109.10000000000002
+          ],
+          [
+            159.47400000000002,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "A",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "A",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "zero-footer-alpha",
+    "inputSHA256": "9f17916f3ab28337364ac7336af4ac7ca0b0419b2bd0dfceaa6bf35272d36a10",
+    "pdfSHA256": "33bd2d165f625abe81fdc1a686d8cb21d7ec8bcdddce0e837b5d144dcd1cf620",
+    "pages": [
+      {
+        "text": "Body page one.\n\nCaption 1: End.\nCaption 2: a End.\nCaption 3: b End.",
+        "ends": [
+          [
+            151.47400000000002,
+            689.7
+          ],
+          [
+            158.12400000000002,
+            715.55
+          ],
+          [
+            158.12400000000002,
+            741.4
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.\n\nCaption 1: End.\nCaption 2: a End.\nCaption 3: b End.",
+        "ends": [
+          [
+            151.47400000000002,
+            689.7
+          ],
+          [
+            158.12400000000002,
+            715.55
+          ],
+          [
+            158.12400000000002,
+            741.4
+          ]
+        ]
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "a",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "a",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "zero-header-roman",
+    "inputSHA256": "30ab1af8686b93dc2357bdb36342defba9b7f236429a250c22b375b83a1509c6",
+    "pdfSHA256": "cfcaf8e1990b11d9afe2fcddc674dbaa6bcdeec2ea4a5a58f658dc62265428e9",
+    "pages": [
+      {
+        "text": "Caption 1: End.\nCaption 2: I End.\nCaption 3: II End.\nBody page one.",
+        "ends": [
+          [
+            151.47400000000002,
+            47.25
+          ],
+          [
+            154.824,
+            73.10000000000002
+          ],
+          [
+            158.12400000000002,
+            98.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Caption 1: End.\nCaption 2: I End.\nCaption 3: II End.\nBody page two.",
+        "ends": [
+          [
+            151.47400000000002,
+            47.25
+          ],
+          [
+            154.824,
+            73.10000000000002
+          ],
+          [
+            158.12400000000002,
+            98.95000000000005
+          ]
+        ]
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "I",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "zero-arabic",
+    "inputSHA256": "fade58dc1b9326140c1d542c60e9dc35587c883f182658a351dde76dce937512",
+    "pdfSHA256": "066e1f271d3c6e0aa77997d581b9327fada275caaddb7498326c357c93e73408",
+    "pages": [
+      {
+        "text": "Caption 1: 0 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+        "ends": [
+          [
+            158.12400000000002,
+            83.25
+          ],
+          [
+            158.12400000000002,
+            109.10000000000002
+          ],
+          [
+            158.12400000000002,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:0",
+        "1",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "1",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "1",
+        "99"
+      ]
+    ]
+  },
+  {
+    "name": "negative-roman",
+    "inputSHA256": "ee2f74a77c56d97a23aad714618507843bc8102bb1c5a563887ba41068eb62b1",
+    "pdfSHA256": "ebfba1940e6a683789300abd567239f40a32dc9bc9f971057b0bd326dc507c97",
+    "pages": [
+      {
+        "text": "Caption 1: End.\nCaption 2: End.\nCaption 3: I End.",
+        "ends": [
+          [
+            151.47400000000002,
+            83.25
+          ],
+          [
+            151.47400000000002,
+            109.10000000000002
+          ],
+          [
+            154.824,
+            134.95000000000005
+          ]
+        ]
+      },
+      {
+        "text": "Body page two.",
+        "ends": []
+      }
+    ],
+    "fields": [
+      [
+        "Figure",
+        "ooow:-1",
+        "I",
+        "77"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "88"
+      ],
+      [
+        "Figure",
+        "ooow:Figure+1",
+        "I",
+        "99"
+      ]
+    ]
+  }
+]

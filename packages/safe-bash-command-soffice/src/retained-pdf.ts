@@ -2366,7 +2366,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let offset = range.start;
           const limit = range.start + range.length;
           while (offset < limit) {
-            while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+            let emptySequenceBoundary = false;
+            while (style && !style.done && style.value.start + style.value.length <= offset) {
+              // An empty named SEQ still separates the surrounding text portions.
+              if (style.value.start === offset && style.value.length === 0 && style.value.documentField?.name === "sequence" && !style.value.documentField.formulaFromCache) emptySequenceBoundary = true;
+              style = await styles!.next();
+            }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
             if (singleUnderline && !sameDocxRunProperties(singleUnderline.active, active)) await finishSingleUnderline();
@@ -2389,8 +2394,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
-            if (paintedStyle !== active || bookmarkBoundary) {
-              const sameProperties = !bookmarkBoundary && sameDocxRunProperties(paintedStyle, active);
+            if (paintedStyle !== active || bookmarkBoundary || emptySequenceBoundary) {
+              const sameProperties = !bookmarkBoundary && !emptySequenceBoundary && sameDocxRunProperties(paintedStyle, active);
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Equivalent XML runs share a portion.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.noteLabel && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle

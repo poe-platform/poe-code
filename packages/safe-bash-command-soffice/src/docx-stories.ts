@@ -230,7 +230,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
   if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined))) parts = parts.map(part => {
     if (!("text" in part)) return part;
-    if (part.sequenceValue !== undefined) return {...part, text: formatCounter(part.sequenceValue, part.numberFormat === "I" ? "upperRoman" : part.numberFormat === "i" ? "lowerRoman" : part.numberFormat === "A" ? "upperLetter" : part.numberFormat === "a" ? "lowerLetter" : "decimal")};
+    if (part.sequenceValue !== undefined) return {...part, text: !part.formulaFromCache && part.sequenceValue <= 0 && ["I", "i", "A", "a"].includes(part.numberFormat ?? "") ? "" : formatCounter(part.sequenceValue, part.numberFormat === "I" ? "upperRoman" : part.numberFormat === "i" ? "lowerRoman" : part.numberFormat === "A" ? "upperLetter" : part.numberFormat === "a" ? "lowerLetter" : "decimal")};
     if (!part.conditional) return part;
     const {conditional, ...display} = part;
     const [left, right] = conditional.condition.split("<");

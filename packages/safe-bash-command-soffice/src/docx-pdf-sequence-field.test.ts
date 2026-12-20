@@ -122,7 +122,7 @@ for (const complex of [false, true]) it(`shares one counter across format case, 
   assert.equal(pdf.getPage(0).extractText().trim(), "VII vii H xii M m 14");
 });
 
-for (const fixture of ["docx-odt-sequence-repeat/repeat-body-complex", "docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
+for (const fixture of ["docx-sequence-nonpositive/negative-roman", "docx-odt-sequence-repeat/repeat-body-complex", "docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");

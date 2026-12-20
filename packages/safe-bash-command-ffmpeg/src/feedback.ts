@@ -116,16 +116,18 @@ export async function applyFeedback(
     let tile: MediaVideoFrame = { ...properties, width: w, height: h, data };
     const source = frame.native;
     if (source && source.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-        [0, 4, 5, 12, 13, 14].includes(source.format)) {
-      const hsub = [5, 14].includes(source.format) ? 1 : 2;
-      const vsub = [0, 12].includes(source.format) ? 2 : 1;
-      const length = w * h + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub);
+        [0, 4, 5, 12, 13, 14, 33, 79].includes(source.format)) {
+      const hsub = [5, 14, 79].includes(source.format) ? 1 : 2;
+      const vsub = [0, 12, 33].includes(source.format) ? 2 : 1;
+      const alpha = source.format === 33 || source.format === 79;
+      const length = w * h * (alpha ? 2 : 1) + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub);
       budget.allocateMemory(length);
       const pixels = new Uint8Array(length);
       let sourceOffset = 0;
       let targetOffset = 0;
-      for (let plane = 0; plane < 3; plane++) {
-        const sx = plane ? hsub : 1, sy = plane ? vsub : 1;
+      for (let plane = 0; plane < (source.format === 33 || source.format === 79 ? 4 : 3); plane++) {
+        const chroma = plane === 1 || plane === 2;
+        const sx = chroma ? hsub : 1, sy = chroma ? vsub : 1;
         const width = Math.ceil(frame.width / sx), height = Math.ceil(frame.height / sy);
         const tw = Math.ceil(w / sx), th = Math.ceil(h / sy);
         for (let row = 0; row < th; row++) {
@@ -161,15 +163,16 @@ export async function applyFeedback(
     const patch = tile.native;
     if (source && patch && source.rgba === frame.data && patch.rgba === tile.data && source.format === patch.format &&
         source.width === frame.width && source.height === frame.height && patch.width === w && patch.height === h &&
-        [0, 4, 5, 12, 13, 14].includes(source.format)) {
+        [0, 4, 5, 12, 13, 14, 33, 79].includes(source.format)) {
       budget.allocateMemory(source.pixels.length + frame.data.length);
       const pixels = new Uint8Array(source.pixels);
-      const hsub = [5, 14].includes(source.format) ? 1 : 2;
-      const vsub = [0, 12].includes(source.format) ? 2 : 1;
+      const hsub = [5, 14, 79].includes(source.format) ? 1 : 2;
+      const vsub = [0, 12, 33].includes(source.format) ? 2 : 1;
       let sourceOffset = 0;
       let targetOffset = 0;
-      for (let plane = 0; plane < 3; plane++) {
-        const sx = plane ? hsub : 1, sy = plane ? vsub : 1;
+      for (let plane = 0; plane < (source.format === 33 || source.format === 79 ? 4 : 3); plane++) {
+        const chroma = plane === 1 || plane === 2;
+        const sx = chroma ? hsub : 1, sy = chroma ? vsub : 1;
         const width = Math.ceil(frame.width / sx), height = Math.ceil(frame.height / sy);
         const tw = Math.ceil(w / sx), th = Math.ceil(h / sy);
         // Native feedback floors chroma copy widths and shifts each luma row's destination.

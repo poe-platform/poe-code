@@ -4891,16 +4891,16 @@ async function applyVideoFilterChain(
         const out = step.value;
         const native = f.native;
         if (native?.rgba === f.data && native.width === f.width && native.height === f.height &&
-            [0, 4, 5, 12, 13, 14, 29, 30, 33, 34, 45, 49, 62, 68, 104].includes(native.format)) {
+            [0, 4, 5, 12, 13, 14, 29, 30, 33, 34, 45, 49, 62, 68, 79, 104].includes(native.format)) {
           budget.allocateMemory(native.pixels.byteLength);
           const pixels = new Uint8Array(native.pixels);
           const sampleBytes = native.format === 104 ? 8 : native.format === 34 ? 6 : [29, 30, 45, 49, 62, 68].includes(native.format) ? 2 : 1;
-          const chromaWidth = Math.ceil(f.width / ([5, 14, 49, 68].includes(native.format) ? 1 : 2));
+          const chromaWidth = Math.ceil(f.width / ([5, 14, 49, 68, 79].includes(native.format) ? 1 : 2));
           const chromaHeight = Math.ceil(f.height / ([0, 12, 33, 45, 62].includes(native.format) ? 2 : 1));
           let offset = 0;
           const planes = [29, 30, 34, 104].includes(native.format) ? [[f.width, f.height]] as const
             : [[f.width, f.height], [chromaWidth, chromaHeight], [chromaWidth, chromaHeight],
-              ...(native.format === 33 ? [[f.width, f.height] as const] : [])] as const;
+              ...(native.format === 33 || native.format === 79 ? [[f.width, f.height] as const] : [])] as const;
           for (const [width, height] of planes) {
             for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
               if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }

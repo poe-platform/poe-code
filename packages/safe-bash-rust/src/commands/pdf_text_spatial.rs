@@ -568,7 +568,7 @@ impl PageSource<'_> {
                             <= glyph.size.max(piece.first()?.size) * 0.5)
                     && (options.raw
                         || glyph.along - piece.last()?.along - piece.last()?.advance
-                            <= glyph.size.max(piece.last()?.size) * options.colspacing)
+                            <= glyph.size.max(piece.last()?.size) * options.colspacing.min(1.5))
                 {
                     piece.push(glyph);
                 } else {
@@ -706,11 +706,16 @@ impl PageSource<'_> {
                 let same_kind = kind(last) == kind(&line)
                     && (kind(&line) == 2
                         || (!options.raw && kind(&line) == 0 && last.size == line.size));
+                let previous_box = oriented_bounds(last.bounds, last.axis);
+                let line_box = oriented_bounds(line.bounds, last.axis);
+                // Wide column spacing combines blocks, not their individual lines.
+                let beside = !options.raw && gap == 0.
+                    && line_box[0] >= previous_box[2]
+                    && line_box[0] - previous_box[2] <= last.size.max(line.size) * options.colspacing;
                 if same_kind
-                    && gap > 0.
-                    && gap <= last.size * 1.9
+                    && (beside || (gap > 0. && gap <= last.size * 1.9
+                        && (line_box[0] - previous_box[0]).abs() < last.size * 5.))
                     && last.axis[0] * line.axis[0] + last.axis[1] * line.axis[1] > 0.85
-                    && (oriented_bounds(line.bounds, last.axis)[0] - oriented_bounds(last.bounds, last.axis)[0]).abs() < last.size * 5.
                     && (last.axis == [1., 0.] || continues_flow(last, &line, line.bounds))
                 {
                     block.bounds = union(block.bounds, line.bounds);

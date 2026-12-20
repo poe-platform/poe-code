@@ -129,7 +129,9 @@ export class DocxCellLines {
       this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
     }
     this.field = field;
-    const measured = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !border && !position
+    // Story shapers supply authoritative advances without run metadata. Only
+    // styled cell runs opt into the separate Western fit/alignment metrics.
+    const measured = style !== undefined && !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !border && !position
       && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
     // Field fitting retains its existing untracked contract. Ordinary tracked

@@ -401,16 +401,23 @@ describe("obscure pdfunite, pdfseparate, pdfdetach, pdfinfo, pdffonts, pdfimages
     });
   });
 
-  it("17. compare two-operand default null: output and identical vs different exit codes", async () => {
+  it("17. compare requires an output operand and explicit null: preserves identical vs different exit codes", async () => {
     await withE2EHarness(async (h) => {
-      await h.exec("magick -size 6x6 xc:red /workspace/r1.png && cp /workspace/r1.png /workspace/r2.png && magick -size 6x6 xc:blue /workspace/b1.png");
-      const same = await h.exec("compare -metric AE /workspace/r1.png /workspace/r2.png");
-      assert.equal(same.exitCode, 0);
-      assert.equal(same.stderr.trim(), "0");
+      await h.expectOk("magick -size 6x6 xc:red /workspace/r1.png && cp /workspace/r1.png /workspace/r2.png && magick -size 6x6 xc:blue /workspace/b1.png");
+      const missingOutput = await h.exec("compare -metric AE /workspace/r1.png /workspace/r2.png");
+      assert.equal(missingOutput.exitCode, 2);
+      assert.equal(missingOutput.stdout, "");
+      assert.equal(missingOutput.stderr, "compare: missing an image filename\n");
 
-      const diff = await h.exec("compare -metric AE /workspace/r1.png /workspace/b1.png");
+      const same = await h.exec("compare -metric AE /workspace/r1.png /workspace/r2.png null:");
+      assert.equal(same.exitCode, 0);
+      assert.equal(same.stdout, "");
+      assert.equal(same.stderr.trim(), "0 (0)");
+
+      const diff = await h.exec("compare -metric AE /workspace/r1.png /workspace/b1.png null:");
       assert.equal(diff.exitCode, 1);
-      assert.equal(diff.stderr.trim(), "36");
+      assert.equal(diff.stdout, "");
+      assert.equal(diff.stderr.trim(), "24 (0.666667)");
     });
   });
 

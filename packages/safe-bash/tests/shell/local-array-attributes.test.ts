@@ -6,6 +6,42 @@ import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 
+for (const [kind, first, second] of [["a", "2", "5"], ["A", "first", "second"]] as const) {
+  for (const flags of [`-I -${kind}`, "-I", `-${kind}`]) {
+    test(`local ${flags} preserves array inheritance and isolates writes (${kind})`, async t => {
+      const { shell } = setup();
+      t.after(() => shell.dispose());
+      const result = await shell.exec(`
+        declare -${kind} jobs=([${first}]=first [${second}]=second)
+        run() {
+          local ${flags} jobs
+          say "count \${#jobs[@]}"
+          say "\${jobs[${first}]}:\${jobs[${second}]}"
+          jobs[${first}]=changed
+          unset 'jobs[${second}]'
+          say "local \${#jobs[@]} \${jobs[${first}]}"
+        }
+        run
+        say "caller \${#jobs[@]} \${jobs[${first}]}:\${jobs[${second}]}"
+      `);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, (flags.includes("-I") ? "count 2\nfirst:second\n" : "count 0\n:\n")
+        + "local 1 changed\ncaller 2 first:second\n");
+    });
+  }
+}
+
+test("local -I -a preserves every job in an inherited batch", async t => {
+  const { shell, commands } = setup();
+  for (const command of basicCommands()) commands.register(command);
+  t.after(() => shell.dispose());
+  const result = await shell.exec('jobs=(first second); run(){ local -I -a jobs; echo "count ${#jobs[@]}"; for job in "${jobs[@]}"; do echo "process $job"; done; }; run; echo "caller ${jobs[*]}"');
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "count 2\nprocess first\nprocess second\ncaller first second\n");
+});
+
 for (const command of ["local", "declare"]) {
   for (const [flag, value, expected] of [["x", "new", 'declare -x arr="new"'], ["r", "new", 'declare -r arr="new"'], ["i", "2+3", 'declare -i arr="5"'], ["l", "NEW", 'declare -l arr="new"'], ["u", "new", 'declare -u arr="NEW"']]) {
     test(`${command} -${flag} creates a scalar shadow of an outer array`, async () => {

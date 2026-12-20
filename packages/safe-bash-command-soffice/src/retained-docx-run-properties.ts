@@ -260,7 +260,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultItalicCs = false;
     let defaultTurkish = false;
     let defaultLanguage = 0n;
-    let defaultDoubleStrike = false, defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
+    let defaultSpacing: number | undefined;
+    let defaultDoubleStrike = false, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
     let defaultShading: bigint | undefined;
     let defaults = implicitPdfDefaults ? 65536n : 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     const anchorStyles: {footnote?: RetainedXmlNode; endnote?: RetainedXmlNode} = {};
@@ -280,7 +281,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       defaultDoubleStrike = await doubleStrike(definitions, properties) ?? false;
       defaultBorder = await runBorder(definitions, properties) ?? 0n;
       defaultShading = await runShading(definitions, properties);
-      defaultSpacing = await tracking(definitions, properties) ?? 0;
+      defaultSpacing = await tracking(definitions, properties);
       const shadow = pdf && await child(definitions, properties, "shadow");
       defaultShadow = !!shadow && await enabled(definitions, shadow);
       const imprint = pdf && await child(definitions, properties, "imprint");
@@ -534,7 +535,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let activeDoubleStrike = depth > 1 ? Boolean(await doubleStrikeScopes.get(BigInt(depth - 1)) ?? BigInt(defaultDoubleStrike)) : defaultDoubleStrike;
       let activeImprint = depth > 1 ? Boolean(await imprintScopes.get(BigInt(depth - 1)) ?? BigInt(defaultImprint)) : defaultImprint;
       let activeShadow = depth > 1 ? Boolean(await shadowScopes.get(BigInt(depth - 1)) ?? BigInt(defaultShadow)) : defaultShadow;
-      let activeSpacing = depth > 1 ? Number(await spacingScopes.get(BigInt(depth - 1)) ?? BigInt(defaultSpacing + 2147483648)) - 2147483648 : defaultSpacing;
+      const scopedSpacing = depth > 1 ? await spacingScopes.get(BigInt(depth - 1)) : undefined;
+      let activeSpacing = scopedSpacing === undefined ? defaultSpacing : scopedSpacing === 4294967296n ? undefined : Number(scopedSpacing) - 2147483648;
       let activeBorder = depth > 1 ? await borderScopes.get(BigInt(depth - 1)) ?? defaultBorder : defaultBorder;
       const scopedShading = depth > 1 ? await shadingScopes.get(BigInt(depth - 1)) : undefined;
       let activeShading = scopedShading === undefined ? defaultShading : scopedShading ? scopedShading - 1n : undefined;
@@ -604,7 +606,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeTurkish) await turkishCase.set(BigInt(node.name.start), 1n);
         if (activeLanguage) await languages.set(BigInt(node.name.start), activeLanguage);
         if (tableDoubleStrike ? tableDoubleStrike === 2n : activeDoubleStrike) await doubleStrikes.set(BigInt(node.name.start), 1n);
-        if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
+        if (activeSpacing !== undefined) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
         // Paragraph-mark formatting does not become the default for child runs.
         const markSize = await size(document, await child(document, await child(document, node, "pPr"), "rPr"));
         let paragraphFont = tableBold ? tableBold === 2n ? active | 2n : active & ~2n : active;
@@ -718,7 +720,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const background = pdf && await child(document, properties, "highlight");
         if (background) active = await highlight(document, background, active);
       } else if (await word(document, node, "drawing")) {
-        if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
+        if (activeSpacing !== undefined) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
       } else if (await word(document, node, "t") || ["fldChar", "noBreakHyphen", "softHyphen", "tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
         const anchorColor = footnoteAnchorColor && await word(document, node, "footnoteReference") ? footnoteAnchorColor
           : endnoteAnchorColor && await word(document, node, "endnoteReference") ? endnoteAnchorColor : undefined;
@@ -758,7 +760,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeShadow) await shadows.set(BigInt(node.name.start), 1n);
         if (activeRotation) await rotations.set(BigInt(node.name.start), activeRotation);
         if (activeEmphasis >= 0) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
-        if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
+        if (activeSpacing !== undefined) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
       }
       await positionScopes.set(BigInt(depth), activePosition);
       await rotationScopes.set(BigInt(depth), activeRotation);
@@ -788,7 +790,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await scopes.set(BigInt(depth), active);
       await imprintScopes.set(BigInt(depth), BigInt(activeImprint));
       await shadowScopes.set(BigInt(depth), BigInt(activeShadow));
-      await spacingScopes.set(BigInt(depth), BigInt(activeSpacing + 2147483648));
+      // Reserve the value above the full signed-32-bit encoding for an absent scope.
+      await spacingScopes.set(BigInt(depth), activeSpacing === undefined ? 4294967296n : BigInt(activeSpacing + 2147483648));
     }
     const definitionsSpan = await characterStyleDefinitions.finish();
     failed = false;

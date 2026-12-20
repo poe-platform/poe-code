@@ -961,7 +961,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         const reference = resolveNotes.has(name);
-        const characterSpacing = !reference && !math ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
+        const spacing = !reference && !math ? await runProperties?.spacing.get(BigInt(run.name.start)) : undefined;
+        const characterSpacing = spacing === undefined ? undefined : Number(spacing) - 2147483648;
         const borderKey = !reference && !math && !image && !pageField ? await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n : 0n;
         const borderNone = borderKey === noRunBorder;
         let runBorder = unpackRunBorder(borderKey);
@@ -1010,15 +1011,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !table && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
-          view.setInt32(112, characterSpacing);
+          view.setInt32(112, characterSpacing ?? 0);
           view.setUint16(116, horizontalScale);
           // Editable exports keep authored letters and the resolved uppercase display setting.
           bytes[119] = (caps ? 128 : 0) | (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
+          // Authored zero tracking still separates layout portions from absent spacing.
+          if (characterSpacing === 0) bytes[119] |= 64;
           bytes[118] = Number(outline);
           if (imprint) bytes[118] |= 8;
           if (shadow) bytes[118] |= 4;

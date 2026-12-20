@@ -159,7 +159,7 @@ export async function collectInputs(
 // One bounded buffer avoids retaining a separate allocation for every stdin chunk.
 export function inputReader(context: CommandContext, limits: SvgoLimits, reserve: (bytes: number) => void) {
   let total = 0;
-  return async (name: string, literal?: string): Promise<string> => {
+  return async (name: string | undefined, literal?: string): Promise<string> => {
     context.signal.throwIfAborted();
     context.checkBudget?.();
     const remaining = limits.maxInputBytes - total;
@@ -174,7 +174,7 @@ export function inputReader(context: CommandContext, limits: SvgoLimits, reserve
       total += size;
       context.inputBudget?.check(total);
     } else {
-      const source = name === "-" ? readBytes(context.stdin, context.signal)
+      const source = name === undefined ? readBytes(context.stdin, context.signal)
         : readFuseFileStream(context.fs, pathOf(context, name), { signal: context.signal, maxBytes: remaining, chunkSize: 65536 });
       for await (const bytes of source) {
         context.signal.throwIfAborted();

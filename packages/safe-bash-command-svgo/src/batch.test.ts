@@ -6,7 +6,6 @@ import {
   readFuseFile,
   statFusePath,
   symlinkFusePath,
-  toByteSource,
   writeFuseFile
 } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
@@ -29,7 +28,8 @@ async function run(
     await writeFuseFile(fs, path, new TextEncoder().encode(data));
   }
   let stdout = "",
-    stderr = "";
+    stderr = "",
+    stdinPulls = 0;
   const result = await createSvgoCommand(options).execute({
     command: "svgo",
     args: createCommandArguments(["--quiet", ...args]).args,
@@ -37,7 +37,10 @@ async function run(
     env: {},
     fs,
     signal,
-    stdin: toByteSource(source),
+    stdin: (async function* () {
+      stdinPulls++;
+      yield new TextEncoder().encode(source);
+    })(),
     stdout: {
       async write(bytes) {
         stdout += new TextDecoder().decode(bytes);
@@ -49,7 +52,7 @@ async function run(
       }
     }
   });
-  return { ...result, stdout, stderr, fs };
+  return { ...result, stdout, stderr, fs, stdinPulls };
 }
 async function contents(fs: ReturnType<typeof createMemoryFuseFileSystem>, path: string) {
   return new TextDecoder().decode(await readFuseFile(fs, path));
@@ -321,6 +324,43 @@ test("input and output byte limits apply across a batch", async () => {
     expect(await contents(result.fs, "/a.svg")).toBe(optimized);
     expect(await contents(result.fs, "/b.svg")).toBe(source);
   }
+});
+
+// Recorded SVGO 4.0.0: a later dash reads the file, but its default output is stdout.
+test.each([["a.svg", "-"], ["-i", "a.svg", "-"]])(
+  "reads a later dash as a file without pulling stdin: %j",
+  async (...args) => {
+    const file = "<svg><!-- comment --><text>a.svg</text></svg>";
+    const dash = "<svg><!-- comment --><text>-</text></svg>";
+    const result = await run(args, { "/a.svg": file, "/-": dash });
+    expect(result).toMatchObject({
+      exitCode: 0, stdout: "<svg><text>-</text></svg>", stderr: "", stdinPulls: 0
+    });
+    expect(await contents(result.fs, "/a.svg")).toBe("<svg><text>a.svg</text></svg>");
+    expect(await contents(result.fs, "/-")).toBe(dash);
+  }
+);
+
+test("later dash files share the cumulative input byte limit", async () => {
+  const result = await run(
+    ["a.svg", "-"],
+    { "/a.svg": source, "/-": source },
+    { limits: { maxInputBytes: source.length } }
+  );
+  expect(result).toMatchObject({ exitCode: 1, stdout: "", stdinPulls: 0 });
+  expect(result.stderr).toContain("EFBIG");
+  expect(await contents(result.fs, "/a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/-")).toBe(source);
+});
+
+test("a single dash reads stdin while ./- optimizes the file in place", async () => {
+  const dash = "<svg><!-- comment --><text>-</text></svg>";
+  const stdin = await run(["-"], { "/-": dash });
+  expect(stdin).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "", stdinPulls: 1 });
+  expect(await contents(stdin.fs, "/-")).toBe(dash);
+  const file = await run(["./-"], { "/-": dash });
+  expect(file).toMatchObject({ exitCode: 0, stdout: "", stderr: "", stdinPulls: 0 });
+  expect(await contents(file.fs, "/-")).toBe("<svg><text>-</text></svg>");
 });
 
 // SVGO 4.0.0 selects stdin exclusively when the first input is a dash.

@@ -232,11 +232,13 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             jobs.push({ input: "-", output: outputs[0] ?? "-" });
           for (const job of jobs) {
             try {
-              const source = await read(job.input, job.input === "-" ? literal : undefined);
+              const input = job.input === "-" && (!selectedInputs.length || selectedInputs[0] === "-")
+                ? undefined : job.input;
+              const source = await read(input, input === undefined ? literal : undefined);
               await yieldTurn(context.signal);
               yield {
                 source,
-                ...(job.input !== "-" && { path: job.input }),
+                ...(input !== undefined && { path: input }),
                 last: job === jobs.at(-1)
               };
             } finally {

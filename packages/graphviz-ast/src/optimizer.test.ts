@@ -86,3 +86,36 @@ test.each([
 ])("preserves %s when collapsing groups", (_name, source, expected) => {
   expect(optimizeSvg(source)).toBe(expected);
 });
+
+// Recorded SVGO 4.0.0 preset-default output; comments retain their document position.
+test.each([
+  [
+    "before the root",
+    '<!--! Artist 2026 --><svg><circle r="4"/></svg>',
+    '<!--! Artist 2026--><svg><circle r="4"/></svg>'
+  ],
+  [
+    "inside the root",
+    '<svg><!--! Artist 2026 --><circle r="4"/></svg>',
+    '<svg><!--! Artist 2026--><circle r="4"/></svg>'
+  ],
+  [
+    "after the root",
+    '<svg><circle r="4"/></svg><!--! Artist 2026 -->',
+    '<svg><circle r="4"/></svg><!--! Artist 2026-->'
+  ],
+  [
+    "among ordinary comments",
+    '<!-- ordinary --><!--! Artist 2026 --><svg><!-- ordinary --><circle r="4"/><!--! License --></svg><!-- ordinary -->',
+    '<!--! Artist 2026--><svg><circle r="4"/><!--! License--></svg>'
+  ],
+  [
+    "around a DTD",
+    '<!--! Artist 2026 --><!DOCTYPE svg SYSTEM "https://example.invalid/svg.dtd"><!--! License --><svg><circle r="4"/></svg>',
+    '<!--! Artist 2026--><!--! License--><svg><circle r="4"/></svg>'
+  ]
+])("preserves attribution %s through repeated optimization", (_name, source, expected) => {
+  const result = optimizeSvg(source);
+  expect(result).toBe(expected);
+  expect(optimizeSvg(result)).toBe(expected);
+});

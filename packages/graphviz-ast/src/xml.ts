@@ -5,7 +5,7 @@ export interface Element {
 }
 const space = (c: string) => c === " " || c === "\n" || c === "\t" || c === "\r";
 /** Small XML parser preserving text and attribute entities verbatim. No DTD expansion. */
-export function parseXml(source: string): Element {
+export function parseXml(source: string, onDoctype?: (start: number, end: number) => void): Element {
   const roots: Element[] = [];
   const stack: Element[] = [];
   let i = 0;
@@ -49,6 +49,7 @@ export function parseXml(source: string): Element {
       continue;
     }
     if (source.startsWith("<!DOCTYPE", i)) {
+      const start = i;
       let quote = "";
       let brackets = 0;
       i += 9;
@@ -61,6 +62,7 @@ export function parseXml(source: string): Element {
         else if (c === "]") brackets--;
         else if (c === ">" && !brackets) break;
       }
+      onDoctype?.(start, i);
       continue;
     }
     i++;

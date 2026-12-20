@@ -88,3 +88,14 @@ test("rejects malformed SVG and resource limits without overwriting input", asyn
   registerYieldCheckpoint(controller.signal, () => controller.abort(reason));
   await expect(run("<svg/>", [], {}, controller.signal)).rejects.toBe(reason);
 });
+
+test("retains attribution in string input and repeated in-place optimization", async () => {
+  const source = '<!-- ordinary --><!--! Artist 2026 --><svg><!--! License --><circle r="4"/><!-- ordinary --></svg>';
+  const expected = '<!--! Artist 2026--><svg><!--! License--><circle r="4"/></svg>';
+  expect(await run(source, ["-s", source])).toEqual({
+    exitCode: 0, stdout: expected, stderr: "", file: source
+  });
+  const first = await run(source, ["input.svg", "--quiet"]);
+  expect(first).toEqual({ exitCode: 0, stdout: "", stderr: "", file: expected });
+  expect(await run(first.file, ["input.svg", "--multipass", "--quiet"])).toEqual(first);
+});

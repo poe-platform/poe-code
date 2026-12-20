@@ -81,10 +81,12 @@ export async function probeImageSequence(
   if (!first) throw new Error(`${pattern}: No matching image sequence files found`);
   const duration = (count / fps).toFixed(6);
   const reportedRate = timestampRate?.rate() ?? (tsFromFile === 1 ? "1/1" : `${numerator}/${denominator}`);
+  // Whole-second image2 packets each contribute one tick after the first two frames.
+  const averageRate = timestampRate?.averageRate(reportedRate) ?? (tsFromFile === 1 && count <= 2 ? "0/0" : reportedRate);
   return { ...first,
     streams: first.streams.map(stream => ({ ...stream,
       r_frame_rate: reportedRate,
-      avg_frame_rate: tsFromFile ? "0/0" : `${numerator}/${denominator}`,
+      avg_frame_rate: averageRate,
       time_base: tsFromFile ? `1/${ticksPerSecond}` : `${denominator}/${numerator}`,
       duration_ts: tsFromFile ? undefined : count, duration: tsFromFile ? undefined : duration,
       nb_frames: undefined, nb_read_packets: String(count), nb_read_frames: String(count),

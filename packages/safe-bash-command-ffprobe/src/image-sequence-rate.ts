@@ -55,6 +55,13 @@ export class ImageSequenceRate {
     }
   }
 
+  averageRate(rate: string): string {
+    const [numerator, denominator] = rate.split("/").map(Number);
+    // FFmpeg accepts the estimated rate only within one tick of the mean interval.
+    return this.count > 2 && Math.abs(1_000_000_000 * denominator! / numerator! - Number(this.duration) / this.count) <= 1
+      ? rate : "0/0";
+  }
+
   rate(): string {
     if (this.count > 15 && this.gcd > 2_000_000n)
       return reducedRate(1_000_000_000n, this.gcd);

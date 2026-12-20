@@ -7,6 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
 import durationCases from "./fixtures/image-sequence-duration.json" with { type: "json" };
+import averageCases from "./fixtures/image-sequence-averages.json" with { type: "json" };
 import countCases from "./fixtures/image-sequence-counts.json" with { type: "json" };
 import formatCases from "./fixtures/image-sequence-format.json" with { type: "json" };
 import startNumberCases from "./fixtures/image-start-number.json" with { type: "json" };
@@ -279,7 +280,7 @@ it.each([
 });
 
 // Recorded with FFprobe 7.0.2: image2 has no declared frame count or container byte size.
-it.each([...countCases, ...formatCases])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
+it.each([...countCases, ...formatCases, ...averageCases])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -359,4 +360,13 @@ it.each([0, 1])("keeps one-tick packet and frame durations in timestamp mode %i"
   const records = JSON.parse(result.output).packets_and_frames;
   expect(records).toHaveLength(4);
   for (const record of records) expect(record).toMatchObject({ duration: 1, duration_time: mode === 1 ? "1.000000" : "0.040000" });
+});
+
+// FFprobe 7.0.2 leaves file-timestamp averages unknown for two images.
+it.each([1, 2])("keeps two-image average rates unknown in timestamp mode %i", async mode => {
+  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-f", "image2", "-ts_from_file", String(mode),
+    "-framerate", "30000/1001", "-show_entries", "stream=avg_frame_rate"], undefined,
+    [1600000000000000000n, 1600000000120000000n]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).streams).toEqual([{ avg_frame_rate: "0/0" }]);
 });

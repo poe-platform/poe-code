@@ -155,7 +155,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const number = raw.slice(0, -2);
       if (!number || [...number].some(c => c !== "." && (c < "0" || c > "9"))) continue;
       const points = Number(number) * (units[raw.slice(-2)] ?? NaN);
-      if (Number.isFinite(points) && points > 0) result.size = points;
+      // Writer imports CharHeight as float, then rounds to integer twips.
+      if (Number.isFinite(points) && points > 0) result.size = Math.floor(Math.fround(Math.max(1, points)) * 20 + 0.5) / 20;
     }
     return result;
   };

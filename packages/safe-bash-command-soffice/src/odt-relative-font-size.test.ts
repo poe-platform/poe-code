@@ -135,3 +135,53 @@ for (const failure of ["output", "cancel"] as const) it(`preserves relative-size
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
   } finally {await fs.destroy();}
 });
+
+// LibreOffice imports absolute ODT CharHeight as float, then integer twips.
+it("imports absolute units at Writer twip precision before relative inheritance", async () => {
+  const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+  const { openRetainedXml } = await import("@poe-code/office-xml");
+  const { OfficeXml } = await import("./retained-office-xml.js");
+  const { retainOdtFonts } = await import("./retained-odt-fonts.js");
+  const samples = [
+    ["8.24pt", 8.25], ["8.26pt", 8.25], ["8.25pt", 8.25],
+    ["8.2pt", 8.2], ["8.3pt", 8.3], ["8.35pt", 8.35],
+    ["8.225pt", 8.25], ["8.275pt", 8.25],
+    ["0.1145in", 8.25], ["0.291cm", 8.25], ["2.91mm", 8.25], ["0.687pc", 8.25],
+    ["0.5pt", 1]
+  ] as const;
+  const named = '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="8.24pt"/></style:default-style>' +
+    style("Base", "paragraph", 'fo:font-size="8.26pt" fo:font-weight="bold"') +
+    style("Percent", "paragraph", 'fo:font-size="75%"', "Base") +
+    style("Delta", "paragraph", 'style:font-size-rel="+0.01pt"', "Base") +
+    style("Child", "paragraph", "", "Base") +
+    samples.map(([value], index) => style(`Unit${index}`, "paragraph", `fo:font-size="${value}"`)).join("");
+  const automatic = style("Auto", "paragraph", 'fo:font-size="75%"', "Base") + style("Span", "text", 'fo:font-size="8.24pt"');
+  const names = [...samples.map((_, index) => `Unit${index}`), "Base", "Percent", "Delta", "Child", "Auto", ""];
+  const body = names.map(name => `<text:p text:style-name="${name}"/>`).join("") + '<text:span text:style-name="Span"/>';
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const xml = await openRetainedXml(toByteSource(`<office:document-content ${namespaces}><office:styles>${named}</office:styles><office:automatic-styles>${automatic}</office:automatic-styles>${body}</office:document-content>`), {signal, workingStorage: {fs, directory: "/"}});
+  try {
+    const indexed = new OfficeXml(xml, storage, signal); await indexed.retain();
+    const resolve = await retainOdtFonts(indexed, undefined, storage, signal), sizes = [];
+    for await (const element of indexed.elements(0, indexed.count, ["p", "span"], true)) {
+      const family = await indexed.name(element.name) === "p" ? "paragraph" : "text";
+      sizes.push((await resolve(element, family)).size);
+    }
+    assert.deepEqual(sizes, [...samples.map(([, size]) => size), 8.25, 6.1875, 8.26, 8.25, 8.25, 8.25, 8.25]);
+  } finally {await xml.close(); await storage.close(); await fs.destroy();}
+});
+
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+it(`lays out fractional absolute ODT sizes like their 8.25pt control (${family})`, async () => {
+  const body = '<text:p text:style-name="Child">Abc Def MW</text:p>' +
+    `<text:p text:style-name="Auto">${"Abc Def MW ".repeat(16)}<text:span text:style-name="Span">End</text:span></text:p>`;
+  const input = (size: number) => document(body,
+    style("Base", "paragraph", `fo:font-family="${family}" fo:font-size="${size}pt" fo:color="#3466A3"`) + style("Child", "paragraph", "", "Base"),
+    style("Auto", "paragraph", `fo:font-size="${size}pt"`, "Base") + style("Span", "text", `fo:font-size="${size}pt"`));
+  const expected = await convert(input(8.25));
+  assert.ok(expected.glyphs.every(glyph => glyph.fontSize === 8.25));
+  assert.ok(new Set(expected.glyphs.map(glyph => glyph.baselineY)).size > 2);
+  assert.ok(expected.glyphs.every(glyph => glyph.color.r === 52 / 255 && glyph.color.g === 102 / 255 && glyph.color.b === 163 / 255));
+  for (const size of [8.24, 8.26]) assert.deepEqual(await convert(input(size)), expected, `${size}pt matches normalized layout and painting`);
+});

@@ -1,4 +1,5 @@
 import { pngPixelFormat } from "./png-pixel-format.js";
+import { pngSignificantBits } from "./png-significant-bits.js";
 import { pngFrameTags } from "./png-text.js";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
@@ -2560,6 +2561,8 @@ export function image2Ast(): MediaAstPlugin {
                 width,
                 height,
                 pixFmt,
+                bitsPerSample: isPngSignature(bytes)
+                  ? pngSignificantBits(bytes, options?.budget ?? new MediaBudgetTracker(options?.limits)) : undefined,
                 sarWidth,
                 sarHeight,
                 ...(codecName === "qoi" && bytes[13] === 1 ? { colorMetadata: { transfer: 8 } } : {}),

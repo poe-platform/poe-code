@@ -51,28 +51,37 @@ async function convert(input: Uint8Array, sync: boolean) {
 // simple/complex SUM(ABOVE) over plain cells 2,3 displays 5, with two pages.
 // Literal 77/5 controls keep their text; standalone arithmetic keeps cache 77.
 // No native reference or live oracle runs in these tests.
+// Exact glyph origins from the same WASM recording. Low-resolution raster
+// equality is insufficient: the missing field boundary differs at 576/720 DPI.
+const prefixX = [90.1, 90.1, 90.1, 98.092, 104.764, 110.764, 119.428, 126.1, 130.096, 133.42];
+const bodyX = [90.1, 98.092, 104.764, 111.436, 117.436, 120.76, 127.432, 134.104, 140.776, 147.448, 150.772, 154.096, 162.76, 169.432];
 for (const sync of [false, true]) for (const complex of [false, true])
-it(`calculates the recorded integer table total and preserves literal controls (${sync}, ${complex})`, async () => {
-  let fieldPdf: PdfDocument | undefined;
-  for (const mode of ["field", "77", "5"]) {
-    const input = document(table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(run("Answer: ") + (mode === "field" ? field(complex) : run(mode)) + run(" End.")))));
-    const pdf = await convert(input, sync);
-    assert.equal(pdf.pageCount, 2);
-    if (mode === "field") fieldPdf = pdf;
-    if (mode === "5") for (let page = 0; page < 2; page++) {
-      const painted = (document: PdfDocument) => document.getPage(page).evaluateDisplayList().glyphs.map(({unicode, fontName, fontSize, matrix, color}) => ({unicode, fontName, fontSize, matrix, color}));
-      const literal = painted(pdf), calculated = painted(fieldPdf!);
-      assert.equal(literal.length, calculated.length);
-      for (const [index, glyph] of literal.entries()) {
-        const {matrix, ...style} = glyph, {matrix: expected, ...expectedStyle} = calculated[index]!;
-        assert.deepEqual(style, expectedStyle);
-        // Retained field portions round their horizontal origin to Writer twips.
-        for (const [axis, coordinate] of matrix.entries()) assert.ok(Math.abs(coordinate - expected[axis]!) < 0.1);
-      }
+for (const mode of ["field", "77", "5"] as const)
+it(`preserves recorded table formula and literal glyph origins (${sync}, ${complex}, ${mode})`, async () => {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const rows = row(cell(run("2"))) + row(cell(run("3"))) + row(cell(run("Answer: ") + (mode === "field" ? field(complex) : run(mode)) + run(" End.")));
+  const input = createStoredZipArchive({
+    "word/settings.xml": encode(`<w:settings ${ns}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="14"/></w:compat></w:settings>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr></w:style></w:styles>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>${rows}</w:tbl><w:p><w:pPr><w:pageBreakBefore/></w:pPr>${run("Body page two.")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)
+  });
+  const pdf = await convert(input, sync);
+  assert.equal(pdf.pageCount, 2);
+  const suffixX = mode === "field" ? [136.8, 143.45, 146.774, 154.766, 161.438, 168.11]
+    : mode === "77" ? [136.744, 143.416, 150.088, 153.412, 161.404, 168.076, 174.748]
+      : [136.744, 143.416, 146.74, 154.732, 161.404, 168.076];
+  for (const [index, x] of [[...prefixX, ...suffixX], bodyX].entries()) {
+    const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    assert.equal(glyphs.map(g => g.unicode).join(""), index ? "Body page two." : `23Answer: ${mode === "77" ? "77" : "5"} End.`);
+    for (const [i, glyph] of glyphs.entries()) {
+      assert.ok(Math.abs(glyph.matrix[4] - x[i]!) < 0.00002, `page ${index + 1} glyph ${i}: x=${glyph.matrix[4]}, expected ${x[i]}`);
+      const y = index || i === 0 ? 83.25 : i === 1 ? 109.1 : 134.95;
+      assert.ok(Math.abs(glyph.matrix[5] - (792 - y)) < 0.00002);
+      assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+      assert.equal(glyph.fontSize, 12);
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     }
-    assert.deepEqual(Array.from({length: 2}, (_, i) => pdf.getPage(i).extractText().trim().split("\n").filter(Boolean).join("\n")), [
-      `2\n3\nAnswer: ${mode === "77" ? "77" : "5"} End.`, "Body page two."
-    ]);
   }
 });
 for (const sync of [false, true]) for (const complex of [false, true])

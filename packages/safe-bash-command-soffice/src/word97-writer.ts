@@ -118,14 +118,25 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     throw new Error("DOC bottom page margin exceeds the Word97 signed 16-bit twip range");
   let text = "", pictureSize = 0;
   const pictures: Uint8Array[] = [];
+  const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
+  const paragraphEnds: number[] = [];
   const start = 2048;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; special: boolean}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
   for (const {block, ending} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
-    let styleIndex = 0;
+    const fields = block.word97Fields ?? [];
+    let previousEnd = 0;
+    for (const field of fields) {
+      if (!Number.isInteger(field.start) || !Number.isInteger(field.end) || field.start < previousEnd || field.end < field.start || field.end > source.length)
+        throw new Error("Invalid Word97 field range");
+      if (field.instruction.length > 16384) throw new Error("DOC field instruction exceeds supported size");
+      previousEnd = field.end;
+    }
+    let styleIndex = 0, fieldIndex = 0;
+    let openField: typeof fields[number] | undefined;
     for (let i = 0; i <= source.length; i++) {
       if (i % 4096 === 0) signal.throwIfAborted();
       // CRLF becomes one line break; offsets in styles refer to the source UTF-16.
@@ -138,7 +149,23 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         const bytes = word97Picture(style.image, pictures.length + 1, defaultSsconvertLimits.outputBytes - pictureSize, signal);
         picture = pictureSize; pictureSize += bytes.length; pictures.push(bytes);
       }
-      text += i === source.length ? ending : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i];
+      let inserted = "";
+      if (openField?.end === i) {
+        fieldRecords.push({cp: text.length, marker: 0x15, flags: 0x80});
+        inserted += "\x15";
+        openField = undefined;
+      }
+      while (fields[fieldIndex]?.start === i) {
+        const field = fields[fieldIndex++]!;
+        const cp = text.length + inserted.length;
+        fieldRecords.push({cp, marker: 0x13, flags: 33}, {cp: cp + field.instruction.length + 1, marker: 0x14, flags: 0xff});
+        inserted += "\x13" + field.instruction + "\x14";
+        if (field.end === i) {
+          fieldRecords.push({cp: text.length + inserted.length, marker: 0x15, flags: 0x80});
+          inserted += "\x15";
+        } else openField = field;
+      }
+      const characters = inserted + (i === source.length ? ending : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i]);
       const bold = i < source.length && style !== undefined && style.start <= i && style.bold;
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
@@ -149,15 +176,22 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       const name = family === "Courier" ? "Courier New" : family === "Times-Roman" ? "Times New Roman" : family ?? "Times New Roman";
       const font = fonts.get(name) ?? fonts.size;
       fonts.set(name, font);
-      position += 2;
-      const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === picture) previous.end = position;
-      else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture});
+      for (let index = 0; index < characters.length; index++) {
+        if (index && index % 4096 === 0) signal.throwIfAborted();
+        const special = index < inserted.length && "\x13\x14\x15".includes(characters[index]!);
+        text += characters[index];
+        position += 2;
+        if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
+        const previous = runs.at(-1);
+        if (previous?.special === special && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === picture) previous.end = position;
+        else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture, special});
+      }
     }
+    paragraphEnds.push(position);
   }
   if (!text) text = "\r";
   const end = start + text.length * 2;
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined});
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined, special: false});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
   // forward. Share only properties used on that page, including arbitrary RGB.
   const pages: {bytes: Uint8Array; end: number}[] = [];
@@ -192,8 +226,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         // sprmCRgFtc0 / sprmCRgFtc2 select ASCII and high ANSI SttbfFfn entries.
         property.push(0x4f, 0x4a, run.font & 255, run.font >>> 8, 0x51, 0x4a, run.font & 255, run.font >>> 8);
       }
+      if (run.special || run.picture !== undefined) property.push(0x55, 0x08, 1); // sprmCFSpec.
       if (run.picture !== undefined) {
-        property.push(0x55, 0x08, 1); // sprmCFSpec.
         property.push(0x03, 0x6a, run.picture & 255, run.picture >>> 8 & 255, run.picture >>> 16 & 255, run.picture >>> 24); // sprmCPicLocation, Data offset.
       }
       property[0] = property.length - 1;
@@ -216,9 +250,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   }
   const paragraphRuns: {end: number; properties: number[]}[] = [];
   position = start;
-  for (const {block, ending, properties} of paragraphs) {
+  for (const [index, {block, properties}] of paragraphs.entries()) {
     signal.throwIfAborted();
-    position += ((block.text ?? "").replaceAll("\r\n", "\n").length + ending.length) * 2;
+    position = paragraphEnds[index]!;
     const right = Math.round((block.indent?.right ?? 0) * 20);
     if (!Number.isSafeInteger(right) || right < -32768 || right > 32767)
       throw new Error("DOC paragraph right indent exceeds the Word97 signed 16-bit twip range");
@@ -317,7 +351,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (lists.size ? 6 + lists.size * 82 : 0));
+  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -348,6 +382,18 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   clx[0] = 2; piece.setUint32(1, 16, true); piece.setUint32(9, text.length, true); piece.setUint32(15, start, true);
   pair(33, clx);
   if (fontTable.length) pair(15, fontTable);
+  if (fieldRecords.length) {
+    // PlcffldMom: body CPs followed by FLD marker/type records, ending at ccpText.
+    const fields = new Uint8Array(fieldRecords.length * 6 + 4), view = new DataView(fields.buffer);
+    for (const [index, field] of fieldRecords.entries()) {
+      signal.throwIfAborted();
+      view.setUint32(index * 4, field.cp, true);
+      fields[(fieldRecords.length + 1) * 4 + index * 2] = field.marker;
+      fields[(fieldRecords.length + 1) * 4 + index * 2 + 1] = field.flags;
+    }
+    view.setUint32(fieldRecords.length * 4, text.length, true);
+    pair(16, fields);
+  }
   if (lists.size) {
     // PlfLst contains LSTF headers, followed by one LVL for each simple list.
     // The FIB length excludes the variable LVLs (MS-DOC 2.9.157).

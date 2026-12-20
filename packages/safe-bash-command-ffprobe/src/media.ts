@@ -9,6 +9,7 @@ import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
+import { parseMaxSize } from "./max-size.js";
 import { parseWriterOptions } from "./writer-options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
 import { probeConcat } from "./concat.js";
@@ -1026,9 +1027,7 @@ function parseProbeArguments(args: readonly string[]) {
     else if (booleanArg === "-sections") showSections = enabled;
     else if (arg === "-find_stream_info" || arg === "-nofind_stream_info") findStreamInfo = arg === "-find_stream_info";
     else if (arg === "-max_size") {
-      maxSize = Number(value());
-      if (!Number.isInteger(maxSize) || maxSize < 0 || maxSize > 0x7fffffff)
-        throw new Error("-max_size requires an integer from 0 to 2147483647");
+      maxSize = parseMaxSize(value());
     }
     else if (arg === "-ignore_length") {
       const length = value().toLowerCase();

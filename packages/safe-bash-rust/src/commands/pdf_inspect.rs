@@ -139,6 +139,23 @@ impl<'a> PageSource<'a> {
         else { Some(if warnings.len() == before { format!("{input}: no linearization errors\n") } else { String::new() }) }
     }
 
+    pub(in crate::commands::archive) fn qpdf_content_error(&mut self) -> Option<String> {
+        for (page_index, &id) in self.pages.iter().enumerate() {
+            let page = self.objects.page_dict(id, &self.tree)?;
+            let Some(contents) = page.get(b"Contents") else { continue; };
+            let (_, value, stream) = self.objects.lookup_object(contents)?;
+            if stream.is_some() { continue; }
+            let Value::Array(members) = value else { continue; };
+            for (index, member) in members.iter().enumerate() {
+                let (_, _, stream) = self.objects.lookup_object(member)?;
+                if stream.is_none() {
+                    return Some(format!("ERROR: page {}: page object {} {}: item index {index} (from 0): ignoring non-stream in an array of streams\nqpdf: errors detected\n", page_index + 1, id.0, id.1));
+                }
+            }
+        }
+        Some(String::new())
+    }
+
     pub(in crate::commands::archive) fn qpdf_summary(
         &mut self,
         input: &str,

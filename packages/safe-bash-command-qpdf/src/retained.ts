@@ -356,6 +356,25 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         let field = fields.next();
         while (!field.done) { signal.throwIfAborted(); field = fields.next((await document.lookup(field.value))?.value); }
         for await (const page of document.pages()) {
+          const contents = (await document.lookup(dictGet(page.dict, "Contents"), undefined, ["Contents"]))?.value;
+          if (contents?.kind === "array") {
+            const stored = contents.storedItems;
+            let position = stored?.position ?? -1;
+            for (let index = 0; index < (stored?.length ?? contents.items.length); index++) {
+              signal.throwIfAborted();
+              if (index % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+              let member = contents.items[index];
+              if (stored) {
+                const record = await document.readArrayItem(stored, position);
+                if (record.items[0]?.kind !== "number") throw new Error("Invalid stored content-array item");
+                position = record.items[0].value; member = record.items[1];
+              }
+              if (!(await document.lookup(member))?.stream) {
+                const location = page.reference ? `page object ${page.reference.objectNumber} ${page.reference.generationNumber}: ` : "";
+                return await diagnostic(`ERROR: page ${page.index + 1}: ${location}item index ${index} (from 0): ignoring non-stream in an array of streams\nqpdf: errors detected\n`);
+              }
+            }
+          }
           const widgets = checkPageWidgets(page.dict, field.value, onWarning);
           let widget = widgets.next();
           while (!widget.done) { signal.throwIfAborted(); widget = widgets.next((await document.lookup(widget.value))?.value); }

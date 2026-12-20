@@ -8130,6 +8130,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     let complete = (|| {
                         let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
                         if check_mode {
+                            let error = source.qpdf_content_error()?;
+                            if !error.is_empty() {
+                                out.stderr.push_str(&error);
+                                out.exit_code = 2;
+                                return Some(());
+                            }
                             text.push_str(&source.qpdf_summary(input, true, &mut warnings)?);
                             if source.len() == 0 {
                                 out.stderr.push_str("ERROR: file does not contain any pages\nqpdf: errors detected\n");

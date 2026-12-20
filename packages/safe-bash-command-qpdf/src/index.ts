@@ -1711,6 +1711,15 @@ function* executeQpdfCli(
     let field = fields.next();
     while (!field.done) { yield; field = fields.next(baseDoc.cos.resolve(field.value)); }
     for (const page of baseDoc.getPages()) {
+      const contents = baseDoc.cos.resolve(dictGet(page.dict, "Contents"));
+      if (contents?.kind === "array") {
+        for (const [index, member] of contents.items.entries()) {
+          yield;
+          if (baseDoc.cos.resolve(member)?.kind !== "stream") {
+            return { exitCode: 2, stdout: "", stderr: `ERROR: page ${page.index + 1}: page object ${page.ref.objectNumber} ${page.ref.generationNumber}: item index ${index} (from 0): ignoring non-stream in an array of streams\nqpdf: errors detected\n` };
+          }
+        }
+      }
       const widgets = checkPageWidgets(page.dict, field.value, onWarning);
       let widget = widgets.next();
       while (!widget.done) { yield; widget = widgets.next(baseDoc.cos.resolve(widget.value)); }

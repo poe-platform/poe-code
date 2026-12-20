@@ -744,6 +744,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);
           }
           bytes[90] = (smallCaps && (textTransform === undefined || textTransform === "none") ? 1 : 0) | (counted ? 2 : 0) | (runStrike === "bold" ? 32 : 0);
+          if ((bytes[90]! & 1) && turkishCase) bytes[88]! |= 128;
           if (runPosition && (runPosition.offset || runPosition.scale !== 100)) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";

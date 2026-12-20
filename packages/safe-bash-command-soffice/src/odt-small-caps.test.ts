@@ -150,3 +150,42 @@ for (const route of [runSofficeCliSync, runSofficeCli]) it(`preserves original s
   assert.ok(new TextDecoder().decode(files.get("/input.txt")).includes("aBc éß deF"));
   assert.deepEqual(files.get("/input.odt"), input);
 });
+
+// Recorded LibreOffice WASM 2.7.2: Turkish small caps are İZMİR ISTANBUL;
+// absent/English language gives IZMIR ISTANBUL, with lowercase letters at 80%.
+for (const route of ["command", "sync"] as const)
+for (const smallCaps of [true, false])
+for (const language of ["absent", "english", "turkish", "inherited", "span", "reset"] as const)
+it(`honors ${language} language for ODT small caps=${smallCaps} (${route})`, async () => {
+  const turkish = 'fo:language="tr" fo:country="TR"', english = 'fo:language="en" fo:country="US"';
+  const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:color="#000000" fo:font-variant="${smallCaps ? "small-caps" : "normal"}"/></style:default-style>`;
+  const styles = defaults + style("Base", "paragraph", turkish);
+  const automatic = style("Paragraph", "paragraph", language === "turkish" || language === "reset" ? turkish : language === "english" || language === "span" ? english : "", language === "inherited" ? "Base" : "") +
+    style("Span", "text", language === "span" ? turkish : english);
+  const text = "izmir ISTANBUL";
+  const body = `<text:p text:style-name="Paragraph">${language === "span" || language === "reset" ? `<text:span text:style-name="Span">${text}</text:span>` : text}</text:p>`;
+  const glyphs = (await convert(document(body, styles, automatic), route)).getPage(0).evaluateDisplayList().glyphs;
+  const turkishCase = ["turkish", "inherited", "span"].includes(language);
+  assert.equal(glyphs.map(g => g.unicode).join(""), smallCaps ? turkishCase ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL" : text);
+  for (const [index, glyph] of glyphs.entries()) {
+    assert.ok(Math.abs(glyph.fontSize - (smallCaps && index < 5 ? 8.8 : 11)) < 0.001);
+    assert.ok(["Helvetica", "LiberationSans"].includes(glyph.fontName));
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+it(`restores Turkish small caps after nested English spans and expansions (${route})`, async () => {
+  const defaults = '<style:default-style style:family="paragraph"><style:text-properties fo:language="tr" fo:country="TR" fo:font-size="11pt" fo:font-variant="small-caps"/></style:default-style>';
+  const styles = defaults + style("English", "text", 'fo:language="en" fo:country="US"') +
+    style("Turkish", "text", 'fo:language="tr"') + style("Child", "text", "", "Turkish") +
+    style("Tail", "text", 'fo:font-variant="normal" fo:font-size="12pt" fo:color="#A33466"');
+  const body = '<text:p>iﬃ<text:span text:style-name="English">i<text:span text:style-name="Child">i<text:span>i</text:span></text:span>i</text:span>i<text:span text:style-name="Tail"> tail</text:span></text:p><text:p>i</text:p>';
+  const actual = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(actual.map(g => g.unicode).join(""), "İFFIIİİIİ tailİ");
+  assert.ok(actual.slice(0, 9).every(g => Math.abs(g.fontSize - 8.8) < 0.001));
+  const tail = actual.slice(-5, -1);
+  const plain = (await convert(document('<text:p><text:span text:style-name="Tail">tail</text:span></text:p>', styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(tail.map(g => [g.fontSize, g.fontName, g.color]), plain.map(g => [g.fontSize, g.fontName, g.color]));
+});

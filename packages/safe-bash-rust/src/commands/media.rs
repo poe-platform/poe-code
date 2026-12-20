@@ -11821,7 +11821,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         backend: pdf_reader::RasterBackend::Splash,
                         format: if image_fmt == "jpg" { "JPEG" } else { "PNG" }, color: "rgb",
                         transparent: false, antialias: true, text_aa: true, hide_text: true,
-                        dpi: [72. * zoom; 2], scale: [0; 3], scale_before_rotation: false,
+                        dpi: [72. * zoom; 2], paper: None, scale: [0; 3], scale_before_rotation: false,
                         crop: [0.; 4], cropbox: false, hide_annotations: false, limit,
                     }).ok_or("PDF Error: Invalid or oversized PDF background\n")?;
                     emit(true, 0, 0, (page_width * zoom).round() as usize, (page_height * zoom).round() as usize, bytes)
@@ -12866,6 +12866,7 @@ pub fn cmd_pdftoppm(
         text_aa,
         hide_text: false,
         dpi: [dpi_x, dpi_y],
+        paper: (fmt == "PS" && !original_sizes && paper[0] > 0. && paper[1] > 0.).then_some(paper),
         scale_before_rotation,
         scale: [
             scale_to.unwrap_or(0),
@@ -12988,8 +12989,11 @@ pub fn cmd_pdftoppm(
         {
             std::mem::swap(&mut width, &mut height);
         }
-        let width = crop_w.filter(|w| *w > 0.).unwrap_or(width.round());
-        let height = crop_h.filter(|h| *h > 0.).unwrap_or(height.round());
+        let [width, height] = options.paper.map_or_else(
+            || [crop_w.filter(|w| *w > 0.).unwrap_or(width.round()),
+                crop_h.filter(|h| *h > 0.).unwrap_or(height.round())],
+            |[w, h]| if width > height { [h, w] } else { [w, h] },
+        );
         let magic = if fmt == "EPS" {
             "%!PS-Adobe-3.0 EPSF-3.0"
         } else {

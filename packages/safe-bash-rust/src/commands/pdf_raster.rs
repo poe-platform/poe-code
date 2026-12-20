@@ -41,6 +41,7 @@ pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub text_aa: bool,
     pub hide_text: bool,
     pub dpi: [f64; 2],
+    pub paper: Option<[f64; 2]>,
     pub scale: [i64; 3],
     pub scale_before_rotation: bool,
     pub crop: [f64; 4],
@@ -942,10 +943,19 @@ pub(super) fn encode(w: usize, h: usize, pixels: &[[u8; 4]], format: &str, mode:
         if bilevel || format == "PNG8" { 0 } else if rgb { 2 } else { 6 }, dpi, &raw))
 }
 
-fn postscript_page(w: usize, h: usize, pixels: &[[u8; 4]], dpi: [f64; 2], eps: bool, limit: usize) -> Option<Vec<u8>> {
-    let size = format!("{} {}", w as f64 * 72. / dpi[0], h as f64 * 72. / dpi[1]);
-    let device = if eps { String::new() } else { format!("<< /PageSize [{size}] >> setpagedevice\n") };
-    let header = format!("{device}gsave\n{size} scale\n{w} {h} 8 [{w} 0 0 -{h} 0 {h}]\n{{currentfile 3 string readhexstring pop}} false 3 colorimage\n");
+fn postscript_page(w: usize, h: usize, pixels: &[[u8; 4]], dpi: [f64; 2], eps: bool, paper: Option<[f64; 2]>, limit: usize) -> Option<Vec<u8>> {
+    let (width, height) = (w as f64 * 72. / dpi[0], h as f64 * 72. / dpi[1]);
+    let (page_w, page_h, scale, placement) = if let Some([pw, ph]) = paper {
+        let (pw, ph) = if width > height { (ph, pw) } else { (pw, ph) };
+        let scale = 1_f64.min(pw / width).min(ph / height);
+        let (left, bottom) = ((pw - width * scale) / 2., (ph - height * scale) / 2.);
+        (pw, ph, scale, format!("{left} {bottom} translate\n"))
+    } else {
+        (width, height, 1., String::new())
+    };
+    let device = if eps { String::new() } else { format!("<< /PageSize [{page_w} {page_h}] >> setpagedevice\n") };
+    let size = format!("{} {}", width * scale, height * scale);
+    let header = format!("{device}gsave\n{placement}{size} scale\n{w} {h} 8 [{w} 0 0 -{h} 0 {h}]\n{{currentfile 3 string readhexstring pop}} false 3 colorimage\n");
     let end = b"\ngrestore\nshowpage\n";
     let length = pixels.len().checked_mul(6)?.checked_add(header.len())?.checked_add(end.len())?;
     if length > limit { return None; }
@@ -1534,7 +1544,7 @@ impl PageSource<'_> {
             }, opt.limit).ok();
         }
         if matches!(opt.format, "PS" | "EPS") {
-            return postscript_page(w, h, &pixels, dpi, opt.format == "EPS", opt.limit);
+            return postscript_page(w, h, &pixels, dpi, opt.format == "EPS", opt.paper, opt.limit);
         }
         let format = if opt.backend == RasterBackend::Cairo && opt.format == "PNG" && !opt.transparent {
             match opt.color {
@@ -1557,13 +1567,13 @@ mod postscript_tests {
     fn rgb_payload_and_page_size_fit_the_exact_output_budget() {
         for eps in [false, true] {
             let pixels = [[240, 120, 40, 255], [0, 1, 2, 255]];
-            let bytes = postscript_page(2, 1, &pixels, [144., 72.], eps, 4096).unwrap();
+            let bytes = postscript_page(2, 1, &pixels, [144., 72.], eps, None, 4096).unwrap();
             let text = std::str::from_utf8(&bytes).unwrap();
             assert!(text.contains("1 1 scale\n2 1 8 [2 0 0 -1 0 1]"));
             assert_eq!(text.contains("setpagedevice"), !eps);
             assert!(text.ends_with("f07828000102\ngrestore\nshowpage\n"));
-            assert_eq!(postscript_page(2, 1, &pixels, [144., 72.], eps, bytes.len()).unwrap(), bytes);
-            assert!(postscript_page(2, 1, &pixels, [144., 72.], eps, bytes.len() - 1).is_none());
+            assert_eq!(postscript_page(2, 1, &pixels, [144., 72.], eps, None, bytes.len()).unwrap(), bytes);
+            assert!(postscript_page(2, 1, &pixels, [144., 72.], eps, None, bytes.len() - 1).is_none());
         }
     }
 }

@@ -987,6 +987,7 @@ fn rasterize(pdf: &[u8], dpi: f64, limit: usize) -> Result<Vec<u8>,String> {
                 text_aa: true,
                 hide_text: false,
                 dpi: [dpi; 2],
+                paper: None,
                 scale: [0; 3],
                 scale_before_rotation: false,
                 crop: [0.; 4],

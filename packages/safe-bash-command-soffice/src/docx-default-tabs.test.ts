@@ -143,6 +143,37 @@ it(`uses the implicit grid with no styles or settings part (${route})`, async ()
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document ${ns}><w:body><w:p><w:r><w:tab/><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
   const glyphs = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "After");
-  // Default 72pt page margin plus the first 36pt tab stop.
-  assert.equal(glyphs[0]!.matrix[4], 108.1);
+  // The qualified Writer profile uses 709 twips when no settings part is imported.
+  assert.equal(glyphs[0]!.matrix[4], 107.55);
+});
+
+// Recorded actual Matbee 2.7.2 WASM (LibreOfficeDev 24.8.8.0.0):
+// Arial 12 A-tab-B-tab-C, US Letter, 72pt margins. An empty settings part
+// imports 720 twips; no settings part retains Writer's configured 1250
+// hundredths-mm, quantized to 709 twips. These are profile-specific results.
+for (const route of ["command", "sync"] as const)
+for (const [setting, positions] of [
+  ["absent", [72.1, 107.55, 143]],
+  ["empty", [72.1, 108.1, 144.1]],
+  ["709", [72.1, 107.55, 143]],
+  ["720", [72.1, 108.1, 144.1]],
+  ["1440", [72.1, 144.1, 216.1]]
+] as const)
+it(`resolves the recorded body default tab grid: ${setting} settings (${route})`, async () => {
+  const entries: Record<string, string> = {
+    "word/document.xml": `<w:document ${ns}><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>A</w:t><w:tab/><w:t>B</w:t><w:tab/><w:t>C</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+    "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>${setting === "absent" ? "" : '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'}</Types>`,
+    "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="document" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${setting === "absent" ? "" : '<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'}</Relationships>`
+  };
+  if (setting !== "absent") entries["word/settings.xml"] = `<w:settings ${ns}>${setting === "empty" ? "" : `<w:defaultTabStop w:val="${setting}"/>`}</w:settings>`;
+  const input = createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
+  const glyphs = await convert(input, route);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
+  for (const [index, glyph] of glyphs.entries()) {
+    assert.ok(Math.abs(glyph.matrix[4] - positions[index]!) < 0.01, `${glyph.unicode}: ${glyph.matrix[4]} vs ${positions[index]}`);
+    assert.ok(Math.abs(glyph.baselineY - 708.75) < 0.01);
+    assert.equal(glyph.fontSize, 12);
+    assert.equal(glyph.fontName.replaceAll("-", ""), "LiberationSans");
+  }
 });

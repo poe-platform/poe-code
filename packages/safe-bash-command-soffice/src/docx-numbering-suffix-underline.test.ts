@@ -105,7 +105,7 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
     const a = page.glyphs.find(glyph => glyph.unicode === "A")!;
     const b = page.glyphs.find(glyph => glyph.unicode === "B")!;
     assert.equal(a.matrix[4], 108.1);
-    assert.equal(b.matrix[4], 144.1, "authored tab still advances to the next stop");
+    assert.equal(b.matrix[4], 143, "authored tab uses the missing-settings grid after the generated suffix");
     const bodyPaths = page.paths.filter(path => {
       const start = path.segments[0];
       return start?.kind === "move" && start.x >= 108;

@@ -193,7 +193,7 @@ for (const route of routes) for (const [leader, character] of [["hyphen", "-"], 
     + paragraph(run("G\tH\tI\tJ"), tab(1440, "left", leader) + tab(2880, "left", "dot") + tab(4320, "left", "none"))
     + paragraph(run("K\tL"));
   const glyphs = await convert(document(body, styles), route);
-  for (const [first, last, offset, fillCharacter] of [["A", "B", 72, character], ["C", "D", 72, ""], ["E", "F", 36, ""], ["G", "H", 72, character], ["H", "I", 72, "."], ["I", "J", 72, ""], ["K", "L", 36, ""]] as const) {
+  for (const [first, last, offset, fillCharacter] of [["A", "B", 72, character], ["C", "D", 72, ""], ["E", "F", 35.45, ""], ["G", "H", 72, character], ["H", "I", 72, "."], ["I", "J", 72, ""], ["K", "L", 35.45, ""]] as const) {
     const start = glyphs.find(g => g.unicode === first)!, end = glyphs.find(g => g.unicode === last)!;
     near(end.matrix[4] - start.matrix[4], offset);
     const fill = glyphs.filter(g => g.baselineY === start.baselineY && g.matrix[4] > start.matrix[4] && g.matrix[4] < end.matrix[4]);

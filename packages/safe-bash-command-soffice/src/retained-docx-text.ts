@@ -2554,7 +2554,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (documentBlocks) {
-        documentBlocks.defaultTabStop = 36;
+        // Importing settings defaults to 720 twips; absent settings retain the Matbee Writer preference.
+        documentBlocks.defaultTabStop = settingsPart ? 36 : 709 / 20;
         documentBlocks.tabOverMargin = true;
         documentBlocks.addParaTableSpacing = false;
         if (settings) for await (const stop of settings.elements(0, settings.count, ["defaultTabStop"], true)) {

@@ -33,7 +33,7 @@ function inspect(output: Uint8Array) {
   const defaults = styles.find(node => node.localName === "default-style" && attr(node, "family") === "paragraph")!;
   const defaultProperties = defaults.children.find(node => node.localName === "paragraph-properties");
   assert.ok(defaultProperties, "Preserve the document default tab interval");
-  assert.equal(attr(defaultProperties, "tab-stop-distance"), "36pt");
+  assert.equal(attr(defaultProperties, "tab-stop-distance"), "35.45pt");
   return content.filter(node => node.localName === "p").map(p => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(p, "style-name"))!;
     const properties = style.children.find(node => node.localName === "paragraph-properties")!;

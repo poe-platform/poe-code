@@ -233,7 +233,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const settingsRoot = settings ? parseXml(new TextDecoder().decode(settings)) : undefined;
   const defaultTab = settingsRoot && [...pptxElements(settingsRoot, "defaultTabStop")][0];
   const defaultTabTwips = Number(defaultTab?.attributes.find(attribute => attribute.localName === "val")?.value);
-  const defaultTabStop = Number.isSafeInteger(defaultTabTwips) && defaultTabTwips > 0 ? defaultTabTwips / 20 : 36;
+  // Without a settings part, the qualified Matbee Writer profile retains its 709-twip preference.
+  const defaultTabStop = Number.isSafeInteger(defaultTabTwips) && defaultTabTwips > 0 ? defaultTabTwips / 20 : settings ? 36 : 709 / 20;
   const shiftReturn = settingsRoot && [...pptxElements(settingsRoot, "compat")].flatMap(compat => compat.children).find(child => child.localName === "doNotExpandShiftReturn");
   const doNotExpandShiftReturn = !!shiftReturn && [undefined, "1", "true", "on"].includes(shiftReturn.attributes.find(attribute => attribute.localName === "val")?.value);
   const compatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>

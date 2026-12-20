@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "name": "large-simple",
+      "inputSHA256": "3cad5de82854ab0dccb50c5ddf522551547d6629f99611648d3e33ce8dc64256",
+      "attributes": {
+        "text:condition": "ooow:1e3 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1e3 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "large-complex",
+      "inputSHA256": "b5cbbae284f6ded0ba595a20a0658e84805ce4ea991375210d83bc8d163abafe",
+      "attributes": {
+        "text:condition": "ooow:1e3 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1e3 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "small-simple",
+      "inputSHA256": "a7846322f7f8727134417c94f5e179aa0eb1d473786f7c165bc02a3d28a7b41c",
+      "attributes": {
+        "text:condition": "ooow:1E-3 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1E-3 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "small-complex",
+      "inputSHA256": "f58ce49f9ee4de9126a757903dd039bb67b91d23ad18a3a2ccd3e7cddf4f1529",
+      "attributes": {
+        "text:condition": "ooow:1E-3 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1E-3 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "positive-simple",
+      "inputSHA256": "5ceff1ecd37ef12c44417becf6b9039eb72e643ed14ddd170a24d83096f2119a",
+      "attributes": {
+        "text:condition": "ooow:2.5e+2 < 300",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2.5e+2 < 300 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "positive-complex",
+      "inputSHA256": "08380d01184de6af7dc380b1aedcd64cd815728a3d2863f55a0cf46c9cb1cd81",
+      "attributes": {
+        "text:condition": "ooow:2.5e+2 < 300",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2.5e+2 < 300 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "large-decimal-simple",
+      "inputSHA256": "093e5d20946a2e31d27b06e4616b4e548f5974ac1db071da12407c9e9db4e9b8",
+      "attributes": {
+        "text:condition": "ooow:1000 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1000 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "large-decimal-complex",
+      "inputSHA256": "66fc16850d4fcf562924ac21ec9f41408c03ae8c1e2db0d96952d9ca26b2b426",
+      "attributes": {
+        "text:condition": "ooow:1000 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1000 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "small-decimal-simple",
+      "inputSHA256": "0d4105ae665b98420916bf69489981625301529bf727bf6e6a31a1bf6f04ab39",
+      "attributes": {
+        "text:condition": "ooow:0.001 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 0.001 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "small-decimal-complex",
+      "inputSHA256": "12f3993cc6024704c1780553c1875ff2067edc9aa4bd3ad1002646f58a7fa243",
+      "attributes": {
+        "text:condition": "ooow:0.001 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 0.001 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "positive-decimal-simple",
+      "inputSHA256": "13b971a063c1dfde3027014c82909d6703b253bba77c2e38431daee8374a02eb",
+      "attributes": {
+        "text:condition": "ooow:250 < 300",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 250 < 300 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "positive-decimal-complex",
+      "inputSHA256": "92d1cdfc0338fe201615a777c1f1275ba1f227889c7572e714649ad55e513de9",
+      "attributes": {
+        "text:condition": "ooow:250 < 300",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 250 < 300 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    }
+  ]
+}

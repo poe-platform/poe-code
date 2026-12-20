@@ -12,6 +12,7 @@ import {docxConditionalInstruction, DocxBodyFields} from "./docx-body-fields.js"
 import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import {rtfTextSteps} from "./rtf-text.js";
 import references from "./fixtures/docx-if-greater-than/expected.json" with {type: "json"};
+import scientificReferences from "./fixtures/docx-if-scientific/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array) => new TextDecoder().decode(value);
@@ -26,9 +27,12 @@ function text(node: XmlElement): string {
 // Original simple/complex > witnesses and < controls. Reference ODT/RTF rereads
 // restore the exact > IF instructions and PDF branches. These tests check the
 // export contract and recorded body glyph positions, not live rereads or story parity.
-for (const reference of references.cases) for (const format of ["odt", "rtf", "pdf"] as const)
+// Scientific operands and decimal controls share these recorded glyph layouts.
+// Their recorded evidence covers direct exports only, not ODT/RTF rereads.
+for (const [directory, cases] of [["docx-if-greater-than", references.cases], ["docx-if-scientific", scientificReferences.cases]] as const)
+for (const reference of cases) for (const format of ["odt", "rtf", "pdf"] as const)
 it(`matches recorded numeric IF ${reference.name} in ${format}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-if-greater-than/${reference.name}.docx`, import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -105,7 +109,7 @@ it("admits only bounded numeric less/greater-than IF with the existing quoted br
     if (fields.document?.name === "conditional-text") assert.deepEqual(fields.document.conditional, expected);
     assert.equal(docxConditionalInstruction(instruction + " "), undefined);
   }
-  for (const condition of ["1 <= 2", "1 >= 2", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e2 > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
+  for (const condition of ["1 <= 2", "1 >= 2", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
     assert.equal(docxConditionalInstruction(`IF ${condition} "Yes" "No"`), undefined, condition);
   for (const instruction of ['IF 2 > 1 "Unclosed', 'IF 2 > 1 "Yes" "No" extra', 'IF 2 > 1 "Yes" "No"'.padEnd(257)]) {
     const fields = new DocxBodyFields();
@@ -117,11 +121,12 @@ it("admits only bounded numeric less/greater-than IF with the existing quoted br
   }
 });
 
+for (const fixture of ["docx-if-greater-than/gt-true-complex", "docx-if-scientific/positive-complex"])
 for (const format of ["odt", "rtf", "pdf"] as const)
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps greater-than ${format} bounded and atomic (${mode})`, async t => {
+it(`keeps ${fixture} ${format} bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-if-greater-than/gt-true-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const saved = encode("previous output"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -168,5 +173,35 @@ it("selects the same numeric branches before shared story layout without changin
     assert.ok(actual.length > 0);
     assert.deepEqual(actual, renderDocxStory([{text: "Before\t"}, {text: selected!, bold: true}, {text: " After\n"}], 200, 792, 1, 1));
     assert.equal(field.text, "Old result");
+  }
+});
+
+it("preserves bounded scientific IF operand spelling and split instructions", () => {
+  for (const operator of ["<", ">"]) for (const [left, right] of [["1e3", "2"], ["1E-3", "2"], ["2.5e+2", "300"], ["+2.5E+02", "-.5e-1"], ["1", "2e3"]]) {
+    const condition = `${left}\t${operator}  ${right}`;
+    const instruction = `IF ${condition} "Approved branch" "Rejected branch" \\* MERGEFORMAT`.padEnd(256);
+    const expected = {condition, whenTrue: "Approved branch", whenFalse: "Rejected branch"};
+    assert.deepEqual(docxConditionalInstruction(instruction), expected);
+    const fields = new DocxBodyFields();
+    fields.marker("begin");
+    for (const char of instruction) fields.addInstruction(char);
+    fields.marker("separate");
+    assert.equal(fields.document?.name, "conditional-text");
+    if (fields.document?.name === "conditional-text") assert.deepEqual(fields.document.conditional, expected);
+    assert.equal(docxConditionalInstruction(instruction + " "), undefined);
+  }
+});
+
+it("keeps malformed scientific IF operands opaque on either side", () => {
+  for (const operand of ["e3", ".e3", "1e", "1E+", "1e-", "1e+-3", "1e--3", "1e2.3", "1e2e3", "1..2e3", "1e 3", "1e+ 3", "0x1e3", "NaN", "Infinity", '"1e3"']) {
+    for (const condition of [`${operand} < 2`, `2 > ${operand}`]) {
+      const instruction = `IF ${condition} "Yes" "No"`;
+      assert.equal(docxConditionalInstruction(instruction), undefined, instruction);
+      const fields = new DocxBodyFields();
+      fields.marker("begin");
+      for (const char of instruction) fields.addInstruction(char);
+      fields.marker("separate");
+      assert.equal(fields.document, undefined, instruction);
+    }
   }
 });

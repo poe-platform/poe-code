@@ -160,10 +160,17 @@ export function docxConditionalInstruction(instruction: string): DocxConditional
   for (const index of [1, 3]) {
     const token = tokens[index]!;
     if (token.quoted) return;
-    let digits = 0, point = false;
-    for (const [at, char] of [...token.value].entries()) {
+    let digits = 0, point = false, exponent = false;
+    for (let at = 0; at < token.value.length; at++) {
+      const char = token.value[at]!;
       if (at === 0 && (char === "+" || char === "-")) continue;
-      if (char === "." && !point) { point = true; continue; }
+      if (char === "." && !point && !exponent) { point = true; continue; }
+      if ((char === "e" || char === "E") && digits && !exponent) {
+        exponent = true;
+        digits = 0;
+        if (token.value[at + 1] === "+" || token.value[at + 1] === "-") at++;
+        continue;
+      }
       if (char < "0" || char > "9") return;
       digits++;
     }

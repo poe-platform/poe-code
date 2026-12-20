@@ -1,0 +1,7 @@
+`reference.json` records glyph origins from actual @matbee/libreoffice-converter 2.7.2, wrapper `b72a3d584bc28c5111afafcf25def7a24fb5fcb0`, running embedded LibreOfficeDev 24.8.8.0.0 Emscripten. Tests construct the reduced DOCX inputs in memory; no reference converter runs in tests.
+
+The 24 controls use Hebrew alef followed by Arial `One two` (no active pair) or `AVAV` (active pairs), DejaVu Sans CTL, 8/11/12pt, explicit `w:kern` 0/1, and joined text or a 2400-twip left tab. Relative Latin X is compared within 0.00004pt, accounting for the recorded accessor's precision. The source-derived calculation uses adjacent 8640-DPI layout positions, native font widths and signed integer PDF TJ adjustments, as in LibreOffice core `d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1` (`pdfwriter_impl.cxx`, `virdev.cxx`).
+
+`originalOrigins` records the original Hebrew and first-Latin X. `layout` records fitting widths, logical glyph positions/advances and annotation anchors on source `fc8cf3c824`. These remain unchanged. Joined text retains its separate first-Latin-origin residual: approximately -0.00234, +0.00303 and +0.02148pt by size. This is relative-position coverage, not full joined-page parity.
+
+The extension qualifies plain ASCII LTR portions in uniformly styled mixed-script paragraphs. RTL origins/order, marks, ligatures, tracking, transforms, font/style transitions, ordinary Latin-only painting and non-DOCX hosts retain their existing paths. Resolved tabs bound the text portions; the new paint delta does not enter fitting or anchors.

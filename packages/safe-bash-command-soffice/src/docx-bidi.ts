@@ -6,7 +6,7 @@ import { docxCircleFont } from "./docx-circle-font.js";
 import {docxMathRise, docxMathSize} from "./docx-math.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import {sameRunBorder, type DocxRunBorder} from "./docx-run-border.js";
-import {docxFitSpacing} from "./docx-run-size.js";
+import {docxFitSpacing, sameDocxRunProperties} from "./docx-run-size.js";
 import {docxFontHeight, docxParagraphAscent, docxScript, rtfSuperscript} from "./docx-font-height.js";
 import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; bodyPaintOffset?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -233,6 +233,11 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const hasTabs = text.includes("\t");
+  // Preserve ordinary Latin-only painters and unqualified formatting transitions.
+  const paintStyle = selected.find((_, index) => text[index] !== "\t")?.style;
+  const uniformMixedScript = selected.some(item => item.complexScript)
+    && selected.every((item, index) => text[index] === "\t" || item.style === selected[index - 1]?.style
+      || sameDocxRunProperties(item.style, paintStyle));
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
@@ -358,16 +363,20 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       }
       // Plain horizontal runs paint on Writer's 8640-DPI layout grid with
       // signed integer PDF adjustments. Keep fitting advances and run width
-      // untouched; tabs, ligatures, positioned marks and transformed/tracked
-      // runs retain their separate positioning and extraction rules.
-      if (!hasTabs && !tracking && !style?.autoKerning && !style?.rotation && !style?.combine && !style?.ruby
+      // untouched. Resolved tabs split portions; automatic kerning is already
+      // included in the adjacent layout positions used by the signed TJ stage.
+      const ordinary = !hasTabs && !style?.autoKerning;
+      const bodyPaint = !ordinary && uniformMixedScript && !(level % 2) && !skew && !latinMarks
+        && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
+        && [...value].every(char => char >= " " && char <= "~");
+      if ((ordinary || bodyPaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
           && (style?.horizontalScale ?? 100) === 100
           && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
         // Retain this ordinary Arabic run's shaped visual sequence separately
         // from source ownership. Marks, ligatures and transformed runs keep
         // their existing order; body painters never sort arbitrary objects by X.
-        if (level % 2 && !skew
+        if (ordinary && level % 2 && !skew
             && [...value].some(char => char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)
             && [...value].every(char => char === " " || char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)) {
           for (const [i, glyph] of glyphs.entries()) glyph.paintIndex = logicalGlyphs[i]!.index;
@@ -376,7 +385,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         // truncates the negative width to integer 720-DPI pixels. This is a
         // body paint correction, independent of the direction pixel above;
         // keep raw widths and relative glyph positions for fitting and anchors.
-        if (level % 2 && !style?.border) {
+        if (ordinary && level % 2 && !style?.border) {
           const origin = Math.round(x * 20) / 20 - Math.floor(x * 10) / 10;
           for (const glyph of glyphs) glyph.bidiOriginOffset = bidiOriginOffset + origin;
         }
@@ -389,7 +398,10 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
           const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
           painted += (nativeWidth - adjustment) * size / 1000;
-          glyph.x = painted;
+          // Newly qualified portions retain layout X for anchors and shared
+          // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
+          if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
+          else glyph.x = painted;
           previousLayout = layout;
         }
       }

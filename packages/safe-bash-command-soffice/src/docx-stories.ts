@@ -856,7 +856,7 @@ export class DocxStoryLines<Image = never> {
       && !first.outline && !first.shadow && !first.emboss && !first.imprint
       && this.runs.every(run => "text" in run && sameStoryRunProperties({...first, color: run.color, underlineColor: run.underlineColor}, run))
       && this.runs.some(run => "text" in run && (run.color !== first.color || run.underlineColor !== first.underlineColor));
-    if (this.twipAlignment && commonUnderline && (first.underline === true || first.underline === 1)
+    if (this.twipAlignment && commonUnderline && (first.underline === true || first.underline === 1 || first.underline === 2)
       && !first.characterSpacing && !first.autoKerning && !first.layoutSize && !first.smallCaps && !first.emphasis
       && (first.horizontalScale ?? 100) === 100) {
       for (const run of this.runs) if ("text" in run && !run.breakSpace

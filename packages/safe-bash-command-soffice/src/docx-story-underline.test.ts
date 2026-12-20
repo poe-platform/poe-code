@@ -196,6 +196,67 @@ it(`uses recorded isolated ${kind} ${underline} device widths (${route})`, async
   }
 });
 
+function commonStoryUnderline(kind: "header" | "footer", inheritance: "paragraph" | "defaults", underline: "single" | "double") {
+  const tag = kind === "header" ? "hdr" : "ftr", decoration = `<w:u w:val="${underline}" w:color="0000FF"/>`;
+  const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("Before ")}${run("X", '<w:vertAlign w:val="baseline"/>')}${run(" After")}</w:p><w:p>${run("Second body paragraph.")}</w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`,
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/>${inheritance === "defaults" ? decoration : ""}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="UnderlineParent"><w:rPr>${decoration}</w:rPr></w:style></w:styles>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/></Relationships>`,
+    [`word/${kind}.xml`]: `<w:${tag} xmlns:w="${w}"><w:p><w:pPr>${inheritance === "paragraph" ? '<w:pStyle w:val="UnderlineParent"/>' : ""}<w:jc w:val="left"/></w:pPr>${run("Before ")}${run("HH  HH", '<w:spacing w:val="0"/><w:color w:val="FF0000"/>')}${run(" After")}</w:p></w:${tag}>`
+  }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+}
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0: common double portions
+// round to whole twips before device truncation. Do not weld the 0.05pt gap.
+for (const route of ["command", "sync"] as const)
+for (const kind of ["header", "footer"] as const)
+for (const inheritance of ["paragraph", "defaults"] as const)
+it(`preserves common ${kind} double underlines inherited from ${inheritance} (${route}${route === "sync" ? "; endpoint parity pending" : ""})`, async t => {
+  const pdf = await convert(commonStoryUnderline(kind, inheritance, "double"), route), page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(page.width, 612); assert.equal(page.height, 792);
+  const baseline = kind === "header" ? 47.25 : inheritance === "paragraph" ? 741.6 : 741.4;
+  const glyphs = display.glyphs.filter(glyph => Math.abs(page.height - glyph.baselineY - baseline) < 0.001 && glyph.unicode.trim());
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "BeforeHHHHAfter");
+  const origins = [90.1, 98.092, 104.764, 108.088, 114.76, 118.756, 128.8, 137.464, 152.776, 161.44, 173.474, 181.466, 184.79, 188.114, 194.786];
+  for (const [index, glyph] of glyphs.entries()) {
+    close(glyph.matrix[4], origins[index]!, 0.0001);
+    assert.equal(glyph.fontName, "LiberationSans"); assert.equal(glyph.fontSize, 12);
+    assert.deepEqual(glyph.color, {r: glyph.unicode === "H" ? 1 : 0, g: 0, b: 0});
+  }
+  const single = (await convert(commonStoryUnderline(kind, inheritance, "single"), route)).getPage(0).evaluateDisplayList();
+  assert.deepEqual(display.glyphs.map(geometry), single.glyphs.map(geometry), "all glyphs, spaces and body layout stay fixed");
+  const paths = display.paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(page.height - path.segments[0].y - baseline) < 3);
+  assert.equal(paths.length, 6, "each color portion keeps both double strokes");
+  for (const [index, path] of paths.entries()) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    close(page.height - start.y, baseline + [0.9, 2.2][index % 2]!, 0.0001); close(start.y, end.y, 0.0001);
+    close(path.strokeWidth, 0.4, 0.0001);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+    if (route === "command") {
+      close(start.x, [90, 128.7, 170.05][Math.floor(index / 2)]!, 0.0001);
+      close(end.x, [128.7, 170, 198.75][Math.floor(index / 2)]!, 0.0001);
+    }
+  }
+  if (route === "sync") {
+    // Inherited common selection is a separate defect: it still uses text
+    // origins and raw widths. This checks glyphs/paint, not endpoint parity.
+    t.diagnostic("Synchronous inherited-common endpoint parity remains unqualified; selection is outside this width fix.");
+  } else if (inheritance === "defaults") {
+    const controls = single.paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(page.height - path.segments[0].y - baseline) < 3);
+    assert.equal(controls.length, 3);
+    for (const [index, path] of controls.entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      close(start.x, [90, 128.7, 170.05][index]!, 0.0001);
+      close(end.x, [128.7, 170, 198.75][index]!, 0.0001);
+    }
+  }
+});
+
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {
   const run = (text: string, decoration: string | undefined, properties = "") => `<w:r><w:rPr>${properties}${decoration === undefined ? "" : `<w:u w:val="${decoration}"/>`}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const paragraphs = [["Arial", 8, ""], ["Times New Roman", 12, "<w:b/>"], ["Courier New", 24, "<w:i/>"]].map(([family, size, face]) => {
@@ -237,11 +298,11 @@ it(`preserves styled story underlines in ${kind}, wrapped=${wrapped} (${route})`
   });
 });
 
-for (const decoration of ["double", "words", "common", "spaces", "uniform double", "isolated single", "isolated double"] as const)
+for (const decoration of ["double", "words", "common", "common double", "spaces", "uniform double", "isolated single", "isolated double"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
 it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = decoration === "isolated single" || decoration === "isolated double" ? storyUnderline("header", decoration === "isolated single" ? "single" : "double", true) : decoration === "uniform double" ? storyUnderline("header", "double") : decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-width/story-common-width-rounded-header-arial-single.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const input = decoration === "common double" ? commonStoryUnderline("header", "paragraph", "double") : decoration === "isolated single" || decoration === "isolated double" ? storyUnderline("header", decoration === "isolated single" ? "single" : "double", true) : decoration === "uniform double" ? storyUnderline("header", "double") : decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-width/story-common-width-rounded-header-arial-single.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);

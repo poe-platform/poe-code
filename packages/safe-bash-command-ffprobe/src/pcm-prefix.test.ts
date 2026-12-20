@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 function audio(format: string, packets: number): Uint8Array {
-  const samples = packets * (format === "ircam" ? 320 : 512);
+  const samples = packets * 512;
   if (format === "wav") return encodeWav({ sampleRate: 8000, channels: [new Float64Array(samples)] });
   const bytes = Buffer.alloc(1024 + samples * 2);
   if (format === "ircam") {
@@ -50,7 +50,7 @@ for (const format of ["wav", "ircam", "nistsphere"]) for (const section of ["pac
       } finally { serializer.mockRestore(); }
       const selected = Math.min(count, packets);
       expect(JSON.parse(stdout)).toEqual({ [`${section}s`]: Array.from({ length: selected }, (_, index) => ({
-        pts: index * (format === "ircam" ? 320 : 512)
+        pts: index * 512
       })) });
       expect(packetDescriptors).toBeLessThanOrEqual(selected + 1);
       expect(frameDescriptors).toBeLessThanOrEqual(section === "frame" ? selected * 2 + 1 : 0);

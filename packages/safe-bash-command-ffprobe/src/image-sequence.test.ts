@@ -6,6 +6,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
 import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json" with { type: "json" };
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
+import globCases from "./fixtures/image-glob.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
 import durationCases from "./fixtures/image-sequence-duration.json" with { type: "json" };
@@ -389,7 +390,7 @@ it("preserves cumulative input limits with explicit sequence mode", async () => 
   expect(result.diagnostic).toContain("EFBIG");
 });
 
-it.each(["glob", "none", "unknown"])("rejects unsupported pattern type %s", async mode => {
+it.each(["none", "unknown"])("rejects unsupported pattern type %s", async mode => {
   const result = await run(["in1.png"], "in%d.png", ["-pattern_type", mode]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-pattern_type requires sequence");
@@ -435,4 +436,41 @@ it("does not fall back to numbered files when the literal pattern file is missin
   const result = await run(["shot001.png"], "shot%03d.png", ["-f", "image2", "-pattern_type", "none"]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("ENOENT");
+});
+
+// Recorded with FFprobe 7.0.2; path tags, packet sizes and timing are compared.
+it.each(globCases)("expands recorded image2 glob $name in filename order", async ({ args, files, expected }) => {
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, [hex, mtime]] of Object.entries(files)) {
+    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
+    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
+  }
+  let output = "", diagnostic = "";
+  const result = await createFfprobeCommand().execute({
+    command: "ffprobe", ...createCommandArguments(args),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
+  });
+  expect(result.exitCode, diagnostic).toBe(0);
+  const actual = JSON.parse(output);
+  for (const packet of actual.packets) delete packet.side_data_list;
+  expect(actual).toEqual(expected);
+});
+
+it("rejects unmatched image globs", async () => {
+  const result = await run(["other.png"], "shot*.png", ["-f", "image2", "-pattern_type", "glob"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("No matching image sequence files found");
+});
+
+it("charges every glob image against cumulative input limits", async () => {
+  const result = await run(["in2.png", "in1.png"], "in*.png", ["-f", "image2", "-pattern_type", "glob"], png.length);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("EFBIG");
+});
+
+it("leaves glob expansion to the asynchronous command", () => {
+  expect(evalSyncFfprobe(png, ["-f", "image2", "-pattern_type", "glob", "in*.png"], () => png)).toBeUndefined();
 });

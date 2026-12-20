@@ -30,7 +30,7 @@ export function imagePathMetadata(filename: string) {
 export async function probeImageSequence(
   pattern: string, plugin: MediaAstPlugin, readInput: (path: string) => Promise<Uint8Array>,
   budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number, startNumberRange: number,
-  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>
+  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>
 ): Promise<ProbeResult> {
   const rate = (frameRate ?? "25").split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
@@ -42,42 +42,46 @@ export async function probeImageSequence(
   denominator /= divisor;
   const fps = numerator / denominator;
   const timestampRate = tsFromFile === 2 ? new ImageSequenceRate() : undefined;
-  const numbered = imageSequenceFilename(pattern, 0) !== undefined;
+  const numbered = !filenames && imageSequenceFilename(pattern, 0) !== undefined;
   let startPts: number | bigint = 0;
   const ticksPerSecond = tsFromFile === 2 ? 1_000_000_000 : 1;
   let first: ProbeResult | undefined, count = 0;
   const packets: ProbePacket[] = [], frames: ProbeFrame[] = [];
-  for (let number = startNumber; ; number++) {
-    signal.throwIfAborted();
-    budget.checkCpu();
-    const filename = numbered ? imageSequenceFilename(pattern, number)! : pattern;
-    let bytes: Uint8Array;
-    try { bytes = await readInput(filename); }
-    catch (error) {
-      if ((error as { code?: string }).code !== "ENOENT") throw error;
-      if (numbered && count === 0 && number - startNumber < startNumberRange - 1) continue;
-      break;
-    } finally {
+  try {
+    for (let number = startNumber; ; number++) {
       signal.throwIfAborted();
       budget.checkCpu();
+      const next = await filenames?.next();
+      if (next?.done) break;
+      const filename = next ? next.value : numbered ? imageSequenceFilename(pattern, number)! : pattern;
+      let bytes: Uint8Array;
+      try { bytes = await readInput(filename); }
+      catch (error) {
+        if (filenames || (error as { code?: string }).code !== "ENOENT") throw error;
+        if (numbered && count === 0 && number - startNumber < startNumberRange - 1) continue;
+        break;
+      } finally {
+        signal.throwIfAborted();
+        budget.checkCpu();
+      }
+      budget.checkSamples(count + 1);
+      const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });
+      first ??= probe;
+      const mtime = tsFromFile ? await readMtime(filename) : 0n;
+      timestampRate?.add(mtime);
+      const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
+      if (count === 0) startPts = pts;
+      const time = (tsFromFile ? Number(pts) / ticksPerSecond : count / fps).toFixed(6);
+      const duration = tsFromFile === 2 ? {} : { duration: 1, duration_time: (tsFromFile === 1 ? 1 : 1 / fps).toFixed(6) };
+      for (const { duration: ignoredDuration, duration_time: ignoredDurationTime, ...packet } of probe.packets ?? [])
+        packets.push({ ...packet, ...(exportPathMetadata ? imagePathMetadata(filename) : {}), pts, pts_time: time, dts: pts, dts_time: time, ...duration });
+      for (const { duration: ignoredDuration, duration_time: ignoredDurationTime, ...frame } of probe.frames ?? [])
+        frames.push({ ...frame, pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
+          best_effort_timestamp: pts, best_effort_timestamp_time: time, ...duration });
+      count++;
+      if (!numbered && !filenames) break;
     }
-    budget.checkSamples(count + 1);
-    const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });
-    first ??= probe;
-    const mtime = tsFromFile ? await readMtime(filename) : 0n;
-    timestampRate?.add(mtime);
-    const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
-    if (count === 0) startPts = pts;
-    const time = (tsFromFile ? Number(pts) / ticksPerSecond : count / fps).toFixed(6);
-    const duration = tsFromFile === 2 ? {} : { duration: 1, duration_time: (tsFromFile === 1 ? 1 : 1 / fps).toFixed(6) };
-    for (const { duration: ignoredDuration, duration_time: ignoredDurationTime, ...packet } of probe.packets ?? [])
-      packets.push({ ...packet, ...(exportPathMetadata ? imagePathMetadata(filename) : {}), pts, pts_time: time, dts: pts, dts_time: time, ...duration });
-    for (const { duration: ignoredDuration, duration_time: ignoredDurationTime, ...frame } of probe.frames ?? [])
-      frames.push({ ...frame, pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
-        best_effort_timestamp: pts, best_effort_timestamp_time: time, ...duration });
-    count++;
-    if (!numbered) break;
-  }
+  } finally { await filenames?.return(undefined); }
   if (!first) throw new Error(`${pattern}: No matching image sequence files found`);
   const duration = (count / fps).toFixed(6);
   const reportedRate = timestampRate?.rate() ?? (tsFromFile === 1 ? "1/1" : `${numerator}/${denominator}`);

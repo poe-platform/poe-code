@@ -4313,8 +4313,9 @@ export class Runtime {
         for (const { entry, fields } of expandedEntries) {
           const values = entry.index ? [concatShellValues(fields, io[valueScope])] : fields;
           for (const value of values) {
+            const binding = store.get(name);
             const index = entry.index && !isAssociative
-              ? (await this.arrayIndex(store.get(name), entry.index, state, io, operation, true))! : cursor;
+              ? (await this.arrayIndex(binding, entry.index, state, io, operation, true, binding?.maximum ?? (state.variables[name] === undefined ? -1 : 0)))! : cursor;
             if (index > maximumArrayIndex) throw new ArrayFailure("index outside 0..9223372036854775807");
             const part: WordPart = { kind: "text", value: shellValueText(value), quoted: true };
             if (typeof value !== "string") invokedValues.set(part, value);

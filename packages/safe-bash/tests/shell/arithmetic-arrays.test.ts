@@ -19,6 +19,11 @@ for (const [name, source, expected] of [
   ["compound RHS mutates sibling", 'a=(10 20); a+=( "$((a[0]+=5))" ); say "${a[@]}"', "15 20 15\n"],
   ["compound RHS extends maximum", 'a=(10 20); a+=( "$((a[5]=99))" 30 ); say "${!a[@]}:${a[@]}"', "0 1 5 6 7:10 20 99 99 30\n"],
   ["later compound RHS extends maximum", 'a=(10 20); a+=( 30 "$((a[5]=99))" ); say "${!a[@]}:${a[@]}"', "0 1 5 6 7:10 20 99 30 99\n"],
+  ["scalar compound append negative index", 'a=old; a+=([-1]=new tail); say "${!a[@]}:${a[*]}"', "0 1:new tail\n"],
+  ["scalar compound append zero index", 'a=old; a+=([0]=new tail); say "${!a[@]}:${a[*]}"', "0 1:new tail\n"],
+  ["single-element compound append negative index", 'a=(old); a+=([-1]=new tail); say "${!a[@]}:${a[*]}"', "0 1:new tail\n"],
+  ["scalar compound append negative element append", 'a=old; a+=([-1]+=new tail); say "${!a[@]}:${a[*]}"', "0 1:oldnew tail\n"],
+  ["scalar compound append observes new maximum", 'a=old; a+=([-1]=new [3]=third [-1]+=more tail); say "${!a[@]}:${a[*]}"', "0 3 4:new thirdmore tail\n"],
   ["compound replacement RHS reads original", 'a=(10 20); a=( "$((a[0]+=5))" "${a[1]}" ); say "${a[@]}"', "15 20\n"],
   ["nested parameter subscript", 'a=(10 20 30); b=(0 2); say "${a[b[1]]}"', "30\n"],
   ["deep nested parameter subscript", 'a=(10 20 30); b=(0 2); c=(1); say "${a[b[c[0]]]}"', "30\n"],
@@ -85,4 +90,17 @@ for (const [name, source, diagnostic] of [
     if (name === "readonly") assert.equal(result.stdout, "10\n");
     else assert.notEqual(result.exitCode, 0);
   } finally { await shell.dispose(); }
+});
+
+for (const source of [
+  "a=old; a+=([-2]=new tail)",
+  "unset a; a+=([-1]=new tail)",
+  "a=old; a=([-1]=new tail)",
+]) test(`compound array rejects a negative index without an element: ${source}`, async t => {
+  const { shell } = setup();
+  t.after(() => shell.dispose());
+  const result = await shell.exec(`${source}; say unreachable`);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("index outside"), result.stderr);
 });

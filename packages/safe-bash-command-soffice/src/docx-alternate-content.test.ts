@@ -94,7 +94,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     const result = await convert(document(body), alias), control = await convert(document(p("Before") + `<w:p><w:r>${drawing}</w:r></w:p>` + p("After")), alias);
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(control.exitCode, 0, control.stderr);
     const page = PdfDocument.load(result.output).getPage(0), expected = PdfDocument.load(control.output).getPage(0);
-    assert.equal(page.extractText(), "Before\n\nAfter");
+    assert.equal(page.extractText(), "Before\nAfter");
     assert.deepEqual(page.evaluateDisplayList(), expected.evaluateDisplayList());
     assert.deepEqual(page.renderToPng(), expected.renderToPng());
   });

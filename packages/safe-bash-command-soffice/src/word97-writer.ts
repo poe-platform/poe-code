@@ -10,7 +10,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
   const lists = new Map<string, number>();
-  const paragraphs: {block: DocBlock; ending: string; properties: number[]}[] = [];
+  const paragraphs: {block: DocBlock; ending: string; properties: number[]; endnote?: boolean}[] = [];
   let pageBreakBefore = false;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -102,6 +102,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (!paragraphs.length || paragraphs.at(-1)!.ending === "\x07")
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
   const bodyParagraphCount = paragraphs.length;
+  const endnotes = blocks.flatMap(block => block.word97Endnotes ?? []);
+  if (endnotes.length > 1) throw new Error("DOC export supports one automatic endnote");
   const storyParagraphEnds: number[] = [];
   for (const story of [header, footer]) {
     const first = paragraphs.length;
@@ -121,6 +123,17 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   // latter mark is outside ccpHdd; absent stories occupy empty Plcfhdd slots.
   if (header || footer) for (let index = 0; index < 2; index++)
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+  const endnoteParagraphStart = paragraphs.length - (header || footer ? 1 : 0);
+  if (endnotes.length) {
+    if (header || footer) paragraphs.pop(); // Move the document terminator after the endnotes.
+    for (const block of endnotes[0]!.blocks) {
+      signal.throwIfAborted();
+      paragraphs.push({block, ending: "\r", properties: [], endnote: true});
+    }
+    // One CR terminates the note subdocument, one terminates the whole document.
+    for (let index = 0; index < 2; index++)
+      paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+  }
   const leftMargin = blocks[0]?.pageSize?.margins?.left;
   const leftTwips = leftMargin === undefined ? undefined : Math.round(leftMargin * 20);
   if (leftTwips !== undefined && (!Number.isSafeInteger(leftTwips) || leftTwips < 0 || leftTwips > 0xffff))
@@ -139,13 +152,14 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     throw new Error("DOC bottom page margin exceeds the Word97 signed 16-bit twip range");
   let text = "", pictureSize = 0;
   const pictures: Uint8Array[] = [];
+  const endnoteReferences: number[] = [];
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
   const paragraphEnds: number[] = [];
   const start = 2048;
   const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; special: boolean}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
-  for (const {block, ending} of paragraphs) {
+  for (const {block, ending, endnote} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
     const fields = block.word97Fields ?? [];
@@ -186,6 +200,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
           inserted += "\x15";
         } else openField = field;
       }
+      const endnoteReference = block.word97Endnotes?.some(note => note.offset === i) === true;
+      if (endnoteReference) endnoteReferences.push(text.length + inserted.length);
       const characters = inserted + (i === source.length ? ending : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i]);
       const bold = i < source.length && style !== undefined && style.start <= i && style.bold;
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
@@ -199,7 +215,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       fonts.set(name, font);
       for (let index = 0; index < characters.length; index++) {
         if (index && index % 4096 === 0) signal.throwIfAborted();
-        const special = index < inserted.length && "\x13\x14\x15".includes(characters[index]!);
+        const special = index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : endnoteReference || endnote === true && i === 0 && source[i] === "\x02";
         text += characters[index];
         position += 2;
         if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
@@ -212,7 +228,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   }
   if (!text) text = "\r";
   const bodyLength = (paragraphEnds[bodyParagraphCount - 1]! - start) / 2;
-  const headerLength = header || footer ? text.length - bodyLength - 1 : 0;
+  const endnoteStart = (paragraphEnds[endnoteParagraphStart - 1]! - start) / 2;
+  const headerLength = header || footer ? (endnotes.length ? endnoteStart : text.length - 1) - bodyLength : 0;
+  const endnoteLength = endnotes.length ? text.length - endnoteStart - 1 : 0;
   const storyEnds = storyParagraphEnds.map(count => (paragraphEnds[count - 1]! - start) / 2 - bodyLength);
   const end = start + text.length * 2;
   if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined, special: false});
@@ -353,7 +371,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   fib.setUint16(10, 0x1204, true); fib.setUint16(12, 0xbf, true);
   fib.setUint32(24, start, true); fib.setUint32(28, end, true);
   fib.setUint16(32, 14, true); fib.setUint16(62, 22, true);
-  fib.setUint32(64, word.length, true); fib.setUint32(76, bodyLength, true); fib.setUint32(84, headerLength, true); fib.setUint16(152, 93, true);
+  fib.setUint32(64, word.length, true); fib.setUint32(76, bodyLength, true); fib.setUint32(84, headerLength, true); fib.setUint32(96, endnoteLength, true); fib.setUint16(152, 93, true);
   for (let i = 0; i < text.length; i++) { if (i % 4096 === 0) signal.throwIfAborted(); fib.setUint16(start + i * 2, text.charCodeAt(i), true); }
   for (const [index, page] of pages.entries()) {
     signal.throwIfAborted();
@@ -382,7 +400,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
+  const table = new Uint8Array(256 + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -459,8 +477,28 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     fib.setUint32(158 + 73 * 8, 2 + lists.size * 28, true);
     pair(74, overrides);
   }
+  if (endnoteLength) {
+    if (endnoteReferences.length !== 1) throw new Error("Invalid Word97 endnote anchor");
+    // PlcfendRef: body CPs and automatic FRD. The terminal CP spans all stories.
+    const references = new Uint8Array(10), ref = new DataView(references.buffer);
+    ref.setUint32(0, endnoteReferences[0]!, true);
+    ref.setUint32(4, text.length, true);
+    ref.setUint16(8, 1, true);
+    pair(46, references);
+    // PlcfendTxt uses endnote-relative CPs, including the terminating paragraph.
+    const positions = new Uint8Array(12), txt = new DataView(positions.buffer);
+    txt.setUint32(4, endnoteLength - 1, true);
+    txt.setUint32(8, endnoteLength, true);
+    pair(47, positions);
+  }
   // DOPBASE with ordinary facing-independent page settings.
-  pair(31, new Uint8Array(84));
+  const dop = new Uint8Array(84);
+  if (endnoteLength) {
+    const properties = new DataView(dop.buffer);
+    properties.setUint16(52, 1 << 2, true); // Continuous numbering, starting at one.
+    properties.setUint16(54, 3 | 2 << 6, true); // Document end, lower Roman.
+  }
+  pair(31, dop);
   const streams = new Map([["WordDocument", word], ["1Table", table.subarray(0, offset)]]);
   if (pictureSize) {
     const data = new Uint8Array(pictureSize);

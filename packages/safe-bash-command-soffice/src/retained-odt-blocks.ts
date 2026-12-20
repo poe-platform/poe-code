@@ -793,8 +793,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               const reduced = Math.floor(base * 20 * runPosition.scale / 100) / 20 || 12;
               view.setFloat64(72, Math.round(reduced * 10) / 10);
               view.setFloat64(64, Math.trunc(Math.round(docxFontHeight(base, !!bold, !!italic, face) * 20) * runPosition.offset / 100) / 20);
-              // Positioned ODT runs reserve these slots for the original line-metric size.
-              bytes[88] = bytes[88]! | 4; view.setFloat64(104, base);
+              // Only displaced text reserves the original font's line metrics.
+              if (runPosition.offset) {
+                bytes[88] = bytes[88]! | 4; view.setFloat64(104, base);
+              }
             } else if (runPosition.offset > 0) {
               const raised = rtfSuperscript(base, !!bold, !!italic, face, runPosition.scale);
               view.setFloat64(72, raised.size);

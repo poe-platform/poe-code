@@ -1112,9 +1112,10 @@ function parseProbeArguments(args: readonly string[]) {
       else throw new Error("-export_xmp requires 0, 1, true, false, yes, no, on or off");
     }
     else if (arg === "-export_path_metadata") {
-      const enabled = value();
-      if (enabled !== "0" && enabled !== "1") throw new Error("-export_path_metadata requires 0 or 1");
-      exportPathMetadata = enabled === "1";
+      const enabled = value().toLowerCase();
+      if (["1", "true", "yes", "on"].includes(enabled)) exportPathMetadata = true;
+      else if (["0", "false", "no", "off"].includes(enabled)) exportPathMetadata = false;
+      else throw new Error("-export_path_metadata requires 0, 1, true, false, yes, no, on or off");
     }
     else if (booleanArg === "-hide_banner") continue;
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") printFormat = value();

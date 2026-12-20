@@ -8,6 +8,7 @@ import patternNoneCase from "./fixtures/image-pattern-none.json" with { type: "j
 import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json" with { type: "json" };
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import timestampModeCases from "./fixtures/image-timestamp-modes.json" with { type: "json" };
+import exportPathCases from "./fixtures/image-export-path-metadata.json" with { type: "json" };
 import globCases from "./fixtures/image-glob.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import aliasCases from "./fixtures/image-framerate-aliases.json" with { type: "json" };
@@ -442,7 +443,7 @@ it("does not fall back to numbered files when the literal pattern file is missin
 });
 
 // Recorded with FFprobe 7.0.2; path tags, packet sizes and timing are compared.
-it.each([...aliasCases, ...globCases, ...timestampModeCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
+it.each([...aliasCases, ...globCases, ...timestampModeCases, ...exportPathCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -504,4 +505,19 @@ it("probes the literal pattern file synchronously in none mode", () => {
   expect(read).toHaveBeenCalledExactlyOnceWith("shot%03d.png");
   expect(JSON.parse(output!).packets).toMatchObject([{ pts: 0, pts_time: "0.000000",
     tags: { "lavf.image2dec.source_path": "shot%03d.png", "lavf.image2dec.source_basename": "shot%03d.png" } }]);
+});
+
+// Numeric controls share the same image2 metadata switch as the boolean words.
+it.each(["0", "1"])("accepts numeric image2 path metadata %s", async value => {
+  const result = await run(["in1.png"], "in%d.png", ["-export_path_metadata", value]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets[0].tags).toEqual(value === "1"
+    ? { "lavf.image2dec.source_path": "in1.png", "lavf.image2dec.source_basename": "in1.png" }
+    : undefined);
+});
+
+it.each(["2", "maybe", ""])("rejects invalid image2 path metadata %s", async value => {
+  const result = await run(["in1.png"], "in%d.png", ["-export_path_metadata", value]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("-export_path_metadata requires");
 });

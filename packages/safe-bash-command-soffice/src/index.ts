@@ -37,7 +37,7 @@ import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertica
 import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
-import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction, docxAskInstruction } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -879,8 +879,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const fieldEnd = pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "end" ? fields.document : undefined;
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType"), ++fieldId));
-        if (pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "separate") fields.document ??= fields.arithmeticFormula();
+        if (pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "separate") {
+          fields.document ??= fields.arithmeticFormula();
+          if (fields.stringInput) fields.suppress = true;
+        }
         if (pdf && run.localName === "fldSimple") {
+          if (docxAskInstruction(attribute(run, "instr") ?? "")) continue;
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
           const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");

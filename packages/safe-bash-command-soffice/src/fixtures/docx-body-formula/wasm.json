@@ -64,5 +64,49 @@
     "size": "12pt",
     "txt": "Answer: 77 End.\nBody page two.\n",
     "rereadInstruction": "=ABS(-2)"
+  },
+  {
+    "name": "sum-simple",
+    "inputSHA256": "79a9d13bdbd02de78125ca4ecbeac1deafc0f0287ece1b8ca3f0dbbbb7a5bfce",
+    "formula": "ooow: SUM(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=SUM(2|3)"
+  },
+  {
+    "name": "sum-complex",
+    "inputSHA256": "11ac0e82435cb6c6a157a3ee4813bc03bfff1a3446f189a9b35929128f89e44b",
+    "formula": "ooow: SUM(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=SUM(2|3)"
+  },
+  {
+    "name": "lower-sum-simple",
+    "inputSHA256": "76dedaf2579b66958ea7a78382be1a943df94ab87645c05bdeb2b2f95c921a85",
+    "formula": "ooow: sum(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=sum(2|3)"
+  },
+  {
+    "name": "lower-sum-complex",
+    "inputSHA256": "a6699c4f9af57723112ebe6b535869df04b57aae6b14873f012f133567ffaba5",
+    "formula": "ooow: sum(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=sum(2|3)"
   }
 ]

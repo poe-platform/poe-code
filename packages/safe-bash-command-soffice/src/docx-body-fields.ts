@@ -42,28 +42,32 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
   return {variable, value};
 }
 
-/** Retain bounded arithmetic and single-argument function operands verbatim; never evaluate the cache. */
+/** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
 export function docxArithmeticInstruction(instruction: string): string | undefined {
   if (instruction.length > 256) return;
   const command = instruction.trim();
   if (!command.startsWith("=")) return;
   const formula = command.slice(1);
-  let operand = true, depth = 0;
+  const translated = formula.split("");
+  const groups: {name: string; start: number; open: number; separator?: number}[] = [];
+  let operand = true;
   for (let offset = 0; offset < formula.length;) {
     const char = formula[offset++]!;
     if (!char.trim()) continue;
     if (operand) {
       if (char === "+" || char === "-") continue;
-      if (char === "(") { depth++; continue; }
+      if (char === "(") { groups.push({name: "", start: offset - 1, open: offset - 1}); continue; }
       if (char >= "A" && char <= "Z" || char >= "a" && char <= "z") {
+        const start = offset - 1;
         while (offset < formula.length) {
           const letter = formula[offset]!;
           if (!(letter >= "A" && letter <= "Z" || letter >= "a" && letter <= "z")) break;
           offset++;
         }
+        const name = formula.slice(start, offset);
         while (offset < formula.length && !formula[offset]!.trim()) offset++;
         if (formula[offset++] !== "(") return;
-        depth++;
+        groups.push({name, start, open: offset - 1});
         continue;
       }
       let digits = 0, point = false;
@@ -77,11 +81,28 @@ export function docxArithmeticInstruction(instruction: string): string | undefin
       }
       if (!digits) return;
       operand = false;
-    } else if (char === ")" && depth) depth--;
+    } else if (char === ")" && groups.length) {
+      const group = groups.pop()!;
+      // DomainMapper_Impl::convertFieldFormula uses infix AND/OR/ROUND,
+      // then maps remaining Word list separators to Writer's vertical bar.
+      if (group.separator !== undefined && ["AND", "OR", "ROUND"].includes(group.name.toUpperCase())) {
+        translated.fill("", group.start, group.open + 1);
+        translated[group.start] = "((";
+        translated[group.separator] = `) ${group.name} (`;
+        translated[offset - 1] = "))";
+        for (const start of [group.open + 1, group.separator + 1])
+          for (let at = start; at < formula.length && !formula[at]!.trim(); at++) translated[at] = "";
+      }
+    }
+    else if ((char === "," || char === "|") && groups.at(-1)?.name) {
+      if (char === ",") groups.at(-1)!.separator ??= offset - 1;
+      translated[offset - 1] = "|";
+      operand = true;
+    }
     else if ("+-*/^".includes(char)) operand = true;
     else return;
   }
-  return !operand && depth === 0 ? formula : undefined;
+  return !operand && groups.length === 0 ? translated.join("") : undefined;
 }
 
 /** Keep the bounded numeric less-than grammar separate from display evaluation. */

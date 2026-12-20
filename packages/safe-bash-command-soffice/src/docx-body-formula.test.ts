@@ -28,10 +28,11 @@ function inspect(output: Uint8Array) {
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, embedded LibreOfficeDev 24.8.8.0.0.
 // Standalone fields keep cache 77 in ODT/PDF/TXT. Actual ODT-to-DOCX rereads
-// restore the recorded instructions. Text assertions do not establish PDF pixel parity.
+// restore the recorded instructions, including Writer's | separators for SUM,
+// not the original Word commas. Text assertions do not establish PDF pixel parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl::convertFieldFormula/handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
-// All six actual WASM PDFs have the same recorded glyph metrics. Formula fields
+// All ten actual WASM PDFs have the same recorded glyph metrics. Formula fields
 // create separate Writer portions: their cache and following text have their own
 // origins, even though the visible cache is unchanged. No live oracle runs here.
 for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
@@ -99,11 +100,11 @@ async function convert(body: string) {
   assert.equal(result.exitCode, 0, result.stderr);
   return inspect(files.get("/source.odt")!);
 }
-for (const formula of [" (2 + 3) * 4", " ABS(-2)"])
+for (const formula of [" (2 + 3) * 4", " ABS(-2)", " SUM(2,3)"])
 for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${formula}, ${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>  tail";
   const {nodes, fields, body} = await convert(run("Before ") + field(`=${formula}`, run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("= 2 + 3", run("77"), complex) + run(" After"));
-  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node), node.children.length]), [[`ooow:${formula}`, cache, 0], ["ooow: 2 + 3", "77", 0]]);
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node), node.children.length]), [[`ooow:${formula.replaceAll(",", "|")}`, cache, 0], ["ooow: 2 + 3", "77", 0]]);
   assert.equal(body, `Before ${cache}77 After`);
   const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
   const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
@@ -124,7 +125,27 @@ for (const complex of [false, true]) it(`bounds instructions and leaves unsuppor
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"], ["ooow: ABS(-2)", "77"]]);
   assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)"])
+for (const complex of [false, true]) it(`maps function argument separators without evaluating the cache (${complex})`, async () => {
+  // ROUND's infix spelling is also recorded by the same actual WASM converter.
+  const formulas = [
+    [" SUM(2,3)", " SUM(2|3)"], [" sum ( 2, 3 )", " sum ( 2| 3 )"],
+    [" SUM(2|3)", " SUM(2|3)"], [" SUM(ABS(-2),3+4, SUM(.5,6))", " SUM(ABS(-2)|3+4| SUM(.5|6))"],
+    [" ROUND(2.125,2)", " ((2.125) ROUND (2))"],
+    [" round ( 2.125 , 2 )", " ((2.125 ) round (2 ))"],
+    [" AND(1,0)", " ((1) AND (0))"], [" or(0,1)", " ((0) or (1))"]
+  ];
+  const {fields, body} = await convert(formulas.map(([source]) => field(`=${source}`, run("77"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), formulas.map(([, writer]) => [`ooow:${writer}`, "N0", "77"]));
+  assert.equal(body, "77".repeat(formulas.length));
+});
+for (const complex of [false, true]) it(`bounds argument lists and keeps malformed lists opaque (${complex})`, async () => {
+  const unsupported = ["= SUM(2,3)".padEnd(257), "= SUM(,2)", "= SUM(2,)", "= SUM(2,,3)", "= SUM(2,+)", "= 2,3", "= (2,3)", "= SUM((2,3))", "= SUM(2,3", "= SUM(2,3))", "= SUM(2,3)4", "= SUM(2,A1)"];
+  const deep = "= " + "SUM(1,".repeat(35) + "2" + ")".repeat(35);
+  const {fields, body} = await convert(field("= SUM(2,3)".padEnd(256), run("77"), complex) + field(deep, run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(2|3)", "77"], [`ooow:${deep.slice(1).replaceAll(",", "|")}`, "77"]]);
+  assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
+});
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

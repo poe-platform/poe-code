@@ -1,0 +1,195 @@
+{
+  "reference": "FFprobe 5.1.4 WASM; empty stream_groups normalized for FFprobe 7",
+  "limits": {
+    "maxInputBytes": 7639,
+    "maxOutputBytes": 8192,
+    "maxMemoryBytes": 8388608,
+    "maxCpuMs": 1000
+  },
+  "cases": [
+    {
+      "name": "export_xmp/auto/0/tags",
+      "args": [
+        "-v",
+        "error",
+        "-export_xmp",
+        "0",
+        "-show_entries",
+        "format_tags=xmp,zzzz",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "format": {
+          "tags": {}
+        }
+      }
+    },
+    {
+      "name": "export_xmp/auto/0/audio",
+      "args": [
+        "-v",
+        "error",
+        "-export_xmp",
+        "0",
+        "-show_entries",
+        "stream=index,codec_name",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "aac"
+          }
+        ],
+        "stream_groups": []
+      }
+    },
+    {
+      "name": "export_xmp/auto/1/tags",
+      "args": [
+        "-v",
+        "error",
+        "-export_xmp",
+        "1",
+        "-show_entries",
+        "format_tags=xmp,zzzz",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "format": {
+          "tags": {
+            "xmp": "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">Studio</x:xmpmeta>"
+          }
+        }
+      }
+    },
+    {
+      "name": "export_xmp/auto/1/audio",
+      "args": [
+        "-v",
+        "error",
+        "-export_xmp",
+        "1",
+        "-show_entries",
+        "stream=index,codec_name",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "aac"
+          }
+        ],
+        "stream_groups": []
+      }
+    },
+    {
+      "name": "export_xmp/mov/0/tags",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "mov",
+        "-export_xmp",
+        "0",
+        "-show_entries",
+        "format_tags=xmp,zzzz",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "format": {
+          "tags": {}
+        }
+      }
+    },
+    {
+      "name": "export_xmp/mov/0/audio",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "mov",
+        "-export_xmp",
+        "0",
+        "-show_entries",
+        "stream=index,codec_name",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "aac"
+          }
+        ],
+        "stream_groups": []
+      }
+    },
+    {
+      "name": "export_xmp/mov/1/tags",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "mov",
+        "-export_xmp",
+        "1",
+        "-show_entries",
+        "format_tags=xmp,zzzz",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "format": {
+          "tags": {
+            "xmp": "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">Studio</x:xmpmeta>"
+          }
+        }
+      }
+    },
+    {
+      "name": "export_xmp/mov/1/audio",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "mov",
+        "-export_xmp",
+        "1",
+        "-show_entries",
+        "stream=index,codec_name",
+        "-of",
+        "json",
+        "/in.mp4"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "aac"
+          }
+        ],
+        "stream_groups": []
+      }
+    }
+  ]
+}

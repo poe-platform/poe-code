@@ -1025,6 +1025,7 @@ function parseProbeArguments(args: readonly string[]) {
   let showPrivateData = true;
   let bitexact = false;
   let webvttKind: string | undefined;
+  let exportXmp = false;
   let ignoreLength = false, exportPathMetadata = false, segmentTimeMetadata = false, safe = true;
   let tsFromFile = 0;
   let maxSize: number | undefined;
@@ -1080,6 +1081,12 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-kind") {
       webvttKind = value();
       if (!["subtitles", "captions", "descriptions", "metadata"].includes(webvttKind)) throw new Error("-kind requires subtitles, captions, descriptions or metadata");
+    }
+    else if (arg === "-export_xmp") {
+      const enabled = value().toLowerCase();
+      if (["1", "true", "yes", "on"].includes(enabled)) exportXmp = true;
+      else if (["0", "false", "no", "off"].includes(enabled)) exportXmp = false;
+      else throw new Error("-export_xmp requires 0, 1, true, false, yes, no, on or off");
     }
     else if (arg === "-export_path_metadata") {
       const enabled = value();
@@ -1217,12 +1224,12 @@ You need to disable such option with '-no${option}'`);
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
     throw new Error("must specify an input file");
   return { findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
-    selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
+    selectStreams, showEntries, countFrames, countPackets, webvttKind, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
 
-async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
+async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
   let sourceFailed = false;
   const source: MediaProbeSource = { size: input.size, async read(offset, length) {
     try {
@@ -1251,7 +1258,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
         return { async add(sample: number) { await keys.set(BigInt(sample), 1n); }, async has(sample: number) { return await keys.get(BigInt(sample)) === 1n; } };
       }
     };
-    if (records.mp4Records.metadata) return { ...await probeMp4Source(source, { ...scanOptions, filename, showPackets: records.mp4Records.packets, showFrames: records.mp4Records.frames }), packetSource: source };
+    if (records.mp4Records.metadata) return { ...await probeMp4Source(source, { ...scanOptions, filename, exportXmp: records.mp4Records.exportXmp, showPackets: records.mp4Records.packets, showFrames: records.mp4Records.frames }), packetSource: source };
     return { streams: [], chapters: [], packetSource: source,
       ...(records.mp4Records.packets ? { packets: scanMp4Packets(source, scanOptions) } : {}),
       ...(records.mp4Records.frames ? { frames: scanMp4Frames(source, scanOptions) } : {}) };
@@ -1368,7 +1375,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   return { ...result, ...(["wav", "w64", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
-async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
+async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
   if (!plugins.length || isNetworkInput(path)) return undefined;
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
@@ -1432,7 +1439,7 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
   return { result, source };
 }
 
-async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }): Promise<MediaProbeRecords | undefined> {
+async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }): Promise<MediaProbeRecords | undefined> {
   if (!plugin.canDemux || plugin.probeRecords || !plugin.probeMetadataStream) return undefined;
   context.signal.throwIfAborted();
   const source = await openProbeStream(context, isStdin(filename) ? undefined : filename);
@@ -1533,7 +1540,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           return { exitCode: 0 };
         }
         const { findStreamInfo, ignoreLoop, printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
-          selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
+          selectStreams, showEntries, countFrames, countPackets, webvttKind, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
           await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation, budget),
@@ -1550,7 +1557,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parsed.printFilename !== undefined && (showFormat || includesEntries(entryFilter, "format")) &&
             (formatFields == null || formatFields.has("filename")) && !await validation.accepts(parsed.printFilename))
           throw new Error("Invalid UTF-8 sequence found in replacement filename");
-        const mp4Records = !options.asts ? { packets: showPackets, frames: showFrames,
+        const mp4Records = !options.asts ? { exportXmp, packets: showPackets, frames: showFrames,
           metadata: !!readIntervals || !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
@@ -1659,7 +1666,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             if (!probeResult) {
               const resolveResource = await loadManifestResources(plugin, bytes, inputTarget, context.cwd, readInput, budget, allowedExtensions);
               let probe = plugin.probe(bytes, {
-                webvttKind, ignoreLength, maxSize, seekable: !isStdin(inputTarget) && !inlineInput,
+                webvttKind, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget) && !inlineInput,
                 resolveResource,
                 filename: inputTarget,
                 limits: options.limits,
@@ -1800,7 +1807,7 @@ export function evalSyncFfprobe(
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
-      countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;
+      countFrames, countPackets, webvttKind, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;
     if (new StringValidation(printFormat).requested) return undefined;
     if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
@@ -1819,7 +1826,7 @@ export function evalSyncFfprobe(
     if (explicitFormat !== "rawvideo" && (!plugin || !plugin.canDemux)) return undefined;
     const raw = explicitFormat === "rawvideo" ? probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget) : undefined;
     let probeResult = raw ? { ...raw, packets: Array.from(raw.packets ?? []), frames: Array.from(raw.frames ?? []) } : plugin!.probe(bytes, {
-      webvttKind, ignoreLength, maxSize, seekable: !isStdin(inputTarget),
+      webvttKind, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget),
       filename: inputTarget,
       budget,
       showPackets: showPackets || countPackets,

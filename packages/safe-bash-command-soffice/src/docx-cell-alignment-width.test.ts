@@ -3,11 +3,11 @@ import {it} from "node:test";
 import {DocxCellLines} from "./docx-cell-lines.js";
 import {docxCharacterSpacing, docxRunWidth} from "./docx-run-size.js";
 
-function layout(parts: {text: string; color?: string; characterSpacing?: number}[], maximum = 200, size = 12) {
+function layout(parts: {text: string; color?: string; characterSpacing?: number; autoKerning?: boolean}[], maximum = 200, size = 12) {
   const lines = new DocxCellLines(maximum), spans = [];
   let start = 0;
   for (const part of parts) {
-    const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing};
+    const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing, autoKerning: part.autoKerning};
     for (const character of part.text) spans.push(...lines.add(character, 1,
       docxRunWidth(character, size, false, false, "Arial"), size, false, false, "Arial",
       undefined, undefined, docxCharacterSpacing(part.characterSpacing, size), 0, undefined, undefined, 0, 0, style));
@@ -107,4 +107,22 @@ it(`measures zero-tracking hard-blank portions ${JSON.stringify(text)} at ${size
     const lines = layout([{text: wrapped}], whole[0]!.width + 0.1, size);
     assert.deepEqual(lines.map(line => [line.text, line.alignment]), [[text, expected], [text, expected]]);
   }
+});
+
+for (const characterSpacing of [-40, 0, 40])
+it(`keeps ordinary automatic-kerning layout independent of paint: ${characterSpacing}`, () => {
+  const control = layout([{text: "HH HH\nHH", characterSpacing}], 200, 8);
+  const enabled = layout([{text: "HH HH\nHH", characterSpacing, autoKerning: true}], 200, 8);
+  assert.deepEqual(enabled, control);
+  assert.deepEqual(layout([{text: "HH ", characterSpacing, autoKerning: true},
+    {text: "HH\nHH", characterSpacing, autoKerning: true}], 200, 8), control);
+});
+
+for (const text of ["WAVE", "AVATAR"])
+it(`retains the separate real-pair alignment fallback for ${text}`, () => {
+  const disabled = layout([{text, autoKerning: false}]);
+  const enabled = layout([{text, autoKerning: true}]);
+  assert.ok(Number.isFinite(disabled[0]!.alignment));
+  assert.ok(Number.isNaN(enabled[0]!.alignment));
+  assert.equal(enabled[0]!.width, disabled[0]!.width, "line-fit advances remain unchanged");
 });

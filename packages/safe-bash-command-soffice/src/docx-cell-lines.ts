@@ -1,4 +1,5 @@
 import {nextDocxTab, type DocxTabStop} from "./docx-tab-stops.js";
+import {runKerning} from "./pptx-kerning.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
@@ -129,14 +130,17 @@ export class DocxCellLines {
     }
     this.field = field;
     const measured = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !border && !position
-      && !style?.autoKerning && !style?.smallCaps && !style?.rotation && !style?.escapementSize
+      && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
     // Field fitting retains its existing untracked contract. Ordinary tracked
     // text can align on the layout grid; specialized characters (including
     // hard blanks) still need their separate portion/paint rules.
-    const fit = tracking ? NaN : measured;
+    const fit = tracking || style?.autoKerning ? NaN : measured;
     const kern = docxFitSpacing(style?.characterSpacing ?? tracking * 20, size);
-    let alignmentAdvance = kern && (character < " " || character > "~") ? NaN : measured;
+    // Enabling automatic kerning does not change ordinary hmtx layout widths.
+    // Real pair adjustments retain their separate alignment/painting path.
+    const pair = Number.isFinite(measured) && style?.autoKerning && runKerning(this.previousCharacter, character, bold, italic, family);
+    let alignmentAdvance = pair || kern && (character < " " || character > "~") ? NaN : measured;
     if (Number.isFinite(alignmentAdvance) && family === "Courier") {
       // Courier paints through Standard 14, but Writer lays it out with the
       // bundled metric-compatible face's unrounded hmtx advances.

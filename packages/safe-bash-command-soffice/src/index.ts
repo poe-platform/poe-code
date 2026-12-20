@@ -122,7 +122,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
@@ -274,7 +274,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   const pageSizes = docxPageSizes(root);
   const section = [...pptxElements(root, "sectPr")][0];
   const size = section?.children.find(child => child.localName === "pgSz");
-  const width = docxPageDimension(size && attribute(size, "w"), 612);
+  const authoredWidth = size && attribute(size, "w");
+  const width = docxPageDimension(authoredWidth, 612);
   const height = docxPageDimension(size && attribute(size, "h"), 792);
   const stories = pdf ? parseDocxStories(root, entries, width, height) : undefined;
   const sections = [...pptxElements(root, "sectPr")];
@@ -1094,7 +1095,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);
-  return { blocks, width, height, pageBackground, stories, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
+  return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -4581,7 +4582,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "doc") {
-          outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined);
+          outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined);
         } else if (targetExt === "odt") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {

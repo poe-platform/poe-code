@@ -3,8 +3,10 @@ import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
 /** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped character formatting. */
-export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792): Uint8Array {
+export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240): Uint8Array {
   signal.throwIfAborted();
+  if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
+    throw new Error("Invalid Word97 page width");
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
   const leftMargin = blocks[0]?.pageSize?.margins?.left;
@@ -105,6 +107,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const twips = Math.round(height * 20);
   if (!Number.isSafeInteger(twips) || twips <= 0 || twips > 65535) throw new Error("Invalid Word97 page height");
   const sectionProperties: number[] = [];
+  if (pageWidthTwips !== 12240) sectionProperties.push(0x1f, 0xb0, pageWidthTwips & 255, pageWidthTwips >>> 8); // sprmSXaPage.
   if (hasHeight) sectionProperties.push(0x20, 0xb0, twips & 255, twips >>> 8); // sprmSYaPage.
   if (leftTwips !== undefined) sectionProperties.push(0x21, 0xb0, leftTwips & 255, leftTwips >>> 8); // sprmSDxaLeft.
   if (rightTwips !== undefined) sectionProperties.push(0x22, 0xb0, rightTwips & 255, rightTwips >>> 8); // sprmSDxaRight.

@@ -3011,7 +3011,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 else drawUnderline({x1: x - underlineGap + (singleSpace && !localUnderline ? textOriginOffset : 0), x2: x + advance + (singleSpace && !localUnderline ? textOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05}, y + rise, active!, spaceSize, localUnderline, advance + spaceLayoutLoss);
               }
               if (active?.overline) {
-                const overline = docxSingleOverline(spaceSize, active.bold, active.italic, active.fontFamily);
+                const overline = docxSingleOverline(spaceSize, active.bold, active.italic, active.fontFamily, undefined, active.overline === "bold");
                 const double = active.overline === "double" ? docxDoubleOverline(spaceSize, active.bold, active.italic, active.fontFamily) : undefined;
                 for (const offset of double?.offsets ?? [overline.offset]) {
                   const lineY = y + rise + offset;
@@ -3271,7 +3271,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x + layoutLoss, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   if (active?.overline) {
-                    const overline = docxSingleOverline(segment.size, bold, !!italic, active.fontFamily);
+                    const overline = docxSingleOverline(segment.size, bold, !!italic, active.fontFamily, undefined, active.overline === "bold");
                     const double = active.overline === "double" ? docxDoubleOverline(segment.size, bold, !!italic, active.fontFamily) : undefined;
                     for (const offset of double?.offsets ?? [overline.offset]) {
                       const lineY = y + rise + offset;
@@ -3402,7 +3402,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (backgroundX + physicalWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) fillBackground(backgroundX, y + portionRise - descent, physicalWidth, ascent + descent, active, portionSize);
               }
               if (active?.overline) {
-                const overline = docxSingleOverline(paintSize, active.bold, active.italic, active.fontFamily);
+                const overline = docxSingleOverline(paintSize, active.bold, active.italic, active.fontFamily, undefined, active.overline === "bold");
                 const double = active.overline === "double" ? docxDoubleOverline(paintSize, active.bold, active.italic, active.fontFamily) : undefined;
                 const paint = active.color;
                 for (const offset of double?.offsets ?? [overline.offset]) {

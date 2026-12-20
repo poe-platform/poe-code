@@ -123,6 +123,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       // Writer merges positive local style and type before inheritance.
       if (overlineStyle === "solid" && overlineType === "none" && overlineWidth === "auto") result.overline = true;
       else if (overlineStyle === "none" && (overlineType === "single" || overlineType === "double") && overlineWidth === "auto") result.overline = overlineType === "double" ? "double" : true;
+      else if (overlineStyle === "none" && overlineType === "none" && overlineWidth === "bold") result.overline = "bold";
       else if (overlineStyle === "none" || overlineType === "none") result.overline = false;
       else if ((overlineStyle === "dotted" || overlineStyle === "dash" || overlineStyle === "long-dash" || overlineStyle === "dot-dash" || overlineStyle === "dot-dot-dash") && (overlineType === undefined || overlineType === "single")
         && (overlineWidth === undefined || overlineWidth === "auto")) result.overline = overlineStyle;

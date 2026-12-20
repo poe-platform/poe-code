@@ -15,7 +15,7 @@ flowchart LR
 | Feature  | Support                                                                    |
 | -------- | -------------------------------------------------------------------------- |
 | Geometry | Rectangles, circles, ellipses, lines, polygons, polylines, paths including elliptical arcs |
-| Styling  | Solid colors (including HSL degree hues), gradients, patterns, opacity, masks, clips, filters, markers                                 |
+| Styling  | Solid colors (including space-separated RGB, slash alpha and HSL degree hues), gradients, patterns, opacity, masks, clips, filters, markers                                 |
 | Layout   | Groups, transforms, percentage and font-relative lengths, view boxes, nested viewports, local use references                                    |
 | Text     | Nested spans, text strokes, generic font families and styles, character positioning and anchoring           |
 

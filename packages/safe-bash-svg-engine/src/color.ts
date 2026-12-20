@@ -9,6 +9,18 @@ export function normalizeColor(value: string): string {
   const parsed = parse(value, { context: "value" });
   const fn = parsed.type === "Value" ? parsed.children.first : undefined;
   if (fn?.type === "Function") {
+    // Decode modern RGB once; hex bytes also avoid resvg truncating 50% alpha to 127.
+    if (["rgb", "rgba"].includes(fn.name) && !value.includes(",") && lexer.matchType("color", parsed).matched) {
+      const channels = fn.children.toArray().filter(node => node.type !== "Operator");
+      if ((channels.length === 3 || channels.length === 4) && channels.every(node => node.type === "Number" || node.type === "Percentage")) {
+        const components = channels.map((node, index) => {
+          const limit = index === 3 ? 1 : 255;
+          return Math.max(0, Math.min(limit, Number(node.value) * (node.type === "Percentage" ? limit : 1) / (node.type === "Percentage" ? 100 : 1)));
+        });
+        return "#" + [...components.slice(0, 3), (components[3] ?? 1) * 255]
+          .map(component => Math.round(component).toString(16).padStart(2, "0")).join("");
+      }
+    }
     const hue = fn.children.first;
     // Both renderers accept unitless degrees, but reject CSS degree dimensions.
     if (["hsl", "hsla"].includes(fn.name) && hue?.type === "Dimension" && hue.unit === "deg") {

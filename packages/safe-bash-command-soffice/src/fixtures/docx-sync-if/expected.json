@@ -36,6 +36,30 @@
       "inputSHA256": "8a094303a2f1d097e06045df9076a67bb64a98da8c7d120f1086d7d5614f1499",
       "referenceSHA256": "322304e633e58cb72f52a33860459868bdbb048129a5109bfa1bd34bafa1e123",
       "layout": "literal"
+    },
+    {
+      "name": "le-true-simple",
+      "inputSHA256": "db3f861e8cac219a7a042cdce0270f9144e8397ba7696d5bb5fdbc8ef0063e4c",
+      "referenceSHA256": "29be55357848e310c3b1ebee2c4009ed3889e31a0abfe372686fe2329f99d810",
+      "layout": "approved"
+    },
+    {
+      "name": "le-true-complex",
+      "inputSHA256": "405debed53ef8cde09bf1c62ee524bde47621a2f6065a32faa0054c0cab22fd9",
+      "referenceSHA256": "6ec233895abfd4eb361630c3861344c38875a36229e3409ff690a3dfb01c599c",
+      "layout": "approved"
+    },
+    {
+      "name": "le-false-simple",
+      "inputSHA256": "91b535f55266282ef55492db294a22c1a62bd4f65fe2b34c891c4dd9a9ef6bbb",
+      "referenceSHA256": "9b0e1020a562c75420cacddd2e6438995d0ade463c903180c427689fd9e4439d",
+      "layout": "rejected"
+    },
+    {
+      "name": "le-false-complex",
+      "inputSHA256": "ccaa528e0a46d2b4a5ffd5759b83d81c8b8233adb68439c8b74a354671b87995",
+      "referenceSHA256": "2a699aa509e0a9dda1090a9045e15b5ebbb4bbf20aef96f32e895761304a29bd",
+      "layout": "rejected"
     }
   ],
   "layouts": {

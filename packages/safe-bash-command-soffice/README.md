@@ -182,7 +182,7 @@ The workspace entrypoint exports `sofficeCommands()` for plugin registration,
 `createSofficeCommand()` for a single command. Each accepts an optional
 `SofficeCommandsOptions` object; existing factory names remain available.
 
-Import command factories and `runSofficeFileCli` from `@poe-platform/safe-bash-command-soffice/command` to load conversion engines only when needed. Help, version, and plain-text `--cat` do not load rendering engines. The root entrypoint retains the synchronous `runSofficeCliSync` API. Its DOCX body PDF export evaluates numeric less-than `IF` fields in simple and complex encodings, retaining the first cached run’s formatting. Text exports retain the cached result.
+Import command factories and `runSofficeFileCli` from `@poe-platform/safe-bash-command-soffice/command` to load conversion engines only when needed. Help, version, and plain-text `--cat` do not load rendering engines. The root entrypoint retains the synchronous `runSofficeCliSync` API. Its DOCX body PDF export evaluates numeric less-than and less-than-or-equal `IF` fields in simple and complex encodings, retaining the first cached run’s formatting. Text exports retain the cached result.
 
 `runSofficeFileCli(args, { filesystem, stdout, stderr, cwd, signal, limits })`
 shares the command's file authority, budgets and output lifecycle. Plain-text, RTF, DOCX, PPTX, XLSX and OpenDocument (ODT/ODS/ODP) `--cat`

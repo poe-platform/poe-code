@@ -873,13 +873,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         let conditionalText: string | undefined;
         // Resolve supported body IF text once, using the first cached run's style.
         // Other operators and non-PDF exports retain their existing cached display.
-        if (activeConditional && !activeConditional.condition.includes("=")
+        if (activeConditional && !activeConditional.condition.includes(">=")
           && ["t", "tab", "br", "cr", "noBreakHyphen", "drawing", "pict"].includes(run.localName)) {
           if (evaluatedConditional === activeConditional) continue;
           evaluatedConditional = activeConditional;
           const greater = activeConditional.condition.includes(">");
-          const [left, right] = activeConditional.condition.split(greater ? ">" : "<");
-          const selected = greater ? Number(left) > Number(right) : Number(left) < Number(right);
+          const lessEqual = activeConditional.condition.includes("<=");
+          const [left, right] = activeConditional.condition.split(greater ? ">" : lessEqual ? "<=" : "<");
+          const selected = greater ? Number(left) > Number(right) : lessEqual ? Number(left) <= Number(right) : Number(left) < Number(right);
           conditionalText = selected ? activeConditional.whenTrue : activeConditional.whenFalse;
         }
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;

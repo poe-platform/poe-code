@@ -152,7 +152,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         } else {
           yield escapeHtmlXml(image.name);
         }
-        yield plan.xmlMode ? '"/>\n' : `" width="${width}" height="${height}"${plan.singleDocument ? ` style="${style}"` : ""}/>\n`;
+        yield plan.xmlMode || !plan.singleDocument ? '"/>\n' : `" width="${width}" height="${height}" style="${style}"/>\n`;
       }
     }
     async function* indent(level: number) {

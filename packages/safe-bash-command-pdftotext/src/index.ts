@@ -1116,8 +1116,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const src = dataUrls
                     ? `data:${mime};base64,${encodeBase64(imgBytes)}`
                     : escapeHtmlXml(imgFile);
-                const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
-                lines.push(`  <img src="${src}" width="${bounds.width}" height="${bounds.height}"${parsed.singleDocument ? ` style="${bounds.style}"` : ""}/>`);
+                lines.push(`  <img src="${src}"/>`);
             }
             let previous: { bbox: import("@poe-code/pdf-ast").PdfRect; id: number; output: number; lineHeight: number | undefined; lineNumber: number; transformed: boolean } | undefined;
             let lineNumber = 0;

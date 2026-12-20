@@ -1,6 +1,8 @@
 use safe_bash_checksum_engine::crc32;
 #[path = "pdf_svg_output.rs"]
 mod pdf_svg_output;
+#[path = "pdf_postscript.rs"]
+mod pdf_postscript;
 use super::pdf_blend::BlendMode;
 // Map PDF page coordinates (points from the bottom left) into output pixels before rasterizing.
 use super::pdf_text_layout::Draw;
@@ -1101,6 +1103,21 @@ impl PageSource<'_> {
         };
         let (x0, x1) = (cx.min(dx).clamp(ox, ox + pw), cx.max(dx).clamp(ox, ox + pw));
         let (y0, y1) = (cy.min(dy).clamp(oy, oy + ph), cy.max(dy).clamp(oy, oy + ph));
+        // Ordinary PS painting stays in physical points, independent of raster DPI.
+        // Pixel crop/scale requests and unsupported paint retain the raster contract.
+        if opt.format == "PS" && opt.color == "rgb" && !opt.overprint && opt.crop == [0.; 4] && opt.scale == [0; 3] {
+            let u = user_unit;
+            let viewport = match rot {
+                90 => [0., -u, u, 0., -y0*u, x1*u],
+                180 => [-u, 0., 0., -u, x1*u, y1*u],
+                270 => [0., u, -u, 0., y1*u, -x0*u],
+                _ => [u, 0., 0., u, -x0*u, -y0*u],
+            };
+            let size = if quarter { [y1-y0, x1-x0] } else { [x1-x0, y1-y0] }.map(|v| v*u);
+            if let Some(output) = self.postscript_vectors(&page, viewport, size, opt) {
+                return Some(output);
+            }
+        }
         let mut boxpt = [x1 - x0, y1 - y0];
         // pdftoppm sizes the unrotated page, then swaps the slice dimensions.
         // pdftocairo sizes the rotated page. Both use output-axis DPI when drawing.

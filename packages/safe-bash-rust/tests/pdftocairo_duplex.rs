@@ -56,15 +56,21 @@ fn duplex_dsc_preserves_postscript_pages_and_pdf_bytes() {
             assert!(duplex.contains(&format!("{REQUIREMENT}%%BoundingBox: 0 0 60 40\n")));
             assert!(duplex.contains(&format!("%%EndComments\n{SETUP}%%Page: 1 1\n")));
             assert_eq!(duplex.replace(REQUIREMENT, "").replace(SETUP, ""), *plain);
-            let pixels = duplex
-                .split("colorimage\n")
-                .nth(1)
-                .unwrap()
-                .split("\ngrestore")
-                .next()
-                .unwrap()
-                .replace('\n', "");
-            assert_eq!(pixels, "0000ff".repeat(60 * 40));
+            if format == "-ps" {
+                assert!(!duplex.contains("colorimage"));
+                assert!(duplex.contains("0 0 1 setrgbcolor"));
+                assert!(duplex.contains("60 40 lineto"));
+            } else {
+                let pixels = duplex
+                    .split("colorimage\n")
+                    .nth(1)
+                    .unwrap()
+                    .split("\ngrestore")
+                    .next()
+                    .unwrap()
+                    .replace('\n', "");
+                assert_eq!(pixels, "0000ff".repeat(60 * 40));
+            }
         }
     }
     assert_eq!(

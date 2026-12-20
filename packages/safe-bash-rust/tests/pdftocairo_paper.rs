@@ -110,7 +110,15 @@ fn custom_paper_centers_and_fits_every_page_without_changing_artwork() {
             "20 50",
             "200 120",
         ),
-        (FULL_PAGE, "60 40", 2, ["30", "30"], "30 30", "0 5", "30 20"),
+        (
+            FULL_PAGE,
+            "60 40",
+            2,
+            ["30", "30"],
+            "30 30",
+            "0 5",
+            "0.5 0.5",
+        ),
     ] {
         let (code, plain) = run(input, &[], 8 * 1024 * 1024);
         assert_eq!(code, 0);
@@ -132,15 +140,22 @@ fn custom_paper_centers_and_fits_every_page_without_changing_artwork() {
         for (page, original) in output.split("%%Page: ").skip(1).zip(&original) {
             assert!(page.contains(&format!("/PageSize [{page_size}]")));
             assert!(page.contains(&format!("{translation} translate\n{scale} scale\n")));
-            assert_eq!(pixels(page), pixels(original));
-            assert!(
-                pixels(page)
-                    .as_bytes()
-                    .as_chunks::<6>()
-                    .0
-                    .iter()
-                    .any(|rgb| rgb != b"ffffff")
-            );
+            if input == FULL_PAGE {
+                assert!(!page.contains("colorimage"));
+                let drawing = |page: &str| page.split_once("] concat\n").unwrap().1.to_owned();
+                assert_eq!(drawing(page), drawing(original));
+                assert!(page.contains("60 40 lineto"));
+            } else {
+                assert_eq!(pixels(page), pixels(original));
+                assert!(
+                    pixels(page)
+                        .as_bytes()
+                        .as_chunks::<6>()
+                        .0
+                        .iter()
+                        .any(|rgb| rgb != b"ffffff")
+                );
+            }
         }
         let (code, unchanged) = run(
             input,

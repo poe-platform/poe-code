@@ -166,6 +166,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const pictures: Uint8Array[] = [];
   const endnoteReferences: number[] = [];
   const footnoteReferences: number[] = [];
+  const bookmarks: {name: string; start: number; end: number}[] = [];
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
   const paragraphEnds: number[] = [];
   const start = 2048;
@@ -176,6 +177,16 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
     const fields = (block.word97Fields ?? []).filter(field => !field.uri || field.start !== field.end);
+    const ranges = block.word97Bookmarks ?? [];
+    if (bookmarks.length + ranges.length > 0x7fff) throw new Error("DOC bookmark count exceeds the Word97 index range");
+    const boundaries = ranges.flatMap(range => {
+      if (!range.name.length || range.name.length > 40 || !Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end <= range.start || range.end > source.length)
+        throw new Error("Invalid Word97 bookmark name or range");
+      const bookmark = {name: range.name, start: 0, end: 0};
+      bookmarks.push(bookmark);
+      return [{offset: range.start, bookmark, edge: "start" as const}, {offset: range.end, bookmark, edge: "end" as const}];
+    }).sort((a, b) => a.offset - b.offset);
+    let boundaryIndex = 0;
     let previousEnd = 0;
     for (const field of fields) {
       if (!Number.isInteger(field.start) || !Number.isInteger(field.end) || field.start < previousEnd || field.end < field.start || field.end > source.length)
@@ -194,6 +205,11 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     let openField: typeof fields[number] | undefined;
     for (let i = 0; i <= source.length; i++) {
       if (i % 4096 === 0) signal.throwIfAborted();
+      // Resolve source offsets at the output cursor, including earlier field codes.
+      while (boundaries[boundaryIndex]?.offset === i) {
+        const boundary = boundaries[boundaryIndex++]!;
+        boundary.bookmark[boundary.edge] = text.length + (openField?.end === i ? 1 : 0);
+      }
       // CRLF becomes one line break; offsets in styles refer to the source UTF-16.
       if (source[i] === "\r" && source[i + 1] === "\n") continue;
       while (styles[styleIndex] && styles[styleIndex]!.end <= i) styleIndex++;
@@ -435,7 +451,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
+  const bookmarkNameBytes = bookmarks.length ? 6 + bookmarks.reduce((size, bookmark) => size + 2 + bookmark.name.length * 2, 0) : 0;
+  const bookmarkBytes = bookmarkNameBytes + (bookmarks.length ? bookmarks.length * 12 + 8 : 0);
+  const table = new Uint8Array(256 + bookmarkBytes + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -491,6 +509,29 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   clx[0] = 2; piece.setUint32(1, 16, true); piece.setUint32(9, text.length, true); piece.setUint32(15, start, true);
   pair(33, clx);
   if (fontTable.length) pair(15, fontTable);
+  if (bookmarks.length) {
+    bookmarks.sort((a, b) => a.start - b.start);
+    const ends = [...bookmarks].sort((a, b) => a.end - b.end);
+    const endIndices = new Map(ends.map((bookmark, index) => [bookmark, index]));
+    const names = new Uint8Array(bookmarkNameBytes), namesView = new DataView(names.buffer);
+    const starts = new Uint8Array(bookmarks.length * 8 + 4), startsView = new DataView(starts.buffer);
+    const positions = new Uint8Array(bookmarks.length * 4 + 4), endsView = new DataView(positions.buffer);
+    // SttbfBkmk uses UTF-16 names, no extra data; BKF.ibkl pairs each start
+    // with its sorted PlcfBkl end. Zero BKC flags describe an ordinary range.
+    namesView.setUint16(0, 0xffff, true); namesView.setUint16(2, bookmarks.length, true);
+    let at = 6;
+    for (const [index, bookmark] of bookmarks.entries()) {
+      signal.throwIfAborted();
+      namesView.setUint16(at, bookmark.name.length, true); at += 2;
+      for (let i = 0; i < bookmark.name.length; i++, at += 2) namesView.setUint16(at, bookmark.name.charCodeAt(i), true);
+      startsView.setUint32(index * 4, bookmark.start, true);
+      startsView.setUint16((bookmarks.length + 1) * 4 + index * 4, endIndices.get(bookmark)!, true);
+      endsView.setUint32(index * 4, ends[index]!.end, true);
+    }
+    startsView.setUint32(bookmarks.length * 4, bodyLength, true);
+    endsView.setUint32(bookmarks.length * 4, bodyLength, true);
+    pair(21, names); pair(22, starts); pair(23, positions);
+  }
   if (fieldRecords.length) {
     // PlcffldMom: body CPs followed by FLD marker/type records, ending at ccpText.
     const fields = new Uint8Array(fieldRecords.length * 6 + 4), view = new DataView(fields.buffer);

@@ -31,6 +31,7 @@ export interface DocBlock {
   word97Endnotes?: {offset: number; blocks: DocBlock[]}[];
   word97Footnotes?: {start: number; note: DocBlock}[];
   word97Fields?: {start: number; end: number; instruction: string; uri?: string}[];
+  word97Bookmarks?: {name: string; start: number; end: number}[];
   /** Editable single-level decimal list, starting at one. */
   decimalListId?: string | undefined;
   direction?: "ltr" | "rtl" | undefined;

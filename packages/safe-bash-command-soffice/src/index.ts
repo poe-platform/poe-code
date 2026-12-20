@@ -856,6 +856,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       let word97Endnotes: NonNullable<DocBlock["word97Endnotes"]> = [];
       let word97Footnotes: NonNullable<DocBlock["word97Footnotes"]> = [];
       let word97Fields: NonNullable<DocBlock["word97Fields"]> = [];
+      let word97Bookmarks: NonNullable<DocBlock["word97Bookmarks"]> = [];
+      const bookmarkStarts = new Map<string, {name: string; start: number}>();
       let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       const flush = (empty = false) => {
         const value = outputFormat === "doc" ? text : text.split("\n").map(line => line.trim()).join("\n");
@@ -872,10 +874,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; portionBoundaries = []; word97Fields = []; word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; portionBoundaries = []; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -889,6 +891,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         const {ruby} = current;
         let {word97Field} = current;
         if (outputFormat === "doc") {
+          if (run.localName === "bookmarkStart") {
+            const id = attribute(run, "id"), name = attribute(run, "name");
+            if (id !== undefined && name) bookmarkStarts.set(id, {name, start: text.length});
+          } else if (run.localName === "bookmarkEnd") {
+            const id = attribute(run, "id"), start = id === undefined ? undefined : bookmarkStarts.get(id);
+            if (start && text.length > start.start) word97Bookmarks.push({...start, end: text.length});
+            if (id !== undefined) bookmarkStarts.delete(id);
+          }
           const complex = word97Complex.at(-1);
           if (run.localName === "fldSimple") {
             const instruction = attribute(run, "instr") ?? "";

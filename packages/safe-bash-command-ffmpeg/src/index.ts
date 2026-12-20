@@ -4166,18 +4166,19 @@ async function applyVideoFilterChain(
       }
       const halfWidth = options.in === "sbs2l" || options.in === "sbs2r";
       const interleavedRows = options.in === "irl" || options.in === "irr";
+      const halfHeight = options.in === "ab2l" || options.in === "ab2r";
       const interleavedOutput = options.out === "irl" || options.out === "irr";
       const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : undefined;
-      if (interleavedRows || halfWidth ? !["ml", "mr"].includes(options.out ?? "") :
+      if (interleavedRows || halfWidth || halfHeight ? !["ml", "mr"].includes(options.out ?? "") :
           options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr or sbs2l/sbs2r to ml or mr");
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
       }
       current = await mapWork(current, async f => {
-        if (interleavedRows) {
-          if (f.height % 2 !== 0) throw new Error("stereo3d: interleaved input height must be even");
+        if (interleavedRows || halfHeight) {
+          if (f.height % 2 !== 0) throw new Error("stereo3d: input height must be even");
         } else if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
-        const width = interleavedRows ? f.width : f.width / 2;
-        const height = interleavedRows ? f.height / 2 :
+        const width = interleavedRows || halfHeight ? f.width : f.width / 2;
+        const height = interleavedRows || halfHeight ? f.height / 2 :
           options.out === "abl" || interleavedOutput ? f.height * 2 : f.height;
         const source = f.native?.format === 5 && f.native.rgba === f.data &&
           f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
@@ -4194,6 +4195,7 @@ async function applyVideoFilterChain(
           const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.
           const start = interleavedRows ? (row * 2 + Number(options.out === "mr")) * f.width :
+            halfHeight ? (row + ((options.in === "ab2l") === (options.out === "ml") ? 0 : height)) * f.width :
             sourceRow * f.width + (right ? width : 0);
           data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
           // Color anaglyphs take red (arcc) or green (agmc) from the left eye.
@@ -4228,6 +4230,10 @@ async function applyVideoFilterChain(
           diagnostics.sarWidth /= 2;
           diagnostics.sarHeight /= 2;
         }
+        diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
+      }
+      if (halfHeight) {
+        diagnostics.sarHeight *= 2;
         diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
       }
     } else if (name === "crop") {

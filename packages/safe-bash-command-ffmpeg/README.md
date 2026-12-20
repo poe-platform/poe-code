@@ -49,6 +49,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=irl:out=ml` extracts alternating rows at full width and half height without changing frame timing or RGB24/GBRP samples. For either `irl` or `irr` input, `ml` selects rows 0, 2, … and `mr` selects rows 1, 3, …, matching FFmpeg.
 
+`stereo3d=in=ab2l:out=ml` extracts the top eye from half-height above/below input; `in=ab2r` reverses the eye order and `out=mr` selects the right eye. Output keeps the original RGB24/GBRP samples and frame timing at half height, with sample aspect ratio halved (square pixels become SAR 1/2).
+
 `stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye, halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=irl` or `out=irr` to alternate left-first or right-first eye rows with the same dimensions and sample preservation, or `out=ml` / `out=mr` to extract one eye.
 
 `stereo3d=in=sbs2l:out=ml` extracts the left half from half-width side-by-side input; `in=sbs2r` reverses eye order and `out=mr` selects the right eye. Samples and frame timing are preserved, and the sample aspect ratio is doubled (square pixels become 2:1) to retain the intended display width.

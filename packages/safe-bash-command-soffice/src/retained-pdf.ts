@@ -2150,6 +2150,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Keep layout advances for portion origins and background coverage,
       // independently of the integer widths emitted in the PDF font.
       let layoutLoss = 0, spacingLoss = 0, afterTab = false;
+      let odtDecorationLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
@@ -2548,7 +2549,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined;
+          x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2599,24 +2600,36 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
-              // Retain ODT paint continuity while text color is unchanged. A change
-              // completes the layout portion before the next glyphs are painted.
+              // Writer's initially underlined ODT selection keeps one glyph portion
+              // across resets. Starting a single underline in plain text completes
+              // both the preceding portion and the underlined one when it ends.
+              const odtUnderlineBoundary = odtBodyPaint && !paragraphStyle?.underline && paintedStyle?.fontFamily === "Helvetica"
+                && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && paintFamily === "Arial"
+                && !wordSpacing && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
+                && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math
+                && !paintedStyle.revision && !active?.revision
+                && (paintedStyle.horizontalScale ?? 100) === 100
+                && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
               const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
-                && paintedStyle.color === active?.color;
+                && paintedStyle.color === active?.color && !odtUnderlineBoundary;
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Body page fields complete a
               // portion too; equivalent XML runs share one without rounding glyphs.
               // ODT's authored Arial uses Helvetica layout metrics and real Arial
               // glyph paint; complete that layout portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
-                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && paintedStyle.color !== active?.color
+                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && (paintedStyle.color !== active?.color || odtUnderlineBoundary)
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 const width = x + layoutLoss - portionLeft;
                 // Preserve half-twip ties after subtracting page coordinates.
-                layoutLoss += Math.round(width * 20 + 1e-9) / 20 - width;
+                const rounding = Math.round(width * 20 + 1e-9) / 20 - width;
+                layoutLoss += rounding;
+                // Keep the existing ODT stroke cursor independent of glyph portion
+                // completion; horizontal underline endpoints are a separate concern.
+                if (odtUnderlineBoundary && paintFamily !== active?.fontFamily) odtDecorationLoss -= rounding;
               }
               const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
               // Restore glyph metrics at a baseline reset, but join the unchanged underline.
@@ -3089,7 +3102,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0), x + (paintFamily !== active.fontFamily ? layoutLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;

@@ -1590,7 +1590,7 @@ function createAudioTrim(argument: string, origRate: number) {
 
 function serializeFilterChain(filters: string[]): string {
   // Parsed filters have lost their quoting; protect literal separators before reparsing.
-  return filters.map(filter => filter.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll(",", "\\,")).join(",");
+  return filters.map(filter => filter.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll(",", "\\,").replaceAll(";", "\\;")).join(",");
 }
 
 async function renderShowwavespic(

@@ -1987,7 +1987,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let end = first + 1, uniform = true, colorOnly = true, baselineOnly = true;
           let superscriptOnly = selection.underline === 1 && !selection.verticalAlign;
           if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
-            while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end) {
+            // Negative escapement ends the common single selection; its own
+            // underline still uses the isolated script paint geometry.
+            while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end
+              && !(selection.underline === 1 && (selection.verticalAlign === "subscript" || styles[end]!.verticalAlign === "subscript"))) {
               const style = styles[end]!;
               uniform &&= sameDocxRunProperties(selection, style);
               colorOnly &&= sameDocxRunProperties({...selection, color: style.color, underlineColor: style.underlineColor}, style);

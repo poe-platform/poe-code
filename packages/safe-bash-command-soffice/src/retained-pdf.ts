@@ -1353,9 +1353,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
       underlineEnd = style.start + style.length;
       underlineStyle ??= style;
-      // An off portion ends Writer's underline selection. Only equivalent
-      // portions within a selection use their own text paint origin.
-      if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd)) await finishUnderlineSelection();
+      // Off portions and automatic subscripts end the common single selection
+      // (Writer's IsUnderlineBreak). Subscripts retain their local underline.
+      if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd
+        || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
       if (bodyPaint && (style.underline === 1 || style.underline === 2 || style.underline === 3)) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);

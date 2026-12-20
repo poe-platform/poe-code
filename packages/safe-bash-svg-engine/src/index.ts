@@ -318,7 +318,6 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   page.setContentAst([...background, { kind: "graphics-group", ops: [
     matrix([unitX, 0, 0, -unitY, 0, page.height]),
     matrix([layout.scaleX, 0, 0, layout.scaleY, layout.left, layout.top]),
-    { kind: "path-op", segments: [{ kind: "rect", x: 0, y: 0, width, height }], paint: "n", clip: "W" },
     ...(bounds ? [matrix([1, 0, 0, 1, -bounds.x, -bounds.y])] : []),
     ...view, ...ops
   ] }]);

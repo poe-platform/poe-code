@@ -64,22 +64,22 @@ test("preserves exact PS and EPS bytes for mixed pages and vector-only documents
       [
         "ps",
         "mixed",
-        "a820b292dc49866c9aae7c3f2a8d5600acbe5c68c0275d2ff173a79ffa3ca68f",
+        "9328576585c1e186adaadf2693a09fb070d88bb9d2eba84d1744858bb3d7da7f",
       ],
       [
         "ps",
         "vector",
-        "29308b427526395e4ee0dc548b6cff9e4fddb90748160a8d7cf21b04bd81a3d7",
+        "f1026e08d9630a35ea97021e2426aa92207e78b66c7d5a3df44690b8f4836c61",
       ],
       [
         "eps",
         "mixed",
-        "d4cc4eba2d41464f2d9b381fd6cfacc79c9964d0c66c9a3b0175d0a352e953b1",
+        "bc2e30312dcd7b1af4e5b1464e94d039e605793d579f9773e0a674cb4520f6bf",
       ],
       [
         "eps",
         "vector",
-        "60d543e4fa229864f4c870b3af490ff2dc0e94ea9da2dbce045d896389694029",
+        "36de5400f9b3346e75bc062a6d6daa40a65aa11ac495549b969cd81cfb57efed",
       ],
     ]
   `);

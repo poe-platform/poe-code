@@ -1,0 +1,106 @@
+[
+  {
+    "name": "layout/percent/aspect",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" viewBox=\"0 0 16 8\"><rect x=\"50%\" width=\"50%\" height=\"100%\" fill=\"red\"/></svg>",
+    "options": {
+      "keepAspectRatio": true,
+      "xZoom": 2,
+      "yZoom": 3,
+      "width": "10"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAICAYAAADA+m62AAAABmJLR0QA/wD/AP+gvaeTAAAAIElEQVQYlWNkwAL+MzD8RxdjwqYQGxhWCllwiDeiCwAAdSYCkWtOJ6kAAAAASUVORK5CYII="
+  },
+  {
+    "name": "edge/simple/8/8.5",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\"><rect width=\"8\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "width": "8.5",
+      "height": "4"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAECAYAAABcDxXOAAAABmJLR0QA/wD/AP+gvaeTAAAAG0lEQVQImWP8z8DwnwE/aGQioICBgYGBgXqKAF1AAofVbyJyAAAAAElFTkSuQmCC"
+  },
+  {
+    "name": "edge/simple/8/9",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\"><rect width=\"8\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "width": "9",
+      "height": "4"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAECAIAAADTbYKZAAAABmJLR0QA/wD/AP+gvaeTAAAAEklEQVQImWP8z4ATMOGWIlsOAHDBAQfR5fv5AAAAAElFTkSuQmCC"
+  },
+  {
+    "name": "edge/simple/9/8.5",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\"><rect width=\"9\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "width": "8.5",
+      "height": "4"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAECAIAAADTbYKZAAAABmJLR0QA/wD/AP+gvaeTAAAAEklEQVQImWP8z4ATMOGWIlsOAHDBAQfR5fv5AAAAAElFTkSuQmCC"
+  },
+  {
+    "name": "overflow/simple/8/visible",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" overflow=\"visible\"><rect width=\"8\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAIklEQVQYlWNgIBEwMjAwMPxnYPhPQBEjjM1Eqg2DUAPtAQCqoQIKo4Uw+wAAAABJRU5ErkJggg=="
+  },
+  {
+    "name": "overflow/simple/8/hidden",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" overflow=\"hidden\"><rect width=\"8\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAIklEQVQYlWNgIBEwMjAwMPxnYPhPQBEjjM1Eqg2DUAPtAQCqoQIKo4Uw+wAAAABJRU5ErkJggg=="
+  },
+  {
+    "name": "overflow/simple/8/default",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" ><rect width=\"8\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAIklEQVQYlWNgIBEwMjAwMPxnYPhPQBEjjM1Eqg2DUAPtAQCqoQIKo4Uw+wAAAABJRU5ErkJggg=="
+  },
+  {
+    "name": "overflow/simple/9/visible",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" overflow=\"visible\"><rect width=\"9\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAJElEQVQYlWNgIBEwMjAwMPxnYPhPhEJGBgYGBiZSbRiEGmgPAKqZAgq/T8FzAAAAAElFTkSuQmCC"
+  },
+  {
+    "name": "overflow/simple/9/hidden",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" overflow=\"hidden\"><rect width=\"9\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAJElEQVQYlWNgIBEwMjAwMPxnYPhPhEJGBgYGBiZSbRiEGmgPAKqZAgq/T8FzAAAAAElFTkSuQmCC"
+  },
+  {
+    "name": "overflow/simple/9/default",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"4\" ><rect width=\"9\" height=\"5\" fill=\"red\"/></svg>",
+    "options": {
+      "pageWidth": "12",
+      "pageHeight": "8",
+      "left": "1",
+      "top": "1"
+    },
+    "png": "iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAABmJLR0QA/wD/AP+gvaeTAAAAJElEQVQYlWNgIBEwMjAwMPxnYPhPhEJGBgYGBiZSbRiEGmgPAKqZAgq/T8FzAAAAAElFTkSuQmCC"
+  }
+]

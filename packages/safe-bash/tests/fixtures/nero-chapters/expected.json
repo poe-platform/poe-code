@@ -1,0 +1,121 @@
+[
+  {
+    "file": "v0-plain.m4a",
+    "chapters": [
+      {
+        "id": 0,
+        "time_base": "1/10000000",
+        "start": 0,
+        "end": 3200000,
+        "start_time": "0.000000",
+        "end_time": "0.320000",
+        "tags": {
+          "title": "Intro"
+        }
+      },
+      {
+        "id": 1,
+        "time_base": "1/10000000",
+        "start": 3200000,
+        "end": 7200000,
+        "start_time": "0.320000",
+        "end_time": "0.720000",
+        "tags": {
+          "title": "Final"
+        }
+      }
+    ]
+  },
+  {
+    "file": "v0-precision.m4a",
+    "chapters": [
+      {
+        "id": 0,
+        "time_base": "1/10000000",
+        "start": 125,
+        "end": 1234567,
+        "start_time": "0.000012",
+        "end_time": "0.123457",
+        "tags": {
+          "title": "Début"
+        }
+      },
+      {
+        "id": 1,
+        "time_base": "1/10000000",
+        "start": 1234567,
+        "end": 5012345,
+        "start_time": "0.123457",
+        "end_time": "0.501235",
+        "tags": {
+          "title": "音"
+        }
+      },
+      {
+        "id": 2,
+        "time_base": "1/10000000",
+        "start": 5012345,
+        "end": 7200000,
+        "start_time": "0.501235",
+        "end_time": "0.720000",
+        "tags": {
+          "title": "End"
+        }
+      }
+    ]
+  },
+  {
+    "file": "v1-precision.m4a",
+    "chapters": [
+      {
+        "id": 0,
+        "time_base": "1/10000000",
+        "start": 125,
+        "end": 1234567,
+        "start_time": "0.000012",
+        "end_time": "0.123457",
+        "tags": {
+          "title": "Début"
+        }
+      },
+      {
+        "id": 1,
+        "time_base": "1/10000000",
+        "start": 1234567,
+        "end": 5012345,
+        "start_time": "0.123457",
+        "end_time": "0.501235",
+        "tags": {
+          "title": "音"
+        }
+      },
+      {
+        "id": 2,
+        "time_base": "1/10000000",
+        "start": 5012345,
+        "end": 7200000,
+        "start_time": "0.501235",
+        "end_time": "0.720000",
+        "tags": {
+          "title": "End"
+        }
+      }
+    ]
+  },
+  {
+    "file": "v0-single.m4a",
+    "chapters": [
+      {
+        "id": 0,
+        "time_base": "1/10000000",
+        "start": 0,
+        "end": 7200000,
+        "start_time": "0.000000",
+        "end_time": "0.720000",
+        "tags": {
+          "title": "One"
+        }
+      }
+    ]
+  }
+]

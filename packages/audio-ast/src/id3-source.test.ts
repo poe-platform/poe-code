@@ -124,3 +124,24 @@ it("reads user text descriptions as tag names in all ID3 versions and encodings"
     }
   }
 });
+
+for (const version of [2, 3, 4]) it(`indexes v${version} text spans without reading their payloads`, async () => {
+  const bytes = fixture(version, 0, [
+    ...frame(version, version === 2 ? "TT2" : "TIT2", [3, ...new Array<number>(32768).fill(120)]),
+    ...frame(version, version === 2 ? "TP1" : "TPE1", [3, 65])
+  ]);
+  const start = version === 2 ? 17 : 21, end = start + 32768;
+  let overlap = 0;
+  const input = { size: bytes.length, async read(offset: number, length: number) {
+    overlap += Math.max(0, Math.min(end, offset + length) - Math.max(start, offset));
+    return bytes.slice(offset, offset + length);
+  } };
+  const spans: Id3TextSpan[] = [];
+  await probeId3Source(input, { onTag: async span => { spans.push(span); } });
+  expect(spans.map(span => span.key)).toEqual(["title", "artist"]);
+  expect(overlap).toBe(0);
+  let title = "";
+  for await (const part of readId3Text(input, spans[0]!)) title += part;
+  expect(title).toBe("x".repeat(32768));
+  expect(overlap).toBe(32768);
+});

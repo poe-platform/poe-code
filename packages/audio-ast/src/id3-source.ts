@@ -23,13 +23,13 @@ class Cursor {
     if (!Number.isSafeInteger(source.size) || source.size < 0 || !Number.isSafeInteger(position) || !Number.isSafeInteger(end) || position < 0 || end < position || end > source.size)
       throw new Error("Truncated or invalid audio structure");
   }
-  private async fill(): Promise<void> {
+  async fill(length = 16384): Promise<void> {
     this.options.signal?.throwIfAborted();
     if (this.position >= this.end) throw new Error("Truncated or invalid audio structure");
     if (this.position >= this.cacheOffset && this.position < this.cacheOffset + this.cache.length) return;
     await this.options.checkpoint?.();
     this.options.signal?.throwIfAborted();
-    const length = Math.min(16384, this.end - this.position);
+    length = Math.min(length, this.end - this.position);
     const bytes = await this.source.read(this.position, length);
     this.options.signal?.throwIfAborted();
     if (bytes.length !== length) throw new Error("Truncated or invalid audio structure");
@@ -42,7 +42,7 @@ class Cursor {
     const result = new Uint8Array(length);
     let count = 0;
     while (count < length && this.position < this.end) {
-      await this.fill();
+      await this.fill(length - count);
       if (!this.unsynchronized) {
         const size = Math.min(length - count, this.cacheOffset + this.cache.length - this.position);
         result.set(this.cache.subarray(this.position - this.cacheOffset, this.position - this.cacheOffset + size), count);
@@ -74,6 +74,7 @@ class Cursor {
     const width = encoding === 1 || encoding === 2 ? 2 : 1;
     await this.skip(start, true);
     while (this.position < this.end) {
+      await this.fill();
       const bytes = await this.read(width, true);
       if (bytes.length < width) break;
       if (bytes[0] === 0 && (width === 1 || bytes[1] === 0)) return;
@@ -146,6 +147,7 @@ export async function probeId3Source(source: AudioProbeSource, options: SourceOp
     } else if (id === "PRIV") {
       encoding = 0; key = "id3v2_priv.";
       while (true) {
+        await frame.fill();
         const byte = (await frame.read(1))[0]!;
         if (byte === 0) break;
         key += String.fromCharCode(byte);

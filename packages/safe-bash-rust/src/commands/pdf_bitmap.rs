@@ -35,6 +35,7 @@ pub(in crate::commands::archive) enum ImageRead {
     Extract {
         fax: bool,
         jpeg: bool,
+        jp2: bool,
         jbig2: bool,
         png: bool,
         tiff: bool,
@@ -60,6 +61,7 @@ pub(in crate::commands::archive) enum NativeImage {
     Fax(Vec<u8>, String),
     Pbm(Vec<u8>),
     Jpeg(Vec<u8>),
+    Jp2(Vec<u8>),
     Jbig2(Vec<u8>, Option<Vec<u8>>),
 }
 
@@ -150,9 +152,9 @@ impl Image {
         );
         let jbig2 = last.as_ref().and_then(Value::word) == Some(b"/JBIG2Decode");
         let jpx = last.as_ref().and_then(Value::word) == Some(b"/JPXDecode");
-        // Only the ordinary raster image family is qualified. In particular,
-        // pdfimages' native JPX export and embedded alpha remain unsupported.
-        if jpx && (!matches!(mode, ImageRead::Raster | ImageRead::Pixels)
+        // Encoded export does not need raster decoding. Embedded alpha remains
+        // unsupported in both paths.
+        if jpx && (!matches!(mode, ImageRead::Raster | ImageRead::Pixels | ImageRead::Extract { jp2: true, .. })
             || dict.get(b"SMaskInData").is_some_and(|v| v.number() != Some(0.))
             || dict.get(b"ImageMask").is_some_and(|v| v.word() == Some(b"true"))) {
             return None;
@@ -342,7 +344,8 @@ impl Image {
         let extracting = matches!(mode, ImageRead::Extract { .. });
         let native_export = matches!(mode, ImageRead::Extract { jpeg: true, .. }) && jpeg
             || matches!(mode, ImageRead::Extract { fax: true, .. }) && fax
-            || matches!(mode, ImageRead::Extract { jbig2: true, .. }) && jbig2;
+            || matches!(mode, ImageRead::Extract { jbig2: true, .. }) && jbig2
+            || matches!(mode, ImageRead::Extract { jp2: true, .. }) && jpx;
         if extracting {
             // Native exports copy compressed streams; decoded exports retain RGBA
             // pixels (or packed PBM rows) through the extraction callback.
@@ -353,7 +356,13 @@ impl Image {
         let mut native = None;
         if jpx {
             let data = objects.decode(&dict, encoded)?;
-            pixels = jpx::decode(&data, width, height, jpx_color.then_some(components), limit, &memory)?;
+            if matches!(mode, ImageRead::Extract { jp2: true, .. }) {
+                if data.len() > limit { return None; }
+                objects.tokens.reserve(data.len())?;
+                native = Some(NativeImage::Jp2(data.into_owned()));
+            } else {
+                pixels = jpx::decode(&data, width, height, jpx_color.then_some(components), limit, &memory)?;
+            }
         } else if jbig2 && mode != ImageRead::List {
             let data = objects.decode(&dict, encoded)?;
             let params = match dict.get(b"DecodeParms") {
@@ -719,7 +728,7 @@ impl Image {
                 // preblend after Decode, before CMYK or ICC conversion.
                 let remaining = limit.checked_sub(pixels.len().checked_mul(4)?)?;
                 let alpha = Self::read(objects, ImageStream::Object(id), matrix, remaining,
-                    ImageRead::Extract { fax: false, jpeg: false, jbig2: false, png: true, tiff: false }, colors)??;
+                    ImageRead::Extract { fax: false, jpeg: false, jp2: false, jbig2: false, png: true, tiff: false }, colors)??;
                 if alpha.width != width || alpha.height != height || alpha.components != 1 || alpha.stencil {
                     return None;
                 }

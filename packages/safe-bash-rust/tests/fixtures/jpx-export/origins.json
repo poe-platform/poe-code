@@ -1,0 +1,6 @@
+{
+  "source": "Synthetic lossless Pillow/OpenJPEG images embedded with pypdf; PDFs live in pdf-ast/src/fixtures/jpx-alpha.",
+  "expected": "Recorded Poppler 24 pdfimages -jp2 output, independently verified equal to the stored JPXDecode streams.",
+  "rgb8.jp2": "jpx-rgb.pdf, 193 x 129 RGB8, SHA256 470f41a1253e7b98df0514a3559b0e3d901457e790a02cc80b8a00a5f6c960f7",
+  "gray16.jp2": "jpx-gray16.pdf, 193 x 129 Gray16, SHA256 f64f36db7b46b6165d15eef6a0aa6940c72141f196962e41fcdd7aa382dccef1"
+}

@@ -31,7 +31,7 @@ function expected(kind:'classic'|'fragmented',route:string,mixed:boolean,writer:
     const rows=packets.flatMap((packet,i)=>[{type:'packet',...packet},{type:'frame',...frames[i]!}]);
     const records=mixed?'    "packets_and_frames": [\n'+rows.map(row=>'        { '+Object.entries(row).map(([key,value])=>JSON.stringify(key)+': '+JSON.stringify(value)).join(', ')+' }').join(',\n')+'\n    ],\n':'';
     return '{\n    "programs": [\n\n    ],\n    "stream_groups": [\n\n    ],\n'+records+
-      '    "streams": [\n        { "index": 0, "codec_name": "av1", "duration": "2.000000"'+(kind==='classic'?', "nb_frames": "'+count+'"':'')+',\n            "tags": { "handler_name": '+JSON.stringify(handler)+' }, "nb_read_frames": "'+count+'", "nb_read_packets": "'+count+'" }\n    ],\n'+
+      '    "streams": [\n        { "index": 0, "codec_name": "av1", "duration": "2.000000"'+(kind==='classic'?', "nb_frames": "'+count+'"':'')+',\n            "tags": { "handler_name": '+JSON.stringify(handler)+' },\n            "side_data_list": [\n                {  }\n            ], "nb_read_frames": "'+count+'", "nb_read_packets": "'+count+'" }\n    ],\n'+
       '    "format": { "nb_streams": 1, "duration": "2.000000", "size": "'+size+'", "bit_rate": "'+Math.floor(size*8/2)+'",\n        "tags": { "title": '+JSON.stringify(title)+' } }\n}\n';
   }
   const escape=(value:string,separator:string)=>{let out='';for(const c of value)out+=c==='\n'?'\\n':c==='\r'?'\\r':c==='\\'||c===separator?'\\'+c:c;return out;};

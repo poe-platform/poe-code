@@ -1,0 +1,108 @@
+{
+  "reference": "FFprobe 7.0.2 WASM",
+  "inputHex": "524946462404000057415645666d74201000000001000100401f0000803e0000020010006461746100040000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaffebffecffedffeeffeffff0fff1fff2fff3fff4fff5fff6fff7fff8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700080009000a000b000c000d000e000f0010001100120013001400150016001700180019001a001b001c001d001e001f0020002100220023002400250026002700280029002a002b002c002d002e002f003000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaffebffecffedffeeffeffff0fff1fff2fff3fff4fff5fff6fff7fff8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700080009000a000b000c000d000e000f0010001100120013001400150016001700180019001a001b001c001d001e001f0020002100220023002400250026002700280029002a002b002c002d002e002f003000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaffebffecffedffeeffeffff0fff1fff2fff3fff4fff5fff6fff7fff8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700080009000a000b000c000d000e000f0010001100120013001400150016001700180019001a001b001c001d001e001f0020002100220023002400250026002700280029002a002b002c002d002e002f003000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaffebffecffedffeeffeffff0fff1fff2fff3fff4fff5fff6fff7fff8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700080009000a000b000c000d000e000f0010001100120013001400150016001700180019001a001b001c001d001e001f0020002100220023002400250026002700280029002a002b002c002d002e002f003000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaffebffecffedffeeffeffff0fff1fff2fff3fff4fff5fff6fff7fff8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700080009000a000b000c000d000e000f0010001100120013001400150016001700180019001a001b001c001d001e001f0020002100220023002400250026002700280029002a002b002c002d002e002f003000d0ffd1ffd2ffd3ffd4ffd5ffd6ffd7ffd8ffd9ffdaffdbffdcffddffdeffdfffe0ffe1ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe9ffeaff",
+  "limits": {
+    "maxMemoryBytes": 8388608,
+    "maxInputBytes": 1068,
+    "maxOutputBytes": 8192,
+    "maxCpuMs": 1000
+  },
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "always",
+        "-show_optional_fields",
+        "0",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "json",
+        "/in.wav"
+      ],
+      "stdout": "{\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"index\": 0,\n            \"nb_frames\": \"N/A\"\n        }\n    ]\n}\n"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "always",
+        "-show_optional_fields",
+        "-1",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "json",
+        "/in.wav"
+      ],
+      "stdout": "{\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"index\": 0,\n            \"nb_frames\": \"N/A\"\n        }\n    ]\n}\n"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "always",
+        "-show_optional_fields",
+        "0",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "csv",
+        "/in.wav"
+      ],
+      "stdout": "stream,0,N/A\n"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "never",
+        "-show_optional_fields",
+        "1",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "json",
+        "/in.wav"
+      ],
+      "stdout": "{\n    \"programs\": [\n\n    ],\n    \"stream_groups\": [\n\n    ],\n    \"streams\": [\n        {\n            \"index\": 0\n        }\n    ]\n}\n"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "never",
+        "-show_optional_fields",
+        "1",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "csv",
+        "/in.wav"
+      ],
+      "stdout": "stream,0\n"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-show_optional_fields",
+        "never",
+        "-show_optional_fields",
+        "-1",
+        "-show_entries",
+        "stream=index,nb_frames",
+        "-of",
+        "csv",
+        "/in.wav"
+      ],
+      "stdout": "stream,0\n"
+    }
+  ]
+}

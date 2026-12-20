@@ -1059,7 +1059,7 @@ function parseProbeArguments(args: readonly string[]) {
     }
     else if (arg === "-print_filename") printFilename = value();
     else if (booleanArg === "-bitexact") bitexact = enabled;
-    else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
+    else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value(), showOptionalFields);
     else if (booleanArg === "-prefix") prefix = enabled;
     else if (booleanArg === "-byte_binary_prefix") byteBinaryPrefix = enabled;
     else if (arg === "-pretty") unit = prefix = byteBinaryPrefix = sexagesimal = true;

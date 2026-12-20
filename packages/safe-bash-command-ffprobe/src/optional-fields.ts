@@ -1,6 +1,8 @@
-export function parseOptionalFields(value: string): "auto" | "always" | "never" {
+export function parseOptionalFields(value: string, current: "auto" | "always" | "never" = "auto"): "auto" | "always" | "never" {
   const mode = value.toLowerCase();
   if (mode === "auto" || mode === "always" || mode === "never") return mode;
+  // FFprobe only parses a numeric mode while the current mode is auto.
+  if (current !== "auto") return current;
   const number = value.trim() === "" ? NaN : Number(value);
   if (number === 1) return "always";
   if (number === 0) return "never";

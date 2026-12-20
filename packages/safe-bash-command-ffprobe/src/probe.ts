@@ -59,7 +59,7 @@ export function parseArguments(args: readonly string[]) {
       if (value() !== "ogg") throw new Error("Only explicit Ogg audio probing is supported");
     }
     else if (arg === "-bitexact" || arg === "-nobitexact") bitexact = arg === "-bitexact";
-    else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
+    else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value(), showOptionalFields);
     else if (arg === "-sexagesimal") sexagesimal = true;
     else if (arg === "-prefix") prefix = true;
     else if (arg === "-byte_binary_prefix") byteBinaryPrefix = true;

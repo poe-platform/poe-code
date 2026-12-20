@@ -56,6 +56,7 @@ import { parseRawVideo, serializeRawVideo, synchronizeRawVideoFrames } from "./r
 import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
 import { swapRect } from "./swaprect.js";
+import { extractStereoColumns } from "./stereo3d-columns.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { lutyuv } from "./lutyuv.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -4124,6 +4125,11 @@ async function applyVideoFilterChain(
         }
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
+      }
+      if (["icl", "icr"].includes(options.in ?? "") && ["ml", "mr"].includes(options.out ?? "")) {
+        const firstColumn = (options.in === "icl") === (options.out === "ml") ? 0 : 1;
+        current = await mapWork(current, f => extractStereoColumns(f, firstColumn, budget, signal), signal);
+        continue;
       }
       const interleavedRows = options.in === "irl" || options.in === "irr";
       if (interleavedRows ? !["ml", "mr"].includes(options.out ?? "") :

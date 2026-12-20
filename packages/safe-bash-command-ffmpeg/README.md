@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`stereo3d=in=icl:out=ml` extracts the left eye from alternating columns; `in=icr` reverses the eye order and `out=mr` selects the right eye. Output width is halved, with original frame timing and RGB24/GBRP samples preserved.
+
 `stereo3d=in=irl:out=ml` extracts alternating rows at full width and half height without changing frame timing or RGB24/GBRP samples. For either `irl` or `irr` input, `ml` selects rows 0, 2, … and `mr` selects rows 1, 3, …, matching FFmpeg.
 
 `stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye, halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=ml` or `out=mr` to extract one eye instead.

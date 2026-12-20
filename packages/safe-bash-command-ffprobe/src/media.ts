@@ -929,7 +929,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   for (const [index, pixel] of pixels.entries()) yield* render(pixel, "pixel_format", index);
   if (fmt === "xml" && includePixelFormats) yield "    </pixel_formats>\n";
   let packetIndex = 0, frameIndex = 0;
-  if ((fmt === "xml" || fmt === "flat") && includePackets && includeFrames) {
+  if (includePackets && includeFrames) {
     if (fmt === "xml") yield "    <packets_and_frames>\n";
     yield { rows: interleaveProbeRecords(probe.packets ?? [], probe.frames ?? []), *render(row) {
       const { type, record } = row as { type: string; record: unknown };

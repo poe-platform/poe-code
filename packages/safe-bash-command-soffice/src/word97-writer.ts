@@ -7,6 +7,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
+  const leftMargin = blocks[0]?.pageSize?.margins?.left;
+  const leftTwips = leftMargin === undefined ? undefined : Math.round(leftMargin * 20);
+  if (leftTwips !== undefined && (!Number.isSafeInteger(leftTwips) || leftTwips < 0 || leftTwips > 0xffff))
+    throw new Error("DOC left page margin exceeds the Word97 unsigned 16-bit twip range");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
   const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number}[] = [];
@@ -84,7 +88,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   }
   const characterPages = pages.length;
   const chp = Math.ceil(end / 512), pap = chp + characterPages;
-  const word = new Uint8Array((pap + 1) * 512), fib = new DataView(word.buffer);
+  const section = (pap + 1) * 512;
+  const sectionProperties: number[] = [];
+  if (leftTwips !== undefined) sectionProperties.push(0x21, 0xb0, leftTwips & 255, leftTwips >>> 8); // sprmSDxaLeft.
+  const word = new Uint8Array(section + (sectionProperties.length ? 2 + sectionProperties.length : 0)), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
   fib.setUint16(10, 0x1204, true); fib.setUint16(12, 0xbf, true);
   fib.setUint32(24, start, true); fib.setUint32(28, end, true);
@@ -105,6 +112,16 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   const styles = new Uint8Array(20), style = new DataView(styles.buffer);
   style.setUint16(0, 18, true); style.setUint16(4, 10, true); style.setUint16(8, 15, true);
   pair(1, styles);
+  if (sectionProperties.length) {
+    // Plcfsed covers the body CPs; Sed.fcSepx points into WordDocument.
+    const sections = new Uint8Array(20), sed = new DataView(sections.buffer);
+    sed.setUint32(4, text.length, true);
+    sed.setUint32(10, section, true);
+    sed.setUint32(16, 0xffffffff, true);
+    pair(6, sections);
+    fib.setUint16(section, sectionProperties.length, true); // SEPX byte count.
+    word.set(sectionProperties, section + 2);
+  }
   for (const [index, page] of [[12, chp], [13, pap]]) {
     const count = index === 12 ? characterPages : 1;
     const bte = new Uint8Array(count * 8 + 4), value = new DataView(bte.buffer);

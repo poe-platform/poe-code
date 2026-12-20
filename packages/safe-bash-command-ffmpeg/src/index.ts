@@ -1104,6 +1104,8 @@ async function renderBitmapTextToRgba(
     drawBox?: boolean;
     preserveAlpha?: boolean;
     boxColor?: [number, number, number, number];
+    boxWidth?: number;
+    boxHeight?: number;
     boxBorderWidth?: [number, number, number, number];
   } = {},
   signal?: AbortSignal
@@ -1155,10 +1157,10 @@ async function renderBitmapTextToRgba(
   if (opts.drawBox) {
     const bg = opts.boxColor ?? [0, 0, 0, 180];
     const [top, right, bottom, left] = opts.boxBorderWidth ?? [2 * scale, 2 * scale, 2 * scale, 2 * scale];
-    for (let y = Math.max(0, startY - top); y < Math.min(height, startY + textH + bottom); y++) {
+    for (let y = Math.max(0, startY - top); y < Math.min(height, startY + (opts.boxHeight || textH) + bottom); y++) {
       if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
-      for (let x = Math.max(0, startX - left); x < Math.min(width, startX + textW + right); x++) {
+      for (let x = Math.max(0, startX - left); x < Math.min(width, startX + (opts.boxWidth || textW) + right); x++) {
         if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
 
         const idx = (y * width + x) * 4;
@@ -6285,6 +6287,13 @@ async function applyVideoFilterChain(
       const borderColor = parseColorRgba(named.bordercolor ?? "black");
       const drawBox = parseFilterBoolean(named.box ?? "0", "drawtext: box must be a boolean");
       const boxColor = parseColorRgba(named.boxcolor ?? "white");
+      const boxWidth = parseFilterExpression(named.boxw ?? "0", "drawtext boxw", {});
+      const boxHeight = parseFilterExpression(named.boxh ?? "0", "drawtext boxh", {});
+      for (const [option, value] of [["boxw", boxWidth], ["boxh", boxHeight]] as const) {
+        if (!Number.isInteger(value) || value < 0 || value > 2147483647) {
+          throw new Error(`drawtext: ${option} must be an integer from 0 to 2147483647`);
+        }
+      }
       const boxBorders = (named.boxborderw ?? "0").split("|");
       const borders = boxBorders.map(Number);
       if (borders.length > 4 || boxBorders.some(value => value.trim() === "") ||
@@ -6370,6 +6379,8 @@ async function applyVideoFilterChain(
             borderColor,
             drawBox,
             boxColor,
+            boxWidth,
+            boxHeight,
             boxBorderWidth
           }, signal)
         };

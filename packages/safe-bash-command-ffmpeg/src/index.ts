@@ -4126,6 +4126,39 @@ async function applyVideoFilterChain(
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
       }
+      if (["al", "ar"].includes(options.in ?? "") && ["ml", "mr"].includes(options.out ?? "")) {
+        const eye = (options.in === "al") === (options.out === "ml") ? 0 : 1;
+        const selected: typeof current = [];
+        for (let index = 0; index + 1 < current.length; index += 2) {
+          await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+          const frame = current[index + eye]!;
+          budget.recordFrame(frame.width, frame.height);
+          budget.allocateMemory(128);
+          // Forward the selected samples; integer PTS is halved in the doubled time base.
+          selected.push({ ...frame,
+            ptsSeconds: Math.trunc(Math.round(frame.ptsSeconds * timescale) / 2) * 2 / timescale,
+            durationSeconds: frame.durationSeconds * 2 });
+        }
+        current = selected;
+        timescale /= 2;
+        continue;
+      }
+      if (options.in === "al" && options.out === "ar" || options.in === "ar" && options.out === "al") {
+        const swapped: typeof current = [];
+        for (let index = 0; index + 1 < current.length; index += 2) {
+          await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+          budget.allocateMemory(256);
+          const first = current[index]!;
+          const second = current[index + 1]!;
+          // Reuse both native sample buffers, retaining the pair's time slots.
+          swapped.push({ ...second, ptsSeconds: first.ptsSeconds },
+            { ...first, ptsSeconds: second.ptsSeconds });
+        }
+        current = swapped;
+        continue;
+      }
       if (["icl", "icr"].includes(options.in ?? "") && ["ml", "mr"].includes(options.out ?? "")) {
         const firstColumn = (options.in === "icl") === (options.out === "ml") ? 0 : 1;
         current = await mapWork(current, f => extractStereoColumns(f, firstColumn, budget, signal), signal);

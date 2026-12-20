@@ -1093,7 +1093,8 @@ async function renderBitmapTextToRgba(
     xExpr?: string;
     yExpr?: string;
     position?: { x: number; y: number; alignment: number } | undefined;
-    fontSize?: number;
+    fontSize?: number | string;
+    variables?: Record<string, number>;
     horizontalScale?: number;
     fontColor?: [number, number, number, number];
     colors?: CaptionColor[];
@@ -1109,7 +1110,27 @@ async function renderBitmapTextToRgba(
   let work = 0;
 
   const out = new Uint8Array(rgba);
-  const scale = Math.max(1, Math.round((opts.fontSize ?? 12) / 8));
+  const variables = {
+    ...opts.variables,
+    w: width, main_w: width, h: height, main_h: height
+  };
+  const evaluate = async (expression: string, option: string): Promise<number> => {
+    const steps = parseFilterExpressionSteps(expression, `drawtext ${option}`, variables);
+    try {
+      signal?.throwIfAborted();
+      budget.checkCpu();
+      let step = steps.next();
+      while (!step.done) {
+        await yieldTurn(signal);
+        signal?.throwIfAborted();
+        budget.checkCpu();
+        step = steps.next();
+      }
+      return step.value;
+    } finally { steps.return(0); }
+  };
+  const fontSize = typeof opts.fontSize === "string" ? await evaluate(opts.fontSize, "fontsize") || 12 : opts.fontSize ?? 12;
+  const scale = Math.max(1, Math.round(fontSize / 8));
   const scaleX = scale * (opts.horizontalScale ?? 1);
   const charW = 6 * scaleX;
   const charH = 8 * scale;
@@ -1118,32 +1139,16 @@ async function renderBitmapTextToRgba(
   const textW = maxCols * charW;
   const textH = lines.length * charH;
 
-  const evalPos = (expr: string | undefined, defVal: number): number => {
-    if (!expr) return defVal;
-    const clean = expr.trim().toLowerCase();
-    if (clean.includes("(w-text_w)/2") || clean.includes("(w-tw)/2")) {
-      return Math.floor((width - textW) / 2);
-    }
-    if (clean.includes("(h-text_h)/2") || clean.includes("(h-th)/2")) {
-      return Math.floor((height - textH) / 2);
-    }
-    if (clean.startsWith("h-text_h-") || clean.startsWith("h-th-")) {
-      const off = parseInt(clean.split("-").pop() ?? "8", 10) || 8;
-      return Math.max(0, height - textH - off);
-    }
-    if (clean.startsWith("w-text_w-")) {
-      return Math.max(0, width - textW - Number(clean.slice("w-text_w-".length)));
-    }
-    const num = parseInt(clean, 10);
-    return Number.isFinite(num) ? num : defVal;
-  };
+  Object.assign(variables, { text_w: textW, tw: textW, text_h: textH, th: textH });
 
   const startX = opts.position
     ? Math.round(opts.position.x * width - ((opts.position.alignment - 1) % 3) * textW / 2)
-    : evalPos(opts.xExpr, Math.max(2, Math.floor((width - textW) / 2)));
+    : opts.xExpr === undefined ? Math.max(2, Math.floor((width - textW) / 2))
+      : Math.trunc(await evaluate(opts.xExpr, "x"));
   const startY = opts.position
     ? Math.round(opts.position.y * height - (2 - Math.floor((opts.position.alignment - 1) / 3)) * textH / 2)
-    : evalPos(opts.yExpr, Math.max(2, height - textH - 6));
+    : opts.yExpr === undefined ? Math.max(2, height - textH - 6)
+      : Math.trunc(await evaluate(opts.yExpr, "y"));
   let fg = opts.fontColor ?? [255, 255, 255, 255];
 
   if (opts.drawBox) {
@@ -6179,7 +6184,7 @@ async function applyVideoFilterChain(
         throw new Error("drawtext: start_number must be an integer from 0 to 2147483647");
       }
       const rawText = (named.text ?? positional[0] ?? "").replace(/^['"]|['"]$/g, "");
-      const fontSize = parseInt(named.fontsize ?? "12", 10) || 12;
+      const fontSize = named.fontsize ?? "12";
       const fontColor = parseColorRgba(named.fontcolor ?? "black");
       const borderWidth = parseFilterExpression(named.borderw ?? "0", "drawtext borderw", {});
       if (!Number.isInteger(borderWidth) || borderWidth < 0 || borderWidth > 2147483647) {
@@ -6266,6 +6271,8 @@ async function applyVideoFilterChain(
             xExpr: named.x ?? "0",
             yExpr: named.y ?? "0",
             fontSize,
+            variables: { n: startNumber + fIdx, t: f.ptsSeconds, sar: diagnostics.sar,
+              dar: f.width / f.height * diagnostics.sar },
             fontColor,
             borderWidth,
             borderColor,
@@ -6354,14 +6361,14 @@ async function applyVideoFilterChain(
           budget.checkCpu();
           data = await renderBitmapTextToRgba(data, f.width, f.height, cue.text, budget, {
             position: cue.position,
-            xExpr: (alignment & 3) === 2 ? "(w-text_w)/2"
-              : (alignment & 3) === 3 ? `w-text_w-${Math.round(10 * f.width / 384)}`
+            xExpr: (alignment & 3) === 2 ? "floor((w-text_w)/2)"
+              : (alignment & 3) === 3 ? `max(0,w-text_w-${Math.round(10 * f.width / 384)})`
                 : String(Math.round(10 * f.width / 384)),
             // FFmpeg's default SRT style uses a 16-point font and 10-point
             // vertical margin on a 288-pixel reference canvas.
             yExpr: alignment & 4 ? String(Math.round(10 * f.height / 288))
-              : alignment & 8 ? "(h-text_h)/2"
-                : `h-text_h-${Math.max(4, Math.round(10 * f.height / 288))}`,
+              : alignment & 8 ? "floor((h-text_h)/2)"
+                : `max(0,h-text_h-${Math.max(4, Math.round(10 * f.height / 288))})`,
             fontSize: 16 * f.height / 288,
             // Match libass's pixel aspect correction for the original canvas.
             horizontalScale: originalSize ? f.width * originalSize[1]! / (f.height * originalSize[0]!) : 1,

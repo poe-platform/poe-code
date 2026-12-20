@@ -32,6 +32,7 @@ import { probeOggOpusRecords } from "./ogg-records.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
 import { canProbeFlacAudio } from "./flac-audio.js";
+import { probeNistSphereMetadata } from "./nistsphere-source.js";
 import { probeAiffFields } from "./aiff-fields.js";
 import { SourceAudioTags } from "./source-tags.js";
 import { resolveFfprobeLimits } from "./options.js";
@@ -1268,6 +1269,9 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   }
   if (!plugin) return undefined;
   if (plugin.id === "ircam" && !plugin.probeRecords && !plugin.probeMetadata) return probeIrcamHeader(source, budget);
+  if (plugin.id === "nistsphere" && !plugin.probeRecords && !plugin.probeMetadata) {
+    return probeNistSphereMetadata(source, plugin, filename, budget);
+  }
   if (plugin.id === "aiff" && !plugin.probeRecords && !plugin.probeMetadata) return probeAiffFields(source, context.signal, budget);
   if (plugin.id === "au" && !plugin.probeRecords && !plugin.probeMetadata) return probeAuHeader(source, budget);
   if (records.mp4Records && (plugin.id === "mp4" || plugin.id === "mov")) {
@@ -1583,6 +1587,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           throw new Error("Invalid UTF-8 sequence found in replacement filename");
         const mp4Records = !options.asts ? { advancedEditList: parsed.advancedEditList, ignoreEditList: parsed.ignoreEditList, useTfdt, exportXmp, packets: showPackets, frames: showFrames,
           metadata: !!readIntervals || !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
+        const nistMetadata = !options.asts && (!explicitFormat || explicitFormat === "nistsphere") && !inlineInput && !isStdin(inputTarget) && !showPackets && !showFrames && !countPackets && !countFrames && !showData && !showDataHash
+          ? registry.findByFormatName("nistsphere") : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
         let intervalTimeBase: string | undefined;
@@ -1607,8 +1613,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             [...fields].every(field => ["sample_rate", "channels", "codec_name", "duration_ts"].includes(field)))
           ? registry.findByFormatName("ircam") : undefined;
         const retainedPlugins = explicitPlugin
-          ? (explicitPlugin.canDemux && (explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
-          : [...automaticPlugins, ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
+          ? (explicitPlugin.canDemux && (explicitPlugin === nistMetadata || explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
+          : [...automaticPlugins, ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
@@ -1638,7 +1644,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
           probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
-        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== ircamHeaderPlugin && plugin !== auHeaderPlugin && plugin !== aiffFieldsPlugin) : automaticPlugins;
+        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== nistMetadata && plugin !== ircamHeaderPlugin && plugin !== auHeaderPlugin && plugin !== aiffFieldsPlugin) : automaticPlugins;
         if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
           if (source) {

@@ -2197,7 +2197,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Retain fontHeight separately for its proportional leading.
         if (equations.length || hasImage) natural = graphicOnly ? ascent : Math.max(natural, ascent + descent);
         else natural = Math.max(natural, ascent - ascentOffset + descent);
-        const extraAbove = ascent - (twipSpacing && heading ? layout.baselineInset : size);
+        // Page layouts anchor the line independently of the semantic heading size.
+        const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
@@ -2214,7 +2215,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         // Exact spacing reserves the authored box as well as the painted descent.
-        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (twipSpacing && heading ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         return {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };

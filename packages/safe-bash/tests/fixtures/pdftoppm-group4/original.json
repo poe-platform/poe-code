@@ -1,0 +1,22 @@
+{
+  "tool": "Poppler 24.02.0 pdftoppm",
+  "argv": [
+    "-r",
+    "72",
+    "-singlefile",
+    "-tiff",
+    "-mono",
+    "-tiffcompression",
+    "ccittfax4",
+    "input.pdf",
+    "page"
+  ],
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "",
+  "width": 33,
+  "height": 17,
+  "dpi": 72,
+  "graySha256": "f6c51559caed063af444f27d0a15064d53ca4c9e0f1aded6df9f23dd5ba1b17c",
+  "geometry": "For output top-down (x,y), PDF y=16-y. Black if x<3 or 9<=x<17 and 3<=PDFy<14 or 25<=x<32 and 3<=PDFy<7; else white. 33-pixel width exercises packed row padding."
+}

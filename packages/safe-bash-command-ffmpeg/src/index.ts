@@ -14346,9 +14346,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }) };
                 }
               }
-              if (inp.ignoreLoop === false && doc.containerFormat === "gif") {
+              if (inp.ignoreLoop === false && (doc.containerFormat === "gif" || doc.containerFormat === "apng")) {
                 const track = doc.tracks.find(track => track.type === "video");
-                const loop = track?.gifLoop;
+                const loop = doc.containerFormat === "apng" ? track?.apngPlays : track?.gifLoop;
                 const frames = track?.decodedVideoFrames;
                 if (loop !== undefined && loop !== 1 && frames?.length && doc.durationSeconds > 0) {
                   const endSeconds = Math.min(
@@ -14357,7 +14357,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     maxVideoFrames !== undefined ? (inp.startSeconds ?? 0) + (outputSs ?? 0) + (outputFps ? maxVideoFrames / outputFps : Math.ceil(maxVideoFrames / frames.length) * doc.durationSeconds) : Infinity
                   );
                   const copies = Math.min(loop === 0 ? Infinity : loop, Math.max(1, Math.ceil(endSeconds / doc.durationSeconds)));
-                  if (!Number.isFinite(copies)) throw new Error("-ignore_loop 0 requires a finite frame count or duration for an infinite GIF");
+                  if (!Number.isFinite(copies)) throw new Error(`-ignore_loop 0 requires a finite frame count or duration for an infinite ${doc.containerFormat.toUpperCase()}`);
                   budget.checkConcatInputs(copies);
                   budget.checkDuration(copies * doc.durationSeconds);
                   doc = concatMp4(Array.from({ length: copies }, () => doc), { limits: options.limits, budget });

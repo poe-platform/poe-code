@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+For animated GIF or APNG input, `-ignore_loop 0` honors the authored play count. Bound infinite animations with `-frames:v` or `-t`. The default and `-ignore_loop 1` read one play.
+
 `stereo3d=in=sbsl:out=sbsl` forwards every frame unchanged when input and output layouts match, including an odd final alternating-eye frame. The `tbl`, `tbr`, `tb2l`, and `tb2r` aliases match `abl`, `abr`, `ab2l`, and `ab2r`. Native samples, frame dimensions, and timing are preserved.
 
 Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches `in=sbsl:out=ml`; use `out=15` for the right eye. Numeric and named modes can be mixed.

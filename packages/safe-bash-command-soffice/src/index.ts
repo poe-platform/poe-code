@@ -3,7 +3,7 @@ import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
 import { encodedText } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
 import { writeWord97 } from "./word97-writer.js";
-import {docxWord97Header, type Word97Header} from "./docx-word97-header.js";
+import {docxWord97Story, type Word97Story} from "./docx-word97-story.js";
 import { decodeFontBytes } from "./font-bytes.js";
 import { fontTables } from "#font-tables";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
@@ -123,7 +123,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Header | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
@@ -282,7 +282,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   const height = docxPageDimension(size && attribute(size, "h"), 792);
   const stories = pdf ? parseDocxStories(root, entries, width, height) : undefined;
   const sections = [...pptxElements(root, "sectPr")];
-  const word97Header = outputFormat === "doc" ? docxWord97Header(sections, entries) : undefined;
+  const word97Header = outputFormat === "doc" ? docxWord97Story(sections, entries, "header") : undefined;
+  const word97Footer = outputFormat === "doc" ? docxWord97Story(sections, entries, "footer") : undefined;
   const pageBorders: (DocxPageBorders | undefined)[] = [];
   if (pdf) {
     if (sections.length > 1 && sections.some(section => section.children.some(child => child.localName === "pgBorders")) && sections.some(section => {
@@ -1155,7 +1156,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);
-  return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
+  return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, word97Footer, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -4642,7 +4643,7 @@ function* runSofficeSteps(
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "doc") {
-          outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined, docx && "word97Header" in docx ? docx.word97Header : undefined);
+          outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined, docx && "word97Header" in docx ? docx.word97Header : undefined, docx && "word97Footer" in docx ? docx.word97Footer : undefined);
         } else if (targetExt === "odt") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {

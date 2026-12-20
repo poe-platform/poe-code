@@ -51,7 +51,7 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=ab2l:out=ml` extracts the top eye from half-height above/below input; `in=ab2r` reverses the eye order and `out=mr` selects the right eye. Output keeps the original RGB24/GBRP samples and frame timing at half height, with sample aspect ratio halved (square pixels become SAR 1/2).
 
-`stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye (`out=abr` stacks the right eye above the left), halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=irl` or `out=irr` to alternate left-first or right-first eye rows with the same dimensions and sample preservation, or `out=ml` / `out=mr` to extract one eye.
+`stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye (`out=abr` stacks the right eye above the left), halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=hdmi` for 720- or 1080-line eyes with 30 or 45 zero rows between them (output heights 1470 and 2205). Use `out=irl` or `out=irr` to alternate left-first or right-first eye rows with the same dimensions and sample preservation, or `out=ml` / `out=mr` to extract one eye.
 
 `stereo3d=in=sbs2l:out=ml` extracts the left half from half-width side-by-side input; `in=sbs2r` reverses eye order and `out=mr` selects the right eye. Samples and frame timing are preserved, and the sample aspect ratio is doubled (square pixels become 2:1) to retain the intended display width.
 

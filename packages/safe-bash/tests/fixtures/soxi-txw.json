@@ -1,0 +1,238 @@
+{
+  "source": "SoX 14.4.2; sox -D -t s16 -L -c 1 -r 50000 - <file>; 64, 256 and 1024 input frames",
+  "files": {
+    "txw-1-64.txw": "4c4d383935330000000000000000000000007f7f7f7fc9024000104000000000e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd3fdfea000016c0204280506e40809a00b0c6c0d0f281011e41314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd4fdfea000016c0204280506e40809a00b0c6c0d0f2810000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "txw-1-256.txw": "4c4d383935330000000000000000000000007f7f7f7fc902c000104000000000e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd3fdfea000016c0204280506e40809a00b0c6c0d0f281011e41314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd4fdfea000016c0204280506e40809a00b0c6c0d0f281011e51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f281011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f918fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f291011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f928fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65cf7f928fafbe4fdfea000016c0204280506e40809a00b0c6d0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f66cf7f928fafbe4fdfea000016c0204280506e40809a00b0c7d0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f390f5f66cf7f928fafbe4fdfea000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "txw-1-1024.txw": "4c4d383935330000000000000000000000007f7f7f7fc902c003104000000000e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd3fdfea000016c0204280506e40809a00b0c6c0d0f281011e41314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbd4fdfea000016c0204280506e40809a00b0c6c0d0f281011e51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f917fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f281011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f918fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f291011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65bf7f928fafbe4fdfea000016c0204280506e40809a00b0c6c0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f65cf7f928fafbe4fdfea000016c0204280506e40809a00b0c6d0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f39ff4f66cf7f928fafbe4fdfea000016c0204280506e40809a00b0c7d0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f390f5f66cf7f928fafbe4fdfea000016c0204280506e40809a10b0c7d0d0f391011f51314b116e89fe9eb5becee17eff0d3f2f3a0f5f66cf7f928fafbe4fdfea000016c0204280506e40809b10b0c7d0d0f391011f51314b116e89fe9eb5becee17eff0d4f2f3a0f5f66cf7f928fafbe4fdfea000016c0204280506e50809b10b0c7d0d0f391011f51314b116e89fe9eb5becee17eff0e4f2f3a0f5f66cf7f928fafbe4fdfea000016c0204280506f50809b10b0c7d0d0f391011f51314b116e89fe9eb5becee18eff0e4f2f3a0f5f66cf7f928fafbe4fdfea000016c0204290506f50809b10b0c7d0d0f391011f51314b116e89fe9eb5becee28eff0e4f2f3a0f5f66cf7f928fafbe4fdfea000016c0204390506f50809b10b0c7d0d0f391011f51314b116e89fe9eb5cecee28eff0e4f2f3a0f5f66cf7f928fafbe4fdfea000016d0204390506f50809b10b0c7d0d0f391011f51314b116e89fe9eb6cecee28eff0e4f2f3a0f5f66cf7f928fafbe4fdfea000017d0204390506f50809b10b0c7d0d0f391011f51314b116e890eaeb6cecee28eff0e4f2f3a0f5f66cf7f928fafbe4fdfea100017d0204390506f50809b10b0c7d0d0f391011f51314b216e8a0eaeb6cecee28eff0e4f2f3a0f5f66cf7f928fafbe4fdfeb100017d0204390506f50809b10b0c7d0d0f391011f51314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f66cf7f928fafbe5fdfeb100017d0204390506f50809b10b0c7d0d0f391011f61314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f66cf7f928fafbf5fdfeb100017d0204390506f50809b10b0c7d0d0f391012061314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f66cf7f929fafbf5fdfeb100017d0204390506f50809b10b0c7d0d0f3a1012061314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f66cf7f939fafbf5fdfeb100017d0204390506f50809b10b0c7d0d0f4a1012061314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f66df7f939fafbf5fdfeb100017d0204390506f50809b10b0c7e0d0f4a1012061314c216e8a0eaeb6cecee28eff0e4f2f3a0f5f67df7f939fafbf5fdfeb100017d0204390506f50809b10b0c8e0d0f4a1012061314c216e8a0eaeb6cecee28eff0e4f2f3a1f5f67df7f939fafbf5fdfeb100017d0204390506f50809b20b0c8e0d0f4a1012061314c216e8a0eaeb6cecee28eff0e4f2f3b1f5f67df7f939fafbf5fdfeb100017d0204390506f50809c20b0c8e0d0f4a1012061314c216e8a0eaeb6cecee28eff0e5f2f3b1f5f67df7f939fafbf5fdfeb100017d0204390506f60809c20b0c8e0d0f4a1012061314c216e8a0eaeb6cecee28eff0f5f2f3b1f5f67df7f939fafbf5fdfeb100017d0204390507060809c20b0c8e0d0f4a1012061314c216e8a0eaeb6cecee29eff0f5f2f3b1f5f67df7f939fafbf5fdfeb100017d02043a0507060809c20b0c8e0d0f4a1012061314c216e8a0eaeb6cecee39eff0f5f2f3b1f5f67df7f939fafbf5fdfeb100017d02044a0507060809c20b0c8e0d0f4a1012061314c216e8a0eaeb6decee39eff0f5f2f3b1f5f67df7f939fafbf5fdfeb100017e02044a0507060809c20b0c8e0d0f4a1012061314c216e8a0eaeb7dec0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "reports": [
+    {
+      "args": [
+        "txw-1-64.txw"
+      ],
+      "stdout": "\nInput File     : 'txw-1-64.txw'\nChannels       : 1\nSample Rate    : 50000\nPrecision      : 12-bit\nSample Encoding: 12-bit Signed Integer PCM\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "txw-1-64.txw"
+      ],
+      "stdout": "txw\n"
+    },
+    {
+      "args": [
+        "-r",
+        "txw-1-64.txw"
+      ],
+      "stdout": "50000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "txw-1-64.txw"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "txw-1-64.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-D",
+        "txw-1-64.txw"
+      ],
+      "stdout": "0.000000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "txw-1-64.txw"
+      ],
+      "stdout": "00:00:00.00\n"
+    },
+    {
+      "args": [
+        "-b",
+        "txw-1-64.txw"
+      ],
+      "stdout": "12\n"
+    },
+    {
+      "args": [
+        "-B",
+        "txw-1-64.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-e",
+        "txw-1-64.txw"
+      ],
+      "stdout": "Signed Integer PCM\n"
+    },
+    {
+      "args": [
+        "-a",
+        "txw-1-64.txw"
+      ],
+      "stdout": ""
+    },
+    {
+      "args": [
+        "txw-1-256.txw"
+      ],
+      "stdout": "\nInput File     : 'txw-1-256.txw'\nChannels       : 1\nSample Rate    : 50000\nPrecision      : 12-bit\nSample Encoding: 12-bit Signed Integer PCM\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "txw-1-256.txw"
+      ],
+      "stdout": "txw\n"
+    },
+    {
+      "args": [
+        "-r",
+        "txw-1-256.txw"
+      ],
+      "stdout": "50000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "txw-1-256.txw"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "txw-1-256.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-D",
+        "txw-1-256.txw"
+      ],
+      "stdout": "0.000000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "txw-1-256.txw"
+      ],
+      "stdout": "00:00:00.00\n"
+    },
+    {
+      "args": [
+        "-b",
+        "txw-1-256.txw"
+      ],
+      "stdout": "12\n"
+    },
+    {
+      "args": [
+        "-B",
+        "txw-1-256.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-e",
+        "txw-1-256.txw"
+      ],
+      "stdout": "Signed Integer PCM\n"
+    },
+    {
+      "args": [
+        "-a",
+        "txw-1-256.txw"
+      ],
+      "stdout": ""
+    },
+    {
+      "args": [
+        "txw-1-1024.txw"
+      ],
+      "stdout": "\nInput File     : 'txw-1-1024.txw'\nChannels       : 1\nSample Rate    : 50000\nPrecision      : 12-bit\nSample Encoding: 12-bit Signed Integer PCM\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "txw\n"
+    },
+    {
+      "args": [
+        "-r",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "50000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-D",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "0.000000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "00:00:00.00\n"
+    },
+    {
+      "args": [
+        "-b",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "12\n"
+    },
+    {
+      "args": [
+        "-B",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "0\n"
+    },
+    {
+      "args": [
+        "-e",
+        "txw-1-1024.txw"
+      ],
+      "stdout": "Signed Integer PCM\n"
+    },
+    {
+      "args": [
+        "-a",
+        "txw-1-1024.txw"
+      ],
+      "stdout": ""
+    }
+  ]
+}

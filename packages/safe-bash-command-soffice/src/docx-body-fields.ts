@@ -67,9 +67,9 @@ export function docxSequenceInstruction(instruction: string): string | undefined
   const words = docxFieldWords(instruction);
   // MERGEFORMAT as the first numeric switch selects the default Arabic format.
   if (words[0]?.toUpperCase() !== "SEQ" || !(words.length === 2 ||
-    words.length === 4 && words[2] === "\\*" && (words[3] === "ARABIC" || words[3] === "MERGEFORMAT") ||
+    words.length === 4 && words[2] === "\\*" && (["ARABIC", "Arabic", "arabic"].includes(words[3]!) || words[3] === "MERGEFORMAT") ||
     words.length === 6 && words[2] === "\\*" && words[4] === "\\*" &&
-      (words[3] === "ARABIC" && words[5] === "MERGEFORMAT" || words[3] === "MERGEFORMAT" && ["ARABIC", "ROMAN", "roman", "ALPHABETIC", "alphabetic"].includes(words[5]!)))) return;
+      (["ARABIC", "Arabic", "arabic"].includes(words[3]!) && words[5] === "MERGEFORMAT" || words[3] === "MERGEFORMAT" && ["ARABIC", "Arabic", "arabic", "ROMAN", "roman", "ALPHABETIC", "alphabetic"].includes(words[5]!)))) return;
   const name = words[1]!;
   for (const [index, character] of [...name].entries()) {
     if (character === "_" || character.toLowerCase() !== character.toUpperCase() || index > 0 && character >= "0" && character <= "9") continue;

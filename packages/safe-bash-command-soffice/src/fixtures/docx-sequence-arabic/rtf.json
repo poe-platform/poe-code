@@ -1,0 +1,35 @@
+[
+  {
+    "name": "arabic-case-simple",
+    "inputSHA256": "f5b0786cf15c060aac720e3523ff8170da6c07d6ad9c746b7303722db373a846",
+    "input": "docx-sequence-arabic/arabic-case-simple.docx",
+    "rtfSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "arabic-case-complex",
+    "inputSHA256": "cd312f617a945f6f7aa3856e2595def93b43dd1d6e7195232bbe7ebfac960fbd",
+    "input": "docx-sequence-arabic/arabic-case-complex.docx",
+    "rtfSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "lower-arabic",
+    "inputSHA256": "852beb3766d00720b94c40320b2a2707d9249e5444c3f9d93097550e27309c87",
+    "input": "docx-sequence-arabic/lower-arabic.docx",
+    "rtfSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  }
+]

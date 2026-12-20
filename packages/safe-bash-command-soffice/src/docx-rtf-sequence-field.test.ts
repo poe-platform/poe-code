@@ -9,6 +9,7 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeF
 import {rtfTextSteps, type RtfTextStep} from "./rtf-text.js";
 import references from "./fixtures/docx-rtf-sequence-field/expected.json" with {type: "json"};
 import mergeformats from "./fixtures/docx-sequence-mergeformat/rtf.json" with {type: "json"};
+import arabic from "./fixtures/docx-sequence-arabic/rtf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -56,11 +57,13 @@ function fieldGroups(rtf: string) {
 // Explanatory source d1c9e0e: DomainMapper_Impl.cxx 8197–8248 retains named
 // masters and per-field formats; expfld.cxx 894–932 formats evaluated values.
 // No live oracle; reference fields below are excerpts of actual RTF bytes.
+// Arabic and arabic recordings use this same build: PDF evaluates 1/1/2;
+// ODT keeps named formulas and caches; RTF normalizes the switch to ARABIC.
 // MERGEFORMAT recordings use the same WASM build: the first numeric switch wins.
 // MERGEFORMAT before ROMAN defaults to Arabic; ROMAN before MERGEFORMAT stays I.
 // Explanatory DomainMapper_Impl.cxx 5221–5295 and 8197–8248 at d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1
 // is source context, not exact-build attestation. No live oracle is invoked.
-for (const reference of [...references, ...mergeformats]) it(`retains editable body SEQ in RTF: ${reference.name}`, async () => {
+for (const reference of [...references, ...arabic, ...mergeformats]) it(`retains editable body SEQ in RTF: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${reference.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
@@ -123,7 +126,7 @@ for (const complex of [false, true]) it(`leaves unsupported sequences and malfor
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");
 });
 
-for (const fixture of ["docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
+for (const fixture of ["docx-sequence-arabic/arabic-case-complex", "docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF sequence export atomic and releases scratch storage (${mode}, ${fixture})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
@@ -168,9 +171,9 @@ it(`keeps RTF sequence export atomic and releases scratch storage (${mode}, ${fi
 });
 
 for (const complex of [false, true]) it(`keeps MERGEFORMAT switch order and one counter across adjacent fields (${complex})`, async () => {
-  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC'];
+  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC', 'SEQ Table \\* Arabic \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* arabic'];
   const body = instructions.map(instruction => field(instruction.padEnd(256), run("77") + run("88"), complex) + run(" ")).join("");
   const fields = fieldGroups(decode(await convert(body)));
   assert.deepEqual(fields.map(field => inspect(field).text), instructions.map(() => "7788"));
-  assert.deepEqual(fields.map(field => decode(field).split("\\fldinst ")[1]!.split("}")[0]), ["SEQ Figure \\\\* ARABIC", "SEQ Table \\\\* ARABIC", "SEQ Figure \\\\* ARABIC", "SEQ Figure \\\\* ROMAN", "SEQ Figure \\\\* ARABIC"]);
+  assert.deepEqual(fields.map(field => decode(field).split("\\fldinst ")[1]!.split("}")[0]), ["SEQ Figure \\\\* ARABIC", "SEQ Table \\\\* ARABIC", "SEQ Figure \\\\* ARABIC", "SEQ Figure \\\\* ROMAN", "SEQ Figure \\\\* ARABIC", "SEQ Table \\\\* ARABIC", "SEQ Figure \\\\* ARABIC"]);
 });

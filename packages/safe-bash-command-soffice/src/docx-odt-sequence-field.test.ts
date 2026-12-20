@@ -8,6 +8,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import references from "./fixtures/docx-odt-sequence-field/expected.json" with {type: "json"};
 import mergeformats from "./fixtures/docx-sequence-mergeformat/odt.json" with {type: "json"};
+import arabic from "./fixtures/docx-sequence-arabic/odt.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -28,12 +29,14 @@ function inspect(output: Uint8Array) {
 // presentations and named increment formulas. Actual reference ODT reopening
 // evaluates 1/1/2; editing only the first formula to ooow:5 yields 5/1/6.
 // No-switch diagnostics lose names in that build and are not counter evidence.
+// Arabic and arabic recordings use this same build: PDF evaluates 1/1/2;
+// ODT keeps named formulas and caches; RTF normalizes the switch to ARABIC.
 // MERGEFORMAT recordings use the same WASM build: the first numeric switch wins.
 // MERGEFORMAT before ROMAN defaults to Arabic; ROMAN before MERGEFORMAT stays I.
 // Explanatory DomainMapper_Impl.cxx 5221–5295 and 8197–8248 at d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1
 // is source context, not exact-build attestation. No live oracle is invoked.
-for (const reference of [...references, ...mergeformats]) it(`preserves editable named SEQ captions: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${mergeformats.some(item => item.name === reference.name) ? "docx-sequence-mergeformat" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
+for (const reference of [...references, ...arabic, ...mergeformats]) it(`preserves editable named SEQ captions: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${arabic.some(item => item.name === reference.name) ? "docx-sequence-arabic" : mergeformats.some(item => item.name === reference.name) ? "docx-sequence-mergeformat" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/source.docx", input);
@@ -147,11 +150,11 @@ it("leaves unsupported switches, malformed names and oversized instructions as c
   assert.equal(body, "Cache".repeat(instructions.length * 2));
 });
 
-for (const mergeformat of [false, true])
+for (const instruction of ["SEQ Figure \\c \\* ROMAN", "SEQ Figure \\* ROMAN \\* MERGEFORMAT", "SEQ Figure \\* arabic"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps sequence export atomic and releases scratch storage (${mode}, MERGEFORMAT ${mergeformat})`, async t => {
+it(`keeps sequence export atomic and releases scratch storage (${mode}, ${instruction})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field(mergeformat ? "SEQ Figure \\* ROMAN \\* MERGEFORMAT" : "SEQ Figure \\c \\* ROMAN", run("77"), true));
+  const input = document(field(instruction, run("77"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -189,10 +192,10 @@ it(`keeps sequence export atomic and releases scratch storage (${mode}, MERGEFOR
 });
 
 for (const complex of [false, true]) it(`keeps MERGEFORMAT switch order and one counter across adjacent fields (${complex})`, async () => {
-  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC'];
+  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC', 'SEQ Table \\* Arabic \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* arabic'];
   const body = instructions.map(instruction => field(instruction.padEnd(256), run("77") + run("88"), complex) + run(" ")).join("");
   const {fields} = await convert(body);
   assert.deepEqual(fields.map(node => [attr(node, "text:name"), attr(node, "text:formula"), attr(node, "style:num-format"), text(node)]), [
-    ["Figure", "ooow:Figure+1", "1", "7788"], ["Table", "ooow:Table+1", "1", "7788"], ["Figure", "ooow:Figure+1", "1", "7788"], ["Figure", "ooow:Figure+1", "I", "7788"], ["Figure", "ooow:Figure+1", "1", "7788"]
+    ["Figure", "ooow:Figure+1", "1", "7788"], ["Table", "ooow:Table+1", "1", "7788"], ["Figure", "ooow:Figure+1", "1", "7788"], ["Figure", "ooow:Figure+1", "I", "7788"], ["Figure", "ooow:Figure+1", "1", "7788"], ["Table", "ooow:Table+1", "1", "7788"], ["Figure", "ooow:Figure+1", "1", "7788"]
   ]);
 });

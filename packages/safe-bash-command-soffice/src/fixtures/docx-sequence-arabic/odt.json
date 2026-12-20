@@ -1,0 +1,77 @@
+[
+  {
+    "name": "arabic-case-simple",
+    "inputSHA256": "f5b0786cf15c060aac720e3523ff8170da6c07d6ad9c746b7303722db373a846",
+    "odtSHA256": "d41ffb8ae17c554ffe378acf45b0ad686bb50f59652a7bdd30e08e056b633c5e",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "arabic-case-complex",
+    "inputSHA256": "cd312f617a945f6f7aa3856e2595def93b43dd1d6e7195232bbe7ebfac960fbd",
+    "odtSHA256": "a4311c546420d3dfb648f02dabd11f38a1e97a5f90a90ddff3cd3e3ec21128e1",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "lower-arabic",
+    "inputSHA256": "852beb3766d00720b94c40320b2a2707d9249e5444c3f9d93097550e27309c87",
+    "odtSHA256": "674d2b61f77443fcbaa0e7f80a7aee02c5d74ab48f33167b732bc53757270d49",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  }
+]

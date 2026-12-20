@@ -1,0 +1,95 @@
+[
+  {
+    "name": "arabic-case-simple",
+    "inputSHA256": "f5b0786cf15c060aac720e3523ff8170da6c07d6ad9c746b7303722db373a846",
+    "pdfSHA256": "5444d10cc0a69a42f0e34cedf26527453510fca5c0ecdd47fdcc6efe9e05fed1",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "arabic-case-complex",
+    "inputSHA256": "cd312f617a945f6f7aa3856e2595def93b43dd1d6e7195232bbe7ebfac960fbd",
+    "pdfSHA256": "11947e44715fa53859c569bed818558097463de2ea5fdb8e5bce80f6e481bc2f",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "lower-arabic",
+    "inputSHA256": "852beb3766d00720b94c40320b2a2707d9249e5444c3f9d93097550e27309c87",
+    "pdfSHA256": "d8fd2679dd0baba570caa99ada226f67ae3e5515cc82df10342d8e71720421c7",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  }
+]

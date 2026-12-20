@@ -11,6 +11,7 @@ import restarts from "./fixtures/docx-odt-sequence-restart/pdf.json" with {type:
 import repeats from "./fixtures/docx-odt-sequence-repeat/pdf.json" with {type: "json"};
 import formats from "./fixtures/docx-odt-sequence-format/pdf.json" with {type: "json"};
 import mergeformats from "./fixtures/docx-sequence-mergeformat/pdf.json" with {type: "json"};
+import arabic from "./fixtures/docx-sequence-arabic/pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -21,12 +22,14 @@ const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value
 // ROMAN/roman/ALPHABETIC on one Figure counter renders I/ii/C. Explanatory
 // LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: FIELD_SEQ in
 // DomainMapper_Impl.cxx and SwSetExpField::SetValue in expfld.cxx. No live oracle in tests.
+// Arabic and arabic recordings use this same build: PDF evaluates 1/1/2;
+// ODT keeps named formulas and caches; RTF normalizes the switch to ARABIC.
 // MERGEFORMAT recordings use the same WASM build: the first numeric switch wins.
 // MERGEFORMAT before ROMAN defaults to Arabic; ROMAN before MERGEFORMAT stays I.
 // Explanatory DomainMapper_Impl.cxx 5221–5295 and 8197–8248 at d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1
 // is source context, not exact-build attestation. No live oracle is invoked.
-for (const reference of [...references, ...mergeformats, ...[...restarts, ...repeats, ...formats].filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${mergeformats.some(item => item.name === reference.name) ? "docx-sequence-mergeformat" : reference.name.startsWith("roman-") ? "docx-odt-sequence-format" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
+for (const reference of [...references, ...arabic, ...mergeformats, ...[...restarts, ...repeats, ...formats].filter(reference => reference.story === "body")]) it(`evaluates independent named SEQ fields for PDF only: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${arabic.some(item => item.name === reference.name) ? "docx-sequence-arabic" : mergeformats.some(item => item.name === reference.name) ? "docx-sequence-mergeformat" : reference.name.startsWith("roman-") ? "docx-odt-sequence-format" : reference.name.startsWith("repeat-") ? "docx-odt-sequence-repeat" : reference.name.startsWith("restart-") ? "docx-odt-sequence-restart" : "docx-odt-sequence-field"}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
@@ -122,7 +125,7 @@ for (const complex of [false, true]) it(`shares one counter across format case, 
   assert.equal(pdf.getPage(0).extractText().trim(), "VII vii H xii M m 14");
 });
 
-for (const fixture of ["docx-sequence-nonpositive/negative-roman", "docx-odt-sequence-repeat/repeat-body-complex", "docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
+for (const fixture of ["docx-sequence-arabic/arabic-case-complex", "docx-sequence-nonpositive/negative-roman", "docx-odt-sequence-repeat/repeat-body-complex", "docx-odt-sequence-format/roman-body-complex", "docx-sequence-mergeformat/roman-before-merge"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
@@ -185,8 +188,8 @@ it("bounds expanded Roman body labels without replacing existing output", async 
 });
 
 for (const complex of [false, true]) it(`keeps MERGEFORMAT switch order and one counter across adjacent fields (${complex})`, async () => {
-  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC'];
+  const instructions = ['SEQ Figure \\* MERGEFORMAT', 'SEQ Table \\* ARABIC \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* ROMAN', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT', 'SEQ Figure \\* ARABIC', 'SEQ Table \\* Arabic \\* MERGEFORMAT', 'SEQ Figure \\* MERGEFORMAT \\* arabic'];
   const body = instructions.map(instruction => field(instruction.padEnd(256), run("77") + run("88"), complex) + run(" ")).join("");
   const pdf = await convert(document(`<w:p>${body}</w:p>`));
-  assert.equal(pdf.getPage(0).extractText().trim(), "1 1 2 III 4");
+  assert.equal(pdf.getPage(0).extractText().trim(), "1 1 2 III 4 2 5");
 });

@@ -128,7 +128,7 @@ it("preserves the first SEQ numeric switch with bounded MERGEFORMAT recognition"
 
 it("keeps unknown SEQ switches and oversized MERGEFORMAT instructions opaque", async () => {
   const {docxSequenceInstruction, docxSequenceFormulaInstruction, DocxBodyFields} = await import("./docx-body-fields.js");
-  for (const instruction of ['SEQ "Figure" \\* MERGEFORMAT', 'SEQ Figure \\* Unknown', 'SEQ Figure \\* MERGEFORMAT \\* Unknown', 'SEQ Figure \\* Unknown \\* MERGEFORMAT', 'SEQ Figure \\* Arabic \\* MERGEFORMAT', 'SEQ Figure \\* Roman \\* MERGEFORMAT', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT extra', 'SEQ Figure \\* MERGEFORMAT'.padEnd(257), 'SEQ Figure \\* ROMAN \\* MERGEFORMAT'.padEnd(257)]) {
+  for (const instruction of ['SEQ "Figure" \\* MERGEFORMAT', 'SEQ Figure \\* Unknown', 'SEQ Figure \\* MERGEFORMAT \\* Unknown', 'SEQ Figure \\* Unknown \\* MERGEFORMAT', 'SEQ Figure \\* ArabicAlpha \\* MERGEFORMAT', 'SEQ Figure \\* Roman \\* MERGEFORMAT', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT extra', 'SEQ Figure \\* MERGEFORMAT'.padEnd(257), 'SEQ Figure \\* ROMAN \\* MERGEFORMAT'.padEnd(257)]) {
     assert.equal(docxSequenceInstruction(instruction), undefined, instruction);
     assert.equal(docxSequenceFormulaInstruction(instruction), undefined, instruction);
     const fields = new DocxBodyFields();
@@ -137,5 +137,33 @@ it("keeps unknown SEQ switches and oversized MERGEFORMAT instructions opaque", a
     fields.marker("separate");
     assert.equal(fields.document, undefined, instruction);
     assert.equal(fields.sequenceFormula, undefined, instruction);
+  }
+});
+
+for (const spelling of ["ARABIC", "Arabic", "arabic"]) it(`recognizes bounded SEQ ${spelling} without changing the first switch or formulas`, async () => {
+  const {docxSequenceInstruction, docxSequenceFormulaInstruction, DocxBodyFields} = await import("./docx-body-fields.js");
+  for (const switches of [`\\* ${spelling}`, `\\* ${spelling} \\* MERGEFORMAT`, `\\* MERGEFORMAT \\* ${spelling}`]) {
+    const instruction = `SEQ Figure ${switches}`.padEnd(256);
+    assert.equal(docxSequenceInstruction(instruction), "Figure");
+    const fields = new DocxBodyFields();
+    fields.marker("begin");
+    for (const character of instruction) fields.addInstruction(character);
+    fields.marker("separate");
+    assert.deepEqual(fields.document, {name: "sequence", id: 0, fixed: false, sequence: "Figure"});
+    fields.marker("end");
+    assert.equal(fields.document, undefined);
+    for (const [switch_, formula] of [["\\c", "Figure"], ["\\r 7", "7"]]) {
+      assert.deepEqual(docxSequenceFormulaInstruction(`SEQ Figure ${switch_} ${switches}`), {sequence: "Figure", formula});
+    }
+    for (const invalid of [instruction + " ", `SEQ "Figure" ${switches}`, `SEQ Figure ${switches} extra`, `SEQ Figure ${switches} \\* Unknown`]) {
+      assert.equal(docxSequenceInstruction(invalid), undefined, invalid);
+      assert.equal(docxSequenceFormulaInstruction(invalid), undefined, invalid);
+      fields.marker("begin");
+      fields.addInstruction(invalid);
+      fields.marker("separate");
+      assert.equal(fields.document, undefined, invalid);
+      assert.equal(fields.sequenceFormula, undefined, invalid);
+      fields.marker("end");
+    }
   }
 });

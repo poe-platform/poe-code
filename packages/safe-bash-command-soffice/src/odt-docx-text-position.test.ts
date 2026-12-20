@@ -8,15 +8,15 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-function document(font: string, size: number, mode: string, position = "super 58%", body?: string) {
+function document(font: string, size: number, mode: string, position: string, body?: string) {
   const properties = `<style:text-properties style:text-position="${position}"/>`;
   return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles>
       <style:style style:name="P" style:family="paragraph" style:parent-style-name="Base">${mode === "paragraph" ? properties : ""}</style:style>
-      <style:style style:name="Super" style:family="text"${mode === "inherited" ? ' style:parent-style-name="Parent"' : ""}>${mode === "inherited" ? "" : properties}</style:style>
+      <style:style style:name="Script" style:family="text"${mode === "inherited" ? ' style:parent-style-name="Parent"' : ""}>${mode === "inherited" ? "" : properties}</style:style>
       <style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style>
       <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#123456"/></style:style>
-      </office:automatic-styles><office:body><office:text><text:p text:style-name="P">${body ?? (mode === "paragraph" ? "ABC" : mode === "nested" ? '<text:span text:style-name="Super">A<text:span text:style-name="Normal">B</text:span>C</text:span>' : 'A<text:span text:style-name="Super">B</text:span>C')}</text:p></office:text></office:body></office:document-content>`),
+      </office:automatic-styles><office:body><office:text><text:p text:style-name="P">${body ?? (mode === "paragraph" ? "ABC" : mode === "nested" ? '<text:span text:style-name="Script">A<text:span text:style-name="Normal">B</text:span>C</text:span>' : 'A<text:span text:style-name="Script">B</text:span>C')}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${ns}><office:styles>
       <style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="${font}" fo:font-size="${size}pt"/></style:style>
       <style:style style:name="Parent" style:family="text">${properties}</style:style>
@@ -60,40 +60,43 @@ async function convert(input: Uint8Array, route: "command" | "map" | "file" = "c
 // (wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0). Resolve rStyle before
 // comparing alignment. Reference base-size fallback in inherited/reset contexts
 // is outside this positioning check; our runs must retain their source size.
-const cases: {font: string; size: number; mode: string; alignments: string[]}[] =
-  JSON.parse(await readFile(new URL("./fixtures/odt-docx-superscript.json", import.meta.url), "utf8"));
-for (const {font, size, mode, alignments} of cases) test(`ODT to DOCX automatic superscript: ${font} ${size}pt ${mode}`, async () => {
-  const glyphs = await convert(document(font, size, mode));
-  assert.equal(glyphs.map(g => g.text).join(""), "ABC");
-  assert.deepEqual(glyphs.map(g => g.alignment), alignments);
-  assert.ok(glyphs.every(g => g.size === size && g.font === font && g.position === undefined));
-  const normal = await convert(document(font, size, mode, "0% 100%"));
-  assert.ok(normal.every(g => g.alignment === "baseline" && g.size === size && g.font === font));
-});
+for (const effect of ["super", "sub"] as const) {
+  const alignment = `${effect}script`;
+  const cases: {font: string; size: number; mode: string; alignments: string[]}[] =
+    JSON.parse(await readFile(new URL(`./fixtures/odt-docx-${alignment}.json`, import.meta.url), "utf8"));
+  for (const {font, size, mode, alignments} of cases) test(`ODT to DOCX automatic ${alignment}: ${font} ${size}pt ${mode}`, async () => {
+    const glyphs = await convert(document(font, size, mode, `${effect} 58%`));
+    assert.equal(glyphs.map(g => g.text).join(""), "ABC");
+    assert.deepEqual(glyphs.map(g => g.alignment), alignments);
+    assert.ok(glyphs.every(g => g.size === size && g.font === font && g.position === undefined));
+    const normal = await convert(document(font, size, mode, "0% 100%"));
+    assert.ok(normal.every(g => g.alignment === "baseline" && g.size === size && g.font === font));
+  });
 
-test("ODT DOCX scopes preserve inherited superscript, counted spaces and surrounding font properties", async () => {
-  const glyphs = await convert(document("Arial", 24, "inherited", "super", '<text:span text:style-name="Super">A<text:span text:style-name="Strong">B<text:s text:c="2"/><text:span text:style-name="Normal">C<text:span>D</text:span></text:span>E</text:span>F</text:span>G'));
-  assert.equal(glyphs.map(g => g.text).join(""), "AB  CDEFG");
-  assert.deepEqual(glyphs.map(g => g.alignment), ["superscript", "superscript", "superscript", "superscript", "baseline", "baseline", "superscript", "superscript", "baseline"]);
-  assert.ok(glyphs.every(g => g.size === 24 && g.font === "Arial"));
-  assert.ok(glyphs.slice(1, 7).every(g => g.bold && g.italic && g.color === "123456"));
-  assert.ok([glyphs[0]!, ...glyphs.slice(7)].every(g => !g.bold && !g.italic && g.color === undefined));
-});
-for (const route of ["map", "file"] as const) test(`ODT DOCX superscript through ${route} API`, async () => {
-  const glyphs = await convert(document("Arial", 12, "nested"), route);
-  assert.deepEqual(glyphs.map(g => [g.text, g.alignment]), [["A", "superscript"], ["B", "baseline"], ["C", "superscript"]]);
-});
-for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`ODT DOCX superscript keeps source and destination on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  try {
-    const input = document("Arial", 24, "nested"), previous = encode("previous DOCX"), reason = new Error("cancel DOCX conversion");
-    await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.docx", previous);
-    const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
-    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "docx", "/input.odt"]), signal: controller.signal, stdin: toByteSource(""),
-      stdout: {async write() {if (failure === "cancellation") controller.abort(reason);}}, stderr: {async write() {}}}),
-    error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
-    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
-    assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.odt"]);
-  } finally {await fs.destroy();}
-});
+  test(`ODT DOCX scopes preserve inherited ${alignment}, counted spaces and surrounding font properties`, async () => {
+    const glyphs = await convert(document("Arial", 24, "inherited", effect, '<text:span text:style-name="Script">A<text:span text:style-name="Strong">B<text:s text:c="2"/><text:span text:style-name="Normal">C<text:span>D</text:span></text:span>E</text:span>F</text:span>G'));
+    assert.equal(glyphs.map(g => g.text).join(""), "AB  CDEFG");
+    assert.deepEqual(glyphs.map(g => g.alignment), [alignment, alignment, alignment, alignment, "baseline", "baseline", alignment, alignment, "baseline"]);
+    assert.ok(glyphs.every(g => g.size === 24 && g.font === "Arial"));
+    assert.ok(glyphs.slice(1, 7).every(g => g.bold && g.italic && g.color === "123456"));
+    assert.ok([glyphs[0]!, ...glyphs.slice(7)].every(g => !g.bold && !g.italic && g.color === undefined));
+  });
+  for (const route of ["map", "file"] as const) test(`ODT DOCX ${alignment} through ${route} API`, async () => {
+    const glyphs = await convert(document("Arial", 12, "nested", `${effect} 58%`), route);
+    assert.deepEqual(glyphs.map(g => [g.text, g.alignment]), [["A", alignment], ["B", "baseline"], ["C", alignment]]);
+  });
+  for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`ODT DOCX ${alignment} keeps source and destination on ${failure}`, async () => {
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+    try {
+      const input = document("Arial", 24, "nested", `${effect} 58%`), previous = encode("previous DOCX"), reason = new Error("cancel DOCX conversion");
+      await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.docx", previous);
+      const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+      await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "docx", "/input.odt"]), signal: controller.signal, stdin: toByteSource(""),
+        stdout: {async write() {if (failure === "cancellation") controller.abort(reason);}}, stderr: {async write() {}}}),
+      error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+      assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.odt"]);
+    } finally {await fs.destroy();}
+  });
+}

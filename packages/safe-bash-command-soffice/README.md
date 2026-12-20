@@ -118,7 +118,7 @@ Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, marg
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit
 normal overrides, nested spans, and table-cell text. Authored font sizes survive
-DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Automatic superscript (`super 58%` or `super`) remains editable superscript, including inherited styles and nested baseline resets. Font families
+DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Automatic superscript (`super 58%` or `super`) and subscript (`sub 58%` or `sub`) remain editable, including inherited styles and nested baseline resets. Font families
 retain their original names through paragraph defaults, named style inheritance,
 font-face declarations, and nested inline overrides. Body total-page fields remain editable
 `NUMPAGES` fields, retaining their cached text and recalculating when opened in Word or LibreOffice.

@@ -1,0 +1,14 @@
+[
+  {"font": "Arial", "size": 12, "mode": "span", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Arial", "size": 12, "mode": "paragraph", "alignments": ["subscript", "subscript", "subscript"]},
+  {"font": "Arial", "size": 12, "mode": "inherited", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Arial", "size": 12, "mode": "nested", "alignments": ["subscript", "baseline", "subscript"]},
+  {"font": "Arial", "size": 24, "mode": "span", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Arial", "size": 24, "mode": "paragraph", "alignments": ["subscript", "subscript", "subscript"]},
+  {"font": "Arial", "size": 24, "mode": "inherited", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Arial", "size": 24, "mode": "nested", "alignments": ["subscript", "baseline", "subscript"]},
+  {"font": "Courier New", "size": 18, "mode": "span", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Courier New", "size": 18, "mode": "paragraph", "alignments": ["subscript", "subscript", "subscript"]},
+  {"font": "Courier New", "size": 18, "mode": "inherited", "alignments": ["baseline", "subscript", "baseline"]},
+  {"font": "Courier New", "size": 18, "mode": "nested", "alignments": ["subscript", "baseline", "subscript"]}
+]

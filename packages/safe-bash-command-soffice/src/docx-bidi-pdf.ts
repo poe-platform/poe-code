@@ -33,6 +33,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
   let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
+  let background: {kind: "rect"; x: number; y: number; width: number; height: number} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let dottedEnd = -1, dottedLeft = 0, dottedWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
@@ -69,11 +70,24 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     if (style?.highlight) {
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
       const highlight = style.highlight;
-      content.push({kind: "graphics-group", ops: [
-        {kind: "state-op", operator: "rg", operands: (typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255) : [1, 1, 0]).map(value => cosNumber(value))},
-        {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent}], paint: "f"}
-      ]});
-    }
+      const coalesce = latinBody && style.autoKerning && !glyph.rotation;
+      if (coalesce && background && previous && sameDocxRunProperties(previous.style, style)
+        && previous.font === glyph.font && previous.size === glyph.size && previous.y === glyph.y
+        && previous.baselineRise === glyph.baselineRise && glyph.index === previous.index + previous.unicode.length
+        && background.y === bottom - descent && background.height === ascent + descent
+        && glyph.advance >= 0 && background.width >= 0 && Math.abs(background.x + background.width - left) < 1e-9) {
+        // Extend the original fill before its text, including ordinary spaces.
+        // Keep its geometric union; device-edge snapping belongs to layout.
+        background.width = left + glyph.advance - background.x;
+      } else {
+        const rect = {kind: "rect" as const, x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent};
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "rg", operands: (typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255) : [1, 1, 0]).map(value => cosNumber(value))},
+          {kind: "path-op", segments: [rect], paint: "f"}
+        ]});
+        background = coalesce ? rect : undefined;
+      }
+    } else background = undefined;
     if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,
       docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
     const outlined = style?.outline && !style.emboss && !style.imprint;

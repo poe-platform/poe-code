@@ -71,7 +71,7 @@ PATCH_EOF
     assert.equal(res.exitCode, 0);
     assert.equal(
       res.stdout,
-      "Success. Updated the following files:\nA src/new.txt\nM src/renamed.txt\nD src/obsolete.txt\ncreated_line_1\ncreated_line_2\na\nB_NEW\nc\nD_NEW\ne\nmove_and_delete_ok\n"
+      "Success. Updated the following files:\nA src/new.txt\nM src/mod.txt\nD src/obsolete.txt\ncreated_line_1\ncreated_line_2\na\nB_NEW\nc\nD_NEW\ne\nmove_and_delete_ok\n"
     );
   });
 });

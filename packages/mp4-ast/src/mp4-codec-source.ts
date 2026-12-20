@@ -45,6 +45,14 @@ export async function* scanMp4CodecDescriptions(source: MediaProbeSource, range:
           else if (child.type === 'av1C') applyCodecMetadata(state, { ...parseAv1C(await prefix(4)), type: 'av1C' });
           else if (child.type === 'vpcC') applyCodecMetadata(state, { ...parseVpcC(await prefix(12)), type: 'vpcC' });
           else if (child.type === 'st3d') applyCodecMetadata(state, { type: 'st3d', payload: await prefix(5) });
+          else if (child.type === 'mdcv' || child.type === 'clli') {
+            const length = Math.min(child.type === 'mdcv' ? 24 : 4, child.payloadSize);
+            try {
+              options.budget?.checkCpu();
+              options.budget?.allocateMemory(length);
+              applyCodecMetadata(state, { type: child.type, payload: await prefix(length) });
+            } finally { options.budget?.releaseMemory(length); }
+          }
           else if (child.type === 'colr') applyCodecMetadata(state, { type: 'colr', payload: await prefix(11) });
           else if (child.type === 'sv3d') {
             const steps = mp4SphericalSteps(child.payloadSize);

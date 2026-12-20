@@ -14,7 +14,7 @@ export type CodecMetadataChild =
   | { type: 'vpcC'; profile: number; level: number }
   | { type: 'esds' | 'wave-esds'; config: Mp4AudioSpecificMetadata }
   | { type: 'dOps'; inputSampleRate: number; outputChannelCount: number }
-  | { type: 'colr' | 'st3d'; payload: Uint8Array }
+  | { type: 'colr' | 'st3d' | 'mdcv' | 'clli'; payload: Uint8Array }
   | { type: 'pasp'; sarWidth: number; sarHeight: number };
 
 /** Scalar interpretation shared by resident entries and caller-owned source ranges. */
@@ -55,7 +55,22 @@ export function sampleEntryHeader(formatFourCC: string, body: Uint8Array): Codec
 export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataChild): void {
   const metadata = state.metadata;
   if (state.kind === 'video') {
-    if (child.type === 'st3d') {
+    if (child.type === 'mdcv') {
+      if (child.payload.length < 24) throw new RangeError('Invalid MP4 mastering display metadata');
+      const reader = new BinaryReader(child.payload);
+      // ISOBMFF stores primaries in green, blue, red order, followed by white and max/min luminance.
+      const greenX = reader.readU16BE(), greenY = reader.readU16BE();
+      const blueX = reader.readU16BE(), blueY = reader.readU16BE();
+      metadata.mp4MasteringDisplay = {
+        redX: reader.readU16BE(), redY: reader.readU16BE(), greenX, greenY, blueX, blueY,
+        whitePointX: reader.readU16BE(), whitePointY: reader.readU16BE(),
+        maxLuminance: reader.readU32BE(), minLuminance: reader.readU32BE()
+      };
+    } else if (child.type === 'clli') {
+      if (child.payload.length < 4) throw new RangeError('Invalid MP4 content light metadata');
+      const reader = new BinaryReader(child.payload);
+      metadata.mp4ContentLight = { maxContent: reader.readU16BE(), maxAverage: reader.readU16BE() };
+    } else if (child.type === 'st3d') {
       if (child.payload.length >= 5 && child.payload[0] === 0 && child.payload[4]! <= 2)
         metadata.mp4StereoMode ??= child.payload[4];
     } else if (child.type === 'colr') {

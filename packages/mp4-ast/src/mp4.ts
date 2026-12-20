@@ -163,7 +163,7 @@ function parseStsdBox(payload: Uint8Array): MediaCodecDescription[] {
           else if (child.type === 'hvcC') { hvcC = parseHvcC(child.payload); applyCodecMetadata(state, { ...hvcC, type: 'hvcC' }); }
           else if (child.type === 'av1C') { av1C = parseAv1C(child.payload); applyCodecMetadata(state, { ...av1C, type: 'av1C' }); }
           else if (child.type === 'vpcC') { vpcC = parseVpcC(child.payload); applyCodecMetadata(state, { ...vpcC, type: 'vpcC' }); }
-          else if (child.type === 'colr' || child.type === 'st3d') applyCodecMetadata(state, { type: child.type, payload: child.payload });
+          else if (child.type === 'colr' || child.type === 'st3d' || child.type === 'mdcv' || child.type === 'clli') applyCodecMetadata(state, { type: child.type, payload: child.payload });
           else if (child.type === 'sv3d') {
             const steps = mp4SphericalSteps(child.payload.length);
             let next = steps.next();

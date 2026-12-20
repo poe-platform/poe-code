@@ -380,6 +380,15 @@ export interface MediaCodecDescription {
     readonly projection: 'equirectangular';
     readonly bounds: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number };
   }) | undefined;
+  /** MP4 mdcv values: chromaticities in 1/50000, luminance in 1/10000 cd/m². */
+  readonly mp4MasteringDisplay?: {
+    readonly redX: number; readonly redY: number;
+    readonly greenX: number; readonly greenY: number;
+    readonly blueX: number; readonly blueY: number;
+    readonly whitePointX: number; readonly whitePointY: number;
+    readonly maxLuminance: number; readonly minLuminance: number;
+  } | undefined;
+  readonly mp4ContentLight?: { readonly maxContent: number; readonly maxAverage: number } | undefined;
   /** MP4 st3d stereo mode: 0 mono, 1 top/bottom, 2 side-by-side. */
   readonly mp4StereoMode?: number | undefined;
   /** Matroska StereoMode layout value, retained for stream copy. */

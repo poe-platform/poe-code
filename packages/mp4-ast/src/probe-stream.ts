@@ -155,6 +155,18 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     sideData.push(mapping);
   }
 
+  const mastering = track.type === 'video' ? desc?.mp4MasteringDisplay : undefined;
+  if (mastering) sideData.push({
+    side_data_type: 'Mastering display metadata',
+    red_x: `${mastering.redX}/50000`, red_y: `${mastering.redY}/50000`,
+    green_x: `${mastering.greenX}/50000`, green_y: `${mastering.greenY}/50000`,
+    blue_x: `${mastering.blueX}/50000`, blue_y: `${mastering.blueY}/50000`,
+    white_point_x: `${mastering.whitePointX}/50000`, white_point_y: `${mastering.whitePointY}/50000`,
+    min_luminance: `${mastering.minLuminance}/10000`, max_luminance: `${mastering.maxLuminance}/10000`
+  });
+  const light = track.type === 'video' ? desc?.mp4ContentLight : undefined;
+  if (light) sideData.push({ side_data_type: 'Content light level metadata', max_content: light.maxContent, max_average: light.maxAverage });
+
   return {
     index: idx,
     id: adts || matroska || containerFormat === "webvtt" || containerFormat === "sln" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,

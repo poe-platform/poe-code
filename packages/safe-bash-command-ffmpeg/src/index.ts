@@ -6999,10 +6999,22 @@ async function applyVideoFilterChain(
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;
       current = await doubleweave(current, argStr, budget, signal);
     } else if (name === "fieldorder") {
-      if (Object.keys(named).some(key => key !== "order") || positional.length > 1) {
+      if (positional.at(-1) === "") positional.pop();
+      if (positional.slice(1).some(part => !part.includes("="))) {
         throw new Error("fieldorder: unsupported option");
       }
-      const order = parseFilterExpression(named.order ?? (argStr || "tff"), "fieldorder", { tff: 1, bff: 0 });
+      for (const option of positional) {
+        const separator = option.indexOf("=");
+        if (separator < 0) continue;
+        const key = option.slice(0, separator).trim().toLowerCase();
+        if (key === "order") continue;
+        if (!["threads", "thread_type", "extra_hw_frames"].includes(key)) {
+          throw new Error("fieldorder: unsupported option");
+        }
+        validateWeaveGenericOption(key, option.slice(separator + 1), "fieldorder");
+      }
+      const order = parseFilterExpression(named.order ?? (positional[0]?.includes("=") ? "tff" : positional[0] || "tff"),
+        "fieldorder", { tff: 1, bff: 0 });
       if (!Number.isFinite(order) || order < 0 || order > 1) throw new Error("fieldorder: invalid order");
       const topFieldFirst = roundToEven(order) === 1;
       current = await mapWork(current, async f => {

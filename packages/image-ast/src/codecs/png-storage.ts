@@ -286,18 +286,21 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   }
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   let bitDepth = options.pngBitDepth ?? (requestedColor === undefined ? undefined : defaultDepth);
+  let packGrayBytes = false;
   if (!coder && !palette && bitDepth !== undefined && bitDepth < 8) {
     const source = image.storedData16;
     const sourceBytes = source ? 2 : 1;
     const step = (source ? 65535 : 255) / (2 ** bitDepth - 1);
     let compatible = gray && !alpha;
-    // Match the buffered encoder: only eight-bit sources require exact samples.
+    // Automatic eight-bit output requires exact samples; forced grayscale
+    // instead passes the original bytes through libpng-style packing.
     for (let offset = 0; compatible && (image.bitsPerSample ?? (source ? 16 : 8)) <= 8 && offset < width * height * 4; offset += 4096 / sourceBytes) {
       const bytes = await read((source?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
       const samples = source ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
       for (let i = 0; compatible && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
     }
-    if (!compatible) {
+    packGrayBytes = !compatible && requestedColor === 0 && gray && !alpha;
+    if (!compatible && !packGrayBytes) {
       options.onPngBitDepthFallback?.();
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
@@ -423,7 +426,10 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
           if (packedGray) {
             const raw = new Uint8Array(Math.ceil(count * grayDepth / 8));
             for (let i = 0; i < count; i++) {
-              const value = Math.round(pixels[i * 4]! * (2 ** grayDepth - 1) / 255);
+              const sample = pixels[i * 4]!;
+              const value = packGrayBytes
+                ? grayDepth === 1 ? Number(sample !== 0) : sample & (2 ** grayDepth - 1)
+                : Math.round(sample * (2 ** grayDepth - 1) / 255);
               raw[(i * grayDepth) >> 3]! |= value << (8 - grayDepth - i * grayDepth % 8);
             }
             for (const bytes of encoder.push(raw)) {signal.throwIfAborted(); yield makeChunk("IDAT", bytes);}

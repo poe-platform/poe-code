@@ -282,14 +282,17 @@ export function encodePngImage(
     isBw = true;
     for (let i = 0; isBw && i < samples.length; i += 4) isBw = samples[i] === samples[i + 1] && samples[i] === samples[i + 2];
   }
+  let packGrayBytes = false;
   if (bitDepth !== undefined && bitDepth < 8) {
     const samples = img.data16 ?? data;
     const step = (img.data16 ? 65535 : 255) / (2 ** bitDepth - 1);
     let compatible = isBw && !hasAlpha;
     // Native allows sub-byte quantization of 16-bit grayscale sources.
-    // Eight-bit sources must already be representable at the requested depth.
+    // Automatic eight-bit output requires exact samples; forced grayscale
+    // instead passes the original bytes through libpng-style packing.
     for (let i = 0; compatible && (img.bitsPerSample ?? (img.data16 ? 16 : 8)) <= 8 && i < samples.length; i += 4) compatible = samples[i]! % step === 0;
-    if (!compatible) {
+    packGrayBytes = !compatible && requestedColor === 0 && isBw && !hasAlpha;
+    if (!compatible && !packGrayBytes) {
       options?.onPngBitDepthFallback?.();
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
@@ -400,7 +403,10 @@ export function encodePngImage(
       }
       if (packedGray) {
         for (let x = 0; x < passWidth; x++) {
-          const value = Math.round(srcRowData[rowBase + (x0 + x * dx) * 4]! * (2 ** grayDepth - 1) / 255);
+          const sample = srcRowData[rowBase + (x0 + x * dx) * 4]!;
+          const value = packGrayBytes
+            ? grayDepth === 1 ? Number(sample !== 0) : sample & (2 ** grayDepth - 1)
+            : Math.round(sample * (2 ** grayDepth - 1) / 255);
           raw[dstRow + 1 + ((x * grayDepth) >> 3)]! |= value << (8 - grayDepth - x * grayDepth % 8);
         }
         continue;

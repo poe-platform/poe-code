@@ -1,0 +1,174 @@
+{
+  "cases": [
+    {
+      "name": "ge-true-simple",
+      "inputSHA256": "9315f98ee70c8b5aae63ee771967e15a29563a1f62fd2abf66334e34293823bb",
+      "attributes": {
+        "text:condition": "ooow:2 >= 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 >= 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "ge-true-complex",
+      "inputSHA256": "626b678457d19696659dd2c696738e19c122b151c19a192fea99aec342b26858",
+      "attributes": {
+        "text:condition": "ooow:2 >= 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 >= 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "ge-false-simple",
+      "inputSHA256": "4c47b9c8ef145e5c415e00e052b89c43009451d11d668fb0863b0f7dcba9eda2",
+      "attributes": {
+        "text:condition": "ooow:1 >= 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 >= 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "ge-false-complex",
+      "inputSHA256": "161910c828467be2f99fc87bf03953faaca44f65700aa8c01959a3dcbb1d2b68",
+      "attributes": {
+        "text:condition": "ooow:1 >= 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 >= 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    }
+  ],
+  "layouts": {
+    "true": [
+      {
+        "text": "Decision: Approved branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          150.792,
+          157.464,
+          164.136,
+          168.132,
+          174.804,
+          180.804,
+          187.476,
+          194.148,
+          197.472,
+          204.144,
+          208.14,
+          214.812,
+          221.484,
+          227.484,
+          234.2,
+          237.524,
+          245.516,
+          252.188,
+          258.86
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      }
+    ],
+    "false": [
+      {
+        "text": "Decision: Rejected branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          151.464,
+          158.136,
+          160.8,
+          167.472,
+          173.472,
+          176.796,
+          183.468,
+          190.14,
+          193.464,
+          200.136,
+          204.132,
+          210.804,
+          217.476,
+          223.476,
+          230.2,
+          233.524,
+          241.516,
+          248.188,
+          254.86
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      }
+    ]
+  }
+}

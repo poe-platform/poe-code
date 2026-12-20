@@ -156,7 +156,7 @@ export function docxConditionalInstruction(instruction: string): DocxConditional
     tokens.push({value, quoted, start, end: offset});
   }
   if (tokens.length !== 6 && !(tokens.length === 8 && tokens[6]!.value === "\\*" && tokens[7]!.value.toUpperCase() === "MERGEFORMAT")) return;
-  if (tokens[0]!.value.toUpperCase() !== "IF" || tokens[0]!.quoted || (tokens[2]!.value !== "<" && tokens[2]!.value !== ">" && tokens[2]!.value !== "<=") || tokens[2]!.quoted || !tokens[4]!.quoted || !tokens[5]!.quoted) return;
+  if (tokens[0]!.value.toUpperCase() !== "IF" || tokens[0]!.quoted || (tokens[2]!.value !== "<" && tokens[2]!.value !== ">" && tokens[2]!.value !== "<=" && tokens[2]!.value !== ">=") || tokens[2]!.quoted || !tokens[4]!.quoted || !tokens[5]!.quoted) return;
   for (const index of [1, 3]) {
     const token = tokens[index]!;
     if (token.quoted) return;

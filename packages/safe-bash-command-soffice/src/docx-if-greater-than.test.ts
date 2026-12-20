@@ -109,7 +109,7 @@ it("admits only bounded numeric <, > and <= IF with the existing quoted branches
     if (fields.document?.name === "conditional-text") assert.deepEqual(fields.document.conditional, expected);
     assert.equal(docxConditionalInstruction(instruction + " "), undefined);
   }
-  for (const condition of ["1 < = 2", "1 <== 2", '1 "<=" 2', "1<=2", "1 <= 2 < 3", "1 >= 2", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
+  for (const condition of ["1 < = 2", "1 <== 2", '1 "<=" 2', "1<=2", "1 <= 2 < 3", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
     assert.equal(docxConditionalInstruction(`IF ${condition} "Yes" "No"`), undefined, condition);
   for (const instruction of ['IF 2 > 1 "Unclosed', 'IF 2 > 1 "Yes" "No" extra', 'IF 2 > 1 "Yes" "No"'.padEnd(257)]) {
     const fields = new DocxBodyFields();

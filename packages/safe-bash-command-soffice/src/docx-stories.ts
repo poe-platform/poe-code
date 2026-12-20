@@ -240,10 +240,11 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     if (part.sequenceValue !== undefined) return {...part, text: part.sequenceValue <= 0 && ["I", "i", "A", "a"].includes(part.numberFormat ?? "") ? "" : formatCounter(part.sequenceValue, part.numberFormat === "I" ? "upperRoman" : part.numberFormat === "i" ? "lowerRoman" : part.numberFormat === "A" ? "upperLetter" : part.numberFormat === "a" ? "lowerLetter" : "decimal")};
     if (!part.conditional) return part;
     const {conditional, ...display} = part;
+    const greaterEqual = conditional.condition.includes(">=");
     const greater = conditional.condition.includes(">");
     const lessEqual = conditional.condition.includes("<=");
-    const [left, right] = conditional.condition.split(greater ? ">" : lessEqual ? "<=" : "<");
-    return {...display, text: (greater ? Number(left) > Number(right) : lessEqual ? Number(left) <= Number(right) : Number(left) < Number(right)) ? conditional.whenTrue : conditional.whenFalse};
+    const [left, right] = conditional.condition.split(greaterEqual ? ">=" : greater ? ">" : lessEqual ? "<=" : "<");
+    return {...display, text: (greaterEqual ? Number(left) >= Number(right) : greater ? Number(left) > Number(right) : lessEqual ? Number(left) <= Number(right) : Number(left) < Number(right)) ? conditional.whenTrue : conditional.whenFalse};
   });
   const result: DocxStoryLine<Image>[] = [];
   // Keep U+2011 through wrapping, but fit the glyph Writer will paint.

@@ -9,7 +9,8 @@ import controls from "./fixtures/docx-kern-background/controls.json" with {type:
 
 // Original glyphs and fill bounds, captured before coalescing. Recorded LibreOffice
 // WASM 24.8.8.0.0 (converter 2.7.2) paints one band for every painted fixture.
-// This regression owns internal seams only, not outer-edge or vertical snapping.
+// Horizontal bounds match the recorded retained/WASM output; vertical bounds
+// and glyphs remain those of each original renderer.
 for (const route of ["sync", "command", "async", "file"])
 for (const sample of controls.filter(sample => route === "sync" || route === "command" || sample.id === "kern-background-04"))
 it(`coalesces kerning backgrounds: ${sample.family} ${sample.size} ${sample.kern} ${sample.paint} (${route})`, async () => {
@@ -21,12 +22,12 @@ it(`coalesces kerning backgrounds: ${sample.family} ${sample.size} ${sample.kern
   const path = page.paths[0]!, rect = path.segments[0]!;
   assert.equal(path.segments.length, 1);
   assert.ok(rect.kind === "rect");
-  const first = original.rects[0]!, last = original.rects.at(-1)!;
-  assert.equal(rect.x, first.x);
+  const first = original.rects[0]!, expected = sample.retained.rects[0]!;
+  assert.equal(rect.x, expected.x);
   assert.equal(rect.y, first.y);
   assert.equal(rect.height, first.height);
   assert.deepEqual(path.fillColor, first.color);
-  assert.ok(Math.abs(rect.width - (last.x + last.width - first.x)) < 1e-6, "preserves the original union, without inflating or snapping");
+  assert.ok(Math.abs(rect.width - expected.width) < 1e-6, `whole-portion horizontal bounds: ${rect.width}, expected ${expected.width}`);
 });
 
 for (const failure of ["cancellation", "output limit"] as const)
@@ -46,6 +47,18 @@ for (const [name, properties] of [
 it(`preserves kerning background boundaries at ${name} changes`, async () => {
   const actual = (await convert(document(run("HH HH") + run("HH HH", properties)), "sync"))!;
   assert.equal(actual.paths.length, 2);
+});
+
+it("aligns an odd-twip left edge without shifting its glyphs", async () => {
+  const indent = '<w:pPr><w:ind w:left="1"/></w:pPr>';
+  const painted = (await convert(document(indent + run("HH HH")), "sync"))!;
+  const plain = (await convert(document(indent + run("HH HH", "", false)), "sync"))!;
+  assert.deepEqual(painted.glyphs, plain.glyphs);
+  assert.equal(painted.paths.length, 1);
+  const rect = painted.paths[0]!.segments[0]!;
+  assert.ok(rect.kind === "rect");
+  assert.equal(rect.x, 72.1);
+  assert.ok(Math.abs(rect.x + rect.width - 110.05) < 1e-6);
 });
 
 it("joins equivalent XML runs but preserves unpainted spaces and line boundaries", async () => {

@@ -1,3 +1,4 @@
+import {docxHighlightBounds} from "./docx-highlight.js";
 import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
 import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
@@ -33,7 +34,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
   let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
-  let background: {kind: "rect"; x: number; y: number; width: number; height: number} | undefined;
+  let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let dottedEnd = -1, dottedLeft = 0, dottedWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
@@ -71,21 +72,26 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
       const highlight = style.highlight;
       const coalesce = latinBody && style.autoKerning && !glyph.rotation;
+      const snap = coalesce && style.position === undefined && !style.verticalAlign && style.escapementSize === undefined;
+      const right = left + glyph.advance;
       if (coalesce && background && previous && sameDocxRunProperties(previous.style, style)
         && previous.font === glyph.font && previous.size === glyph.size && previous.y === glyph.y
         && previous.baselineRise === glyph.baselineRise && glyph.index === previous.index + previous.unicode.length
-        && background.y === bottom - descent && background.height === ascent + descent
-        && glyph.advance >= 0 && background.width >= 0 && Math.abs(background.x + background.width - left) < 1e-9) {
+        && background.rect.y === bottom - descent && background.rect.height === ascent + descent
+        && glyph.advance >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
         // Extend the original fill before its text, including ordinary spaces.
-        // Keep its geometric union; device-edge snapping belongs to layout.
-        background.width = left + glyph.advance - background.x;
+        // Align the whole portion from its raw layout origin, never each glyph.
+        const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
+        background.rect.width = bounds.left + bounds.width - background.rect.x;
+        background.right = right;
       } else {
-        const rect = {kind: "rect" as const, x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent};
+        const bounds = snap ? docxHighlightBounds(left, glyph.advance) : {left, width: glyph.advance};
+        const rect = {kind: "rect" as const, x: bounds.left, y: bottom - descent, width: bounds.width, height: ascent + descent};
         content.push({kind: "graphics-group", ops: [
           {kind: "state-op", operator: "rg", operands: (typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255) : [1, 1, 0]).map(value => cosNumber(value))},
           {kind: "path-op", segments: [rect], paint: "f"}
         ]});
-        background = coalesce ? rect : undefined;
+        background = coalesce ? {left, right, rect} : undefined;
       }
     } else background = undefined;
     if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,

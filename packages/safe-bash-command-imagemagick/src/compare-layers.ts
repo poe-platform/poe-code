@@ -121,7 +121,7 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
 // by the earlier disposal and do not enlarge the patch that needs drawing.
 export function* backgroundFrameBounds(restored: Frame, previous: Frame, current: Frame, fuzz: number): Generator<
     { image: 0 | 1 | 2; position: number; length: number; hue?: boolean } | undefined,
-    { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined,
+    { area: { left: number; top: number; width: number; height: number } | undefined; previousArea: { left: number; top: number; width: number; height: number } } | undefined,
     Uint8Array | Uint16Array | Float64Array | undefined
 > {
     const clear = yield* compareLayerBounds(previous, current, 0, "compareclear");
@@ -139,7 +139,8 @@ export function* backgroundFrameBounds(restored: Frame, previous: Frame, current
         width: Math.max(clear.left + clear.width, change.left + change.width) - left,
         height: Math.max(clear.top + clear.height, change.top + change.height) - top };
     const area = yield* clearedLayerBounds(previous, current, fuzz, previousArea);
-    if (area) return { area, previousArea };
+    // An empty drawing area still needs the preceding Background disposal.
+    return { area, previousArea };
 }
 
 // Compare against the canvas after Background disposal clears its rectangle.

@@ -13563,7 +13563,7 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
         const disposalArea = clearingArea;
         clearingArea = undefined;
         const predecessor = previousIndex > 0 ? stack[restoredCanvases.get(previousIndex) ?? previousIndex - 1] : undefined;
-        let background: { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
+        let background: { area: { left: number; top: number; width: number; height: number } | undefined; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
         if (predecessor && current.hasAlpha && current.disposal !== 3 && previous.disposal !== 3 &&
             predecessor.width === previous.width && predecessor.height === previous.height &&
             current.width === previous.width && current.height === previous.height) {
@@ -13610,8 +13610,8 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
                 next = bounds.next(data);
             }
         }
-        let area = disposalArea ?? background?.area ?? (transparent ? undefined : next.value);
-        if (disposalArea && background) {
+        let area = disposalArea ?? (background ? background.area : transparent ? undefined : next.value);
+        if (disposalArea && background?.area) {
             const left = Math.min(disposalArea.left, background.area.left), top = Math.min(disposalArea.top, background.area.top);
             area = { left, top, width: Math.max(disposalArea.left + disposalArea.width, background.area.left + background.area.width) - left,
                 height: Math.max(disposalArea.top + disposalArea.height, background.area.top + background.area.height) - top };
@@ -13636,11 +13636,11 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
         }
         if (!area) {
             // An empty difference is a transparent pause, not a crop of an opaque pixel.
-            const background = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
-            const pause = yield* createSolidRgbaImageSteps(1, 1, { ...background, a: 0 }, !!current.data16);
+            const color = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
+            const pause = yield* createSolidRgbaImageSteps(1, 1, { ...color, a: 0 }, !!current.data16);
             const { data16: ignoredData16, evaluateSamples: ignoredEvaluateSamples, ...metadata } = current;
-            if (n > 0 && transparent && next.value && !optimize) stack[n - 1] = { ...previous, disposal: 3 };
-            stack[n] = { ...metadata, ...(n === stack.length - 1 && transparent && next.value && !optimize ? { disposal: 3 } : {}), width: 1, height: 1, data: pause.data,
+            if (n > 0 && transparent && next.value && !optimize && !background) stack[n - 1] = { ...previous, disposal: 3 };
+            stack[n] = { ...metadata, ...(n === stack.length - 1 && transparent && next.value && !optimize && !background ? { disposal: 3 } : {}), width: 1, height: 1, data: pause.data,
                 ...(pause.data16 ? { data16: pause.data16 } : {}), hasAlpha: true,
                 virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } };
         } else if (area.width !== current.width || area.height !== current.height) {
@@ -13683,7 +13683,7 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
         const disposalArea = clearingArea;
         clearingArea = undefined;
         const predecessor = previousIndex > 0 ? await stack.get(restoredCanvases.get(previousIndex) ?? previousIndex - 1) : undefined;
-        let background: { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
+        let background: { area: { left: number; top: number; width: number; height: number } | undefined; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
         if (predecessor && current.hasAlpha && current.disposal !== 3 && previous.disposal !== 3 &&
             predecessor.width === previous.width && predecessor.height === previous.height &&
             current.width === previous.width && current.height === previous.height) {
@@ -13735,8 +13735,8 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
                 next = bounds.next(data);
             }
         }
-        let area = disposalArea ?? background?.area ?? (transparent ? undefined : next.value);
-        if (disposalArea && background) {
+        let area = disposalArea ?? (background ? background.area : transparent ? undefined : next.value);
+        if (disposalArea && background?.area) {
             const left = Math.min(disposalArea.left, background.area.left), top = Math.min(disposalArea.top, background.area.top);
             area = { left, top, width: Math.max(disposalArea.left + disposalArea.width, background.area.left + background.area.width) - left,
                 height: Math.max(disposalArea.top + disposalArea.height, background.area.top + background.area.height) - top };
@@ -13764,11 +13764,11 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
             }
         }
         if (!area) {
-            const background = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
-            const pause = await createStoredCanvas(1, 1, { ...background, a: 0 }, backend, signal, !!current.storedData16);
+            const color = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
+            const pause = await createStoredCanvas(1, 1, { ...color, a: 0 }, backend, signal, !!current.storedData16);
             const { storedData16: ignoredData16, storedEvaluateSamples: ignoredEvaluateSamples, ...metadata } = current;
-            if (n > 0 && transparent && next.value && !optimize) await stack.set(n - 1, { ...previous, disposal: 3 });
-            await stack.set(n, { ...metadata, ...(n === stack.length - 1 && transparent && next.value && !optimize ? { disposal: 3 } : {}), width: 1, height: 1, position: pause.position,
+            if (n > 0 && transparent && next.value && !optimize && !background) await stack.set(n - 1, { ...previous, disposal: 3 });
+            await stack.set(n, { ...metadata, ...(n === stack.length - 1 && transparent && next.value && !optimize && !background ? { disposal: 3 } : {}), width: 1, height: 1, position: pause.position,
                 ...(pause.storedData16 ? { storedData16: pause.storedData16 } : {}), hasAlpha: true,
                 virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } });
         } else if (area.width !== current.width || area.height !== current.height) {
@@ -16213,12 +16213,13 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                         }
                     }
                     if (clear.value && transparent) {
-                        // A fully transparent replacement restores the prior canvas and pauses.
+                        // Only the first display can restore an empty canvas; later ones must clear it.
                         const prior = frames[frames.length - 1]!;
-                        frames[frames.length - 1] = { ...prior, disposal: 3 };
+                        const disposal = n === 1 ? 3 : 2;
+                        frames[frames.length - 1] = { ...prior, disposal };
                         const { data16: ignoredData16, evaluateSamples: ignoredEvaluateSamples, ...metadata } = current;
                         frames.push({ ...metadata, ...yield* createSolidRgbaImageSteps(1, 1, { r: 255, g: 255, b: 255, a: 0 }, !!current.data16),
-                            disposal: n === stack.length - 1 ? 3 : 1, virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } });
+                            disposal: n === stack.length - 1 ? disposal : 1, virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } });
                         continue;
                     }
                     if (clear.value && n === 1) {
@@ -20661,10 +20662,11 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         }
                         if (clear.value && transparent) {
                             const prior = (await frames.get(frames.length - 1))!;
-                            await frames.set(frames.length - 1, { ...prior, disposal: 3 });
+                            const disposal = n === 1 ? 3 : 2;
+                            await frames.set(frames.length - 1, { ...prior, disposal });
                             const { storedData16: ignoredData16, storedEvaluateSamples: ignoredEvaluateSamples, ...metadata } = current;
                             await frames.push({ ...metadata, ...await createStoredCanvas(1, 1, { r: 255, g: 255, b: 255, a: 0 }, backend, signal, !!current.storedData16),
-                                disposal: n === stack.length - 1 ? 3 : 1, virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } });
+                                disposal: n === stack.length - 1 ? disposal : 1, virtualCanvas: { ...magickCropCanvas(current, 0, 0), x: -1, y: -1 } });
                             previous = current;
                             continue;
                         }

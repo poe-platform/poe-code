@@ -102,6 +102,17 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
             if (next.value && next.value.width * next.value.height >= area.width * area.height) return false;
         } else if (next.value) return false;
     }
+    // The intervening display must also be drawable over the restored canvas.
+    // Otherwise its transparent pixels retain an opaque base until disposal.
+    if (previous.hasAlpha) {
+        const clearing = compareLayerBounds(restored, previous, 0, "compareclear");
+        let next = clearing.next();
+        while (!next.done) {
+            const request = next.value;
+            next = clearing.next(yield request ? { ...request, image: request.image === 0 ? 2 : 0 } : undefined);
+        }
+        if (next.value) return false;
+    }
     return true;
 }
 

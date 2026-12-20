@@ -1,11 +1,15 @@
 import parse from "css-tree/parser";
 import generate from "css-tree/generator";
 import { lexer } from "css-tree";
+import { namedColors } from "./named-colors.js";
 
 /** Adapt CSS colors to the shared image parser and the artwork renderer. */
 export function normalizeColor(value: string): string {
-  value = value.trim().toLowerCase();
-  if (!["rgb", "rgba", "hsl", "hsla"].includes(value.slice(0, value.indexOf("(")))) return value;
+  const normalized = value.trim().toLowerCase();
+  if (Object.hasOwn(namedColors, normalized)) return namedColors[normalized]!;
+  // Paint server references and their case-sensitive IDs are not solid colors.
+  if (!["rgb", "rgba", "hsl", "hsla"].includes(normalized.slice(0, normalized.indexOf("(")))) return value;
+  value = normalized;
   const parsed = parse(value, { context: "value" });
   const fn = parsed.type === "Value" ? parsed.children.first : undefined;
   if (fn?.type === "Function") {

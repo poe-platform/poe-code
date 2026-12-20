@@ -60,7 +60,7 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
   const attributes = node.attributes.filter(attribute => width === undefined || !["width", "height", "xmlns", "overflow", ...(bounds ? ["viewBox"] : [])].includes(attribute.name))
     .map(attribute => {
       let value = attribute.value;
-      if (["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"].includes(attribute.localName) && ["rgb(", "rgba(", "hsl(", "hsla("].some(prefix => value.trim().toLowerCase().startsWith(prefix))) value = normalizeColor(value);
+      if (["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"].includes(attribute.localName)) value = normalizeColor(value);
       const horizontal = ["x", "x1", "x2", "cx", "rx", "width"].includes(attribute.localName);
       const vertical = ["y", "y1", "y2", "cy", "ry", "height"].includes(attribute.localName);
       if ((horizontal || vertical || ["r", "font-size", "stroke-width"].includes(attribute.localName)) && ["in", "cm", "mm", "pt", "pc"].includes(value.slice(-2))) value = String(svgLength(value, 0, vertical ? dpiY : dpiX));

@@ -5,7 +5,6 @@ import { attributes, inheritedStyle, svgStyles, validateStyle } from "./style.js
 import { layoutSvgText } from "./text.js";
 import { measureArtwork, needsArtwork, renderArtwork } from "./artwork.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
-import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
 import { lexer } from "css-tree";
 import { normalizeColor } from "./color.js";
@@ -150,8 +149,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   }
   const color = (value: string, current = "black") => {
     if (value.trim().toLowerCase() === "currentcolor") value = current;
-    value = normalizeColor(value);
-    const c = parseColor(Object.hasOwn(namedColors, value) ? namedColors[value]! : value);
+    const c = parseColor(normalizeColor(value));
     return { r: c.r / 255, g: c.g / 255, b: c.b / 255, alpha: c.a / 255 };
   };
   const alphaStates = cosDict({});

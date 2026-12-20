@@ -1,10 +1,11 @@
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
+import type { Word97Header } from "./docx-word97-header.js";
 import {word97Picture} from "./word97-picture.js";
 
 /** MS-DOC Word97: Unicode body, one CLX piece, simple tables and scoped paragraph and character formatting. */
-export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240): Uint8Array {
+export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240, header?: Word97Header): Uint8Array {
   signal.throwIfAborted();
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
@@ -100,6 +101,19 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   // Word's main story must finish with a paragraph outside the final table.
   if (!paragraphs.length || paragraphs.at(-1)!.ending === "\x07")
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+  const bodyParagraphCount = paragraphs.length;
+  if (header) {
+    for (const block of header.blocks) {
+      signal.throwIfAborted();
+      paragraphs.push({block, ending: "\r", properties: []});
+    }
+    if (paragraphs.length === bodyParagraphCount)
+      paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+    // A header ends with an additional CR. Two further marks terminate the
+    // header subdocument and the whole document (the latter is outside ccpHdd).
+    for (let index = 0; index < 3; index++)
+      paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+  }
   const leftMargin = blocks[0]?.pageSize?.margins?.left;
   const leftTwips = leftMargin === undefined ? undefined : Math.round(leftMargin * 20);
   if (leftTwips !== undefined && (!Number.isSafeInteger(leftTwips) || leftTwips < 0 || leftTwips > 0xffff))
@@ -190,6 +204,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     paragraphEnds.push(position);
   }
   if (!text) text = "\r";
+  const bodyLength = (paragraphEnds[bodyParagraphCount - 1]! - start) / 2;
+  const headerLength = header ? text.length - bodyLength - 1 : 0;
   const end = start + text.length * 2;
   if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined, special: false});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
@@ -317,12 +333,18 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (rightTwips !== undefined) sectionProperties.push(0x22, 0xb0, rightTwips & 255, rightTwips >>> 8); // sprmSDxaRight.
   if (topTwips !== undefined) sectionProperties.push(0x23, 0x90, topTwips & 255, topTwips >>> 8); // sprmSDyaTop.
   if (bottomTwips !== undefined) sectionProperties.push(0x24, 0x90, bottomTwips & 255, bottomTwips >>> 8); // sprmSDyaBottom.
+  if (header) {
+    const headerTwips = Math.round(header.margin * 20);
+    if (!Number.isSafeInteger(headerTwips) || headerTwips < 0 || headerTwips > 0xffff)
+      throw new Error("DOC header margin exceeds the Word97 unsigned 16-bit twip range");
+    sectionProperties.push(0x17, 0xb0, headerTwips & 255, headerTwips >>> 8); // sprmSDyaHdrTop.
+  }
   const word = new Uint8Array(section + (sectionProperties.length ? 2 + sectionProperties.length : 0)), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
   fib.setUint16(10, 0x1204, true); fib.setUint16(12, 0xbf, true);
   fib.setUint32(24, start, true); fib.setUint32(28, end, true);
   fib.setUint16(32, 14, true); fib.setUint16(62, 22, true);
-  fib.setUint32(64, word.length, true); fib.setUint32(76, text.length, true); fib.setUint16(152, 93, true);
+  fib.setUint32(64, word.length, true); fib.setUint32(76, bodyLength, true); fib.setUint32(84, headerLength, true); fib.setUint16(152, 93, true);
   for (let i = 0; i < text.length; i++) { if (i % 4096 === 0) signal.throwIfAborted(); fib.setUint16(start + i * 2, text.charCodeAt(i), true); }
   for (const [index, page] of pages.entries()) {
     signal.throwIfAborted();
@@ -351,7 +373,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
+  const table = new Uint8Array(256 + (header ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -367,6 +389,14 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     pair(6, sections);
     fib.setUint16(section, sectionProperties.length, true); // SEPX byte count.
     word.set(sectionProperties, section + 2);
+  }
+  if (header) {
+    // Plcfhdd starts with six note-separator slots, then six slots per section:
+    // even header, odd/default header, even/odd footer, first header/footer.
+    const positions = new Uint8Array(56), view = new DataView(positions.buffer);
+    for (let index = 8; index <= 12; index++) view.setUint32(index * 4, headerLength - 1, true);
+    view.setUint32(52, headerLength + 1, true);
+    pair(11, positions);
   }
   for (const [index, page] of [[12, chp], [13, pap]]) {
     const formatting = index === 12 ? pages : paragraphPages, count = formatting.length;
@@ -391,7 +421,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       fields[(fieldRecords.length + 1) * 4 + index * 2] = field.marker;
       fields[(fieldRecords.length + 1) * 4 + index * 2 + 1] = field.flags;
     }
-    view.setUint32(fieldRecords.length * 4, text.length, true);
+    view.setUint32(fieldRecords.length * 4, bodyLength, true);
     pair(16, fields);
   }
   if (lists.size) {

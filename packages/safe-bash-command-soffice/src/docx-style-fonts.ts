@@ -100,13 +100,16 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   };
   const footnoteColor = inheritedProperty(footnoteStyle, "color"), endnoteColor = inheritedProperty(endnoteStyle, "color");
   const footnoteSize = inheritedProperty(footnoteStyle, "sz"), endnoteSize = inheritedProperty(endnoteStyle, "sz");
+  const footnoteLabelStrike = inheritedProperty(footnoteStyle, "strike"), endnoteLabelStrike = inheritedProperty(endnoteStyle, "strike");
   const noteLabelFonts = {
     footnote: {...(footnoteSize ? {size: docxRunSize(attribute(footnoteSize, "val") ?? "")} : {}), bold: inherit(footnoteStyle, "b", false), italic: inherit(footnoteStyle, "i", false),
       color: footnoteColor ? docxRunColor(attribute(footnoteColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(footnoteColor, name) !== undefined)) : undefined,
+      strike: footnoteLabelStrike ? enabled(footnoteLabelStrike) : false,
       underline: footnoteUnderline ? docxRunUnderline(attribute(footnoteUnderline, "val")) : 0,
       underlineColor: footnoteUnderline ? docxRunUnderlineColor(attribute(footnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(footnoteUnderline, name) !== undefined)) : undefined},
     endnote: {...(endnoteSize ? {size: docxRunSize(attribute(endnoteSize, "val") ?? "")} : {}), bold: inherit(endnoteStyle, "b", false), italic: inherit(endnoteStyle, "i", false),
       color: endnoteColor ? docxRunColor(attribute(endnoteColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(endnoteColor, name) !== undefined)) : undefined,
+      strike: endnoteLabelStrike ? enabled(endnoteLabelStrike) : false,
       underline: endnoteUnderline ? docxRunUnderline(attribute(endnoteUnderline, "val")) : 0,
       underlineColor: endnoteUnderline ? docxRunUnderlineColor(attribute(endnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(endnoteUnderline, name) !== undefined)) : undefined}
   };

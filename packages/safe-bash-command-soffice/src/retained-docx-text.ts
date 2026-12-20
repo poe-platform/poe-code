@@ -2293,8 +2293,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelRun = (await labelRuns.get(BigInt(note.position)))!;
           const labelComplexSpan = (await labelComplexStyles.get(key))!;
           const labelComplex = JSON.parse(new TextDecoder().decode(await storage.read(labelComplexSpan.position, labelComplexSpan.size)));
-          const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));
           const labelFont = noteRuns?.noteLabelFonts[kind].active ?? 0n;
+          const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean((customMark ? labelRun : labelFont) & (1n << 42n));
           const labelUnderline = noteRuns?.noteLabelFonts[kind].inheritedUnderline ?? 0n;
           const labelUnderlineKind = Number((labelUnderline >> 25n) & 31n);
           const labelUnderlineRgb = Number(labelUnderline & 33554431n);

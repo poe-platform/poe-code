@@ -61,8 +61,9 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
           return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
             && start.y === end.y && start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2;
         });
-        // Document defaults also apply to the body text and its note reference.
-        const expected = index >= marker && index < after ? target : surrounding && (name === "document defaults reset" || index >= before - 1);
+        // Document defaults also apply to body text and its reference, but
+        // generated note labels select strike from their dedicated style.
+        const expected = index >= marker && index < after ? target : surrounding && index !== before - 1 && (name === "document defaults reset" || index >= before);
         assert.equal(strokes.length, Number(expected), `strike coverage for ${index}: ${glyph.unicode}`);
       }
       if (target && !surrounding) {

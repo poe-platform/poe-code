@@ -1166,6 +1166,9 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-video_size") videoSize = value();
     else if (arg === "-pixel_format") pixelFormat = value();
     else if (arg === "-framerate") frameRate = value();
+    else if (arg === "-pattern_type") {
+      if (value() !== "sequence") throw new Error("-pattern_type requires sequence");
+    }
     else if (arg === "-start_number") {
       const initial = value();
       startNumber = Number(initial);

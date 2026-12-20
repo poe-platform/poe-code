@@ -1,0 +1,56 @@
+{
+  "name": "sequence/2",
+  "args": [
+    "-v",
+    "error",
+    "-f",
+    "image2",
+    "-pattern_type",
+    "sequence",
+    "-export_path_metadata",
+    "1",
+    "-show_entries",
+    "packet=pts,pts_time,size:packet_tags",
+    "-of",
+    "json",
+    "shot%03d.png"
+  ],
+  "files": {
+    "shot001.png": [
+      "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+      "1600000000000000000"
+    ],
+    "shot002.png": [
+      "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+      "1600000000200000000"
+    ]
+  },
+  "expected": {
+    "packets": [
+      {
+        "pts": 0,
+        "pts_time": "0.000000",
+        "size": "74",
+        "tags": {
+          "lavf.image2dec.source_path": "shot001.png",
+          "lavf.image2dec.source_basename": "shot001.png"
+        },
+        "side_data_list": [
+          {}
+        ]
+      },
+      {
+        "pts": 1,
+        "pts_time": "0.040000",
+        "size": "74",
+        "tags": {
+          "lavf.image2dec.source_path": "shot002.png",
+          "lavf.image2dec.source_basename": "shot002.png"
+        },
+        "side_data_list": [
+          {}
+        ]
+      }
+    ]
+  }
+}

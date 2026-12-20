@@ -82,7 +82,7 @@ it("replays one-shot nonmonotonic packets and checks cancellation after cached s
   try {
     const selected = await readPacketIntervals(packets,
       parseReadIntervals("1.5%+#1,1.5%+#1,2.5%+#1,2.5%+#1,0%+#1,0%+#1"),
-      context, new MediaBudgetTracker(), close => closes.push(close));
+      context, new MediaBudgetTracker(), close => closes.push(close), undefined);
     expect(selected.counts.get(0)).toBe(6);
     for (let replay = 0; replay < 2; replay++) {
       const times = [];

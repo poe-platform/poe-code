@@ -65,7 +65,7 @@ export function parseReadIntervals(value: string): ReadInterval[] {
 export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
-  selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
+  startTime: string | undefined, selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
   frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>, timeBase?: string, prefixPackets?: number
 ): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number>; frames: AsyncIterable<MediaProbeFrame>; frameCounts: Map<number, number> }> {
   const storage = new PagedStorage(context);
@@ -225,10 +225,13 @@ export async function readPacketIntervals(
   }
   async function* scan(finishInterval?: (selection: string) => Promise<void>): AsyncGenerator<MediaProbePacket> {
     for (const [, stream] of ordered) stream.head = pcm ? pcmHead(0) : await read(stream.first);
-    let current = primary?.[1].head ? Number(primary[1].head.packet.pts_time) : 0;
+    // FFprobe starts from container time; unread packets cannot establish it.
+    let current = startTime === undefined ? undefined : Number(startTime);
     for (const interval of intervals) {
+      if (interval.relativeStart && current === undefined)
+        throw new Error("Could not seek to relative position since current timestamp is not defined");
       if (interval.start !== undefined && primary) {
-        await seek(primary[1], interval.start + (interval.relativeStart ? current : 0));
+        await seek(primary[1], interval.start + (interval.relativeStart ? current! : 0));
         const target = primary[1].head ? Number(primary[1].head.packet.dts_time) : 0;
         for (const [, stream] of ordered) if (stream !== primary[1]) await seek(stream, target);
       }
@@ -251,10 +254,13 @@ export async function readPacketIntervals(
         const packet = next[1].head!.packet;
         next[1].head = pcm ? pcmHead(packet.pts! + Math.ceil(Number(packet.size) / pcm.blockAlign)) : await read(next[1].head!.next);
         if (!selected.has(next[0])) continue;
-        current = Number(packet.pts_time);
-        if (first && interval.relativeEnd && !interval.packets && end !== undefined) end += current;
-        first = false;
-        if (end !== undefined && (interval.packets ? count >= end : Math.round(current * 1e6) >= Math.round(end * 1e6))) break;
+        const timestamp = packet.pts_time ?? packet.dts_time;
+        if (timestamp !== undefined) current = Number(timestamp);
+        if (first && current !== undefined) {
+          if (interval.relativeEnd && !interval.packets && end !== undefined) end += current;
+          first = false;
+        }
+        if (end !== undefined && (interval.packets ? count >= end : current !== undefined && Math.round(current * 1e6) >= Math.round(end * 1e6))) break;
         count++;
         yield packet;
       }

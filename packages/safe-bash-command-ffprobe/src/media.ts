@@ -1536,7 +1536,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             (formatFields == null || formatFields.has("filename")) && !await validation.accepts(parsed.printFilename))
           throw new Error("Invalid UTF-8 sequence found in replacement filename");
         const mp4Records = !options.asts ? { packets: showPackets, frames: showFrames,
-          metadata: !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
+          metadata: !!readIntervals || !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
         let intervalTimeBase: string | undefined;
@@ -1698,7 +1698,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             ["wav", "ircam", "nistsphere"].includes(probeResult.format?.format_name ?? "") &&
             Array.isArray(streams) && streams.length === 1 && streams[0]!.codec_name?.startsWith("pcm_")
             ? interval.end : undefined;
-          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase, prefixPackets);
+          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, probeResult.format?.start_time, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase, prefixPackets);
           probeResult = { ...probeResult, packets: selection.packets, ...(showFrames ? { frames: selection.frames } : {}), streams: { async *[Symbol.asyncIterator]() {
             for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0),
               ...(showFrames ? { nb_read_frames: String(selection.frameCounts.get(stream.index) ?? 0) } : {}) };

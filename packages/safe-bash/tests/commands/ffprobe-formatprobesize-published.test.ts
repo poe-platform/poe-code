@@ -141,11 +141,10 @@ for (const mode of ["input", "operations", "work", "memory", "cancel"]) test(`fo
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }));
-  if (mode === "work" || mode === "cancel") await assert.rejects(pending, error => error === reason);
+  if (mode !== "operations") await assert.rejects(pending, error => error === reason);
   else {
     assert.equal((await pending).exitCode, 1, mode);
-    const diagnostic = mode === "input" ? "I/O error" : mode === "operations" ? "operation limit exceeded" : reason.message;
-    assert.ok(stderr.includes(diagnostic), stderr);
+    assert.ok(stderr.includes("operation limit exceeded"), stderr);
   }
   assert.equal(stdout, "", mode);
   assert.equal(reserved, 0, mode);

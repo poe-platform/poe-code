@@ -74,3 +74,30 @@ test("preserves the separate length parser's whitespace and units", async () => 
   const image = decodePng(result.stdout[0]!);
   expect([image.width, image.height]).toEqual([6, 4]);
 });
+
+// Recorded Debian librsvg 2.54.7: each length fails with exit 1 and no PNG.
+test.each(["-w", "-h", "--left", "--top"])("rejects nondecimal and internally spaced lengths for %s", async option => {
+  for (const value of ["0xc", "0b1100", "0o14", "12 px"]) {
+    const result = await run([option, value]);
+    expect(result).toEqual({ exitCode: 1, stdout: [], stderr: `rsvg-convert: Unsupported SVG length ${value}\n` });
+  }
+});
+
+test.each(["--width=0xc", "-h0b1100", "--left=0o14", "--top=12 px", "--page-width=12 px", "--page-height=0xc"])("preserves existing output for invalid length %s", async option => {
+  const fs = createMemoryFuseFileSystem();
+  const original = new TextEncoder().encode("original");
+  await writeFuseFile(fs, "/result.png", original);
+  const page = option.startsWith("--page-width") ? ["--page-height=8"]
+    : option.startsWith("--page-height") ? ["--page-width=12"] : [];
+  const result = await run([...page, option, "-o", "result.png"], fs);
+  expect(result).toMatchObject({ exitCode: 1, stdout: [] });
+  expect(result.stderr).toContain("Unsupported SVG length");
+  expect(await readFuseFile(fs, "/result.png")).toEqual(original);
+});
+
+test.each(["1.2e1px", "+12", "12", " 12px "])("renders valid decimal width %j", async value => {
+  const result = await run(["--width", value]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(result.stdout[0]!);
+  expect([image.width, image.height]).toEqual([12, 8]);
+});

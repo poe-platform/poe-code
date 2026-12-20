@@ -6801,14 +6801,14 @@ async function resizeStoredMagickReadMask(image: StoredRgbaImage, backend: { sto
         : point ? pointResizePixelSteps(mask, width, height, sample, 4, sampleOffset) : resizeMaskPixelSteps(mask, width, height), signal, { ...mask, width, height });
 }
 
-function* resizeMaskedMagickImageSteps(img: RgbaImage, width: number, height: number, kernel: ResizeKernel, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[]): Generator<void, RgbaImage, void> {
+function* resizeMaskedMagickImageSteps(img: RgbaImage, width: number, height: number, kernel: ResizeKernel, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[], sampleOffset?: { x: number; y: number }): Generator<void, RgbaImage, void> {
     if (img.region) {
         const writeMask = yield* applyMagickRasterSteps({ width: img.width, height: img.height, data: img.data,
             format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, regionMaskPixelSteps(img, img.region));
         img = { ...img, region: undefined, writeMask };
     }
     const factor = thumbnail ? Math.floor(Math.min(img.width / width, img.height / height)) : 0;
-    if (factor >= 5) img = yield* applyMagickResizeSteps(img, `${4 * width}x${4 * height}!`, "nearest", false, true);
+    if (factor >= 5) img = yield* applyMagickResizeSteps(img, `${4 * width}x${4 * height}!`, "nearest", false, true, false, undefined, sampleOffset);
     if (factor >= 3) img = yield* applyMagickResizeSteps(img, `${2 * width}x${2 * height}!`, "box", false, false, false, settings, undefined, true, undefined, channels);
     // ImageMagick includes the cost of column traversal when choosing pass order.
     const horizontalFirst = width / img.width > 1.15 * (height / img.height);
@@ -6843,11 +6843,11 @@ function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: Resize
     if (!point) img = { ...img, isPalette: false };
     if (img.readMask) img = { ...img, readMask: yield* resizeMagickReadMaskSteps(img, width, height, point, sample, scale, sampleOffset) };
     if ((img.writeMask || img.region || channels?.some(selected => !selected)) && !sample && !scale && !point) {
-        return yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels);
+        return yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels, sampleOffset);
     }
     // Native resize stores float quantum samples between passes in its chosen axis order.
     let resized: RgbaImage = !sample && !scale && !point
-        ? yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels)
+        ? yield* resizeMaskedMagickImageSteps(img, width, height, kernel, thumbnail, settings, channels, sampleOffset)
         : !preserveSamples && !settings && !img.data16 && !scale && (kernel === "linear")
         ? yield* resizeImageSteps(img, { ...options, kernel })
         : yield* applyMagickRasterSteps(img, point ? pointResizePixelSteps(img, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(img, width, height, thumbnail, scale, kernel, !!img.data16, settings, preserveSamples, writeMask), undefined, { ...img, width, height });
@@ -6881,14 +6881,14 @@ function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: Resize
     return virtualCanvas ? { ...resized, virtualCanvas } : resized;
 }
 
-async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: { storage: PagedStorage }, width: number, height: number, kernel: ResizeKernel, signal: AbortSignal, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
+async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: { storage: PagedStorage }, width: number, height: number, kernel: ResizeKernel, signal: AbortSignal, thumbnail: boolean, settings?: ResizeFilterSettings, channels?: readonly boolean[], sampleOffset?: { x: number; y: number }): Promise<StoredRgbaImage> {
     if (image.region) {
         const storedWriteMask = await transformStoredMagickRaster({ width: image.width, height: image.height, position: image.position,
             format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, backend, regionMaskPixelSteps(image, image.region), signal);
         image = { ...image, region: undefined, storedWriteMask };
     }
     const factor = thumbnail ? Math.floor(Math.min(image.width / width, image.height / height)) : 0;
-    if (factor >= 5) image = await resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${4 * width}x${4 * height}!`, "nearest"), signal, false, true);
+    if (factor >= 5) image = await resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${4 * width}x${4 * height}!`, "nearest"), signal, false, true, false, undefined, sampleOffset);
     if (factor >= 3) image = await resizeStoredMagickImage(image, backend, magickResizeOptions(image, `${2 * width}x${2 * height}!`, "box"), signal, false, false, false, settings, undefined, true, undefined, channels);
     // Match ResizeImage's column traversal penalty, including near-equal ratios.
     const horizontalFirst = width / image.width > 1.15 * (height / image.height);
@@ -6920,11 +6920,11 @@ async function resizeStoredMagickImage(image: StoredRgbaImage, backend: { storag
     if (!point) image = { ...image, isPalette: false };
     if (image.readMask) image = { ...image, readMask: await resizeStoredMagickReadMask(image, backend, width, height, signal, point, sample, scale, sampleOffset) };
     if ((image.storedWriteMask || image.region || channels?.some(selected => !selected)) && !sample && !scale && !point) {
-        return resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels);
+        return resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels, sampleOffset);
     }
     // Use the same bounded passes and intermediate HDRI storage as masked resize.
     let resized: StoredRgbaImage = !sample && !scale && !point
-        ? await resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels)
+        ? await resizeMaskedStoredMagickImage(image, backend, width, height, options.kernel, signal, thumbnail, settings, channels, sampleOffset)
         : !preserveSamples && !settings && !image.storedData16 && !scale && (options.kernel === "linear")
         ? await transformStoredImage(image, backend.storage, { kind: "resize", ...options, kernel: options.kernel }, signal)
         : await transformStoredMagickRaster(image, backend, point ? pointResizePixelSteps(image, width, height, sample, 4, sampleOffset, writeMask) : resizePixelSteps(image, width, height, thumbnail, scale, options.kernel, !!image.storedData16, settings, preserveSamples, writeMask, undefined, undefined, backend.storage.memoryBudget), signal, { ...image, width, height });

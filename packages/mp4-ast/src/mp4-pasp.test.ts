@@ -34,7 +34,8 @@ for (const reader of ['resident', 'source']) {
       const frame = { width: expected.width, height: expected.height, sample_aspect_ratio: expected.sample_aspect_ratio };
       assert.deepEqual(frames, Array.from({ length: 5 }, () => frame));
       assert.equal(budget.getStats().decodedFrames, 0);
-      assert.equal(budget.getStats().currentMemoryBytes, reader === 'resident' ? bytes.length : 0);
+      // The resident result retains the input and frame zero's unregistered SEI row.
+      assert.equal(budget.getStats().currentMemoryBytes, reader === 'resident' ? bytes.length + 64 : 0);
     });
   }
 }

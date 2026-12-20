@@ -53,7 +53,7 @@ interface WavHeaderRead {
 }
 
 /** Shared range requests preserve the byte parser's permissive chunk semantics. */
-export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seekable = true): Generator<{ offset: number; length: number }, WavHeader, WavHeaderRead> {
+export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seekable = true, readInfoValue?: (key: string) => boolean): Generator<{ offset: number; length: number }, WavHeader, WavHeaderRead> {
   if (byteLength < 12) throw new Error("Invalid WAV file: missing RIFF WAVE signature");
   const signature = yield { offset: 0, length: 12 };
   if (signature.end !== undefined) byteLength = signature.end;
@@ -236,20 +236,22 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           const id = decodeFourCC(read.bytes, 0);
           const length = new DataView(read.bytes.buffer, read.bytes.byteOffset, read.bytes.byteLength).getUint32(4, littleEndian);
           if (length > end - offset - 8) throw new Error("WAV INFO exceeds LIST bounds");
-          const decoder = new TextDecoder();
-          let value = "";
-          for (let pos = 0; pos < length; pos += 16384) {
-            const text = yield { offset: offset + 8 + pos, length: Math.min(16384, length - pos) };
-            value += decoder.decode(text.bytes, { stream: true });
-          }
-          value = (value + decoder.decode()).split("\0")[0]!;
           const key = id === "IPRT" ? "trackNumber" : wavInfoTags[id as keyof typeof wavInfoTags];
+          const name = key === "trackNumber" ? "track" : key ?? (id === "ITCH" ? "encoded_by" : id === "ILNG" ? "language" : id);
+          let value = "";
+          if (readInfoValue?.(name) !== false) {
+            const decoder = new TextDecoder();
+            for (let pos = 0; pos < length; pos += 16384) {
+              const text = yield { offset: offset + 8 + pos, length: Math.min(16384, length - pos) };
+              value += decoder.decode(text.bytes, { stream: true });
+            }
+            value = (value + decoder.decode()).split("\0")[0]!;
+          }
           const metadata = header.metadata ??= {};
           if (key) Object.assign(metadata, { [key]: value });
           else {
             const custom = metadata.custom ?? {};
             if (!metadata.custom) Object.assign(metadata, { custom });
-            const name = id === "ITCH" ? "encoded_by" : id === "ILNG" ? "language" : id;
             const folded = name.toLowerCase(), previous = infoKeys.get(folded);
             if (previous !== undefined && previous !== name) Reflect.deleteProperty(custom, previous);
             infoKeys.set(folded, name);
@@ -327,10 +329,10 @@ export function readWavHeader(bytes: Uint8Array, ignoreLength = false, seekable 
   return step.value;
 }
 
-export async function readWavSourceHeader(source: MediaProbeSource, signal?: AbortSignal, ignoreLength = false, seekable = true): Promise<WavHeader> {
+export async function readWavSourceHeader(source: MediaProbeSource, signal?: AbortSignal, ignoreLength = false, seekable = true, readInfoValue?: (key: string) => boolean): Promise<WavHeader> {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(source.size) || source.size < 0) throw new RangeError("Invalid WAV source size");
-  const scan = scanWavHeader(source.size, ignoreLength, seekable);
+  const scan = scanWavHeader(source.size, ignoreLength, seekable, readInfoValue);
   let step = scan.next();
   while (!step.done) {
     const { offset, length } = step.value;

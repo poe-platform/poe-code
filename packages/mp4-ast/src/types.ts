@@ -696,6 +696,8 @@ export type MediaProbeSourceRecords = Omit<MediaProbeResult, "format" | "streams
 
 export interface MediaSourceProbeOptions extends ParseMediaOptions {
   readonly signal?: AbortSignal;
+  /** Select WAV INFO values by probe tag name; skipped keys retain empty values. Defaults to reading all values. */
+  readonly readWavInfoValue?: ((key: string) => boolean) | undefined;
   readonly showPackets?: boolean;
   readonly showFrames?: boolean;
 }

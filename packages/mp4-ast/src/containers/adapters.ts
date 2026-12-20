@@ -1508,7 +1508,7 @@ type WavMetadataOnlyOptions = MediaSourceProbeOptions & { showPackets?: false; s
 export function probeWavSource(source: MediaProbeSource, options?: WavMetadataOnlyOptions): Promise<MediaProbeResult>;
 export function probeWavSource(source: MediaProbeSource, options: MediaSourceProbeOptions): Promise<MediaProbeRecords>;
 export async function probeWavSource(source: MediaProbeSource, options: MediaSourceProbeOptions = {}): Promise<MediaProbeRecords> {
-  return wavRecords(await readWavSourceHeader(source, options.signal, options.ignoreLength, options.seekable), options);
+  return wavRecords(await readWavSourceHeader(source, options.signal, options.ignoreLength, options.seekable, options.readWavInfoValue), options);
 }
 
 /** Consumes sequential borrowed chunks through EOF without retaining sample payloads. */

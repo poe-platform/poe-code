@@ -9,6 +9,7 @@ const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", properties: string, definitions = "", paragraph = "", text = "MARKER", width = 12240) {
+  if (!definitions.includes("<w:docDefaults>")) definitions = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' + definitions;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
@@ -40,7 +41,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     ["paragraph reset", style("Note", "<w:i/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:i w:val="0"/>', true, false],
     ["character reset", style("Target", "<w:i/>"), "", '<w:rStyle w:val="Target"/><w:i w:val="false"/>', false, false],
     ["nearest style italic", style("Base", "<w:i/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="off"/>', true, false]
+    ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="off"/>', true, false]
   ] as const) it(`${kind} retains ${name} and adjacent faces (${mode})`, async () => {
     const pdf = await convert(fixture(kind, properties, definitions, paragraph), mode);
     assert.equal(pdf.pageCount, 1);
@@ -50,7 +51,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     assert.ok(first > 0, text);
     assert.deepEqual(glyphs.slice(first - 1).map(glyph => [glyph.unicode, glyph.fontName]),
       [[kind === "footnote" ? "1" : "i", false], ["Before", surrounding], ["MARKER", target], ["After", surrounding]].flatMap(([word, italic]) =>
-        Array.from(word as string, char => [char, italic ? "Helvetica-Oblique" : "Helvetica"])));
+        Array.from(word as string, char => [char, italic ? "LiberationSans-Italic" : "LiberationSans"])));
     assert.equal(new Set(glyphs.slice(first).map(glyph => glyph.baselineY)).size, 1);
     assert.ok(glyphs[0]!.baselineY > glyphs[first]!.baselineY);
     if (kind === "footnote") assert.ok(glyphs[first]!.baselineY < 80 && glyphs[first]!.baselineY > 72);
@@ -59,7 +60,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     const geometry = [];
     for (const inherited of [false, true]) {
       const properties = inherited ? '<w:rStyle w:val="Italic"/>' : '<w:i/>';
-      const definitions = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr></w:rPrDefault></w:docDefaults>' + style("Italic", "<w:i/>");
+      const definitions = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' + style("Italic", "<w:i/>");
       const pdf = await convert(fixture(kind, properties, definitions, "", "MMM MMM MMM MMM MMM MMM MMM ", 4800), mode);
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const first = glyphs.findIndex(glyph => glyph.unicode === "M");

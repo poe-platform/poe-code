@@ -2895,13 +2895,18 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           audio[index] = { ...input, sampleRate: a.sampleRate,
             channelData: await resampleAudio(input.channelData, length, input.sampleRate, a.sampleRate, budget, signal) };
         }
-        // amerge negotiates the first connected input's format before interleaving.
-        const format = pcmSampleFormat(first.codecDescriptions[0]?.codecName) ?? "flt";
+        // amerge negotiates the first connected input's filtered, packed format.
+        const inputFormats = sources.map(({ track }) => {
+          const format = audioGraphFormats.get(track)
+            ?? pcmSampleFormat(track.codecDescriptions[0]?.codecName) ?? "flt";
+          return format.endsWith("p") ? format.slice(0, -1) : format;
+        });
+        const format = inputFormats[0]!;
         for (let index = 0; index < audio.length; index++) {
           const input = audio[index]!;
           const source = sources[index]!.track;
           const sourceFormat = source.decodedAudio!.sampleRate !== input.sampleRate ? "flt"
-            : pcmSampleFormat(source.codecDescriptions[0]?.codecName) ?? "flt";
+            : inputFormats[index]!;
           if (sourceFormat !== format) {
             audio[index] = { ...input, channelData: [...await convertAudioSampleFormat(
               input.channelData, sourceFormat, format, budget, signal)] };

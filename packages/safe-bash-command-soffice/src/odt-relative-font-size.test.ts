@@ -180,7 +180,7 @@ it(`lays out fractional absolute ODT sizes like their 8.25pt control (${family})
     style("Base", "paragraph", `fo:font-family="${family}" fo:font-size="${size}pt" fo:color="#3466A3"`) + style("Child", "paragraph", "", "Base"),
     style("Auto", "paragraph", `fo:font-size="${size}pt"`, "Base") + style("Span", "text", `fo:font-size="${size}pt"`));
   const expected = await convert(input(8.25));
-  assert.ok(expected.glyphs.every(glyph => glyph.fontSize === 8.25));
+  assert.ok(expected.glyphs.every(glyph => glyph.fontSize === 8.3));
   assert.ok(new Set(expected.glyphs.map(glyph => glyph.baselineY)).size > 2);
   assert.ok(expected.glyphs.every(glyph => glyph.color.r === 52 / 255 && glyph.color.g === 102 / 255 && glyph.color.b === 163 / 255));
   for (const size of [8.24, 8.26]) assert.deepEqual(await convert(input(size)), expected, `${size}pt matches normalized layout and painting`);

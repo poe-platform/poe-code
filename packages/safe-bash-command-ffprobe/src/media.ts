@@ -583,7 +583,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
           if (allowedNested === null) {
             out[k] = v;
           } else if (allowedNested.size > 0) {
-            out[k] = Object.fromEntries(Object.entries(v).filter(([key]) => allowedNested.has(key)));
+            out[k] = Object.fromEntries(Object.entries(v).filter(([key]) => allowedNested.has(k === "tags" ? key.toLowerCase() : key)));
           }
         } else if (sectionName === "packet" || allowed === null || allowed?.has(k)) {
           out[k] = v;
@@ -1539,9 +1539,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const concatProtocol = inputTarget.startsWith("concat:") || inputTarget.startsWith("concatf:");
         let replay: AsyncIterable<Uint8Array> | undefined;
         const formatTags = entryFilter.get("format_tags");
-        const selectedWavTags = formatTags && new Set([...formatTags].map(key => key.toLowerCase()));
         const readWavInfoValue = showFormat ? undefined : (key: string) => formatTags !== undefined
-          ? formatTags === null || selectedWavTags!.has(key.toLowerCase())
+          ? formatTags === null || formatTags.has(key.toLowerCase())
           : formatFields === null || !!formatFields?.has("tags");
         const retainedProbe = !probeResult && !inlineInput && !concatProtocol && retainedPlugins.length && !isStdin(inputTarget)
           ? await probeRetainedMetadata(context, retainedPlugins, inputTarget, inputTarget, budget, { readWavInfoValue, oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize, ...(mp4Records ? { mp4Records } : {}) }, automaticAudio ? (audio, size, tags) => { audioInput = { audio, size, args }; storedTags = tags; } : undefined, retain, !explicitPlugin)

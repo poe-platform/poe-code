@@ -120,7 +120,7 @@ export function parseEntryFilter(showEntries: string | readonly string[] | undef
     if (fields === null) entries.set(section, null);
     else {
       const selected = entries.get(section) ?? new Set<string>();
-      for (const field of fields) selected.add(field);
+      for (const field of fields) selected.add(section.endsWith("_tags") ? field.toLowerCase() : field);
       entries.set(section, selected);
     }
     if (fields === null) for (const child of children[section] ?? []) select(child, null);

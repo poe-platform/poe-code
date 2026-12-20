@@ -28,6 +28,9 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       }
       value = value.trim();
       if (!ordinary) return;
+      // Leading-letter labels are nonvalues even when later text contains digits.
+      const initial = value.charAt(0);
+      if (initial >= "A" && initial <= "Z" || initial >= "a" && initial <= "z") continue;
       const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
       const parsed = Number(digits);
       if (digits && [...digits].every(char => "0123456789+-.".includes(char)) && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);

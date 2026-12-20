@@ -4132,6 +4132,18 @@ async function applyVideoFilterChain(
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
       }
+      // FFmpeg n7.0.2 StereoCode values; numeric modes use the same conversion path.
+      const modes = ["arcg", "arch", "arcc", "arcd", "agmg", "agmh", "agmc", "agmd",
+        "aybg", "aybh", "aybc", "aybd", "arbg", "argg", "ml", "mr", "irl", "irr",
+        "sbsl", "sbsr", "sbs2l", "sbs2r", "abl", "abr", "ab2l", "ab2r", "al", "ar",
+        "chl", "chr", "icl", "icr", "hdmi"];
+      for (const [key, value] of Object.entries(options)) {
+        if (value && Number.isInteger(Number(value))) {
+          const mode = modes[Number(value)];
+          if (!mode) throw new Error(`stereo3d: ${key} mode is out of range`);
+          options[key] = mode;
+        }
+      }
       const aliases: Record<string, string> = { tbl: "abl", tbr: "abr", tb2l: "ab2l", tb2r: "ab2r" };
       for (const [key, value] of Object.entries(options)) options[key] = aliases[value] ?? value;
       if (options.in === options.out && ["sbsl", "sbsr", "sbs2l", "sbs2r", "abl", "abr",

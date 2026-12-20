@@ -43,6 +43,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=sbsl:out=sbsl` forwards every frame unchanged when input and output layouts match, including an odd final alternating-eye frame. The `tbl`, `tbr`, `tb2l`, and `tb2r` aliases match `abl`, `abr`, `ab2l`, and `ab2r`. Native samples, frame dimensions, and timing are preserved.
 
+Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches `in=sbsl:out=ml`; use `out=15` for the right eye. Numeric and named modes can be mixed.
+
 `stereo3d=in=al:out=ml` selects the left eye from pairs of alternating full frames; `in=ar` reverses the input eye order and `out=mr` selects the right eye. Output keeps the full image and original RGB24/GBRP samples at half the input frame rate.
 
 `stereo3d=in=al:out=sbsl` packs adjacent alternating-eye frames side by side; `out=sbsr` puts the right eye first. Use `out=abl` or `out=abr` for above/below packing, or `in=ar` for right-first input. RGB24/GBRP samples and sample aspect ratio are preserved, and output runs at half the input frame rate. An unpaired final frame is dropped.

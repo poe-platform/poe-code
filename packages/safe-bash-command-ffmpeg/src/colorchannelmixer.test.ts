@@ -133,3 +133,38 @@ for (const [format, input, permutation, rounding, negative, alpha, quarter, clip
     assert.equal(result.stdout.toString("hex"), Buffer.from(clipping, "hex").swap16().toString("hex"));
   });
 }
+
+// Four 2x2 RGBA frames at 4 fps; exact bytes qualified with FFmpeg WASM 5.1.4.
+const timedSource = "013f83000141840101438581014586ff053f85000541860105438781054588ff093f8700094188010943898109458aff0d3f89000d418a010d438b810d458cff";
+const swapped = "013f83000141840101438581014586ff853f05008641050187430581884505ff873f090088410901894309818a4509ff893f0d008a410d018b430d818c450dff";
+const swapCommands = "0.25 colorchannelmixer rr 0;0.25 colorchannelmixer rb 1;0.25 colorchannelmixer br 1;0.25 colorchannelmixer bb 0";
+
+for (const [commands, filters, expected] of [
+  ["0.25 colorchannelmixer rr 1", "colorchannelmixer", timedSource],
+  [swapCommands, "colorchannelmixer", swapped],
+  [`${swapCommands};0.75 colorchannelmixer rr 1;0.75 colorchannelmixer rb 0;0.75 colorchannelmixer br 0;0.75 colorchannelmixer bb 1`,
+    "colorchannelmixer", swapped.slice(0, 96) + timedSource.slice(96)],
+  ["0.5 colorchannelmixer@mix rr 0;0.5 colorchannelmixer@mix rg 1;0.5 colorchannelmixer@mix gg 0;0.5 colorchannelmixer@mix gb 1;0.5 colorchannelmixer@mix bb 0;0.5 colorchannelmixer@mix br 1",
+    "colorchannelmixer@other,colorchannelmixer@mix",
+    timedSource.slice(0, 64) + "3f8709004188090143890981458a09ff3f890d00418a0d01438b0d81458c0dff"],
+  ["0.25 colorchannelmixer rr 0.5", "colorchannelmixer",
+    "013f83000141840101438581014586ff023f85000241860102438781024588ff043f8700044188010443898104458aff063f890006418a0106438b8106458cff"],
+  ["0.25 colorchannelmixer@missing rr 0", "colorchannelmixer@mix", timedSource],
+  ["0.25 colorchannelmixer rr 0.5;0.5 colorchannelmixer rr invalid;0.5 colorchannelmixer rr 3;0.5 colorchannelmixer rr NaN;0.75 colorchannelmixer rr default",
+    "colorchannelmixer", timedSource.slice(0, 32) + "023f85000241860102438781024588ff043f8700044188010443898104458aff" + timedSource.slice(96)],
+  [swapCommands, "colorchannelmixer@first,colorchannelmixer@second", swapped]
+] as const) {
+  it(`applies timed coefficients at the triggering frame: ${commands}`, async () => {
+    const result = await render(`sendcmd=c='${commands}',${filters}`, timedSource);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.toString("hex"), expected);
+  });
+}
+
+it("updates native 16-bit coefficients without discarding low sample bits", async () => {
+  const input = "01000300050007000101e503cb07b10bffff0180034001c005000100fdff0000";
+  const halfRed = "00000300050007008000e503cb07b10b00800180034001c002000100fdff0000";
+  const result = await render("sendcmd=c='0.25 colorchannelmixer rr 0.5',colorchannelmixer", input.repeat(2), "pipe:1", "rgba64le");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.toString("hex"), input + halfRed);
+});

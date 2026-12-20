@@ -3181,13 +3181,14 @@ async function applyVideoFilterChain(
             !(filter === "negate" && action === "components" || filter === "tmix" ||
               filter === "tblend" && action === "all_mode" ||
               filter === "deband" && ["1thr", "2thr", "3thr", "4thr"].includes(action) ||
+              filter === "colorchannelmixer" && ["rr", "rg", "rb", "ra", "gr", "gg", "gb", "ga", "br", "bg", "bb", "ba", "ar", "ag", "ab", "aa"].includes(action) ||
               filter === "median" && action === "percentile" ||
               filter === "lagfun" && ["decay", "planes"].includes(action) ||
               filter === "drawbox" && ["x", "y", "c", "color"].includes(action) ||
               filter === "overlay" && ["x", "y"].includes(action) ||
               (filter === "hflip" || filter === "vflip" || filter === "framestep") && action === "enable" ||
               filter === "crop" && ["w", "out_w", "h", "out_h", "x", "y"].includes(action))) {
-          throw new Error("sendcmd: expected TIME hflip[@NAME]|vflip[@NAME]|framestep[@NAME] enable EXPR or TIME negate[@NAME] components FLAGS or TIME tmix[@NAME] COMMAND VALUE or TIME tblend[@NAME] all_mode MODE or TIME crop[@NAME] w|out_w|h|out_h|x|y EXPR or TIME drawbox[@NAME] x|y|c|color VALUE or TIME deband[@NAME] 1thr|2thr|3thr|4thr VALUE or TIME median[@NAME] percentile VALUE or TIME lagfun[@NAME] decay|planes VALUE or TIME overlay[@NAME] x|y EXPR");
+          throw new Error("sendcmd: expected TIME hflip[@NAME]|vflip[@NAME]|framestep[@NAME] enable EXPR or TIME negate[@NAME] components FLAGS or TIME tmix[@NAME] COMMAND VALUE or TIME tblend[@NAME] all_mode MODE or TIME crop[@NAME] w|out_w|h|out_h|x|y EXPR or TIME drawbox[@NAME] x|y|c|color VALUE or TIME deband[@NAME] 1thr|2thr|3thr|4thr VALUE or TIME median[@NAME] percentile VALUE or TIME lagfun[@NAME] decay|planes VALUE or TIME overlay[@NAME] x|y EXPR or TIME colorchannelmixer[@NAME] COEFFICIENT VALUE");
         }
         budget.allocateMemory(64);
         scheduled.push({ time, target, action, expression });
@@ -5774,19 +5775,27 @@ async function applyVideoFilterChain(
     } else if (name === "colorchannelmixer") {
       const keys = ["rr", "rg", "rb", "ra", "gr", "gg", "gb", "ga", "br", "bg", "bb", "ba", "ar", "ag", "ab", "aa"];
       const coefficients: number[] = keys.map((_, index) => index % 5 === 0 ? 1 : 0);
+      const setCoefficient = (channel: number, expression: string) => {
+        const value = parseFilterExpression(expression, "colorchannelmixer", {
+          default: channel % 5 === 0 ? 1 : 0, min: -2, max: 2
+        });
+        if (!Number.isFinite(value) || value < -2 || value > 2) {
+          throw new RangeError(`colorchannelmixer: ${keys[channel]} must be between -2 and 2`);
+        }
+        coefficients[channel] = value;
+      };
       for (const [index, option] of (argStr ? positional : []).entries()) {
         const separator = option.indexOf("=");
         const key = separator < 0 ? keys[index] : option.slice(0, separator).trim();
         const channel = key === undefined ? -1 : keys.indexOf(key);
         if (channel < 0) throw new Error(`colorchannelmixer: unsupported option ${key ?? option}`);
-        const value = parseFilterExpression(separator < 0 ? option : option.slice(separator + 1), "colorchannelmixer", {
-          default: channel % 5 === 0 ? 1 : 0, min: -2, max: 2
-        });
-        if (!Number.isFinite(value) || value < -2 || value > 2) {
-          throw new RangeError(`colorchannelmixer: ${key} must be between -2 and 2`);
-        }
-        coefficients[channel] = value;
+        setCoefficient(channel, separator < 0 ? option : option.slice(separator + 1));
       }
+      const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
+      const commands = videoCommands.filter(command => command.target === name || command.target === instance);
+      videoCommands = videoCommands.filter(command => command.target !== name && command.target !== instance);
+      commands.sort((a, b) => a.time - b.time);
+      let nextCommand = 0;
       const hasAlpha = ["rgba", "bgra", "gbrap", "rgba64be", "rgba64le", "gbrapf32le",
         "ya8", "yuva420p", "yuva444p", "pal8"].includes(pixelFormat ?? "rgba");
       budget.allocateMemory(16 * 256 * Int16Array.BYTES_PER_ELEMENT);
@@ -5798,6 +5807,17 @@ async function applyVideoFilterChain(
         }
       }
       current = await mapWork(current, async frame => {
+        while (nextCommand < commands.length && commands[nextCommand]!.time <= frame.ptsSeconds) {
+          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          const command = commands[nextCommand++]!;
+          const channel = keys.indexOf(command.action);
+          try {
+            setCoefficient(channel, command.expression);
+          } catch { continue; } // Rejected commands preserve the active coefficient.
+          for (let value = 0; value < 256; value++) {
+            contributions[channel * 256 + value] = roundToEven(coefficients[channel]! * value);
+          }
+        }
         const source = frame.native;
         if (source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
             [34, 35, 104, 105].includes(source.format)) {

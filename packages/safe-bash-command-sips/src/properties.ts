@@ -244,6 +244,7 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
       const bytes = encoder.encode(text); if (bytes.length > limit) throw new Error("sips metadata byte limit exceeded");
       const length = 3 + bytes.length + Math.ceil(bytes.length / 255);
       if (length > limit) throw new Error("sips metadata byte limit exceeded");
+      changes.push({ start: 3, end: 6, bytes: encoder.encode("89a") });
       const comment = new Uint8Array(length); comment.set([33, 254]); let offset = 2;
       for (let start = 0; start < bytes.length; start += 255) { const length = Math.min(255, bytes.length - start); comment[offset++] = length; comment.set(bytes.subarray(start, start + length), offset); offset += length; }
       changes.push({ start: 13 + (header[10]! & 128 ? 3 * 2 ** ((header[10]! & 7) + 1) : 0), end: 13 + (header[10]! & 128 ? 3 * 2 ** ((header[10]! & 7) + 1) : 0), bytes: comment });

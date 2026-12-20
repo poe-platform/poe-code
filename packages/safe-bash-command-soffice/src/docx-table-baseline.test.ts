@@ -52,7 +52,7 @@ it(`preserves zero-margin cell geometry when paragraph baselines follow font asc
 
 for (const route of ["command", "sync"] as const)
 for (const rule of ["exact", "atLeast"]) it(`preserves cell padding, alignment and multiline layout with ${rule} row height (${route})`, async () => {
-  const row = `<w:tr><w:trPr><w:trHeight w:val="${rule === "exact" ? 1200 : 200}" w:hRule="${rule}"/></w:trPr>${["top", "center", "bottom"].map(alignment => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcMar><w:top w:w="80"/><w:bottom w:w="120"/></w:tcMar><w:vAlign w:val="${alignment}"/></w:tcPr><w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`;
+  const row = `<w:tr><w:trPr><w:trHeight w:val="${rule === "exact" ? 1200 : 200}" w:hRule="${rule}"/></w:trPr>${["top", "center", "bottom"].map(alignment => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcMar><w:top w:w="80"/><w:bottom w:w="120"/></w:tcMar><w:vAlign w:val="${alignment}"/></w:tcPr><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`;
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${row.repeat(12)}</w:tbl><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`)});
   const pages = await convert(input, route);
   assert.equal(pages.length, rule === "exact" ? 2 : 1);

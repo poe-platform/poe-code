@@ -111,6 +111,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       if (emphasize === "none") result.emphasis = 0;
       else if (emphasize === "dot above") result.emphasis = 1;
       else if (emphasize === "circle above") result.emphasis = 2;
+      else if (emphasize === "accent above") result.emphasis = 3;
       else if (emphasize === "dot below") result.emphasis = 4;
       else if (emphasize === "circle below") result.emphasis = 6;
       else if (emphasize === "disc above") result.emphasis = 7;

@@ -132,7 +132,7 @@ export async function collectInputs(
         await yieldTurn(context.signal);
         const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
         const next = {
-          input: joinPath(current.input, name),
+          input: joinPath(pathOf(context, current.input), name),
           output: joinPath(current.output, name)
         };
         if (entry.type === "directory") {

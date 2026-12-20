@@ -2268,11 +2268,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const paintX = x + textOriginOffset;
           const left = frameTransform ? frameTransform[0]! * paintX + frameTransform[2]! * y + frameTransform[4]! : paintX;
           const top = frameTransform ? frameTransform[1]! * paintX + frameTransform[3]! * y + frameTransform[5]! : y;
-          // Writer exports GetCharRect: one twip wide, with the natural line
-          // height. Use the layout cursor, independent of PDF glyph origins.
+          // GetCharRect/CalcAscentAndHeight includes proportional leading in
+          // both the real line height and ascent, except on the first line.
+          // Keep the twip cursor independent of PDF glyph origins.
           if (text.writerPageGeometry && bodyFit) {
+            const cursorLeading = firstLine ? 0 : leading;
             const anchor = Math.round((x + layoutLoss + commentLayoutLoss) * 20) / 20, lineTop = Math.round((y + ascent) * 20) / 20;
-            await pdf.comment(comment.value, [anchor, Math.round((lineTop - lineNatural) * 20) / 20, anchor + 0.05, lineTop]);
+            await pdf.comment(comment.value, [anchor, Math.round((lineTop - lineNatural) * 20) / 20, anchor + 0.05, Math.round((lineTop + cursorLeading) * 20) / 20]);
           } else await pdf.comment(comment.value, [left, top + ascent - 16, left + 16, top + ascent]);
           comment = await comments!.next();
         }

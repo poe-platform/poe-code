@@ -2611,11 +2611,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const comment = comments[commentIndex++]!;
             commentOffset = comment.offset;
             if (!exportNotes) continue;
+            // GetCharRect/CalcAscentAndHeight adds proportional leading to
+            // both cursor height and ascent after the first paragraph line.
+            const cursorLeading = lineIndex === 0 ? 0 : leading;
             const top = (writerPageGeometry && bodyFit ? Math.round((y + ascent) * 20) / 20 : y + ascent) + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
-            // GetCharRect uses the twip layout cursor and natural line box;
-            // glyph origins and following-text portion rounding stay separate.
             const left = writerPageGeometry && bodyFit ? Math.round((x + layoutLoss + commentLayoutLoss) * 20) / 20 : x + textOriginOffset;
-            const rect = writerPageGeometry && bodyFit ? [left, top - natural, left + 0.05, top] : [left, top - 16, left + 16, top];
+            const rect = writerPageGeometry && bodyFit ? [left, top - natural, left + 0.05, top + cursorLeading] : [left, top - 16, left + 16, top];
             const annotation = cosDict({Type: cosName("Annot"), Subtype: cosName("Text"), Name: cosName("Comment"),
               Rect: cosArray(rect.map(value => cosNumber(value)))});
             for (const [key, value] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {

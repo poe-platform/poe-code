@@ -1,0 +1,258 @@
+[
+  {
+    "file": "4x2-3frames-constant.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "24"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "24"
+        },
+        {
+          "pts": 500,
+          "pts_time": "0.500000",
+          "dts": 500,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "24"
+        }
+      ],
+      "format": {
+        "duration": "0.750000"
+      }
+    }
+  },
+  {
+    "file": "4x2-3frames-variable.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "size": "24"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "size": "24"
+        },
+        {
+          "pts": 1000,
+          "pts_time": "1.000000",
+          "dts": 1000,
+          "size": "24"
+        }
+      ],
+      "format": {
+        "duration": "1.000000"
+      }
+    }
+  },
+  {
+    "file": "32x24-3frames-constant.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 500,
+          "pts_time": "0.500000",
+          "dts": 500,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        }
+      ],
+      "format": {
+        "duration": "0.750000"
+      }
+    }
+  },
+  {
+    "file": "32x24-3frames-variable.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "size": "2304"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "size": "2304"
+        },
+        {
+          "pts": 1000,
+          "pts_time": "1.000000",
+          "dts": 1000,
+          "size": "2304"
+        }
+      ],
+      "format": {
+        "duration": "1.000000"
+      }
+    }
+  },
+  {
+    "file": "32x24-8frames-constant.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 500,
+          "pts_time": "0.500000",
+          "dts": 500,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 750,
+          "pts_time": "0.750000",
+          "dts": 750,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 1000,
+          "pts_time": "1.000000",
+          "dts": 1000,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 1250,
+          "pts_time": "1.250000",
+          "dts": 1250,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 1500,
+          "pts_time": "1.500000",
+          "dts": 1500,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        },
+        {
+          "pts": 1750,
+          "pts_time": "1.750000",
+          "dts": 1750,
+          "duration": 250,
+          "duration_time": "0.250000",
+          "size": "2304"
+        }
+      ],
+      "format": {
+        "duration": "2.000000"
+      }
+    }
+  },
+  {
+    "file": "32x24-8frames-variable.mkv",
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "size": "2304"
+        },
+        {
+          "pts": 250,
+          "pts_time": "0.250000",
+          "dts": 250,
+          "size": "2304"
+        },
+        {
+          "pts": 1000,
+          "pts_time": "1.000000",
+          "dts": 1000,
+          "size": "2304"
+        },
+        {
+          "pts": 2250,
+          "pts_time": "2.250000",
+          "dts": 2250,
+          "size": "2304"
+        },
+        {
+          "pts": 4000,
+          "pts_time": "4.000000",
+          "dts": 4000,
+          "size": "2304"
+        },
+        {
+          "pts": 6250,
+          "pts_time": "6.250000",
+          "dts": 6250,
+          "size": "2304"
+        },
+        {
+          "pts": 9000,
+          "pts_time": "9.000000",
+          "dts": 9000,
+          "size": "2304"
+        },
+        {
+          "pts": 12250,
+          "pts_time": "12.250000",
+          "dts": 12250,
+          "size": "2304"
+        }
+      ],
+      "format": {
+        "duration": "12.250000"
+      }
+    }
+  }
+]

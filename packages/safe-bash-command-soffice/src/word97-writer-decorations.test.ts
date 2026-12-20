@@ -11,12 +11,12 @@ import {writeWord97} from "./word97-writer.js";
 const signal = new AbortController().signal;
 const context = {signal, limits: defaultSsconvertLimits, environment: {env: {}, locale: "C", timezone: "UTC"}, own() {}};
 const encode = (text: string) => new TextEncoder().encode(text);
-function input(decoration?: "underline" | "strike") {
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><w:r><w:rPr>${decoration === "underline" ? "<w:u w:val=\"single\"/>" : decoration === "strike" ? "<w:strike/>" : ""}</w:rPr><w:t>Target</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:strike w:val="false"/></w:rPr><w:t xml:space="preserve"> After</w:t></w:r></w:p></w:body></w:document>`)});
+function input(decoration?: "underline" | "strike" | "color") {
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><w:r><w:rPr>${decoration === "underline" ? "<w:u w:val=\"single\"/>" : decoration === "strike" ? "<w:strike/>" : decoration === "color" ? '<w:color w:val="C00000"/>' : ""}</w:rPr><w:t>Target</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:strike w:val="false"/></w:rPr><w:t xml:space="preserve"> After</w:t></w:r></w:p></w:body></w:document>`)});
 }
 
 function characterStyle(bytes: Uint8Array) {
-  const style = {bold: false, italic: false, strike: false, underline: false};
+  const style: {bold: boolean; italic: boolean; strike: boolean; underline: boolean; color?: string} = {bold: false, italic: false, strike: false, underline: false};
   for (let at = 0; at < bytes.length;) {
     const code = bytes[at]! | bytes[at + 1]! << 8;
     const size = [1, 1, 2, 4, 2, 2, 0, 3][code >>> 13]!;
@@ -25,6 +25,7 @@ function characterStyle(bytes: Uint8Array) {
     if (code === 0x0836) style.italic = bytes[at + 2] === 1;
     if (code === 0x0837) style.strike = bytes[at + 2] === 1;
     if (code === 0x2a3e) style.underline = bytes[at + 2] === 1;
+    if (code === 0x6870) style.color = Buffer.from(bytes.subarray(at + 2, at + 5)).toString("hex").toUpperCase();
     at += 2 + size;
   }
   return style;
@@ -100,7 +101,7 @@ it("covers multiple formatting pages without losing alternating runs", () => {
   for (const [index, run] of runs.entries()) assert.deepEqual(run, {bold: false, italic: false, text: index === styles.length - 1 ? "x\r" : "x", strike: false, underline: index % 2 === 0});
 });
 
-for (const decoration of ["underline", "strike"] as const) for (const route of ["sync", "async", "file", "command"] as const) it(`preserves ${decoration} through DOCX to DOC (${route})`, async () => {
+for (const decoration of ["underline", "strike", "color"] as const) for (const route of ["sync", "async", "file", "command"] as const) it(`preserves ${decoration} through DOCX to DOC (${route})`, async () => {
   const source = input(decoration), original = source.slice(), args = ["--headless", "--convert-to", "doc", "/input.docx"];
   let output: Uint8Array;
   if (route === "sync" || route === "async") {
@@ -120,12 +121,12 @@ for (const decoration of ["underline", "strike"] as const) for (const route of [
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     } finally {await fs.destroy();}
   }
-  assert.deepEqual(characters(output), decoration === "strike" ? strikeExpected : expected);
-  assert.deepEqual(output, writeWord97([{kind: "paragraph", text: "Before Target After", styles: [{start: 7, end: 13, bold: false, italic: false, underline: decoration === "underline" ? 1 : 0, strike: decoration === "strike"}]}], signal));
+  assert.deepEqual(characters(output), decoration === "color" ? colorExpected : decoration === "strike" ? strikeExpected : expected);
+  assert.deepEqual(output, writeWord97([{kind: "paragraph", text: "Before Target After", styles: [{start: 7, end: 13, bold: false, italic: false, underline: decoration === "underline" ? 1 : 0, strike: decoration === "strike", color: decoration === "color" ? "C00000" : undefined}]}], signal));
 });
 
 for (const mode of ["budget", "cancel"] as const) it(`keeps the destination intact on ${mode}`, async () => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), source = input("strike"), keep = encode("KEEP");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), source = input("color"), keep = encode("KEEP");
   try {
     await writeFuseFile(fs, "/input.docx", source); await writeFuseFile(fs, "/input.doc", keep);
     if (mode === "cancel") controller.abort();
@@ -172,5 +173,41 @@ it("resets strike after normalized line breaks and between paragraphs", () => {
     {bold: false, italic: false, text: "\v後\r", strike: false, underline: false},
     {bold: false, italic: false, text: "終", strike: true, underline: false},
     {bold: false, italic: false, text: "\r", strike: false, underline: false}
+  ]);
+});
+
+// Recorded LibreOffice WASM color DOC, independently reopened as DOCX with
+// w:color="C00000" only on Target. CIco (0x2a42) is a palette fallback;
+// CCv (0x6870) stores the precise R/G/B bytes followed by the automatic flag.
+const colorExpected = expected.map(run => ({...run, underline: false, ...(run.text === "Target" ? {color: "C00000"} : {})}));
+it("writes recorded Word97 RGB semantics and resets adjacent plain runs", () => {
+  const output = writeWord97([{kind: "paragraph", text: "Before Target After", styles: [
+    {start: 7, end: 13, bold: false, italic: false, color: "C00000"}
+  ]}], signal);
+  assert.deepEqual(characters(output), colorExpected);
+  const reference = ["434a18004f4a0500514a0500", "422a067068c0000000434a18004f4a0500514a0500", "434a18004f4a0500514a0500"];
+  assert.deepEqual(reference.map(bytes => characterStyle(Buffer.from(bytes, "hex"))), colorExpected.map(({text: _text, ...style}) => style));
+});
+
+it("packs distinct RGB colors with every implemented character property across pages", () => {
+  const styles = Array.from({length: 3100}, (_, start) => ({
+    start, end: start + 1, color: (start * 3137).toString(16).padStart(6, "0").toUpperCase(),
+    bold: (start & 1) !== 0, italic: (start & 2) !== 0, underline: (start & 4) !== 0 ? 1 : 0, strike: (start & 8) !== 0
+  }));
+  assert.deepEqual(characters(writeWord97([{kind: "paragraph", text: "x".repeat(styles.length), styles}], signal)), [
+    ...styles.map(style => ({text: "x", color: style.color, bold: style.bold, italic: style.italic, strike: style.strike, underline: style.underline === 1})),
+    {text: "\r", bold: false, italic: false, strike: false, underline: false}
+  ]);
+});
+
+it("keeps color offsets after CRLF and surrogate pairs and clears paragraph marks", () => {
+  const output = writeWord97([{kind: "paragraph", text: "😀\r\nTarget\n後", styles: [
+    {start: 4, end: 10, bold: false, italic: false, color: "123456"},
+    {start: 10, end: 12, bold: false, italic: false, color: "000000"}
+  ]}, {kind: "paragraph", text: "終", styles: [{start: 0, end: 1, bold: false, italic: false, color: "C00000"}]}], signal);
+  const plain = {bold: false, italic: false, strike: false, underline: false};
+  assert.deepEqual(characters(output), [
+    {...plain, text: "😀\v"}, {...plain, text: "Target", color: "123456"}, {...plain, text: "\v後", color: "000000"},
+    {...plain, text: "\r"}, {...plain, text: "終", color: "C00000"}, {...plain, text: "\r"}
   ]);
 });

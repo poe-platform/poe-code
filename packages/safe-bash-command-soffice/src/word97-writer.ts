@@ -2,14 +2,14 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike character runs. */
+/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike/color character runs. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): Uint8Array {
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined}[] = [];
   let position = start;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -25,29 +25,59 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
       const strike = i < source.length && style !== undefined && style.start <= i && style.strike === true;
+      const color = i < source.length && style !== undefined && style.start <= i ? style.color : undefined;
       position += 2;
       const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike) previous.end = position;
-      else runs.push({end: position, bold, italic, underline, strike});
+      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color) previous.end = position;
+      else runs.push({end: position, bold, italic, underline, strike, color});
     }
   }
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false});
-  // Share the fifteen non-default property combinations in each 512-byte FKP.
-  // Payloads grow backward; FC/offset entries grow forward, leaving byte 511 for the count.
-  const properties = [{offset: 0, bytes: [0]}];
-  let propertyStart = 510;
-  for (let flags = 1; flags < 16; flags++) {
-    const bytes = [0];
-    if (flags & 1) bytes.push(0x35, 0x08, 1); // sprmCFBold.
-    if (flags & 2) bytes.push(0x36, 0x08, 1); // sprmCFItalic.
-    if (flags & 4) bytes.push(0x3e, 0x2a, 1); // sprmCKul: single underline.
-    if (flags & 8) bytes.push(0x37, 0x08, 1); // sprmCFStrike: single strikethrough.
-    bytes[0] = bytes.length - 1;
-    propertyStart -= Math.ceil(bytes.length / 2) * 2;
-    properties.push({offset: propertyStart, bytes});
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined});
+  // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
+  // forward. Share only properties used on that page, including arbitrary RGB.
+  const pages: {bytes: Uint8Array; end: number}[] = [];
+  for (let first = 0; first < runs.length;) {
+    signal.throwIfAborted();
+    const bytes = new Uint8Array(512), view = new DataView(bytes.buffer);
+    const properties = new Map<string, number>(), offsets: number[] = [];
+    let propertyStart = 510;
+    view.setUint32(0, first ? runs[first - 1]!.end : start, true);
+    while (first + offsets.length < runs.length) {
+      const run = runs[first + offsets.length]!, property = [0];
+      if (run.bold) property.push(0x35, 0x08, 1); // sprmCFBold.
+      if (run.italic) property.push(0x36, 0x08, 1); // sprmCFItalic.
+      if (run.underline) property.push(0x3e, 0x2a, 1); // sprmCKul.
+      if (run.strike) property.push(0x37, 0x08, 1); // sprmCFStrike.
+      if (run.color !== undefined) {
+        const rgb = [0, 2, 4].map(at => Number.parseInt(run.color!.slice(at, at + 2), 16));
+        // CIco supplies the nearest legacy palette color; CCv keeps exact RGB.
+        const palette = [0x000000, 0x0000ff, 0x00ffff, 0x00ff00, 0xff00ff, 0xff0000, 0xffff00, 0xffffff, 0x000080, 0x008080, 0x008000, 0x800080, 0x800000, 0x808000, 0x808080, 0xc0c0c0];
+        let nearest = 0, distance = Infinity;
+        for (const [index, color] of palette.entries()) {
+          const difference = rgb.reduce((sum, channel, at) => sum + (channel - (color >>> (16 - at * 8) & 255)) ** 2, 0);
+          if (difference < distance) {nearest = index; distance = difference;}
+        }
+        property.push(0x42, 0x2a, nearest + 1, 0x70, 0x68, ...rgb, 0);
+      }
+      property[0] = property.length - 1;
+      const key = property.join(","), existing = property.length === 1 ? 0 : properties.get(key);
+      const pointer = existing ?? propertyStart - Math.ceil(property.length / 2) * 2;
+      const count = offsets.length + 1;
+      if ((count + 1) * 4 + count > (existing === undefined ? pointer : propertyStart)) break;
+      if (existing === undefined) {
+        propertyStart = pointer;
+        properties.set(key, pointer);
+        bytes.set(property, pointer);
+      }
+      view.setUint32(count * 4, run.end, true);
+      offsets.push(pointer / 2);
+    }
+    first += offsets.length;
+    bytes.set(offsets, (offsets.length + 1) * 4);
+    bytes[511] = offsets.length;
+    pages.push({bytes, end: runs[first - 1]!.end});
   }
-  const runsPerPage = Math.floor((propertyStart - 4) / 5);
-  const characterPages = Math.ceil(runs.length / runsPerPage);
+  const characterPages = pages.length;
   const chp = Math.ceil(end / 512), pap = chp + characterPages;
   const word = new Uint8Array((pap + 1) * 512), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
@@ -56,22 +86,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   fib.setUint16(32, 14, true); fib.setUint16(62, 22, true);
   fib.setUint32(64, word.length, true); fib.setUint32(76, text.length, true); fib.setUint16(152, 93, true);
   for (let i = 0; i < text.length; i++) { if (i % 4096 === 0) signal.throwIfAborted(); fib.setUint16(start + i * 2, text.charCodeAt(i), true); }
-  for (let page = 0; page < characterPages; page++) {
+  for (const [index, page] of pages.entries()) {
     signal.throwIfAborted();
-    const offset = (chp + page) * 512, first = page * runsPerPage, count = Math.min(runsPerPage, runs.length - first);
-    fib.setUint32(offset, first ? runs[first - 1]!.end : start, true);
-    for (let i = 0; i < count; i++) {
-      const run = runs[first + i]!;
-      fib.setUint32(offset + (i + 1) * 4, run.end, true);
-      const flags = Number(run.bold) | Number(run.italic) << 1 | Number(run.underline) << 2 | Number(run.strike) << 3;
-      if (flags) {
-        const property = properties[flags]!;
-        word[offset + (count + 1) * 4 + i] = property.offset / 2;
-        word.set(property.bytes, offset + property.offset);
-      }
-      // A zero CHPX pointer restores default formatting on adjacent plain runs.
-    }
-    word[offset + 511] = count;
+    word.set(page.bytes, (chp + index) * 512);
   }
   // One Normal-style PAPX covers the body.
   fib.setUint32(pap * 512, start, true); fib.setUint32(pap * 512 + 4, end, true); word[pap * 512 + 511] = 1;
@@ -88,7 +105,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
     const bte = new Uint8Array(count * 8 + 4), value = new DataView(bte.buffer);
     value.setUint32(0, start, true);
     for (let i = 0; i < count; i++) {
-      value.setUint32((i + 1) * 4, index === 12 ? runs[Math.min((i + 1) * runsPerPage, runs.length) - 1]!.end : end, true);
+      value.setUint32((i + 1) * 4, index === 12 ? pages[i]!.end : end, true);
       value.setUint32((count + 1) * 4 + i * 4, page! + i, true);
     }
     pair(index!, bte);

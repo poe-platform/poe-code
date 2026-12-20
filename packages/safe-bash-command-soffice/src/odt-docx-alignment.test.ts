@@ -20,7 +20,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
-async function convert(input: Uint8Array, route: "command" | "file", expected: string[]) {
+async function convert(input: Uint8Array, route: "command" | "file", expected: string[], origins: number[]) {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
@@ -39,26 +39,31 @@ async function convert(input: Uint8Array, route: "command" | "file", expected: s
     const lines = new Map<number, typeof glyphs>();
     for (const glyph of glyphs) lines.set(glyph.baselineY, [...(lines.get(glyph.baselineY) ?? []), glyph]);
     assert.equal(lines.size, expected.length);
-    const extents = [...lines.values()].map(line => [line[0]!.bbox[0], line.at(-1)!.bbox[2]]);
-    const left = Math.min(...extents.map(e => e[0]!)), right = Math.max(...extents.map(e => e[1]!));
-    for (const [i, extent] of extents.entries()) {
-      const actual = expected[i] === "center" ? (extent[0]! + extent[1]!) / 2 : expected[i] === "right" ? extent[1]! : extent[0]!;
-      const target = expected[i] === "center" ? 306.1 : expected[i] === "right" ? right : left;
-      assert.ok(Math.abs(actual - target) < 0.02, `${expected[i]}: ${actual} versus ${target}`);
+    assert.equal(lines.size, origins.length);
+    for (const [i, line] of [...lines.values()].entries()) {
+      const actual = line[0]!.matrix[4], target = origins[i]!;
+      assert.ok(Math.abs(actual - target) < 0.02, `${expected[i]} origin: ${actual} versus ${target}`);
     }
+    return glyphs;
   } finally { await fs.destroy(); }
 }
 {
   it(`preserves supplied centered ODT as DOCX (command)`, async () => {
-    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-alignment/input.odt", import.meta.url))), "command", ["center"]);
+    // Preserve this fixture's existing origin independently of glyph bounds.
+    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-alignment/input.odt", import.meta.url))), "command", ["center"], [275.95]);
   });
   it(`preserves separate paragraphs, inherited alignment, defaults and overrides (command)`, async () => {
-    await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Child">Marker</text:p><text:h text:style-name="Right">Marker</text:h><text:p>Marker</text:p><text:p text:style-name="Missing">Marker</text:p>',
+    // Recorded @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8.0.0)
+    // origins from the exact saved DOCX. Writer centers layout width, not glyph
+    // bounds: its bold Marker bbox midpoint is 306.076, ours is 306.074109375.
+    const glyphs = await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Child">Marker</text:p><text:h text:style-name="Right">Marker</text:h><text:p>Marker</text:p><text:p text:style-name="Missing">Marker</text:p>',
       style("Child", "", "Parent") + style("Left", "left", "Parent") + style("Right", "right", "Parent"),
-      style("Parent", "center") + '<style:default-style style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:default-style>'), "command", ["left", "center", "right", "center", "center"]);
+      style("Parent", "center") + '<style:default-style style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:default-style>'), "command", ["left", "center", "right", "center", "center"], [72.1, 289.4, 506.75, 289.4, 289.4]);
+    assert.ok(glyphs.every(glyph => glyph.fontName === "Carlito-Bold" && glyph.fontSize === 11));
   });
   it(`resolves automatic alignment without styles.xml (command)`, async () => {
-    await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Center">Marker</text:p><text:p text:style-name="Right">Marker</text:p>', style("Left", "start") + style("Center", "center") + style("Right", "end")), "command", ["left", "center", "right"]);
+    // Preserve the existing regular-face origins, distinct from inherited bold.
+    await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Center">Marker</text:p><text:p text:style-name="Right">Marker</text:p>', style("Left", "start") + style("Center", "center") + style("Right", "end")), "command", ["left", "center", "right"], [72.1, 289.9, 507.7]);
   });
 }
 

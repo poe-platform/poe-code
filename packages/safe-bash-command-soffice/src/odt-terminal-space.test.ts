@@ -3,7 +3,6 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { odtPdfBlocks } from "./odt-blocks.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -114,9 +113,8 @@ for (const cancel of [false, true]) it(`retains terminal normalization across st
       await operation;
       let text = "";
       for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) text += new TextDecoder().decode(bytes);
-      // Internal raw whitespace stays on its existing import path.
-      assert.equal(text, "éBefore  After ");
-      assert.equal(odtPdfBlocks(encode(source), new Map())[0]!.text, text);
+      // Repeated internal spaces collapse independently of the terminal glyph.
+      assert.equal(text, "éBefore After ");
     }
     assert.equal(terminal, true);
   } finally { await xml.close(); await storage.close(); await fs.destroy(); }
@@ -124,7 +122,7 @@ for (const cancel of [false, true]) it(`retains terminal normalization across st
 
 for (const failure of ["input", "output", "cancel"] as const) it(`keeps terminal-space input and previous PDF atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document("Before After   "), previous = encode("previous PDF"), reason = new Error("stop terminal conversion");
+  const input = document("Before  After   "), previous = encode("previous PDF"), reason = new Error("stop terminal conversion");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const command = createSofficeCommand({limits: failure === "input" ? {maxInputBytes: 1} : failure === "output" ? {maxOutputBytes: 1} : {}});

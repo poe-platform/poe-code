@@ -377,7 +377,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
-    let wordStart: boolean = true, terminalSpace = false;
+    let wordStart: boolean = true, terminalSpace = false, rawSpace = false;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -453,7 +453,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
             if (trim < 0) trim = length;
-            last = length += bytes.length; terminalSpace = false;
+            last = length += bytes.length; terminalSpace = false; rawSpace = false;
           }
           at = image.end; break;
         }
@@ -573,7 +573,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(8, alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
             await alignments.add({position: await storage.append(bytes), size: bytes.length});
           }
-          wordStart = true;
+          wordStart = true; rawSpace = false;
           ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
@@ -645,7 +645,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
-        last = ++length; terminalSpace = false; hasTabs = true; wordStart = true;
+        last = ++length; terminalSpace = false; rawSpace = false; hasTabs = true; wordStart = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
         if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
         if (documentField?.emitted) continue;
@@ -676,6 +676,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } else run = pageCount ? {position: await storage.append(Uint8Array.of(49)), size: 1}
           : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
+        if (!presentation && !documentField && !citation && !pageField && !pageCount && !lineBreak && !counted) {
+          // Collapse only ordinary U+0020, before recording displayed style offsets.
+          // The state belongs to the paragraph, not a text span or storage chunk.
+          let used = 0;
+          for (let offset = 0; offset < run.size; offset += 16384) {
+            await yieldTurn(signal);
+            const bytes = new Uint8Array(await storage.read(run.position + offset, Math.min(16384, run.size - offset)));
+            let size = 0;
+            for (const byte of bytes) {
+              if (byte !== 32 || !rawSpace) bytes[size++] = byte;
+              rawSpace = byte === 32;
+            }
+            if (used !== offset || size !== bytes.length) await storage.write(run.position + used, bytes.subarray(0, size));
+            used += size;
+          }
+          run = {...run, size: used};
+        } else rawSpace = false;
         if ((textTransform === "uppercase" || textTransform === "lowercase" || textTransform === "capitalize") && !pageField && !pageCount && !citation) {
           // Match DOCX's PDF text preparation; keep source bytes and use displayed
           // UTF-8 lengths for subsequent runs when a case mapping changes the encoded length.

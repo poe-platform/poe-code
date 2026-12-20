@@ -1985,7 +1985,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
           let end = first + 1, uniform = true, colorOnly = true, baselineOnly = true;
-          let superscriptOnly = selection.underline === 1 && !selection.verticalAlign;
+          let superscriptOnly = (selection.underline === 1 || selection.underline === 2) && !selection.verticalAlign;
           if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
             // Negative escapement ends the common single selection; its own
             // underline still uses the isolated script paint geometry.
@@ -1997,7 +1997,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               baselineOnly &&= sameDocxRunProperties({...selection, baselineReset: style.baselineReset}, style);
               // Positive escapement contributes no height to CheckSpecialUnderline.
               // Eligible ordinary portions still share one full-size font.
-              superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign, size: style.verticalAlign === "superscript" ? style.size : selection.size}, style);
+              superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign, size: selection.underline === 1 && style.verticalAlign === "superscript" ? style.size : selection.size}, style);
               end++;
             }
             // Direct baseline resets split paint portions, but both underline
@@ -2599,9 +2599,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // across equivalent superscript portions; CalcEsc only raises glyphs.
             if (commonUnderlines.get(style) && !wordSpacing) {
               underlineSize = commonUnderlines.get(style)!;
-              const metrics = docxSingleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily);
+              const single = style.underline === 1 ? docxSingleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily) : undefined;
+              const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily);
               baseline = y;
-              options = {...options, y1: y - metrics.offset, y2: y - metrics.offset, strokeWidth: metrics.width};
+              options = {...options, y1: y + metrics.offsets[0]!, y2: y + metrics.offsets[0]!, strokeWidth: metrics.width};
             }
             if (style.noteLabel) options = {...options, x2: options.x1 + Math.trunc(width * 10 + 1e-9) / 10};
             local ||= isolatedUnderlines.has(style) && !wordSpacing;

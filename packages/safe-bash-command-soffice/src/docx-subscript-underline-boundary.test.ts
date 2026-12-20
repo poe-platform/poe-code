@@ -25,6 +25,9 @@ function fixture(common: boolean, sub: boolean, xsize = 12, kind = "single") {
 // Its two-blank stretch cannot shrink below one selected-font blank (6.6pt).
 // Isolated double superscripts use the same local origin and layout span as
 // single ones; only the stroke offsets and thickness change.
+// Same-size X/Y double selections keep both strokes on the common baseline.
+const commonDouble = [[80, 88, 707.85, 0.4], [80, 88, 706.55, 0.4],
+  [88, 92.6, 707.85, 0.4], [88, 92.6, 706.55, 0.4]];
 const references = {
   12: {
     baseline: 708.75, raised: 713.5, lowered: 707.75,
@@ -39,8 +42,8 @@ const references = {
 };
 for (const route of ["command", "sync"] as const)
 for (const kind of ["single", "double"] as const)
-for (const common of kind === "single" ? [false, true] : [false])
 for (const xsize of [12, 24] as const)
+for (const common of kind === "single" || xsize === 12 ? [false, true] : [false])
 for (const sub of kind === "single" && xsize === 12 ? [false, true] : [false])
 it(`ends ${common ? "common" : "isolated"} ${kind} underline before subscript (underlined=${sub}, X${xsize}, ${route})`, async () => {
   const reference = references[xsize];
@@ -92,15 +95,16 @@ it(`ends ${common ? "common" : "isolated"} ${kind} underline before subscript (u
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
     return [start.x, end.x, start.y, path.strokeWidth].map(value => Math.round(value * 1e6) / 1e6);
   });
-  assert.deepEqual(strokes, [...(common ? reference.common : kind === "double" ? reference.double : reference.isolated), ...(sub ? [reference.sub] : [])]);
+  assert.deepEqual(strokes, [...(common ? kind === "double" ? commonDouble : reference.common : kind === "double" ? reference.double : reference.isolated), ...(sub ? [reference.sub] : [])]);
 });
 
 for (const xsize of [12, 24])
 for (const kind of ["single", "double"] as const)
+for (const common of kind === "double" && xsize === 12 ? [false, true] : [kind === "single"])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves a ${kind} underline and existing PDF on ${failure} (X${xsize})`, async () => {
+it(`preserves a ${common ? "common" : "isolated"} ${kind} underline and existing PDF on ${failure} (X${xsize})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture(kind === "single", kind === "single" && xsize === 12, xsize, kind), previous = Uint8Array.of(1, 2, 3);
+  const input = fixture(common, kind === "single" && xsize === 12, xsize, kind), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);

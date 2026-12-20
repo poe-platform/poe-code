@@ -1335,13 +1335,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && selectionStyle.underline !== 3 && (selectionStyle.underline === 1 && selectionColorOnly || (selectionBaselineOnly || selectionSuperscriptOnly && selectionStyle.underline === 1)
+      } else if (selectionStyle && selectionStyle.underline !== 3 && (selectionStyle.underline === 1 && selectionColorOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
         && !selectionStyle.characterSpacing && !selectionStyle.autoKerning && !selectionStyle.verticalAlign && !selectionStyle.position
         && !selectionStyle.smallCaps && !selectionStyle.emphasis && (selectionStyle.horizontalScale ?? 100) === 100)) {
         await commonUnderlines.set(BigInt(commonCount * 3), BigInt(selectionStyle.start));
         await commonUnderlines.set(BigInt(commonCount * 3 + 1), BigInt(selectionEnd));
-        await commonUnderlines.set(BigInt(commonCount * 3 + 2), BigInt(selectionSuperscriptOnly && selectionStyle.underline === 1 ? Math.round((selectionStyle.size ?? size) * 20) : 0));
+        await commonUnderlines.set(BigInt(commonCount * 3 + 2), BigInt(selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2) ? Math.round((selectionStyle.size ?? size) * 20) : 0));
         commonCount++;
       }
       selectionStyle = undefined;
@@ -1365,7 +1365,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Positive escapement contributes no height to CheckSpecialUnderline.
           // Eligible ordinary portions still share one full-size font.
           selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
-            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
+            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: selectionStyle.underline === 1 && style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
         }
         selectionStyle ??= style;
         selectionEnd = style.start + style.length;
@@ -2390,7 +2390,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const underlineRise = common && commonFontSize ? 0 : rise;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign
           && !active.smallCaps && !active.emphasis && !wordSpacing;

@@ -2,7 +2,7 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike/color/size character runs. */
+/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped character formatting. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792): Uint8Array {
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
@@ -13,7 +13,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     throw new Error("DOC left page margin exceeds the Word97 unsigned 16-bit twip range");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number}[] = [];
+  const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -31,13 +32,17 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       const strike = i < source.length && style !== undefined && style.start <= i && style.strike === true;
       const color = i < source.length && style !== undefined && style.start <= i ? style.color : undefined;
       const size = i < source.length && style !== undefined && style.start <= i ? style.size ?? 12 : 12;
+      const family = i < source.length && style !== undefined && style.start <= i ? style.fontFamily : undefined;
+      const name = family === "Courier" ? "Courier New" : family === "Times-Roman" ? "Times New Roman" : family ?? "Times New Roman";
+      const font = fonts.get(name) ?? fonts.size;
+      fonts.set(name, font);
       position += 2;
       const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size) previous.end = position;
-      else runs.push({end: position, bold, italic, underline, strike, color, size});
+      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font) previous.end = position;
+      else runs.push({end: position, bold, italic, underline, strike, color, size, font});
     }
   }
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12});
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
   // forward. Share only properties used on that page, including arbitrary RGB.
   const pages: {bytes: Uint8Array; end: number}[] = [];
@@ -67,6 +72,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (run.size !== 12) {
         const halfPoints = Math.round(run.size * 2);
         property.push(0x43, 0x4a, halfPoints & 255, halfPoints >>> 8); // sprmCHps.
+      }
+      if (run.font) {
+        // sprmCRgFtc0 / sprmCRgFtc2 select ASCII and high ANSI SttbfFfn entries.
+        property.push(0x4f, 0x4a, run.font & 255, run.font >>> 8, 0x51, 0x4a, run.font & 255, run.font >>> 8);
       }
       property[0] = property.length - 1;
       const key = property.join(","), existing = property.length === 1 ? 0 : properties.get(key);
@@ -108,7 +117,26 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   // One Normal-style PAPX covers the body.
   fib.setUint32(pap * 512, start, true); fib.setUint32(pap * 512 + 4, end, true); word[pap * 512 + 511] = 1;
   word[pap * 512 + 8] = 250; word[pap * 512 + 500] = 1;
-  const table = new Uint8Array(256 + (characterPages - 1) * 8);
+  // SttbfFfn: count/cbExtra followed by FFN records with null-terminated UTF-16 names.
+  // Omit it for the original all-default output. Font zero remains Times New Roman.
+  const names = fonts.size > 1 ? [...fonts.keys()] : [];
+  const fontTable = new Uint8Array(names.length ? 4 + names.reduce((size, name) => size + 42 + name.length * 2, 0) : 0);
+  if (names.length) {
+    const view = new DataView(fontTable.buffer);
+    view.setUint16(0, names.length, true);
+    let at = 4;
+    for (const name of names) {
+      signal.throwIfAborted();
+      const size = 42 + name.length * 2;
+      fontTable[at] = size - 1;
+      fontTable[at + 1] = 0x06; // TrueType, variable pitch, unspecified family.
+      view.setUint16(at + 2, 400, true);
+      fontTable[at + 4] = 1; // DEFAULT_CHARSET.
+      for (let i = 0; i < name.length; i++) view.setUint16(at + 40 + i * 2, name.charCodeAt(i), true);
+      at += size;
+    }
+  }
+  const table = new Uint8Array(256 + (characterPages - 1) * 8 + fontTable.length);
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -138,6 +166,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const clx = new Uint8Array(21), piece = new DataView(clx.buffer);
   clx[0] = 2; piece.setUint32(1, 16, true); piece.setUint32(9, text.length, true); piece.setUint32(15, start, true);
   pair(33, clx);
+  if (fontTable.length) pair(15, fontTable);
   // DOPBASE with ordinary facing-independent page settings.
   pair(31, new Uint8Array(84));
   return writeCfb(new Map([["WordDocument", word], ["1Table", table.subarray(0, offset)]]), {

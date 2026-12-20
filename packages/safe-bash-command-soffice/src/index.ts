@@ -122,7 +122,8 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+  const pdf = outputFormat === "pdf";
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
@@ -395,7 +396,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const source = customMark === undefined ? automaticNotes++ : automaticNotes, startNumber = startSetting ? Number(attribute(startSetting, "val")) : 1;
       const number = eachPage ? footnoteNumbers?.get(source) ?? startNumber : source + startNumber;
       const marker = customMark?.text ?? formatNoteCounter(number, format), noteStart = pendingFootnotes.length;
-      if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, pdf, numbers).blocks;
+      if (eachPage) renumberFootnotes ??= numbers => parseDocxBlocks(zipBytes, outputFormat, numbers).blocks;
       usedNotes.set(id, marker);
       let text = "";
       const placement = endnotePosition(sections[sectionIndex]) ?? defaultEndnotePosition;
@@ -905,6 +906,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined)) : undefined;
             }
             if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
+            if (outputFormat === "doc" && property.localName === "rFonts") fontFamily = docxRunFont(attribute(property, "ascii"), attribute(property, "hAnsi"));
             if (property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "vertAlign") {
               const value = attribute(property, "val");
@@ -959,7 +961,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
             else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
           }
-          else if (size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size});
+          else if (fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -4444,7 +4446,7 @@ function* runSofficeSteps(
         if (lower.endsWith(".pdf")) {
           chunks.push(PdfDocument.load(bytes).extractText());
         } else if (isWordPackage(lower)) {
-          chunks.push("\uFEFF" + parseDocxBlocks(bytes, false).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
+          chunks.push("\uFEFF" + parseDocxBlocks(bytes, undefined).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if ([".odt", ".ods", ".odp"].some(ext => lower.endsWith(ext))) {
           chunks.push(parseOdtBlocks(bytes).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".xlsx")) {
@@ -4565,7 +4567,7 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           let skipEmptyPages = true;

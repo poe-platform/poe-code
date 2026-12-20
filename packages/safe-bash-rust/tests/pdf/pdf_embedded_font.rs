@@ -349,3 +349,124 @@ fn symbolic_macintosh_truetype_subsets_render_their_actual_glyphs() {
         assert!(dark > 300, "{command}: only {dark} dark text pixels");
     }
 }
+
+#[test]
+fn named_macroman_truetype_renders_embedded_ligature_outlines() {
+    let input = include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-openoffice.pdf");
+    for (command, limits, success) in [
+        ("pdftoppm", safe_bash_rust::ShellLimits::default(), true),
+        ("pdftocairo", safe_bash_rust::ShellLimits::default(), true),
+        (
+            "pdftoppm",
+            safe_bash_rust::ShellLimits {
+                max_memory_bytes: 1024,
+                ..Default::default()
+            },
+            false,
+        ),
+        (
+            "pdftoppm",
+            safe_bash_rust::ShellLimits {
+                max_pdf_parser_tokens: 1,
+                ..Default::default()
+            },
+            false,
+        ),
+    ] {
+        let fs = MemoryVfs::new();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
+        let args = [
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-singlefile",
+            "-cropbox",
+            "-scale-to",
+            "512",
+            "-png",
+            "/input.pdf",
+            "/page",
+        ]
+        .map(str::to_owned);
+        let budget = safe_bash_rust::ExecutionBudget::new(limits, None);
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(
+            result.exit_code == 0,
+            success,
+            "{command}: {}",
+            result.stderr
+        );
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
+        let png = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            &Default::default(),
+        ))
+        .unwrap();
+        if !success {
+            assert_eq!(png, b"KEEP");
+            continue;
+        }
+        let image = terminal_png_rust::png::decode(&png, 1024 * 1024).unwrap();
+        assert_eq!((image.width, image.height), (512, 128));
+        // Poppler 24.02.0 / PDFium: A Company Profile, at the original positions.
+        // Check the fi region independently so dropping or WinAnsi-decoding 0xde
+        // cannot hide behind the rest of the phrase. Allow raster hinting differences.
+        for (left, right, expected) in [
+            (26, 62, 588),
+            (76, 307, 3487),
+            (325, 406, 1279),
+            (407, 436, 539),
+            (441, 481, 665),
+        ] {
+            let dark = (38..89)
+                .flat_map(|y| (left..right).map(move |x| y * 512 + x))
+                .filter(|&at| image.pixels[at][..3].iter().all(|&c| c < 80))
+                .count();
+            assert!(
+                dark.abs_diff(expected) < expected / 4,
+                "{command}: x={left}..{right}: {dark} dark pixels, expected about {expected}"
+            );
+        }
+        for (at, pixel) in image.pixels.iter().enumerate() {
+            if !(26..481).contains(&(at % 512)) || !(38..89).contains(&(at / 512)) {
+                assert!(
+                    pixel[..3].iter().all(|&c| c >= 80),
+                    "{command}: text outside original bounds"
+                );
+            }
+        }
+    }
+}

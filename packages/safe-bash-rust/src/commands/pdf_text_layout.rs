@@ -25,6 +25,9 @@ mod pdf_type3;
 #[cfg(test)]
 #[path = "pdf_font_cache_tests.rs"]
 mod font_cache_tests;
+#[cfg(test)]
+#[path = "pdf_macintosh_cmap_tests.rs"]
+mod macintosh_cmap_tests;
 pub(super) use pdf_soft_mask::SoftMask;
 fn shift(m: &mut Matrix, x: f64, y: f64) {
     m[4] += m[0] * x + m[2] * y;
@@ -49,8 +52,8 @@ pub(super) enum Program {
     CidTrueType { bytes: Vec<u8>, map: Option<Vec<u8>> },
     Unsupported,
 }
-// Symbolic simple TrueType subsets can carry byte codes in a Macintosh format-0
-// cmap instead of Unicode. Use the embedded glyph IDs, not WinAnsi characters.
+// MacRoman fonts and symbolic subsets can map bytes through a Macintosh cmap
+// instead of Unicode. Use the embedded glyph IDs, not WinAnsi characters.
 fn macintosh_byte_cmap(bytes: &[u8]) -> Option<Vec<u16>> {
     let word = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?));
     let long = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize);
@@ -68,9 +71,26 @@ fn macintosh_byte_cmap(bytes: &[u8]) -> Option<Vec<u16>> {
             let record = cmap.get(at..at + 8)?;
             if record[..4] != [0, 1, 0, 0] { continue; }
             let offset = u32::from_be_bytes(record[4..8].try_into().ok()?) as usize;
-            let table = cmap.get(offset..offset.checked_add(262)?)?;
-            if table[..4] != [0, 0, 1, 6] { return None; }
-            return Some(table[6..].iter().map(|v| u16::from(*v)).collect());
+            let header = cmap.get(offset..offset.checked_add(4)?)?;
+            let length = usize::from(u16::from_be_bytes([header[2], header[3]]));
+            let table = cmap.get(offset..offset.checked_add(length)?)?;
+            return match u16::from_be_bytes([header[0], header[1]]) {
+                0 if length == 262 => Some(table[6..].iter().map(|v| u16::from(*v)).collect()),
+                6 => {
+                    let header = table.get(..10)?;
+                    let first = usize::from(u16::from_be_bytes([header[6], header[7]]));
+                    let count = usize::from(u16::from_be_bytes([header[8], header[9]]));
+                    if first + count > 65536 { return None; }
+                    let entries = table.get(10..10 + count * 2)?;
+                    let mut glyphs = vec![0; 256];
+                    for (code, glyph) in glyphs.iter_mut().enumerate().skip(first).take(count) {
+                        let at = (code - first) * 2;
+                        *glyph = u16::from_be_bytes([entries[at], entries[at + 1]]);
+                    }
+                    Some(glyphs)
+                }
+                _ => None,
+            };
         }
     }
     None
@@ -320,12 +340,13 @@ impl<'a> Resources<'a> {
                     pdf_type3::Font::read(&dict, objects).map_or(Program::Unsupported, Program::Type3)
                 } else if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
                     if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
-                        && dict.get(b"Encoding").and_then(|v| objects.resolve(v)).as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
+                        && encoding.as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
                     {
                         Program::TrueType(objects.decoded_stream(file.reference()?)?.into_owned())
                     } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
-                        && dict.get(b"Encoding").is_none()
-                        && descriptor.as_ref().and_then(|d| d.get(b"Flags")).and_then(Value::number).is_some_and(|flags| flags as u32 & 4 != 0)
+                        && (encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
+                            || dict.get(b"Encoding").is_none()
+                                && descriptor.as_ref().and_then(|d| d.get(b"Flags")).and_then(Value::number).is_some_and(|flags| flags as u32 & 4 != 0))
                     {
                         let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
                         let glyphs = macintosh_byte_cmap(&bytes)?;

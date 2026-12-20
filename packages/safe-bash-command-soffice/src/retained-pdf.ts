@@ -1287,7 +1287,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && selectionColorOnly) {
+      } else if (selectionStyle?.underline === 1 && selectionColorOnly) {
         await commonUnderlines.set(BigInt(commonCount * 2), BigInt(selectionStyle.start));
         await commonUnderlines.set(BigInt(commonCount * 2 + 1), BigInt(selectionEnd));
         commonCount++;
@@ -1303,8 +1303,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       underlineStyle ??= style;
       // An off portion ends Writer's underline selection. Only equivalent
       // portions within a selection use their own text paint origin.
-      if (selectionStyle && (style.underline !== 1 || style.start !== selectionEnd)) await finishUnderlineSelection();
-      if (style.underline === 1) {
+      if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd)) await finishUnderlineSelection();
+      if (style.underline === 1 || style.underline === 2) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           selectionColorOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor}, style);
@@ -2271,7 +2271,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`ET\nq\n${paint} RG\n${overline.width} w\n${runLeft + textOriginOffset} ${lineY} m ${runRight + textOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         let isolated = false;
-        if (!localUnderline && active.underline === 1 && bodyPaint && !!textOriginOffset && !hasTab
+        if (!localUnderline && (active.underline === 1 || active.underline === 2) && bodyPaint && !!textOriginOffset && !hasTab
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
           && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position

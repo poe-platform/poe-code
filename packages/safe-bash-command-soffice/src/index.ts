@@ -1769,14 +1769,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
           let end = first + 1, uniform = true, colorOnly = true;
-          if (selection.underline === 1) {
-            while (end < styles.length && styles[end]!.underline === 1 && styles[end]!.start === styles[end - 1]!.end) {
+          if (selection.underline === 1 || selection.underline === 2) {
+            while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end) {
               const style = styles[end]!;
               uniform &&= sameDocxRunProperties(selection, style);
               colorOnly &&= sameDocxRunProperties({...selection, color: style.color, underlineColor: style.underlineColor}, style);
               end++;
             }
-            if (!uniform && colorOnly) {
+            if (selection.underline === 1 && !uniform && colorOnly) {
               for (let index = first; index < end; index++) commonUnderlines.add(styles[index]!);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint

@@ -13,6 +13,7 @@ flowchart LR
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
+| Read WAV audio beyond its declared length | `ffmpeg -ignore_length yes -i /input.wav -c:a copy /output.wav` (`true`/`false`, `yes`/`no`, `on`/`off`, or `1`/`0`; words are case-insensitive) |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |
 | Expand 2.1 while retaining its LFE | `ffmpeg -i /input-2.1.wav -af surround=chl_in=2.1:chl_out=7.1 /surround.wav` |
 | Write raw G.726 audio | `ffmpeg -i /mono.wav -c:a g726 -b:a 32000 -f g726 /out.g726` (8000 Hz mono) |

@@ -9943,10 +9943,10 @@ export function evalSyncFfmpeg(
         pendingMaxSize = value;
       } else if (arg === "-ignore_length") {
         const value = args[++i];
-        if ((value !== "0" && value !== "1") || i >= lastInputIndex) {
-          throw new Error("-ignore_length requires 0 or 1 before an input");
+        if (!value || i >= lastInputIndex) {
+          throw new Error("-ignore_length requires a boolean before an input");
         }
-        pendingIgnoreLength = value === "1";
+        pendingIgnoreLength = parseFilterBoolean(value, "-ignore_length requires a boolean before an input");
       } else if (arg === "-skip_initial_bytes") {
         const value = Number(args[++i]);
         if (!Number.isSafeInteger(value) || value < 0 || i >= lastInputIndex) return undefined;
@@ -12290,11 +12290,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingMaxSize = value;
           } else if (arg === "-ignore_length") {
             const value = args[++i];
-            if ((value !== "0" && value !== "1") || i >= lastInputIndex) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -ignore_length requires 0 or 1 before an input\n"), context.signal);
+            try {
+              if (!value || i >= lastInputIndex) {
+                throw new Error("-ignore_length requires a boolean before an input");
+              }
+              pendingIgnoreLength = parseFilterBoolean(value, "-ignore_length requires a boolean before an input");
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
             }
-            pendingIgnoreLength = value === "1";
           } else if (arg === "-skip_initial_bytes") {
             const value = Number(args[++i]);
             if (!Number.isSafeInteger(value) || value < 0 || i >= lastInputIndex) {

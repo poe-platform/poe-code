@@ -60,6 +60,7 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
   const attributes = node.attributes.filter(attribute => width === undefined || !["width", "height", "xmlns", "overflow", ...(bounds ? ["viewBox"] : [])].includes(attribute.name))
     .map(attribute => {
       let value = attribute.value;
+      if (["fill", "stroke"].includes(attribute.localName) && value.trim().toLowerCase() === "none") value = "none";
       if (["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"].includes(attribute.localName)) value = normalizeColor(value);
       const horizontal = ["x", "x1", "x2", "cx", "rx", "width"].includes(attribute.localName);
       const vertical = ["y", "y1", "y2", "cy", "ry", "height"].includes(attribute.localName);

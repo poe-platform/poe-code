@@ -1805,12 +1805,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(portionWidth * 20) / 20;
         await portions?.return?.();
       }
-      if (singleSpace || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
-        const font = await text.paragraphFont?.(snapshot, block);
-        if (font) {
-          const family = docxRunFont(font.sourceFontFamily);
-          natural = docxFontHeight(font.size ?? size, font.bold, font.italic, family);
-          ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, family) + ascentOffset;
+      // An empty body paragraph has no run metrics, but retains its resolved mark size.
+      if (singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
+        || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
+        if (paragraphFont) {
+          const family = docxRunFont(paragraphFont.sourceFontFamily);
+          natural = docxFontHeight(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family);
+          ascent = docxParagraphAscent(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family) + ascentOffset;
         }
       }
       if (frame) {

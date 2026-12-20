@@ -1153,7 +1153,7 @@ describe("safe-bash-command-qpdf", () => {
     assert.ok(patchedDoc.getPage(0).extractText().includes("Original Text"));
   });
 
-  it("discovers and copies attachments across multi-level /Kids Name Trees, /AF Associated Files, and /EF /Unix streams", async () => {
+  it("lists and copies name-tree attachments while preserving associated files", async () => {
     const srcDoc = PdfDocument.create();
     srcDoc.addPage({ width: 200, height: 200 });
     const catalog = srcDoc.cos.resolveDict(srcDoc.cos.rootRef)!;
@@ -1205,7 +1205,8 @@ describe("safe-bash-command-qpdf", () => {
     const listRes = await runQpdfCli(["src.pdf", "--list-attachments"], files);
     assert.equal(listRes.exitCode, 0);
     assert.match(listRes.stdout, /^script-key -> [1-9][0-9]*,0$/m);
-    assert.match(listRes.stdout, /^zugferd\.xml -> [1-9][0-9]*,0$/m);
+    // QPDF 12.4.3 lists the EmbeddedFiles name tree, not catalog /AF entries.
+    assert.ok(!listRes.stdout.includes("zugferd.xml"));
 
     const showRes = await runQpdfCli(["src.pdf", "--show-attachment=script-key"], files);
     assert.equal(showRes.exitCode, 0);
@@ -1230,7 +1231,7 @@ describe("safe-bash-command-qpdf", () => {
     assert.equal(jsonRes.exitCode, 0);
     const parsedJson = JSON.parse(jsonRes.stdout);
     assert.equal(parsedJson.attachments["script-key"].preferredname, "script.sh");
-    assert.equal(parsedJson.attachments["zugferd.xml"].preferredname, "zugferd.xml");
+    assert.equal(parsedJson.attachments["zugferd.xml"], undefined);
     assert.equal(parsedJson.pagelabels.length, 1);
     assert.equal(parsedJson.pagelabels[0].label["/P"], "u:Intro-");
 
@@ -1239,7 +1240,15 @@ describe("safe-bash-command-qpdf", () => {
     const trimmedList = await runQpdfCli(["trimmed.pdf", "--list-attachments"], files);
     assert.equal(trimmedList.exitCode, 0);
     assert.ok(!trimmedList.stdout.includes("script-key"));
-    assert.match(trimmedList.stdout, /^zugferd\.xml -> [1-9][0-9]*,0$/m);
+    assert.equal(trimmedList.stdout, "");
+    const trimmed = PdfDocument.load(files.get("trimmed.pdf")!);
+    const associated = dictGet(trimmed.cos.resolveDict(trimmed.cos.rootRef)!, "AF");
+    assert.equal(associated?.kind, "array");
+    assert.equal(associated.items.length, 1);
+    const fileSpec = trimmed.cos.resolveDict(associated.items[0])!;
+    const filename = dictGet(fileSpec, "UF");
+    assert.equal(filename?.kind, "string");
+    assert.equal(new TextDecoder().decode(filename.bytes), "zugferd.xml");
 
     const splitPct = await runQpdfCli(["src.pdf", "--split-pages", "100%%_part_%03d.pdf"], files);
     assert.equal(splitPct.exitCode, 0);

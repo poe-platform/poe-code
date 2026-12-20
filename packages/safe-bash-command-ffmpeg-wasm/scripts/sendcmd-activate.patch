@@ -1,0 +1,39 @@
+--- a/libavfilter/f_sendcmd.c
++++ b/libavfilter/f_sendcmd.c
+@@ -592,15 +592,35 @@
+
+ #if CONFIG_SENDCMD_FILTER
+
++static int activate(AVFilterContext *ctx)
++{
++    AVFilterLink *inlink = ctx->inputs[0];
++    AVFilterLink *outlink = ctx->outputs[0];
++    AVFrame *frame;
++    int ret;
++
++    FF_FILTER_FORWARD_STATUS_BACK(outlink, inlink);
++    if (ff_outlink_frame_wanted(outlink)) {
++        ret = ff_inlink_consume_frame(inlink, &frame);
++        if (ret < 0)
++            return ret;
++        if (ret > 0)
++            return filter_frame(inlink, frame);
++    }
++    FF_FILTER_FORWARD_STATUS(inlink, outlink);
++    FF_FILTER_FORWARD_WANTED(outlink, inlink);
++    return FFERROR_NOT_READY;
++}
++
+ static const AVFilterPad sendcmd_inputs[] = {
+     {
+         .name         = "default",
+         .type         = AVMEDIA_TYPE_VIDEO,
+-        .filter_frame = filter_frame,
+     },
+ };
+
+ const FFFilter ff_vf_sendcmd = {
++    .activate      = activate,
+     .p.name        = "sendcmd",
+     .p.description = NULL_IF_CONFIG_SMALL("Send commands to filters."),
+     .p.flags       = AVFILTER_FLAG_METADATA_ONLY,

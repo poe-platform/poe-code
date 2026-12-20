@@ -76,6 +76,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./random-seed.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./rgba64-layout.patch', import.meta.url))]);
+// Deliver video commands only when downstream requests their triggering frame.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./sendcmd-activate.patch', import.meta.url))]);
 // Activate audio selection and drain queued frames/status after forwarding to a sink.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./aselect-activate.patch', import.meta.url))]);

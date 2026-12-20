@@ -25189,8 +25189,8 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             cellW = discarded ? undefined : g.width ?? (g.isPercent ? g.height : undefined);
             cellH = discarded ? undefined : g.height ?? (scalarPercent ? g.width : undefined);
             if (cellW !== undefined || cellH !== undefined) concatenate = false;
-            padX = discarded ? 0 : Math.max(0, Math.round(g.x));
-            padY = discarded ? 0 : Math.max(0, Math.round(g.y));
+            padX = discarded ? 0 : Math.round(g.x);
+            padY = discarded ? 0 : Math.round(g.y);
             // Without offsets, -geometry also resizes the input before montage
             // makes its thumbnail, so percentage scaling is applied twice.
             if (g.isPercent && !g.hasOffset) queuedTransforms.push({ kind: "resize", geometry, filter: state.resizeFilter, kernel: state.kernel, channels: state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a, state.channels.k === true] : undefined });

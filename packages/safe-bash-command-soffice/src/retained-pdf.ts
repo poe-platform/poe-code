@@ -2305,7 +2305,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
           await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint, width + tracking);
         }
-        const joinUnderline = bodyPaint && !frame && (active.underline === 1 || active.underline === 2 && common) && !active.outline && !active.rotation;
+        const joinUnderline = bodyPaint && !frame && (active.underline === 1 || active.underline === 2 && (common || deviceUnderline || isolated)) && !active.outline && !active.rotation;
         if (active.shadow && active.underline === 1 && !joinUnderline) {
           await pdf.append("ET\n");
           await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
@@ -2325,7 +2325,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             offsets: doubleStrike?.offsets ?? [strike ? Math.round(strike.offset * 20) / 20 : paintSize * 0.3],
             thickness: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? paintSize * 0.05};
         }
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, common ? 1 : 2) : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline || isolated
             : active.noteLabel && active.strike === true || bodyPaint && !!decorationOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.

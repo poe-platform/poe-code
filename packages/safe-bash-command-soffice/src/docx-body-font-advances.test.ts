@@ -91,8 +91,8 @@ it(`preserves explicit baseline reset paint boundaries (${route})`, async () => 
 // Recorded actual WASM 24.8.8.0.0 (@matbee/libreoffice-converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0): uniform blue underlines.
 // Hashes are full-page RGBA at 144/288/576 DPI rendered from those PDFs.
-// Ordinary double underlines instead freeze the unchanged implementation pixels:
-// their existing word gaps are separate from direct baseline-reset geometry.
+// Ordinary single and double underlines span spaces and equivalent runs;
+// directly authored baseline resets keep their separate rounded portions.
 const baselineDecorationPixels = {
   "baseline-single": [
     "c3353104bec2dc2b2dde914d72e0593f51a950fac7f0716004b313d9248e0579",
@@ -110,9 +110,9 @@ const baselineDecorationPixels = {
     "05e5bcb7230ca16f4dccf77bd4a007d306eb3e1d0bd575b0edf3b35d375379c9"
   ],
   "omitted-double": [
-    "40124e051e80716b2250314d063eda7076a98d23576b3572f8ec2c5f677ac2b1",
-    "3d191ef7c2811134b5db80170fcd02f14fa1214546e843de6d1f2a69054c77bd",
-    "01a4c12854cbb503ac246eeca9118d4cec30a2cd982a0a59b9041cce7778ac93"
+    "10af1fd127080af2eed0333ad27561c50a0eb29a9fafdf9a251ba540ce8cb0cd",
+    "a5386bcb8df9d29c423368eaf232f9bd76a04220339c2637950a251938cf278f",
+    "72f8fff7c45ff52e998a9d8b496988b603fa96aea397fa8df24eb1353b80da7d"
   ]
 } as const;
 for (const route of ["sync", "command"] as const)
@@ -131,8 +131,7 @@ it(`retains recorded baseline decoration: ${name} ${underline} (${route})`, asyn
       (reset ? [90.1, 98.092, 104.764, 108.088, 114.76, 118.756, 128.8, 140.124, 148.116, 151.44, 154.764, 161.436]
         : [90.1, 98.092, 104.764, 108.088, 114.76, 118.756, 128.752, 140.068, 148.06, 151.384, 154.708, 161.38])[index],
       708.75, 12, "LiberationSans"]));
-  const intervals = reset ? [[90, 128.7], [128.7, 136.7], [136.7, 165.4]] : underline === "single" ? [[90.1, 165.4]]
-    : [[90.1, 125.4], [125.428, 128.728], [128.752, 136.752], [136.744, 140.044], [140.068, 165.368]];
+  const intervals = reset ? [[90, 128.7], [128.7, 136.7], [136.7, 165.4]] : [[90.1, 165.4]];
   assert.deepEqual(paths.map(path => {
     const [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
@@ -144,6 +143,43 @@ it(`retains recorded baseline decoration: ${name} ${underline} (${route})`, asyn
   const hashes = baselineDecorationPixels[`${reset ? "baseline" : "omitted"}-${underline}`];
   for (const [index, scale] of [2, 4, 8].entries())
     assert.equal(createHash("sha256").update(page.renderToBitmap({scale}).data).digest("hex"), hashes[index], `${scale * 72} DPI`);
+});
+
+for (const route of ["async", "file"] as const)
+it(`joins continuous double underlines through ${route}`, async () => {
+  const {paths, glyphs} = await convert(baselineInput("", "double"), route);
+  assert.equal(paths.length, 2);
+  for (const path of paths) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.x, 90.1); assert.ok(Math.abs(end.x - 165.4) < 1e-6);
+  }
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before X After");
+});
+
+for (const route of ["sync", "command"] as const)
+for (const property of ['<w:u w:val="none"/>', '<w:u w:val="single"/>', '<w:u w:val="double" w:color="FF0000"/>', '<w:b/>'])
+it(`keeps continuous double underline boundaries for ${property} (${route})`, async () => {
+  const actual = await convert(baselineInput(property, "double"), route);
+  assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Before X After");
+  for (const glyph of actual.glyphs) { assert.equal(glyph.fontSize, 12); assert.equal(glyph.baselineY, 708.75); }
+  const middle = actual.glyphs.find(g => g.unicode === "X")!;
+  const center = middle.matrix[4] + middle.advanceWidth / 2;
+  const selected = actual.paths.filter(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    if (start.x < center && end.x > center) {
+      const before = actual.glyphs[6]!, after = actual.glyphs[8]!;
+      assert.ok(start.x > before.matrix[4] + before.advanceWidth / 2 && end.x < after.matrix[4] + after.advanceWidth / 2,
+        "the changed run keeps its own underline portion");
+      return true;
+    }
+    return false;
+  });
+  assert.equal(selected.length, property.includes('"none"') ? 0 : property.includes('"single"') ? 1 : 2);
+  for (const path of selected) assert.deepEqual(path.strokeColor, property.includes("FF0000") ? {r: 1, g: 0, b: 0} : {r: 0, g: 0, b: property.includes('"single"') ? 0 : 1});
+  if (property.includes('"none"') || property.includes('"single"'))
+    assert.equal(actual.paths.length, 4 + selected.length, "each isolated double portion spans its word and space");
 });
 
 // Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
@@ -195,10 +231,10 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   }
 });
 
-for (const fixture of ["direct-baseline", "direct-baseline-single", "direct-baseline-double", "docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
+for (const fixture of ["continuous-double", "direct-baseline", "direct-baseline-single", "direct-baseline-double", "docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
-  const input = fixture.startsWith("direct-baseline") ? baselineInput('<w:vertAlign w:val="baseline"/>', fixture === "direct-baseline" ? "" : fixture.slice("direct-baseline-".length))
+  const input = fixture === "continuous-double" ? baselineInput("", "double") : fixture.startsWith("direct-baseline") ? baselineInput('<w:vertAlign w:val="baseline"/>', fixture === "direct-baseline" ? "" : fixture.slice("direct-baseline-".length))
     : new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = new TextEncoder().encode("existing PDF"), scratch = new Set<unknown>();
@@ -209,7 +245,7 @@ it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes(fixture === "docx-body-tracking-layout/body" ? "103.492" : "/Embedded")) {
+    if (new TextDecoder().decode(bytes).includes(fixture === "continuous-double" ? "75.3 -0.9 l" : fixture === "docx-body-tracking-layout/body" ? "103.492" : "/Embedded")) {
       await this.prepare(); painted = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");
@@ -233,7 +269,7 @@ it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
     if (failure === "cancellation" || failure === "publication") await assert.rejects(operation, {name: "AbortError"});
     else if (failure === "input limit" || failure === "output limit") await assert.rejects(operation, {message: failure === "input limit" ? "Input byte limit exceeded" : "Output byte limit exceeded"});
     else assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
-    if (failure !== "input limit") assert.ok(painted, "embedded font painting reached");
+    if (failure !== "input limit") assert.ok(painted, "PDF painting reached");
     assert.equal(scratch.size, 0); assert.ok(largestRead <= 16384); assert.ok(largestWrite <= 16384);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);

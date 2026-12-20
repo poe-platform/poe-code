@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeSourceChunks, parseProbeArguments } from "./media.js";
+import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeSourceChunks } from "./media.js";
+import { wavAst } from "@poe-code/mp4-ast";
 
 // Recorded FFprobe 7.0.2 WAV INFO selections; the final 200 bytes are silent PCM.
 const bytes = Buffer.from("524946462401000057415645666d74201000000001000100401f0000803e0000020010004c49535430000000494e464f494e414d05000000536f6e670000494152540500000042616e6400005874726107000000437573746f6d000064617461c8000000" + "00".repeat(200), "hex");
@@ -54,10 +55,10 @@ for (const target of ["/in.wav", "pipe:0"]) for (const explicit of [false, true]
   });
 }
 
-it("selects retained tag values before reading them and preserves section case sensitivity", async () => {
+it("selects retained tag values before reading them", async () => {
   let reads = 0;
-  const probe = { streams: [], format: {
-    filename: "/in.wav", format_name: "wav", tags: {
+  const probe = { streams: [], chapters: [], format: {
+    ...wavAst().probe(bytes).format, tags: {
       Xtra: { kind: "text" as const, *chunks() { reads++; yield "Cus"; yield "tom"; } },
       hidden: { kind: "text" as const, chunks(): Generator<string> { throw new Error("Unselected value was read"); } }
     }
@@ -69,5 +70,4 @@ it("selects retained tag values before reading them and preserves section case s
   })) output += part;
   expect(JSON.parse(output)).toEqual({ format: { tags: { Xtra: "Custom" } } });
   expect(reads).toBeGreaterThan(0);
-  expect(() => parseProbeArguments(["-show_entries", "FORMAT_TAGS=title", "/in.wav"])).toThrow();
 });

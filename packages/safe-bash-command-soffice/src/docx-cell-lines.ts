@@ -1,4 +1,3 @@
-import {runKerning} from "./pptx-kerning.js";
 import {nextDocxTab, type DocxTabStop} from "./docx-tab-stops.js";
 import {runKerning} from "./pptx-kerning.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
@@ -151,11 +150,11 @@ export class DocxCellLines {
     const fieldEnd = style?.end ?? (style?.start ?? 0) + (style?.length ?? Infinity);
     if (named && this.position + length === fieldEnd && Number.isFinite(this.portionFit + fit))
       advance += Math.round((this.portionFit + fit) * 20 + 1e-9) / 20 - this.portionWidth - advance;
-    const pair = this.defaultTabStop !== undefined && style?.autoKerning && !font && !style.math && !style.image && !style.pageField
+    const leadingPair = this.defaultTabStop !== undefined && style?.autoKerning && !font && !style.math && !style.image && !style.pageField
       && !style.smallCaps && !style.rotation && !style.escapementSize && sameDocxRunProperties(this.previousStyle, style)
       ? runKerning(this.previousCharacter, character, bold, italic, family) * size * (style.horizontalScale ?? 100) / 100 : 0;
     // A pair, like negative tracking, belongs only to the current line/portion.
-    const leadingTracking = pair + (tracking < 0 && tracking === this.previousTracking && sameDocxRunProperties(this.previousStyle, style) ? docxPortionTracking(this.previousCharacter, character, tracking) : 0);
+    const leadingTracking = leadingPair + (tracking < 0 && tracking === this.previousTracking && sameDocxRunProperties(this.previousStyle, style) ? docxPortionTracking(this.previousCharacter, character, tracking) : 0);
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousStyle = style;
     this.previousTracking = tracking;

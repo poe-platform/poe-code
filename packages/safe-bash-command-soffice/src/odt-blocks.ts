@@ -389,7 +389,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         const points = odtLength(value);
         if (points < 0 || points > 14400) throw new Error("Invalid ODT page margin");
         pageSize.margins ??= {top: 72, bottom: 54, left: 54, right: 54, header: 0, footer: 0};
-        pageSize.margins[side] = points;
+        // XML_TYPE_MEASURE imports MM100 before Writer stores page margins in twips.
+        pageSize.margins[side] = Math.round(Math.round(points * 2540 / 72) * 1440 / 2540) / 20;
       }
       for (const block of blocks) block.pageSize = pageSize;
     }

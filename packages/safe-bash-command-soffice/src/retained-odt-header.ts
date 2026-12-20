@@ -90,7 +90,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const points = odtLength(value);
       if (points < 0) throw new Error("Invalid ODT page margin");
       hasMargins = true;
-      return points;
+      // XML_TYPE_MEASURE imports MM100 before Writer stores page margins in twips.
+      return Math.round(Math.round(points * 2540 / 72) * 1440 / 2540) / 20;
     };
     const all = await read("margin");
     for (const side of ["top", "bottom", "left", "right"] as const)

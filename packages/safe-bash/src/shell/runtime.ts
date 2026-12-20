@@ -11658,7 +11658,7 @@ export class Runtime {
                 await this.arrayAssignment({ ...compound, name: targetName, append: compound.append && (!saved || inheritLocal) }, state, context, !temporary && enabled.has("r") ? "readonly" : undefined, saved && !inheritLocal ? "local" : "declaration", indexedLocal ? associativeDeclaration : undefined);
                 // Bash evaluates the compound values in the temporary environment,
                 // then leaves an empty typed local when that environment ends.
-                if (temporary) await this.arrayAssignment({ ...compound, name: targetName, append: false, entries: [] }, state, context, enabled.has("r") ? "readonly" : undefined, "local", indexedLocal ? associativeDeclaration : undefined);
+                if (temporary) await this.arrayAssignment({ kind: "compound", name: targetName, append: false, entries: [] }, state, context, enabled.has("r") ? "readonly" : undefined, "local", indexedLocal ? associativeDeclaration : undefined);
                 published = true;
                 assignments.delete(targetName);
               } finally {

@@ -2775,7 +2775,9 @@ export function buildProbeResultFromDoc(
     const w = stream.width, h = stream.height, sampleFormat = stream.sample_fmt;
 
     if (options.showPackets || options.showFrames) {
-      let bytePos = 0, firstPacket = true;
+      let bytePos = 0, firstPacket = true, sampleIndex = 0;
+      const demuxVideoDuration = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
+        track.type === "video" && samples.every(sample => sample.cts === 0);
       const subtitleMediaStart = track.type === "subtitle"
         ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
       for (const rawSample of probeSamples()) {
@@ -2783,8 +2785,13 @@ export function buildProbeResultFromDoc(
         const s = timestampOffset || dtsShift ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);
         const dtsTime = (s.dts / Math.max(1, track.timescale)).toFixed(6);
-        const durTime = (s.duration / Math.max(1, track.timescale)).toFixed(6);
+        sampleIndex++;
         if (options.showPackets) {
+          // The last MOV index entry ends at stream duration, independently of
+          // the stored sample duration used by frames and remuxing. Zero or
+          // negative spans retain the codec duration (FFmpeg's fallback).
+          const packetDuration = demuxVideoDuration && sampleIndex === sampleCount && probeDuration > s.dts
+            ? probeDuration - s.dts : s.duration;
           let sideData = s.blockAdditions ? mkvBlockAdditionSideData(s.blockAdditions, options.budget) : undefined;
           if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") &&
               track.type === "audio" && desc?.sampleRate && s.discardPaddingNs) {
@@ -2806,8 +2813,8 @@ export function buildProbeResultFromDoc(
             pts_time: ptsTime,
             dts: s.dts / probeTickDuration,
             dts_time: dtsTime,
-            duration: unknownDuration ? undefined : s.duration / probeTickDuration,
-            duration_time: unknownDuration ? undefined : durTime,
+            duration: unknownDuration ? undefined : packetDuration / probeTickDuration,
+            duration_time: unknownDuration ? undefined : (packetDuration / Math.max(1, track.timescale)).toFixed(6),
             size: String(s.size),
             pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
             flags: `${s.isKeyframe ? "K" : "_"}${(audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) ||

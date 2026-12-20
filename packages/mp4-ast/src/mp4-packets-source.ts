@@ -298,7 +298,14 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           }
         }
       }
-      if (pending) yield { ...pending, duration: tables.ctts && type !== 'audio' ? pending.duration : Math.max(0, trackDuration - pending.dts) };
+      if (pending) {
+        // Packet duration ends at the demuxed stream boundary, not the edit's
+        // presentation end. Keep sample/frame and codec duration rules separate.
+        const packetDuration = mode === 'packets' && type === 'video';
+        const end = packetDuration ? probeDuration : trackDuration;
+        yield { ...pending, duration: tables.ctts && type !== 'audio' || packetDuration && end <= pending.dts
+          ? pending.duration : Math.max(0, end - pending.dts) };
+      }
     }
     async function* frameSamples(): AsyncGenerator<EditedSample, void> {
       // The first pass bounds how far any future PTS can fall behind the highest
@@ -346,6 +353,9 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         const sample = replayEdits ? { ...rawSample } : { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift };
         if (!advanced && !tables.ctts && rawSample.dts + rawSample.duration === duration)
           sample.duration = Math.max(0, trackDuration - sample.dts);
+        if (!replayEdits && mode === 'packets' && type === 'video' && !tables.ctts &&
+          rawSample.dts + rawSample.duration === duration && probeDuration > sample.dts)
+          sample.duration = probeDuration - sample.dts;
         const hiddenVideo = type === 'video' && (replayEdits ? rawSample.discard : advanced && editInfo !== undefined &&
           (sample.pts < startPts || sample.pts >= trackDuration));
         if (hiddenVideo) hiddenFrames++;

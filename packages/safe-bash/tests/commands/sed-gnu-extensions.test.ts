@@ -14,6 +14,7 @@ test("bundled sed preserves error categories through the shell", async t => {
   for (const [script, exitCode, stdout] of [
     ["sed 's/a/'", 1, ""],
     ["sed -f /missing.sed", 4, ""],
+    ["sed -i p", 4, ""],
     ["sed -n p /missing /input", 2, "a\n"],
   ] as const) {
     const result = await shell.exec(script);

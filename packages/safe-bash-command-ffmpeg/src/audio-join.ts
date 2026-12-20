@@ -6,8 +6,9 @@ import { parseFilterExpression } from "./filter-expression.js";
 import { validateWeaveGenericOption } from "./weave-generic-option.js";
 
 export async function joinAudio(
-  tracks: MediaTrack[], filters: string[], budget: MediaBudgetTracker, signal?: AbortSignal
-): Promise<MediaTrack> {
+  tracks: MediaTrack[], filters: string[], filteredFormats: readonly (string | undefined)[],
+  budget: MediaBudgetTracker, signal?: AbortSignal
+): Promise<{ track: MediaTrack; format: string }> {
   const filter = filters[0]!;
   let inputs = 2;
   let layout = "stereo";
@@ -53,7 +54,9 @@ export async function joinAudio(
     return track.decodedAudio;
   });
   const sampleRate = audio[0]!.sampleRate;
-  const formats = tracks.map(track => {
+  const formats = tracks.map((track, index) => {
+    const filtered = filteredFormats[index];
+    if (filtered) return filtered.endsWith("p") ? filtered.slice(0, -1) : filtered;
     const codec = track.codecDescriptions[0]?.codecName ?? "";
     return codec === "pcm_u8" ? "u8" : codec.startsWith("pcm_s16") ? "s16"
       : codec.startsWith("pcm_s24") || codec.startsWith("pcm_s32") ? "s32"
@@ -171,10 +174,10 @@ export async function joinAudio(
       duration: end - start, isKeyframe: true, sampleDescriptionIndex: 1 });
     start = end;
   }
-  return { ...first, timescale: sampleRate, duration: length, samples: frames, editList: undefined,
+  return { format, track: { ...first, timescale: sampleRate, duration: length, samples: frames, editList: undefined,
     codecDescriptions: first.codecDescriptions.map(description => ({ ...description,
       channels: outputNames.length, channelLayout: outputCount === undefined ? outputNames.join("+") : `${outputCount} channels` })),
-    decodedAudio: { ...audio[0]!, channels: outputNames.length, channelMask: outputMask, channelData } };
+    decodedAudio: { ...audio[0]!, channels: outputNames.length, channelMask: outputMask, channelData } } };
 }
 
 function readMapIndex(source: string): { index: number; end: number } {

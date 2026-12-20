@@ -2999,7 +2999,9 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
             source.track = await filterAudio(source.track, source.expression);
           }
         }
-        const track = await joinAudio(sources.map(source => source.track), filters, budget, signal);
+        const { track, format } = await joinAudio(sources.map(source => source.track), filters,
+          sources.map(source => audioGraphFormats.get(source.track)), budget, signal);
+        audioGraphFormats.set(track, format);
         return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (sources.length > 1) {

@@ -227,7 +227,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : pdf ? (runDefaults ? 10 : 12) : undefined;
     const color = child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? tableColor ?? child(defaults, "color");
     const border = pdf ? child(properties, "bdr") ?? inheritedProperty(characterStyle, "bdr") ?? inheritedProperty(paragraphStyle, "bdr") ?? child(defaults, "bdr") : undefined;
-    const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd") : undefined;
+    const shading = child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd");
     const background = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"), false, "run") : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") ?? tableHighlight : undefined;
     // Either stronger strike tag replaces the body mode; numbering keeps independent flags.

@@ -650,7 +650,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                   if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val")) || highlight;
                   if (property.localName === "b") bold = enabled;
                   if (property.localName === "i") italic = enabled;
-                  if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
+                  if (property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
+                  if (!pdf && property.localName === "rFonts") fontFamily = docxRunFont(attribute(property, "ascii"), attribute(property, "hAnsi"));
                   if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");
                 }
               }
@@ -678,6 +679,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                 const value = result ?? (lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text);
                 if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({documentField: result !== undefined ? activeFormula : undefined, start: text.length, end: text.length + value.length, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
+                if (outputFormat === "html" && (highlight || color || fontFamily || size !== undefined || bold || italic || underline || strike || verticalAlign))
+                  spans.push({start: text.length, end: text.length + value.length, highlight, color, fontFamily, size, bold, italic, underline, strike, ...(verticalAlign === "superscript" || verticalAlign === "subscript" ? {verticalAlign} : {})});
                 text += value;
                 return;
               }
@@ -1025,7 +1028,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (inherited.hidden) continue;
           ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, baselineRise, verticalAlign, underline, underlineColor, strike} = inherited);
           highlight = inherited.highlight || inherited.shading || false;
-          if (inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));
+          if (pdf && inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -1095,7 +1098,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
             else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
           }
-          else if (word97Insertion || fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({word97Insertion, start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
+          else if (word97Insertion || fontFamily || size || bold || italic || color || highlight || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({word97Insertion, start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, highlight, size, fontFamily});
           const deletion = deletedText?.get(run);
           if (deletion && value.length) word97Deletions.push({start: text.length, end: text.length + value.length, ...deletion});
           text += value;
@@ -4264,7 +4267,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   const styledText = (value: string, styles: DocBlock["styles"]) => {
     let text = "", offset = 0, uri: string | undefined;
     for (const style of styles ?? []) {
-      if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
       text += escapeText(value.slice(offset, style.start));
       if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
@@ -4276,7 +4279,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         offset = style.end;
         continue;
       }
-      const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
+      const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeText(value.slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");

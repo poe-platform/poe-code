@@ -61,8 +61,32 @@ for (const shaped of [false, true]) it(`keeps selected-face single underlines sc
     ["U", '<w:vertAlign w:val="superscript"/>'], ["D", '<w:vertAlign w:val="subscript"/>']
   ].map(([text, style]) => run(text!, properties + style + (underline ? '<w:u w:val="single" w:color="FF0000"/>' : ""))).join("")}${run(" end", properties)}</w:p>`;
   const actual = await convert(paragraph(true)), plain = await convert(paragraph(false));
-  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+  // Matbee LibreOffice WASM 2.7.2 (24.8.8.0.0), with this exact XML:
+  // underline moves the first shaped X from 134.012 to 134.05. All 23 Xs
+  // on that line move together; their spacing, the prefix and the wrapped
+  // continuation stay unchanged. This checks that relationship, not parity
+  // with the reference's absolute portion origin or script metrics.
+  const firstX = plain.glyphs.findIndex(g => g.unicode === "X");
+  assert.ok(firstX > 0);
+  const layout = (display: typeof actual) => display.glyphs.map((g, index) => ({
+    text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color,
+    matrix: g.matrix.map((n, component) => Math.round((
+      shaped && component === 4 && index >= firstX && g.baselineY === display.glyphs[firstX]!.baselineY
+        ? n - display.glyphs[firstX]!.matrix[4] : n
+    ) * 1e6) / 1e6)
+  }));
   assert.deepEqual(layout(actual), layout(plain));
+  if (shaped) {
+    for (const display of [actual, plain]) {
+      const xs = display.glyphs.filter(g => g.unicode === "X");
+      assert.equal(xs.length, 36);
+      assert.equal(xs.filter(g => g.baselineY === xs[0]!.baselineY).length, 23);
+      assert.equal(xs.filter(g => g.baselineY === xs[23]!.baselineY).length, 13);
+      assert.ok(xs[23]!.baselineY < xs[0]!.baselineY, "the remaining Xs wrap to the next line");
+    }
+    assert.ok(actual.glyphs[firstX]!.matrix[4] > plain.glyphs[firstX]!.matrix[4], "underline starts a new formatting portion");
+    assert.ok(actual.glyphs[firstX]!.matrix[4] < plain.glyphs[firstX + 1]!.matrix[4], "the portion shift stays before the following space");
+  }
   assert.equal(plain.paths.length, 0);
   assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2);
   // Carlito uses post metrics rather than the Liberation fallback. Its four

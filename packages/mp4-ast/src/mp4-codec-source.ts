@@ -47,8 +47,8 @@ export async function* scanMp4CodecDescriptions(source: MediaProbeSource, range:
           else if (child.type === 'st3d') applyCodecMetadata(state, { type: 'st3d', payload: await prefix(5) });
           else if (child.type === 'mdcv' || child.type === 'clli') {
             const length = Math.min(child.type === 'mdcv' ? 24 : 4, child.payloadSize);
+            options.budget?.checkCpu();
             try {
-              options.budget?.checkCpu();
               options.budget?.allocateMemory(length);
               applyCodecMetadata(state, { type: child.type, payload: await prefix(length) });
             } finally { options.budget?.releaseMemory(length); }

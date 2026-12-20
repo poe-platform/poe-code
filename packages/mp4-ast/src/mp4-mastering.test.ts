@@ -59,3 +59,21 @@ for (const limit of [24, 23]) test(`bounds padded mdcv reads and accounts its ${
   assert.equal(budget.getStats().peakMemoryBytes, 24);
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });
+
+test('CPU failure before reading mdcv preserves caller-owned memory accounting', async () => {
+  const bytes = readFileSync(new URL('./fixtures/mdcv/nonuniform-master.mp4', import.meta.url));
+  const stsd = bytes.indexOf('stsd'), mastering = bytes.indexOf('mdcv');
+  const budget = new MediaBudgetTracker();
+  budget.allocateMemory(100);
+  let metadataHeaderRead = false;
+  budget.checkCpu = () => { if (metadataHeaderRead) throw new Error('CPU exhausted'); };
+  await assert.rejects(async () => {
+    for await (const description of scanMp4CodecDescriptions({ size: bytes.length, async read(offset, length) {
+      if (offset === mastering - 4) metadataHeaderRead = true;
+      return bytes.subarray(offset, offset + length);
+    } }, { payloadOffset: stsd + 4, payloadSize: bytes.readUInt32BE(stsd - 4) - 8 }, { budget })) {
+      assert.fail(`Unexpected description ${description.codecName}`);
+    }
+  }, /CPU exhausted/);
+  assert.equal(budget.getStats().currentMemoryBytes, 100);
+});

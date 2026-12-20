@@ -2507,7 +2507,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Restore glyph metrics at a baseline reset, but join the unchanged underline.
               if (!sameProperties && paintedStyle && active && (active.underline === 1 || active.underline === 2)
                 && (paintedStyle.baselineRise ?? 0) === (active.baselineRise ?? 0)
-                && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise}, active)) underlineGap = layoutLoss;
+                && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
               if (!sameProperties) layoutLoss = 0;
               if (endnoteSeparator !== undefined || roundBodySpaces) spacingLoss = 0;
               if (adjustment) {

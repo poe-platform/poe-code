@@ -882,7 +882,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let fieldId = 0;
-      const runs = [...element.children].reverse().map(run => ({run, word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -908,7 +908,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             } else if (marker === "end") word97Complex.pop();
           }
         }
-        let {documentField, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
+        let {documentField, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const fieldEnd = pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "end" ? fields.document : undefined;
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType"), ++fieldId));
@@ -981,6 +981,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             if (property.localName === "vertAlign") {
               const value = attribute(property, "val");
               verticalAlign = value === "superscript" || value === "subscript" ? value : undefined;
+              baselineReset = pdf && value === "baseline" || undefined;
             }
           }
         }
@@ -996,7 +997,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           continue;
         }
         if (ruby?.size !== undefined) size = ruby.size;
-        const offset = position === undefined ? {baselineRise} : position === 0 ? {verticalAlign: undefined} : {
+        const offset = position === undefined ? {baselineRise, baselineReset} : position === 0 ? {verticalAlign: undefined} : {
           verticalAlign: undefined,
           size: size ?? (kind === "heading" ? 18 : 11),
           position,
@@ -1154,7 +1155,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf && paragraphFont.size !== undefined ? {paragraphFont} : {})});
@@ -2756,7 +2757,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   // A baseline reset splits glyph paint without breaking an identical underline.
                   if (previous && active && (active.underline === 1 || active.underline === 2)
                     && (previous.baselineRise ?? 0) === (active.baselineRise ?? 0)
-                    && sameDocxRunProperties({...previous, baselineRise: active.baselineRise}, active)) underlineGap = layoutLoss;
+                    && sameDocxRunProperties({...previous, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
@@ -2889,7 +2890,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (layoutLoss && !sameProperties) {
                   if (previous && active && (active.underline === 1 || active.underline === 2)
                     && (previous.baselineRise ?? 0) === (active.baselineRise ?? 0)
-                    && sameDocxRunProperties({...previous, baselineRise: active.baselineRise}, active)) underlineGap = layoutLoss;
+                    && sameDocxRunProperties({...previous, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;

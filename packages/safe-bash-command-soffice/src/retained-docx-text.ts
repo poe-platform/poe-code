@@ -535,7 +535,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let owner = preserveStyles || resolveNotes.size ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
-    let directHidden: boolean | undefined;
+    let directHidden: boolean | undefined, directBaselineReset = false;
     let highlight: string | false = false;
     let verticalAlign: "superscript" | "subscript" | "baseline" | undefined;
     let position: number | undefined;
@@ -894,6 +894,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
           if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden} = await runStyle(current));
+          directBaselineReset = verticalAlign === "baseline";
           position ??= -Number(await runProperties?.positions.get(BigInt(run.name.start)) ?? 0n) || undefined;
           if (current && fonts) {
             const position = Number(await fonts.runsCs.get(BigInt(current.first * 2)) ?? 0n);
@@ -981,7 +982,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
         const characterStyle = documentBlocks?.preserveTextCase && !reference && !math && !image
           ? Number(await runProperties?.characterStyles.get(BigInt(run.name.start)) ?? 0n) || undefined : undefined;
-        const baselineReset = documentBlocks?.preserveTextCase && verticalAlign === "baseline" || undefined;
+        // A direct reset separates PDF paint even when its resolved rise is zero.
+        // Inherited baseline styles remain equivalent to the default baseline.
+        const baselineReset = (documentBlocks?.preserveTextCase ? verticalAlign === "baseline"
+          : pdf && !table && position === undefined && directBaselineReset) || undefined;
         // Explicit visible resets must stay distinct from absent visibility in editable output.
         const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : directHidden : undefined;
         const namedFontPosition = characterStyle ? Number(await runProperties?.characterStyleFonts.get(BigInt(run.name.start)) ?? 0n) : 0;

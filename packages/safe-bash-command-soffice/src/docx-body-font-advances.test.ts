@@ -54,18 +54,26 @@ it(`paints embedded body font advances: ${sample.name} (${route})`, async () => 
   }
 });
 
-// Recorded native body origins: explicit baseline starts a new paint portion;
-// an omitted alignment or a zero position leaves the portion continuous.
+function baselineInput(property: string) {
+  return createStoredZipArchive({
+    "[Content_Types].xml": new TextEncoder().encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'),
+    "_rels/.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+    "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${["Before ", "X", " After"].map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${index === 1 ? property : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
+  });
+}
+
+// Recorded @matbee/libreoffice-converter 2.7.2 actual WASM body origins:
+// only a directly authored baseline starts a new paint portion. Inherited Reset,
+// omitted alignment and position zero stay continuous, including at 576 DPI.
 for (const route of ["sync", "async", "file", "command"] as const)
 it(`preserves explicit baseline reset paint boundaries (${route})`, async () => {
   for (const property of ["", '<w:position w:val="0"/>', '<w:vertAlign w:val="baseline"/>', '<w:rStyle w:val="Reset"/>']) {
-    const input = createStoredZipArchive({
-      "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
-      "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${["Before ", "X", " After"].map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${index === 1 ? property : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
-    });
+    const input = baselineInput(property);
     const {glyphs} = await convert(input, route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before X After");
-    const reset = property.includes("baseline") || property.includes("Reset");
+    const reset = property.includes("baseline");
     const origins = reset ? [38.7, 46.7, 50.024] : [38.652, 46.644, 49.968];
     for (const [index, expected] of origins.entries()) {
       const glyph = glyphs[7 + index]!;
@@ -127,10 +135,11 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   }
 });
 
-for (const fixture of ["docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
+for (const fixture of ["direct-baseline", "docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
+  const input = fixture === "direct-baseline" ? baselineInput('<w:vertAlign w:val="baseline"/>')
+    : new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = new TextEncoder().encode("existing PDF"), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;

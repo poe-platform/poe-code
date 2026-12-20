@@ -1151,12 +1151,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               if (value) {
                 if (!sameDocxRunProperties(previousStyle, active)) {
-                  const before = previousStyle?.documentField, after = active?.documentField;
                   if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.autoKerning && !previousStyle?.rotation
-                    && (before?.name === "sequence" || after?.name === "sequence")) {
-                    // Named and automatic-number fields both use SwFieldPortion's
-                    // completed layout width, not the PDF glyph widths.
-                    // Accumulate across bounded storage chunks.
+                    && !previousStyle?.pageField && !previousStyle?.image && !previousStyle?.math) {
+                    // Complete formatting and field portions in Writer layout units.
+                    // Accumulate across equivalent XML runs and bounded storage chunks,
+                    // keeping the painted glyph advances within each portion unchanged.
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }

@@ -9,7 +9,13 @@ match at 144/288 DPI; the Arial-boundaries pair also matches at 720 DPI.
 
 The mixed pair keeps the recorded 12/8/12 pt changes and splits only within those
 portions. `mixed.json` records `[character, size, x, y-from-top]`; tests compare
-relative positions within each portion, independently of completed layout widths.
+absolute positions and completed layout widths across each formatting transition.
 The explanatory LibreOffice core revision is
 d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 (`itrform2.cxx` NewTextPortion,
 `portxt.cxx` Paint, and `itrpaint.cxx` PaintLine); it is not an exact-build attestation.
+
+The neighboring `docx-table-formatting-portions.json` records visible glyphs as
+`[character, x, y-from-top]` and document XML from the same WASM converter. It
+covers clean 12/8/12 pt transitions, explicit zero spacing/underline-none with
+left/center/right alignment, and single-run controls. The mixed alignment XML
+restores the recorded 12pt prefix/suffix around each single-run 8pt control.

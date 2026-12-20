@@ -62,7 +62,8 @@ for (const alignment of ["right", "center", "decimal"] as const) {
         const glyphs = await convert(document(`<w:p>${stops}${run("A\tEUR1")}${run("2", "<w:b/><w:sz w:val=\"32\"/>")}${run(".3\t4.5\nB\t6")}${run("7.8", "<w:i/>")}</w:p>`), route);
         assert.equal(glyphs.map(g => g.unicode).join(""), "AEUR12.34.5B67.8Neighbor");
         const origin = glyphs[0]!.matrix[4], dots = glyphs.filter(g => g.unicode === ".");
-        for (const [index, stop] of [72, 144, 72].entries()) assert.ok(Math.abs(dots[index]!.matrix[4] - origin - stop) < 0.02);
+        // A completed formatting portion can move the painted anchor by half a twip.
+        for (const [index, stop] of [72, 144, 72].entries()) assert.ok(Math.abs(dots[index]!.matrix[4] - origin - stop) <= 0.025 + 1e-6);
         assert.ok(glyphs[5]!.fontName.includes("Bold"));
         assert.equal(glyphs[5]!.fontSize, 16);
         assert.ok(dots[2]!.baselineY < dots[0]!.baselineY);

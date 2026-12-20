@@ -82,17 +82,16 @@ for (const variant of ["merged", "split"])
 it(`keeps actual table font-size changes distinct: ${variant} (${route})`, async () => {
   const {glyphs} = await convert(await fixture(`Arial-mixed-${variant}`), route);
   assert.equal(glyphs.length, mixed.length);
-  // Compare ink within each real 12/8/12pt portion. The completed layout width
-  // of mixed-size portions is independent of equivalent XML run boundaries.
-  for (const [start, end] of [[0, 7], [7, 12], [12, 18], [18, mixed.length]] as const) {
-    for (let index = start; index < end; index++) {
-      const glyph = glyphs[index]!, expected = mixed[index]!;
-      assert.equal(glyph.unicode, expected[0]);
-      assert.equal(glyph.fontSize, expected[1]);
-      assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
-      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
-      assert.ok(Math.abs(glyph.matrix[4] - glyphs[start]!.matrix[4] - (Number(expected[2]) - Number(mixed[start]![2]))) < 0.0001);
-      assert.ok(Math.abs(792 - glyph.baselineY - Number(expected[3])) < 0.0001);
-    }
+  // Both the completed portion origins and the internal glyph advances must
+  // match the recording, independently of equivalent XML run boundaries.
+  for (const [index, expected] of mixed.entries()) {
+    const glyph = glyphs[index]!;
+    assert.equal(glyph.unicode, expected[0]);
+    assert.equal(glyph.fontSize, expected[1]);
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    assert.ok(Math.abs(glyph.matrix[4] - Number(expected[2])) < 0.0001,
+      `glyph ${index} x=${glyph.matrix[4]}, expected ${expected[2]}`);
+    assert.ok(Math.abs(792 - glyph.baselineY - Number(expected[3])) < 0.0001);
   }
 });

@@ -63,13 +63,14 @@ it(`preserves table hard-blank advances ${sample.id} (${route})`, async () => {
 
 // Zero tracking now completes hard-blank portions: at 8pt Arial, H/HH/blank
 // occupy 5.8/11.55/2.2pt versus PDF advances 5.776/11.552/2.216. Include the
-// following ordinary space: the layout still uses 2.224pt per blank.
+// following ordinary space: a final untracked H also completes to 5.8pt
+// before changing back to the 12pt run, rather than retaining 5.776pt.
 // Device quantization makes the first tracked H interval 4.472pt (recorded
 // ordinary-cell control), versus its 5.776pt untracked PDF advance.
 for (const [text, shifts] of [
   ["\u00a0HH", [0, 0.016, -1.288, -1.272]],
   ["HH\u00a0", [0, -1.304, -1.302, -1.27]],
-  ["H\u00a0\u00a0H", [0, -0.024, -0.008, 0.008, 0.024]],
+  ["H\u00a0\u00a0H", [0, -0.024, -0.008, 0.008, 0]],
   ["\u00a0H\u00a0H\u00a0", [0, 0.016, -0.008, 0.008, -0.016, 0.024]]
 ] as const) for (const route of ["command", "sync"] as const)
 it(`preserves repeated and edge cell hard blanks ${JSON.stringify(text)} (${route})`, async () => {
@@ -99,7 +100,8 @@ it(`measures hard-blank cell portions for right alignment (${route})`, async () 
   const first = tracked.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4];
   assert.ok(Math.abs(first - 2.546) < 0.002, `line shift ${first}`);
   const after = tracked.glyphs.find(g => g.unicode === "A")!, plainAfter = plain.glyphs.find(g => g.unicode === "A")!;
-  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] + 0.02) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
+  // The final plain HH now completes from 11.552pt to 11.55pt before " After".
+  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] + 0.02 - (11.552 - 11.55)) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
 });
 
 for (const route of ["command", "sync"] as const)

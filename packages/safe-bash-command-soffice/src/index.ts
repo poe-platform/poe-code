@@ -3355,6 +3355,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             if (!sameDocxRunProperties(previousStyle, active)) {
+              // Finish the preceding formatting portion in Writer layout units;
+              // equivalent XML runs retain their separate painted endpoint.
+              if (Number.isFinite(portionFit)) x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               previousCharacter = "";
               portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
             }

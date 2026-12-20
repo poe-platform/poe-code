@@ -82,6 +82,19 @@ async function convert(body: string) {
   assert.equal(result.exitCode, 0, result.stderr);
   return inspect(files.get("/source.odt")!);
 }
+for (const instruction of ["= ABS(-2)", "= 2 + 3"])
+for (const complex of [false, true]) it(`keeps formula cache PDF layout identical to literal text (${instruction}, ${complex})`, async () => {
+  const properties = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
+  const cache = run("77", properties);
+  const hashes: string[] = [];
+  for (const content of [field(instruction, cache, complex), cache]) {
+    const files = new Map([["/source.docx", document(run("Before ", properties) + content + run(" After", properties))]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    hashes.push(createHash("sha256").update(files.get("/source.pdf")!).digest("hex"));
+  }
+  assert.equal(hashes[0], hashes[1]);
+});
 for (const formula of [" (2 + 3) * 4", " ABS(-2)"])
 for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${formula}, ${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>  tail";

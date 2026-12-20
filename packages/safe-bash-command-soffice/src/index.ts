@@ -1763,20 +1763,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
       const isolatedUnderlines = new Set<typeof styles[number]>();
-      const commonUnderline = !localUnderline && bodyPaint && !!textOriginOffset && !!underlineStyle && !text.includes("\t")
-        && underlineStyle.start === 0 && styles.at(-1)!.end === text.length
-        && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end)
-          && sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style))
-        && !underlineStyle.image && underlineStyle.escapementSize === undefined && !underlineStyle.border;
+      const commonUnderlines = new Set<typeof styles[number]>();
       if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
-          let end = first + 1, uniform = true;
+          let end = first + 1, uniform = true, colorOnly = true;
           if (selection.underline === 1) {
             while (end < styles.length && styles[end]!.underline === 1 && styles[end]!.start === styles[end - 1]!.end) {
-              uniform &&= sameDocxRunProperties(selection, styles[end]);
+              const style = styles[end]!;
+              uniform &&= sameDocxRunProperties(selection, style);
+              colorOnly &&= sameDocxRunProperties({...selection, color: style.color, underlineColor: style.underlineColor}, style);
               end++;
+            }
+            if (!uniform && colorOnly) {
+              for (let index = first; index < end; index++) commonUnderlines.add(styles[index]!);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
@@ -2344,7 +2345,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Keep common underlines at their logical origin while serializing
             // the same geometry relative to the existing text baseline.
             // Round the complete common portion in twips before device conversion.
-            const common = !local && commonUnderline
+            const common = !local && commonUnderlines.has(style)
               && !style.shadow && !style.characterSpacing && !style.autoKerning && !style.verticalAlign && !style.position
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
             // Round the cumulative layout on the 8640dpi grid before truncating

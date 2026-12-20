@@ -1973,14 +1973,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // Layout and backgrounds retain their authored positions.
       const textOriginOffset = !block.pagePosition && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
       const underlineStyle = styles[0];
-      const localUnderline = bodyPaint && !!textOriginOffset && !!underlineStyle && !text.includes("\t")
+      const hasTab = text.includes("\t");
+      // A generated label owns its suffix tab; authored tabs have their own style.
+      const markerUnderline = underlineStyle?.start === 0 && underlineStyle.underlineTab === false
+        && text[underlineStyle.end - 1] === "\t" ? underlineStyle : undefined;
+      const localUnderline = bodyPaint && !!textOriginOffset && !!underlineStyle && !hasTab
         && styles[0]!.start === 0 && styles.at(-1)!.end === text.length
         && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties(underlineStyle, style))
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
       const isolatedUnderlines = new Set<typeof styles[number]>();
       const commonUnderlines = new Map<typeof styles[number], number>();
-      if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
+      if (!localUnderline && bodyPaint && textOriginOffset && (!hasTab || markerUnderline)
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
@@ -1989,7 +1993,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
             // Negative escapement ends the common single selection; its own
             // underline still uses the isolated script paint geometry.
-            while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end
+            while (selection !== markerUnderline && end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end
               && !(selection.underline === 1 && (selection.verticalAlign === "subscript" || styles[end]!.verticalAlign === "subscript"))) {
               const style = styles[end]!;
               uniform &&= sameDocxRunProperties(selection, style);
@@ -2002,13 +2006,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
-            if (!uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || (baselineOnly || superscriptOnly)
+            if (!hasTab && !uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || (baselineOnly || superscriptOnly)
               && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
               && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100)) {
               for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly ? selection.size ?? size : 0);
             }
-            if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
+            if (uniform && (!hasTab || selection === markerUnderline) && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.verticalAlign === "superscript" || selection.underline === 1 || selection.underline === 3) && !selection.position
               && !selection.smallCaps && !selection.emphasis) {
               for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);

@@ -90,9 +90,8 @@ for (const route of ["sync", "command"] as const) for (const suffix of ["space",
         end = stroke.end;
       }
       assert.ok(Math.abs(end - start - (decoration === "words" ? 16.8 : recorded[suffix].straightWidth)) < 0.001);
-      // Tab marker origin is independently 0.1 pt left of recorded 90.1. This
-      // test isolates suffix eligibility and does not claim full-page parity.
-      assert.ok(Math.abs(start - 90.1) < (suffix === "tab" ? 0.101 : 0.001));
+      // The marker keeps its own local paint origin even before a generated tab.
+      assert.ok(Math.abs(start - 90.1) < 0.001, `recorded marker origin: ${start}`);
     }
   });
 
@@ -112,6 +111,28 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
     });
     assert.ok(control.paths.length > 0);
     assert.deepEqual(bodyPaths, control.paths, "generated label decoration preserves authored body paint");
+    // Keep authored body paint exactly at its unchanged-source coordinates.
+    const ys = decoration === "double" ? [707.45, 706.15] : [707.05];
+    assert.equal(bodyPaths.length, 2 * ys.length);
+    for (const [index, path] of bodyPaths.entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      const x = index < ys.length ? 108 : 142.9;
+      assert.ok(Math.abs(start.x - x) < 0.001);
+      assert.ok(Math.abs(end.x - x - 7.992) < 0.001);
+      assert.ok(Math.abs(start.y - ys[index % ys.length]!) < 0.001);
+      assert.equal(start.y, end.y);
+      assert.equal(path.strokeWidth, decoration === "double" ? 0.4 : 0.6);
+    }
+    const marker = page.paths.filter(path => {
+      const start = path.segments[0];
+      return start?.kind === "move" && start.x < 108;
+    });
+    assert.equal(marker.length, 1);
+    const [start, end] = marker[0]!.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - 90.1) < 0.001, "authored tabs do not disable the marker's local origin");
+    assert.ok(Math.abs(end.x - 106.9) < 0.001);
   });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const)

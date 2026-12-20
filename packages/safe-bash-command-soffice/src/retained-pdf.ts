@@ -1446,7 +1446,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
-    let tabNumber = false;
+    let tabNumber = false, markerUnderlineEnd = 0;
     const finishTab = async () => {
       if (tab < 0) return;
       // Tab records reuse the otherwise unused ascent/descent slots for span metrics.
@@ -1613,6 +1613,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
+            // A generated label owns its suffix tab; authored tabs have their own style.
+            if (active?.start === 0 && !active.underlineTab && active.length === position + 1) markerUnderlineEnd = active.length;
             if (whitespace && gapUnits && position > gapPosition) {
               start = gapPosition; wordBytes = position - gapPosition; wordUnits = gapUnits;
               gapUnits = 0; wordPaintAdjustment = gapPaintAdjustment;
@@ -2322,11 +2324,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         joinedStrike = undefined;
       };
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
-        if (!localUnderline && (active.underline === 1 || active.underline === 2 || active.underline === 3) && bodyPaint && !!decorationOriginOffset && !hasTab
+        if (!localUnderline && (active.underline === 1 || active.underline === 2 || active.underline === 3) && bodyPaint && !!decorationOriginOffset
+          && (!hasTab || active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
           && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
+          if (active.start === 0 && active.length === markerUnderlineEnd) return true;
           while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
             isolatedStart = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2)));
             isolatedEnd = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2 + 1)));

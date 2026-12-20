@@ -140,6 +140,8 @@ extern "C" char *PoeTesseractRender(void *handle, int format, int page) try {
 // Keep Leptonica's opaque image inside native code; no renderer opens a file.
 extern "C" int pixGetWidth(const Pix *);
 extern "C" int pixGetHeight(const Pix *);
+extern "C" int pixGetXRes(const Pix *);
+extern "C" int pixSetXRes(Pix *, int);
 extern "C" int pixGetPixel(Pix *, int, int, unsigned int *);
 extern "C" void pixDestroy(Pix **);
 extern "C" unsigned char *PoeTesseractThreshold(void *handle, unsigned int *width, unsigned int *height) {
@@ -179,7 +181,17 @@ extern "C" int PoeTesseractRecognize(void *handle, void *monitor, const unsigned
 
 extern "C" char *PoeTesseractAnalyse(void *handle, unsigned int psm, int page) {
   auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
-  if (psm == 0) return api->GetOsdText(page);
+  if (psm == 0) {
+    // OSD reads the Pix X resolution, not SetSourceResolution's Y value.
+    // Apply its own fallback before detection so it never logs missing DPI to
+    // host stderr. GetInputImage shares this invocation's full-image Pix with
+    // the thresholder; no process-wide logger or descriptor is changed.
+    auto *pix = api->GetInputImage();
+    if (pixGetXRes(pix) < tesseract::kMinCredibleResolution) {
+      pixSetXRes(pix, tesseract::kMinCredibleResolution);
+    }
+    return api->GetOsdText(page);
+  }
   std::unique_ptr<tesseract::PageIterator> it(api->AnalyseLayout());
   if (!it) return nullptr;
   tesseract::Orientation orientation;

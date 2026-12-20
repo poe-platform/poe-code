@@ -600,14 +600,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
-            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
               if (part.localName === "pPr" || part.localName === "rPr") return;
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 let inheritedHighlight: string | undefined;
                 const inherited = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column], resolvedTable?.underlines[rowIndex]?.[column], automaticColor, resolvedTable?.doubleStrikes[rowIndex]?.[column], resolvedTable?.shadows[rowIndex]?.[column], resolvedTable?.smallCaps[rowIndex]?.[column], resolvedTable?.outlines[rowIndex]?.[column], resolvedTable?.verticalAligns[rowIndex]?.[column], resolvedTable?.caps[rowIndex]?.[column], resolvedTable?.spacings[rowIndex]?.[column], resolvedTable?.scales[rowIndex]?.[column], resolvedTable?.highlights[rowIndex]?.[column], resolvedTable?.hiddenCells[rowIndex]?.[column], resolvedTable?.imprints[rowIndex]?.[column], resolvedTable?.embosses[rowIndex]?.[column], resolvedTable?.runShadings[rowIndex]?.[column], resolvedTable?.emphases[rowIndex]?.[column]);
                 if (inherited.hidden) return;
-                ({highlight: inheritedHighlight, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = inherited);
+                ({highlight: inheritedHighlight, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = inherited);
                 highlight = inheritedHighlight || highlight;
                 if (border?.style === "thick" || border?.style === "dotDotDash" || border?.style === "dotDash") border = undefined;
                 fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]?.[column]);
@@ -627,12 +627,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
                 color ??= automaticColor;
                 if (pdf) size ??= styleFonts(root, root).size ?? 11;
                 const value = lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
-                if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
+                if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale, outline, color, emphasis, shadow, emboss, imprint, strike, border, smallCaps, caps, turkishCase, underline, underlineColor);
+              for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale, outline, color, emphasis, shadow, emboss, imprint, strike, border, smallCaps, caps, turkishCase, underline, underlineColor, autoKerning);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -3153,7 +3153,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             byte += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; index += character.length;
           }
           byteOffsets[index] = byte;
-          const bidi = docxBidiText(paragraph.text, paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!})), false, new AbortController().signal, paragraph.direction);
+          const bidi = docxBidiText(paragraph.text, paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!})), false, new AbortController().signal, paragraph.direction, undefined, false);
           const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine, paragraph.paragraphMarkMetrics, paragraph.defaultTabStop, paragraph.tabStops), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           const tabWidths = new Map<number, ReturnType<typeof docxCellTabWidth>>();
           let position = 0, styleIndex = 0;
@@ -3416,8 +3416,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const scale = (active?.horizontalScale ?? 100) / 100;
             const spacing = docxCharacterSpacing(active?.characterSpacing, size);
+            const autoKerning = !!bodyTextOriginOffset && !!active?.autoKerning && !active.smallCaps && !active.rotation && !active.escapementSize && !active.pageField;
+            const leadingPair = autoKerning ? runKerning(previousCharacter, value[0] ?? "", !!active?.bold, !!active?.italic, active?.fontFamily) * size * scale : 0;
             const leadingTracking = spacing < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, value[0] ?? "", spacing) : 0;
-            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, 0, bodyPaint) * scale + docxTextTracking(value, spacing) + leadingTracking;
+            const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, autoKerning, 0, bodyPaint) * scale + docxTextTracking(value, spacing) + leadingTracking + leadingPair;
             if (active?.highlight) {
               const portionSize = active.escapementSize ?? size;
               const {ascent, descent} = active.position ? docxPosition(active.position, portionSize, !!active.bold, !!active.italic, active.fontFamily)
@@ -3472,17 +3474,20 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Equivalent XML runs continue the ink while layout/decorations keep
             // their own cursor. Real properties and hard portions reset it.
             const paintStartX = bodyTextOriginOffset && !active?.characterSpacing && paintedSize === size ? paintedX ?? x : x;
-            if (active?.characterSpacing || active?.emphasis) {
+            if (active && (active.characterSpacing || active.emphasis || autoKerning)) {
               let characterX = paintStartX;
               for (const character of value) {
+                const pair = autoKerning ? runKerning(previousCharacter, character, !!active.bold, !!active.italic, active.fontFamily) * size : 0;
+                characterX += pair * scale;
                 if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
                 let paintX = characterX;
-                if (bodyTextOriginOffset && active.characterSpacing) {
+                if (bodyTextOriginOffset && (active.characterSpacing || autoKerning)) {
                   if (!trackedGlyphs || trackedSize !== size) {
-                    trackedGlyphs = docxTrackedGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing, undefined, blankMappings);
-                    trackedSize = size; trackedX = characterX;
+                    trackedGlyphs = docxTrackedGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, undefined, blankMappings);
+                    trackedSize = size; trackedX = characterX - pair * scale;
                   } else if (spacing < 0 && previousSpacing === active.characterSpacing) trackedX += docxPortionTracking(previousCharacter, character, spacing);
-                  paintX = trackedX + trackedGlyphs(character) * scale;
+                  trackedX += pair * scale;
+                  paintX = trackedX + trackedGlyphs(character, pair) * scale;
                   trackedX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, true) * scale + Math.max(0, spacing);
                 }
                 const textColor = paintCellText(character, paintX);
@@ -3511,7 +3516,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const single = active.underline !== 2 && active.underlineOffset === undefined ? docxSingleUnderline(size, active.bold, active.italic, active.fontFamily) : undefined;
               const metrics = active.underline === 2 ? docxDoubleUnderline(size, active.bold, active.italic, active.fontFamily)
                 : {width: single?.width ?? size * 0.05, offsets: [single ? -single.offset : size * active.underlineOffset!]};
-              const ranges = active.underline === 3 ? wordUnderlineRanges(value, text => docxRunWidth(text, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale + docxTextTracking(text, spacing)) : [[0, underlineRight - underlineLeft]];
+              const ranges = active.underline === 3 ? wordUnderlineRanges(value, text => docxRunWidth(text, size, !!active.bold, !!active.italic, active.fontFamily, autoKerning, 0, bodyPaint) * scale + docxTextTracking(text, spacing)) : [[0, underlineRight - underlineLeft]];
               for (const [left, right] of ranges) for (const offset of metrics.offsets) {
                 const underlineY = y + offset;
                 if (active.underline === 1 && (active.emboss || active.imprint)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
@@ -3538,7 +3543,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             previousCharacter = value.at(-1) ?? previousCharacter;
             x += advance; draws++;
             portionWidth += advance;
-            portionFit += roundHardPortions ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
+            portionFit += roundHardPortions || autoKerning && !active?.characterSpacing && !active?.border && !active?.position && scale === 1
+              ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily)
+                + (autoKerning ? advance - docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : 0) : NaN;
             if (hardPortion) {
               x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               portionFit = portionWidth = 0; paintedX = undefined;

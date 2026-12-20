@@ -913,9 +913,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 } else { runBox.top = Math.max(runBox.top, top); runBox.bottom = Math.min(runBox.bottom, bottom); }
               }
               const spacing = docxCharacterSpacing(characterSpacing, size);
+              const autoKerning = integerPaintWidths && !!previousStyle?.autoKerning && !smallCaps && !previousStyle?.rotation && !escapementSize && !previousStyle?.pageField;
+              const leadingPair = autoKerning ? runKerning(previousCharacter, chunk[0]!, bold, italic, family) * size * scale : 0;
               const leadingTracking = spacing < 0 && previousSpacing === characterSpacing ? docxPortionTracking(previousCharacter, chunk[0]!, spacing) : 0;
+              const width = docxRunWidth(chunk, size, bold, italic, family, autoKerning) * scale + docxTextTracking(chunk, spacing) + leadingPair + leadingTracking;
               if (highlighted) {
-                const width = docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
                 // Backgrounds cover the full portion around its unshifted baseline.
                 const portionSize = escapementSize ?? size;
                 const {ascent, descent} = position ? docxPosition(position, portionSize, bold, italic, family)
@@ -927,7 +929,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Reuse Writer's device advances without moving the layout cursor.
               // Cache this bounded chunk's origins once for both relief and ink.
               let paintOrigins: number[] | undefined;
-              if (integerPaintWidths && characterSpacing) {
+              if (integerPaintWidths && (characterSpacing || autoKerning)) {
                 if (!trackedGlyphs || trackedSize !== size) {
                   trackedGlyphs = docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings);
                   trackedSize = size; trackedX = runX;
@@ -937,7 +939,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for (const character of chunk) {
                   const tracking = docxPortionTracking(previous, character, spacing);
                   if (tracking < 0 && priorSpacing === characterSpacing) trackedX += tracking;
-                  paintOrigins.push(trackedX + trackedGlyphs(character) * scale);
+                  const pair = autoKerning ? runKerning(previous, character, bold, italic, family) * size : 0;
+                  trackedX += pair * scale;
+                  paintOrigins.push(trackedX + trackedGlyphs(character, pair) * scale);
                   trackedX += docxRunWidth(character, size, bold, italic, family, false, 0, true) * scale + Math.max(0, tracking);
                   previous = character; priorSpacing = characterSpacing;
                 }
@@ -947,7 +951,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(`[${formatPdfNumber((runX - paintStartX) / size / scale * 1000)}] TJ\n`);
                   runX = paintStartX;
                 }
-                if (characterSpacing || emphasis) {
+                if (characterSpacing || emphasis || autoKerning) {
                   let index = 0;
                   for (const character of chunk) {
                     const tracking = docxPortionTracking(previousCharacter, character, spacing);
@@ -1001,11 +1005,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // XML runs and storage chunks do not complete a formatting portion.
               // Keep its painted endpoint separately from the decoration/layout grid.
               paintedX = runX; paintedSize = size;
-              const width = docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
               const layoutX = startX + width;
               portionWidth += width;
               portionFit += !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
-                ? docxFitWidth(chunk, size, bold, italic, family) : NaN;
+                ? docxFitWidth(chunk, size, bold, italic, family) + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : 0) : NaN;
               if (integerPaintWidths && runX !== layoutX) {
                 runX = layoutX;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
@@ -1018,7 +1021,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const underlineRight = runX + (chunk.includes("\u00a0") ? 0 : Math.min(0, spacing));
                 const single = underline !== 2 ? docxSingleUnderline(size, bold, italic, family) : undefined;
                 const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, bold, italic, family);
-                const ranges = underline === 3 ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family) * scale + docxTextTracking(value, spacing)) : [[0, underlineRight - underlineLeft]];
+                const ranges = underline === 3 ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family, autoKerning) * scale + docxTextTracking(value, spacing)) : [[0, underlineRight - underlineLeft]];
                 const linePaint = underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 for (const [left, right] of ranges) for (const offset of metrics.offsets) {
@@ -1036,7 +1039,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family, undefined, strike === "bold");
                 const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${metrics.width} w\n`);
-                const ranges = strikeWords ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family) * scale + docxTextTracking(value, spacing)) : [[0, runX - startX]];
+                const ranges = strikeWords ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family, autoKerning) * scale + docxTextTracking(value, spacing)) : [[0, runX - startX]];
                 for (const [left, right] of ranges) for (const offset of metrics.offsets) await pdf.append(`${startX + left!} ${runY + rise + offset} m\n${startX + right!} ${runY + rise + offset} l S\n`);
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
@@ -1151,7 +1154,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               if (value) {
                 if (!sameDocxRunProperties(previousStyle, active)) {
-                  if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.autoKerning && !previousStyle?.rotation
+                  if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.rotation
                     && !previousStyle?.pageField && !previousStyle?.image && !previousStyle?.math) {
                     // Complete formatting and field portions in Writer layout units.
                     // Accumulate across equivalent XML runs and bounded storage chunks,

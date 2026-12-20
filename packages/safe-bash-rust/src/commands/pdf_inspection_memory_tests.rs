@@ -262,3 +262,74 @@ fn inspection_admits_stream_reads_and_releases_on_provider_cancellation() {
         }
     }
 }
+
+#[test]
+fn pdfinfo_summary_budget_is_independent_of_page_text_density() {
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let fs = shell.fs().as_ref();
+    let limits = ShellLimits {
+        max_pdf_parser_tokens: 1024,
+        max_memory_bytes: 536_870_912,
+        ..Default::default()
+    };
+    for draws in [1, 1200] {
+        let content = (0..draws)
+            .map(|index| {
+                format!(
+                    "BT /F1 8 Tf 1 0 0 1 {} {} Tm (x) Tj ET\n",
+                    12 + index % 25 * 23,
+                    12 + index / 25 * 16
+                )
+            })
+            .collect::<String>();
+        let input = super::pdf_copy::write_objects("1.4", &[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 612 792] /Rotate 90 >>".to_vec(),
+            b"<< /Title (Summary) /Author (Test) /CreationDate (D:20261217053800Z) >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>".to_vec(),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+            format!("<< /Length {} >>\nstream\n{content}endstream", content.len()).into_bytes(),
+        ], 65536).unwrap();
+        run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
+        for (command, args, expected) in [
+            ("qpdf", vec!["--show-npages", "in.pdf"], "1\n".to_owned()),
+            (
+                "pdfinfo",
+                vec!["in.pdf"],
+                format!(
+                    "Title:           Summary\nAuthor:          Test\nCreationDate:    Thu Dec 17 05:38:00 2026 UTC\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           1\nEncrypted:       no\nPage size:       612 x 792 pts (letter)\nPage rot:        90\nFile size:       {} bytes\nOptimized:       no\nPDF version:     1.4\n",
+                    input.len()
+                ),
+            ),
+        ] {
+            let budget = ExecutionBudget::new(limits.clone(), None);
+            let parent = budget.alloc_guard.scope();
+            parent.reserve(313).unwrap();
+            let result = super::super::cmd_media_doc(
+                command,
+                &args.into_iter().map(String::from).collect::<Vec<_>>(),
+                "",
+                "/",
+                fs,
+                &budget,
+            );
+            assert_eq!(result.exit_code, 0, "{command} draws={draws}: {result:?}");
+            assert_eq!(result.stdout, expected, "{command} draws={draws}");
+            assert!(result.stderr.is_empty(), "{result:?}");
+            assert_eq!(budget.alloc_guard.current_bytes(), 313);
+            drop(parent);
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        }
+        // Full extraction must still account for every content token.
+        let read = super::read(&input, "", None, &limits, None);
+        if draws == 1 {
+            assert_eq!(read.unwrap().0.pages[0].text.trim(), "x");
+        } else {
+            assert_eq!(read.err(), Some(super::TOKEN_LIMIT));
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(fs, b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+    }
+}

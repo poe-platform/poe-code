@@ -10419,7 +10419,7 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         );
     }
     let supplied = pw_opt.as_deref().unwrap_or("");
-    let (doc, encryption) = match pdf_reader::read(&b, supplied, Some(memory.clone()), &budget.limits, Some(&recovery)) {
+    let (doc, encryption) = match pdf_reader::read_summary(&b, supplied, Some(memory.clone()), &budget.limits, Some(&recovery)) {
         Ok((doc, security)) => (doc, security.map(|s| s.poppler_description())),
         Err(pdf_reader::PASSWORD) => return err_out("Command Line Error: Incorrect password\n", 1),
         Err(error) if is_legacy_pdf(&b) && !matches!(error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT | pdf_reader::TOKEN_LIMIT) => {

@@ -1569,12 +1569,27 @@ pub(super) fn read(
 ) -> Result<(PdfDoc, Option<pdf_security::Security>), &'static str> {
     let (mut objects, trailer) = index(bytes, password, false, limits, memory)?;
     objects.flate_recovery = flate_recovery;
-    let doc = read_pages(bytes, &mut objects, trailer);
+    let doc = read_pages(bytes, &mut objects, trailer, true);
     if let Some(error) = objects.resource_error() { return Err(error); }
     Ok((doc.ok_or("Invalid PDF object graph")?, objects.security))
 }
 
-fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -> Option<PdfDoc> {
+// Summary reports use metadata and geometry, never the page content streams.
+pub(super) fn read_summary(
+    bytes: &[u8],
+    password: &str,
+    memory: Memory,
+    limits: &crate::ShellLimits,
+    flate_recovery: Option<&FlateRecovery<'_>>,
+) -> Result<(PdfDoc, Option<pdf_security::Security>), &'static str> {
+    let (mut objects, trailer) = index(bytes, password, false, limits, memory)?;
+    objects.flate_recovery = flate_recovery;
+    let doc = read_pages(bytes, &mut objects, trailer, false);
+    if let Some(error) = objects.resource_error() { return Err(error); }
+    Ok((doc.ok_or("Invalid PDF object graph")?, objects.security))
+}
+
+fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>, extract_text: bool) -> Option<PdfDoc> {
     let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
     let mut doc = PdfDoc::new();
     doc.version = header_version(bytes)?;
@@ -1687,7 +1702,7 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
                     rot: rotation,
                     ..Default::default()
                 };
-                if let Some(contents) = node.get(b"Contents") {
+                if extract_text && let Some(contents) = node.get(b"Contents") {
                     let streams = match objects.resolve(contents)? {
                         Value::Array(streams) => streams.iter().map(Value::reference).collect::<Option<Vec<_>>>()?,
                         Value::Dict(_) => vec![contents.reference()?],
@@ -1828,7 +1843,7 @@ mod tests {
             let mut objects = Objects::new(bytes, &Default::default());
             let trailer = strict_index(&mut objects, false).expect("header-relative xref");
             let expected = read(&bytes[14..], "", None, &Default::default(), None).unwrap().0;
-            let actual = read_pages(bytes, &mut objects, trailer).unwrap();
+            let actual = read_pages(bytes, &mut objects, trailer, true).unwrap();
             assert_eq!(actual.pages.len(), 1);
             assert_eq!(actual.page_w, expected.page_w);
             assert_eq!(actual.page_h, expected.page_h);

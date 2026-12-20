@@ -69,7 +69,7 @@ Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches 
 
 `stereo3d=in=sbsl:out=arcd` mixes side-by-side eyes with the Dubois red-cyan matrix. Use `out=agmd` for green-magenta or `out=aybd` for yellow-blue. These modes halve width, retain height and frame timing, and apply fixed-point truncation and clipping for RGB24 and GBRP output.
 
-`-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin. `aformat=channel_layouts=5.1` and `aresample=ochl=5.1` also downmix named 6.1 input: front speakers and LFE remain intact, side speakers become back speakers, and the back-center channel is split between them.
+`-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin. `aformat=channel_layouts=5.1` and `aresample=ochl=5.1` accept named 7.1 input, preserving front speakers and LFE while mixing each side speaker into its back speaker at √½ gain. `aformat=channel_layouts=5.1` and `aresample=ochl=5.1` also downmix named 6.1 input: front speakers and LFE remain intact, side speakers become back speakers, and the back-center channel is split between them.
 
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.
 

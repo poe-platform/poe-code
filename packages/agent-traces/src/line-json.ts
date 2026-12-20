@@ -1,17 +1,19 @@
-export function parseJsonLines(content: string): unknown[] {
-  const values: unknown[] = [];
-  for (const rawLine of content.split("\n")) {
+export function* parseJsonLines(content: string): Generator<unknown> {
+  let start = 0;
+  while (start < content.length) {
+    const end = content.indexOf("\n", start);
+    const rawLine = end === -1 ? content.slice(start) : content.slice(start, end);
+    start = end === -1 ? content.length : end + 1;
     const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
     if (line.trim().length === 0) {
       continue;
     }
     try {
-      values.push(JSON.parse(line) as unknown);
+      yield JSON.parse(line) as unknown;
     } catch {
       // Agent trace files may contain partially written lines; keep scanning.
     }
   }
-  return values;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | undefined {

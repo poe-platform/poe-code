@@ -391,16 +391,16 @@ async function readRollout(filePath: string, fs: FuseFileSystem): Promise<Rollou
   const content = await readFuseFile(fs, filePath).then((bytes) =>
     new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
   );
-  const records = parseJsonLines(content)
-    .map(asRecord)
-    .filter((record): record is Record<string, unknown> => record !== undefined);
+  const records = parseJsonLines(content);
   const turns: NormalizedTraceTurn[] = [];
   let tokenCountPayload: { usage: TraceUsage; contextWindow?: number } | undefined;
   const state: CodexRolloutState = {
     toolNamesByCallId: new Map()
   };
 
-  for (const record of records) {
+  for (const value of records) {
+    const record = asRecord(value);
+    if (!record) continue;
     const payload = asRecord(record.payload);
     if (payload?.type === "token_count") {
       tokenCountPayload = usageFromTokenCountPayload(payload);

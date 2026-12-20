@@ -574,9 +574,7 @@ async function readTrace(filePath: string, fs: FuseFileSystem): Promise<Normaliz
     await readFuseFile(fs, filePath).then((bytes) =>
       new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
     )
-  )
-    .map(asRecord)
-    .filter((record): record is Record<string, unknown> => record !== undefined);
+  );
   const turns: NormalizedTraceTurn[] = [];
   let cwd: string | undefined;
   let createdAt: Date | undefined;
@@ -589,7 +587,9 @@ async function readTrace(filePath: string, fs: FuseFileSystem): Promise<Normaliz
     spawnToolUseIds: []
   };
 
-  for (const record of records) {
+  for (const value of records) {
+    const record = asRecord(value);
+    if (!record) continue;
     if (typeof record.cwd === "string" && cwd === undefined) {
       cwd = record.cwd;
     }

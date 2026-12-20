@@ -172,7 +172,7 @@ function titleFromLogContent(content: string): string | undefined {
     const rawLine = lineEnd === -1 ? content.slice(lineStart) : content.slice(lineStart, lineEnd);
     lineStart = lineEnd === -1 ? content.length : lineEnd + 1;
 
-    const record = asRecord(parseJsonLines(rawLine)[0]);
+    const record = asRecord(parseJsonLines(rawLine).next().value);
     if (record?.event !== "agent_message" || typeof record.text !== "string") {
       continue;
     }

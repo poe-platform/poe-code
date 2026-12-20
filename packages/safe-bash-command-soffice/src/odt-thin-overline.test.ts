@@ -54,15 +54,17 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-// Recorded LibreOffice WASM 2.7.2: solid/single overline thin and medium equal auto.
+// Recorded LibreOffice WASM 2.7.2: solid/single overline thin and medium equal auto;
+// thick equals bold, while thick strikethrough remains auto.
 // Compare glyphs and paths independently within each maintained renderer.
-for (const width of ["thin", "medium"])
+for (const [width, target] of [["thin", "auto"], ["medium", "auto"], ["thick", "bold"]] as const)
 for (const route of ["command", "sync"] as const)
 for (const font of ["Arial", "Times New Roman", "Courier New"])
-it(`treats ${width} overline as auto through inheritance and nested resets (${font}, ${route})`, async () => {
+it(`treats ${width} overline as ${target} through inheritance and nested resets (${font}, ${route})`, async () => {
   const actual = await convert(document(font, width), route);
-  const ordinary = await convert(document(font, "auto"), route);
-  assert.deepEqual(actual, ordinary, `${width} and auto must produce identical glyphs and paths`);
+  const canonical = await convert(document(font, target), route);
+  assert.deepEqual(actual, canonical, `${width} and ${target} must produce identical glyphs and paths`);
+  if (target === "bold") assert.notDeepEqual(actual.paths, (await convert(document(font, "auto"), route)).paths, "thick overlines must be heavier than ordinary overlines");
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "PACABCASBABCASC");
   for (const glyph of actual.glyphs) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
@@ -73,11 +75,11 @@ it(`treats ${width} overline as auto through inheritance and nested resets (${fo
     assert.equal(paths.length, "PB".includes(glyph.unicode) ? 0 : 1, `overline coverage above ${glyph.unicode}`);
   }
   for (const family of ["underline", "line-through"])
-    assert.deepEqual(await convert(document(font, width, family), route), await convert(document(font, "auto", family), route), `${width} ${family} retains ordinary width`);
+    assert.deepEqual(await convert(document(font, width, family), route), await convert(document(font, family === "underline" ? target : "auto", family), route), `${width} ${family} retains its canonical width`);
   assert.deepEqual(await convert(document(font, "thick", "line-through"), route), await convert(document(font, "auto", "line-through"), route), "thick strikethrough must retain ordinary width");
 });
 
-for (const width of ["thin", "medium"])
+for (const width of ["thin", "medium", "thick"])
 it(`preserves input and previous output when a ${width} overline PDF exceeds its limit`, async () => {
   const input = document("Arial", width), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
   try {

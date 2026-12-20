@@ -1544,6 +1544,15 @@ where
         }
         return Ok(Some(result));
     }
+    if cmd == "pdftotext" {
+        return Ok(Some(archive::cmd_pdftotext(
+            args,
+            CommandInput { text: stdin, file },
+            cwd,
+            fs,
+            budget,
+        )));
+    }
     if cmd == "pdffonts" {
         return Ok(Some(archive::cmd_pdffonts(
             args,

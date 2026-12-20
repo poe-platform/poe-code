@@ -338,6 +338,7 @@ impl PageSource<'_> {
                     } else { None };
                     bytes = bytes.checked_add(std::mem::size_of::<Option<(usize, String)>>() + replacement.as_ref().map_or(0, String::len))?;
                     if bytes > options.limit { return None; }
+                    objects.tokens.reserve(std::mem::size_of::<Option<(usize, String)>>().saturating_add(replacement.as_ref().map_or(0, String::len)).saturating_mul(2))?;
                     marked.push(replacement.map(|text| (glyphs.len(), text)));
                 }
                 Draw::Operator(b"EMC", _, _) if marked.len() > marked_floor => {
@@ -461,6 +462,11 @@ impl PageSource<'_> {
                 if bytes > options.limit {
                     return None;
                 }
+                // Glyph collection and word/line/block construction coexist.
+                // Retain their admissions in the caller's PDF operation scope.
+                objects.tokens.reserve((std::mem::size_of::<Glyph>() + std::mem::size_of::<Word>()
+                    + std::mem::size_of::<Line>() + std::mem::size_of::<Block>())
+                    .saturating_mul(2).saturating_add(text.len().saturating_mul(4)))?;
                 glyphs.push(Glyph {
                     text: text.into_owned(),
                     bounds,

@@ -2024,3 +2024,7 @@ mod contents_sequence_tests;
 #[cfg(test)]
 #[path = "pdf_inspection_memory_tests.rs"]
 mod pdf_inspection_memory_tests;
+
+#[cfg(test)]
+#[path = "pdf_text_memory_tests.rs"]
+mod pdf_text_memory_tests;

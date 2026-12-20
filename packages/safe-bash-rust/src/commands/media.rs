@@ -4925,7 +4925,7 @@ fn cmd_media_doc(
         "pdfdetach" => cmd_pdfdetach(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdfinfo" => cmd_pdfinfo(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdffonts" => cmd_pdffonts(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
-        "pdftotext" => cmd_pdftotext(args, stdin, cwd, fs, budget),
+        "pdftotext" => cmd_pdftotext(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdftohtml" => cmd_pdftohtml(args, stdin, cwd, fs, budget),
         "pdftoppm" | "pdftocairo" => cmd_pdftoppm(cmd, args, stdin, cwd, fs, budget),
         "pdfimages" => cmd_pdfimages(args, stdin, cwd, fs, budget),
@@ -10893,7 +10893,7 @@ fn encode_pdf_text_output(text: String, encoding: &str, limit: usize) -> Option<
     Some(output)
 }
 
-fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut password = "";
     let mut first_p = 1usize;
     let mut last_p = 0usize;
@@ -11170,13 +11170,20 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         };
     }
     let in_arg = pos.first().map(|s| s.as_str()).unwrap_or("-");
+    let recovery = pdf_reader::FlateRecovery::new(budget, quiet);
+    let memory = &recovery.memory;
+    if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
     let raw_bytes = if in_arg == "-" {
-        crate::vfs::stream_string_to_bytes(stdin)
+        match pdf_reader::collect_stdin(&mut stdin, budget, memory) {
+            Ok(bytes) => bytes,
+            Err(error) => return recovery.failure(&error),
+        }
     } else {
         let full = crate::vfs::path::absolute_operand(cwd, in_arg);
-        match crate::commands::collect_operand(fs, budget, &full) {
+        match pdf_reader::collect_operand(fs, budget, memory, &full) {
             Ok(b) => b,
-            Err(_) => {
+            Err(error) => {
+                if memory.failed() || budget.check_cancelled().is_err() { return recovery.failure(&error); }
                 let msg = if quiet {
                     String::new()
                 } else {
@@ -11205,8 +11212,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         return err_out(&msg, 1);
     }
     let needs_geometry = bbox_mode || tsv_mode || crop.iter().any(Option::is_some);
-    let recovery = pdf_reader::FlateRecovery::new(budget, quiet);
-    let doc = match pdf_reader::read(&raw_bytes, password, None, &budget.limits, Some(&recovery)) {
+    let doc = match pdf_reader::read(&raw_bytes, password, Some(memory.clone()), &budget.limits, Some(&recovery)) {
         Ok((doc, _)) => doc,
         Err(pdf_reader::PASSWORD) => {
             return err_out(
@@ -11218,10 +11224,11 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 1,
             );
         }
-        Err(e) if needs_geometry || e == pdf_reader::TOKEN_LIMIT => return err_out(if quiet { "" } else { e }, 1),
-        Err(_) if is_legacy_pdf(&raw_bytes) => PdfDoc::parse(&raw_bytes, None),
-        Err(e) => return err_out(if quiet { "" } else { e }, 1),
+        Err(e) if needs_geometry || matches!(e, pdf_reader::TOKEN_LIMIT | pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT) => return recovery.failure(e),
+        Err(_) if is_legacy_pdf(&raw_bytes) && !memory.failed() => PdfDoc::parse(&raw_bytes, Some(memory.clone())),
+        Err(e) => return recovery.failure(e),
     };
+    if memory.failed() { return recovery.failure(pdf_reader::WORKING_MEMORY_LIMIT); }
     let page_count = doc.pages.len().max(1);
     let end_p = if !last_p_explicit || last_p == 0 || last_p > page_count {
         page_count
@@ -11238,6 +11245,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         };
         return err_out(&msg, 99);
     }
+    if let Err(error) = memory.reserve((end_p - first_p + 1).saturating_mul(std::mem::size_of::<(usize, &PdfPage)>()).saturating_mul(2)) { return recovery.failure(&error); }
     let mut selected_pages: Vec<(usize, &PdfPage)> = Vec::new();
     for pno in first_p..=end_p {
         if let Some(pg) = doc.pages.get(pno - 1) {
@@ -11255,11 +11263,16 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         nodiag,
         limit: budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
     };
-    let mut source = match pdf_reader::PageSource::open(&raw_bytes, password, false, None, &budget.limits, Some(&recovery)) {
+    let mut source = match pdf_reader::PageSource::open(&raw_bytes, password, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
         Ok(source) => Some(source),
-        Err(_) if is_legacy_pdf(&raw_bytes) && !needs_geometry => None,
-        Err(e) => return err_out(if quiet { "" } else { e }, 1),
+        Err(e) if is_legacy_pdf(&raw_bytes) && !needs_geometry && !memory.failed()
+            && !matches!(e, pdf_reader::TOKEN_LIMIT | pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT) => None,
+        Err(e) => return recovery.failure(e),
     };
+    // Metadata escaping, HTML framing, and simultaneous String capacities.
+    let metadata_bytes = doc.info.iter().map(|(key, value)| key.len().saturating_add(value.len())).fold(0usize, usize::saturating_add)
+        .saturating_add(doc.title.len()).saturating_add(doc.author.len());
+    if let Err(error) = memory.reserve(metadata_bytes.saturating_mul(24).saturating_add(2048)) { return recovery.failure(&error); }
     let extra_meta = ["Subject", "Creator", "Producer"]
         .iter()
         .filter_map(|name| {
@@ -11279,21 +11292,17 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let mut rendered = if bbox_mode {
         let mut pages_xml = String::new();
         for (pno, _) in &selected_pages {
+            if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
             let Some(page) = source
                 .as_mut()
                 .and_then(|s| s.spatial_text(*pno, &text_options))
             else {
-                return err_out(
-                    if quiet {
-                        ""
-                    } else {
-                        "PDF text geometry limit or unsupported font encoding\n"
-                    },
-                    1,
-                );
+                return recovery.failure("PDF text geometry limit or unsupported font encoding");
             };
             empty_words |= page.empty() && !bbox_layout;
-            pages_xml.push_str(&page.bbox(bbox_layout, resolution));
+            let page_xml = page.bbox(bbox_layout, resolution);
+            if let Err(error) = memory.reserve(page_xml.len().saturating_mul(3)) { return recovery.failure(&error); }
+            pages_xml.push_str(&page_xml);
             if pages_xml.len() > budget.limits.max_output_bytes {
                 return err_out("PDF text output limit exceeded\n", 1);
             }
@@ -11315,20 +11324,16 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n",
         );
         for (pno, _) in &selected_pages {
+            if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
             let Some(page) = source
                 .as_mut()
                 .and_then(|s| s.spatial_text(*pno, &text_options))
             else {
-                return err_out(
-                    if quiet {
-                        ""
-                    } else {
-                        "PDF text geometry limit or unsupported font encoding\n"
-                    },
-                    1,
-                );
+                return recovery.failure("PDF text geometry limit or unsupported font encoding");
             };
-            tsv.push_str(&page.tsv(*pno, raw, resolution));
+            let page_tsv = page.tsv(*pno, raw, resolution);
+            if let Err(error) = memory.reserve(page_tsv.len().saturating_mul(3)) { return recovery.failure(&error); }
+            tsv.push_str(&page_tsv);
             if tsv.len() > budget.limits.max_output_bytes {
                 return err_out("PDF text output limit exceeded\n", 1);
             }
@@ -11353,16 +11358,10 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     } else {
         let mut plain = String::new();
         for (pno, pg) in &selected_pages {
+            if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
             let mut t = if let Some(source) = &mut source {
                 let Some(page) = source.spatial_text(*pno, &text_options) else {
-                    return err_out(
-                        if quiet {
-                            ""
-                        } else {
-                            "PDF text geometry limit or unsupported font encoding\n"
-                        },
-                        1,
-                    );
+                    return recovery.failure("PDF text geometry limit or unsupported font encoding");
                 };
                 let Some(text) = page.plain(raw, layout, if raw { "none" } else { rejoin },
                     budget.limits.max_output_bytes.saturating_sub(plain.len())) else {
@@ -11372,6 +11371,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             } else {
                 pg.text.clone()
             };
+            if let Err(error) = memory.reserve(t.len().saturating_add(3).saturating_mul(6)) { return recovery.failure(&error); }
             if layout && !raw && source.is_none() {
                 t = t.replace("\n\n", "\n");
             }
@@ -11473,10 +11473,14 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             ""
         }
     );
+    // Keep rendered text, encoding scratch, and the byte-preserving stdout
+    // representation admitted together until publication has finished.
+    if let Err(error) = memory.reserve(rendered.len().saturating_mul(8)) { return recovery.failure(&error); }
     let Some(output) = encode_pdf_text_output(rendered, encoding, budget.limits.max_output_bytes) else {
         return err_out("PDF text output limit exceeded\n", 1);
     };
     if let Err(error) = recovery.check_output(output.len().saturating_add(diagnostics.len() - recovery.warning().len())) { return err_out(if quiet { "" } else { error }, 1); }
+    if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
     if out_target == "-" {
         BuiltinOutcome {
             stdout: crate::vfs::bytes_to_stream_string(&output),

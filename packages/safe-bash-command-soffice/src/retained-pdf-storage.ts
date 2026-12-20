@@ -3,7 +3,7 @@ import { PdfFileSource, encryptRetainedPdfChunks } from "@poe-code/pdf-ast";
 import { renderDocxChart } from "./retained-docx-chart.js";
 import {docxPdfPageGeometry} from "./docx-page-size.js";
 import { docxPatternUnderline } from "./docx-underline.js";
-import {docxBidiBorderPaths} from "./docx-bidi-pdf.js";
+import {docxBidiBorderPaths, docxBidiTabPaths} from "./docx-bidi-pdf.js";
 import { docxShadowPath } from "./docx-shadow.js";
 import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
 import { docxCharacterSpacing, sameDocxRunProperties } from "./docx-run-size.js";
@@ -198,12 +198,17 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
     this.page = new ByteChain(this.storage, this.signal);
     for (const path of docxBidiBorderPaths(line.borders, x, y)) {
+      this.signal.throwIfAborted();
+      await this.append(serializeContentAst([path]));
+      await this.append("\n");
+    }
+    for (const path of docxBidiTabPaths(line.tabs ?? [], x, y)) {
       this.signal.throwIfAborted();
       await this.append(serializeContentAst([path]));
       await this.append("\n");

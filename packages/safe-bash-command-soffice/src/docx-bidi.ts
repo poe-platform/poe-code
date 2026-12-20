@@ -28,6 +28,8 @@ export interface DocxShapedGlyph<T = Style> {
   bidiOriginOffset?: number; bodyPaintOffset?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
+export type DocxShapedTab<T = Style> = Pick<DocxShapedGlyph<T>, "font" | "style" | "size" | "x" | "advance">;
+
 export interface DocxShapedBorder {
   border: DocxRunBorder; left: number; right: number; top: number; bottom: number;
   joinLeft: boolean; joinRight: boolean;
@@ -676,6 +678,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
       let width = 0;
       const borders: DocxShapedBorder[] = [];
+      const tabPortions: DocxShapedTab<T>[] = [];
       const images: {image: NonNullable<T["image"]>; x: number; index: number; advance: number}[] = [];
       const equations: {math: NonNullable<T["math"]>; x: number; index: number; advance: number}[] = [];
       const order = Array.from({length: end - first}, (_, i) => first + i);
@@ -694,6 +697,10 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           // This changes the object origin, not its advance or neighboring text.
           const tracking = embedding.levels[run.first]! % 2 ? docxFitSpacing(style?.characterSpacing, size) : 0;
           images.push({image: run.image, x: width - tracking, index: run.first, advance: run.width});
+        }
+        if (tabs?.has(byteOffsets[run.first]!) && run.width > 0) {
+          const {font, style, size} = selected[run.first]!;
+          if (font) tabPortions.push({font, style, size, x: width, advance: run.width});
         }
         if (run.border) borders.push({...run.border, left: run.border.left + width, right: run.border.right + width});
         width += run.width;
@@ -727,7 +734,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }
       const anchors = [...glyphs, ...images, ...equations].sort((a, b) => a.index - b.index);
-      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, borders, width,
+      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, borders, tabs: tabPortions, width,
         anchor(byte: number) {
           let previous: typeof anchors[number] | undefined;
           for (const glyph of anchors) {

@@ -7,14 +7,14 @@ import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.j
 import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
-import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
+import type {DocxShapedBorder, DocxShapedGlyph, DocxShapedTab} from "./docx-bidi.js";
 import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
-  const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
+  const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
   const glyphs = bodyBidiOrigin ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
   // This renderer also receives ordinary LTR body text solely for kerning.
@@ -284,5 +284,25 @@ export function* docxBidiBorderPaths(borders: readonly DocxShapedBorder[], x: nu
       if (!joined) children.push({kind: "path-op", segments: [{kind: "move", x: x1, y: y1}, {kind: "line", x: x2, y: y2}], paint: "S"});
     }
     yield {kind: "graphics-group", ops: children};
+  }
+}
+
+/** A mapped tab owns blank paint independently of glyphs and their origins. */
+export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<DocBlock["styles"]>[number], "underlineTab" | "underline" | "underlineColor" | "color" | "underlineOffset" | "baselineRise" | "size" | "verticalAlign" | "bold" | "italic" | "fontFamily" | "emphasis">>[], x: number, y: number): Generator<PdfContentNode> {
+  for (const tab of tabs) {
+    const style = tab.style;
+    if (!style?.underlineTab || style.underline !== 1) continue;
+    const metrics = docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font);
+    const rise = style.baselineRise ?? docxScript(style.size ?? tab.size, style.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis).baselineRise;
+    const bottom = y + rise + (style.underlineOffset === undefined ? -metrics.offset : style.underlineOffset * tab.size);
+    const color = style.underlineColor ?? style.color ?? "000000";
+    // Writer decorates each blank portion on its 720dpi paint grid. Keep
+    // these endpoints separate from the exact advance used for following text.
+    yield {kind: "graphics-group", ops: [
+      {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
+      {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
+      {kind: "path-op", segments: [{kind: "move", x: Math.round((x + tab.x) * 10) / 10, y: bottom},
+        {kind: "line", x: Math.round((x + tab.x + tab.advance) * 10) / 10, y: bottom}], paint: "S"}
+    ]};
   }
 }

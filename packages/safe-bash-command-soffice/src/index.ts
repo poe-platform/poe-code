@@ -2212,7 +2212,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (!whitespace) { gapPaintAdjustment = 0; space = 0; gap = tabStops && line.endsWith("\t") ? " " : ""; gapBorder = measuredBorder; }
             else if (!sameRunBorder(gapBorder, measuredBorder)) gapBorder = undefined;
-            if (!whitespace || active?.preserveSpace || tabStops && block.defaultTabStop !== undefined) {
+            // Counted ODT spaces end the preceding ordinary-space collapse.
+            const afterPreserved = odtFonts && styles[styleIndex - 1]?.preserveSpace && styles[styleIndex - 1]!.end === offset;
+            if (!whitespace || active?.preserveSpace || afterPreserved || tabStops && block.defaultTabStop !== undefined) {
               const advance = bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : sized ? (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance + (active?.spaceExpansion ?? 0)) * unitScale : columns ? docxColumnTextWidth(" ", heading) : 1;
               space += bodyFit || !block.pagePosition && active?.verticalAlign ? advance : Math.ceil(advance);
               gapPaintAdjustment += glyphAdjustment + trackingAdjustment;

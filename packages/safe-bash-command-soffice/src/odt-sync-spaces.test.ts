@@ -35,7 +35,10 @@ const recorded = [
   {"name": "middle-three", "body": "Before<text:s text:c=\"3\"/>After", "text": "Before   After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 117.4, 125.392, 128.716, 132.04, 138.712]},
   {"name": "leading-three", "body": "<text:s text:c=\"3\"/>BeforeAfter", "text": "   BeforeAfter", "x": [72.1, 75.424, 78.748, 82.072, 90.064, 96.736, 100.06, 106.732, 110.728, 117.4, 125.392, 128.716, 132.04, 138.712]},
   {"name": "trailing-three", "body": "BeforeAfter<text:s text:c=\"3\"/>", "text": "BeforeAfter   ", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 115.42, 118.744, 122.068, 128.74, 132.736, 136.06, 139.384]},
-  {"name": "consecutive", "body": "Before<text:s/><text:s/>After", "text": "Before  After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 122.068, 125.392, 128.716, 135.388]}
+  {"name": "consecutive", "body": "Before<text:s/><text:s/>After", "text": "Before  After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 122.068, 125.392, 128.716, 135.388]},
+  {"name": "raw-before", "body": "Before  <text:s text:c=\"3\"/>After", "text": "Before    After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 117.4, 120.724, 128.716, 132.04, 135.364, 142.036]},
+  {"name": "raw-after", "body": "Before<text:s text:c=\"3\"/>  After", "text": "Before    After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 117.4, 120.724, 128.716, 132.04, 135.364, 142.036]},
+  {"name": "raw-both", "body": "Before  <text:s text:c=\"3\"/>  After", "text": "Before     After", "x": [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 117.4, 120.724, 124.048, 132.04, 135.364, 138.688, 145.36]}
 ];
 for (const sample of recorded) it(`sync ODT retains recorded ${sample.name} counted-space glyphs and advances`, () => {
   const page = convert(document(sample.body)), glyphs = page.evaluateDisplayList().glyphs;
@@ -48,6 +51,55 @@ for (const sample of recorded) it(`sync ODT retains recorded ${sample.name} coun
     if (glyph.unicode === " ") assert.ok(Math.abs(glyph.advanceWidth - 3.324) < 0.0001);
   }
 });
+
+// The same WASM recording keeps the ordinary following space in its own
+// 24pt blue portion, after four 12pt spaces. Portion origins use Writer twips.
+it("sync ODT retains the recorded styled ordinary space after counted blanks", () => {
+  const page = convert(document('Before  <text:s text:c="3"/><text:span text:style-name="Large">  After</text:span>',
+    '<style:style style:name="Large" style:family="text"><style:text-properties fo:font-size="24pt" fo:color="#0000ff"/></style:style>'));
+  const glyphs = page.evaluateDisplayList().glyphs;
+  const x = [72.1, 80.092, 86.764, 90.088, 96.76, 100.756, 107.428, 110.752, 114.076, 117.4, 120.8, 127.448, 143.432, 150.08, 156.728, 170.072];
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before     After");
+  for (const [index, glyph] of glyphs.entries()) {
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+    assert.equal(glyph.fontSize, index < 10 ? 12 : 24);
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: index < 10 ? 0 : 1});
+    assert.ok(Math.abs(glyph.matrix[4] - x[index]!) < 0.0001, `glyph ${index}: ${glyph.matrix[4]}`);
+    assert.ok(Math.abs(page.height - glyph.matrix[5] - 94.55) < 0.0001);
+    if (glyph.unicode === " ") assert.ok(Math.abs(glyph.advanceWidth - (index < 10 ? 3.324 : 6.648)) < 0.0001);
+  }
+});
+
+for (const followingSize of [8, 24]) it(`sync ODT keeps counted formatting between ordinary gaps before ${followingSize}pt text`, () => {
+  const page = convert(document('Before  <text:span text:style-name="Counted"><text:s text:c="3"/></text:span><text:span text:style-name="Following">  After</text:span>',
+    `<style:style style:name="Counted" style:family="text"><style:text-properties fo:font-size="18pt" fo:font-weight="bold" fo:color="#ff0000"/></style:style><style:style style:name="Following" style:family="text"><style:text-properties fo:font-size="${followingSize}pt" fo:color="#0000ff"/></style:style>`));
+  const glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before     After");
+  assert.deepEqual(glyphs.slice(6, 11).map(g => g.fontSize), [12, 18, 18, 18, followingSize]);
+  for (const glyph of glyphs.slice(7, 10)) {
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans-Bold");
+    assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
+  }
+  for (const glyph of glyphs.slice(10)) {
+    assert.equal(glyph.fontSize, followingSize);
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 1});
+  }
+  assert.ok(Math.abs(glyphs[11]!.matrix[4] - glyphs[10]!.matrix[4] - glyphs[10]!.advanceWidth) < 0.0001);
+});
+
+// Recorded terminal controls remain 3/4/4/5 spaces: the terminal ordinary
+// contribution is already retained by the ODT reader.
+for (const [before, after, count] of [["", "", 3], ["  ", "", 4], ["", "  ", 4], ["  ", "  ", 5]] as const)
+  it(`sync ODT keeps terminal counted/raw spaces ${before.length}/${after.length}`, () => {
+    const page = convert(document(`Before${before}<text:s text:c="3"/>${after}`));
+    const glyphs = page.evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Before" + " ".repeat(count));
+    for (const [index, glyph] of glyphs.slice(6).entries()) {
+      assert.equal(glyph.fontSize, 12);
+      assert.ok(Math.abs(glyph.matrix[4] - (107.428 + 3.324 * index)) < 0.0001);
+      assert.ok(Math.abs(page.height - glyph.matrix[5] - 83.25) < 0.0001);
+    }
+  });
 
 // Compact records from the same actual WASM build: the 24pt blank span
 // raises all glyphs to 94.55pt from the page top, including terminal blanks.

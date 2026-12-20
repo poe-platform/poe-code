@@ -6,11 +6,11 @@ import { odtPdfBlocks } from "./odt-blocks.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-function document(properties: string, {count = 3, height = 792, parent = "", font = ""} = {}) {
+function document(properties: string, {count = 3, height = 792, parent = "", font = "", defaults = ""} = {}) {
   return {
     mimetype: encode("application/vnd.oasis.opendocument.text"),
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P" style:family="paragraph" style:parent-style-name="Parent">${properties ? `<style:paragraph-properties ${properties}/>` : ""}</style:style><style:style style:name="T" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="normal" style:letter-kerning="false"/></style:style></office:automatic-styles><office:body><office:text>${Array.from({length: count}, (_, i) => `<text:p text:style-name="P"><text:span text:style-name="T">Line ${String(i + 1).padStart(2, "0")}.</text:span></text:p>`).join("")}</office:text></office:body></office:document-content>`),
-    "styles.xml": encode(`<office:document-styles ${ns}><office:styles><style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected">${parent}<style:text-properties ${font}/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="Unused"><style:page-layout-properties fo:page-width="300pt" fo:page-height="300pt" fo:margin="9pt"/></style:page-layout><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="${height}pt" fo:margin="72pt" fo:margin-bottom="${height === 792 ? 72 : 54}pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="First" style:page-layout-name="Unused"/><style:master-page style:name="Selected" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`)
+    "styles.xml": encode(`<office:document-styles ${ns}><office:styles>${defaults}<style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected">${parent}<style:text-properties ${font}/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="Unused"><style:page-layout-properties fo:page-width="300pt" fo:page-height="300pt" fo:margin="9pt"/></style:page-layout><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="${height}pt" fo:margin="72pt" fo:margin-bottom="${height === 792 ? 72 : 54}pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="First" style:page-layout-name="Unused"/><style:master-page style:name="Selected" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`)
   };
 }
 function convert(parts: ReturnType<typeof document>) {
@@ -26,9 +26,16 @@ function convert(parts: ReturnType<typeof document>) {
 // Actual Matbee 2.7.2 WASM / LibreOfficeDev 24.8.8.0.0, three Arial 12pt
 // paragraphs: a 13.8pt line advance plus exactly the authored after gap.
 // The 5pt control already passed. These checks do not fit glyph paint origins.
-for (const [gap, recorded] of [[0, [83.25, 97.04998779296875, 110.8499755859375]], [5, [83.25, 102.04998779296875, 120.8499755859375]], [12, [83.25, 109.04998779296875, 134.8499755859375]]] as const)
-it(`sync ODT preserves recorded direct ${gap}pt paragraph after spacing`, () => {
-  const pdf = convert(document(`fo:margin-top="0pt" fo:margin-bottom="${gap}pt"`));
+for (const [name, properties, defaults, recorded] of [
+  ["absent", "", "", [83.25, 97.05, 110.85]],
+  ["document default zero", "", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0pt"/></style:default-style>', [83.25, 97.05, 110.85]],
+  ["document default seven", "", '<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="7pt"/></style:default-style>', [83.25, 104.05, 124.85]],
+  ["direct zero", 'fo:margin-top="0pt" fo:margin-bottom="0pt"', "", [83.25, 97.05, 110.85]],
+  ["direct five", 'fo:margin-bottom="5pt"', "", [83.25, 102.05, 120.85]],
+  ["direct twelve", 'fo:margin-top="0pt" fo:margin-bottom="12pt"', "", [83.25, 109.05, 134.85]]
+] as const)
+it(`sync ODT preserves recorded ${name} paragraph after spacing`, () => {
+  const pdf = convert(document(properties, {defaults}));
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
   assert.deepEqual([page.width, page.height], [612, 792]);
@@ -50,8 +57,8 @@ it(`sync ODT resolves recorded parent bottom12 with child ${properties || "absen
 });
 
 it("sync ODT small-page capacity changes only with the actual paragraph after gap", () => {
-  const results = [0, 5, 12].map(gap => {
-    const pdf = convert(document(`fo:margin-top="0pt" fo:margin-bottom="${gap}pt"`, {count: 22, height: 240}));
+  const results = [undefined, 0, 5, 12].map(gap => {
+    const pdf = convert(document(gap === undefined ? "" : `fo:margin-top="0pt" fo:margin-bottom="${gap}pt"`, {count: 22, height: 240}));
     let text = "";
     const counts: number[] = [];
     for (let i = 0; i < pdf.pageCount; i++) {
@@ -60,7 +67,7 @@ it("sync ODT small-page capacity changes only with the actual paragraph after ga
       assert.ok(glyphs.every(g => g.fontName.split("+").at(-1) === "LiberationSans" && g.fontSize === 12));
       const baselines = [...new Set(glyphs.map(g => page.height - g.matrix[5]))];
       assert.ok(Math.abs(baselines[0]! - 83.25) < 0.0001);
-      for (let j = 1; j < baselines.length; j++) assert.ok(Math.abs(baselines[j]! - baselines[j - 1]! - 13.8 - gap) < 0.0001);
+      for (let j = 1; j < baselines.length; j++) assert.ok(Math.abs(baselines[j]! - baselines[j - 1]! - 13.8 - (gap ?? 0)) < 0.0001);
       assert.ok(baselines.at(-1)! < 240 - 54);
       text += glyphs.map(g => g.unicode).join("");
       counts.push(baselines.length);
@@ -68,7 +75,7 @@ it("sync ODT small-page capacity changes only with the actual paragraph after ga
     assert.equal(text, Array.from({length: 22}, (_, i) => `Line ${String(i + 1).padStart(2, "0")}.`).join(""));
     return counts;
   });
-  assert.deepEqual(results, [[8, 8, 6], [6, 6, 6, 4], [4, 4, 4, 4, 4, 2]]);
+  assert.deepEqual(results, [[8, 8, 6], [8, 8, 6], [6, 6, 6, 4], [4, 4, 4, 4, 4, 2]]);
 });
 
 it("sync ODT after spacing preserves inherited italic/color, fonts, horizontal origins and line height", () => {
@@ -84,14 +91,14 @@ it("sync ODT after spacing preserves inherited italic/color, fonts, horizontal o
   }
 });
 
-it("sync ODT reuses physical length parsing and leaves absent spacing and presentations unchanged", () => {
+it("sync ODT reuses physical length parsing, defaults Word spacing to zero and leaves presentations unchanged", () => {
   for (const value of ["12pt", "1pc", "16px", "0.16666666666666666in"]) {
     const parts = document(`fo:margin-bottom="${value}"`);
     const blocks = odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts)));
     assert.ok(blocks.every(block => block.spaceAfter === 12 && block.spaceBefore === undefined && block.lineSpacing === undefined));
   }
   const parts = document("");
-  assert.ok(odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts))).every(block => block.spaceAfter === undefined));
+  assert.ok(odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts))).every(block => block.spaceAfter === 0));
   const presentation = encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="12pt"/></style:style></office:automatic-styles><office:body><office:presentation><text:p text:style-name="P">Line</text:p></office:presentation></office:body></office:document-content>`);
   assert.equal(odtPdfBlocks(presentation, new Map())[0]!.spaceAfter, undefined);
 });

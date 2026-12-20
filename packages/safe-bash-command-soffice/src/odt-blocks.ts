@@ -71,7 +71,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (points < 0 || points > 14400) throw new Error("Invalid ODT paragraph bottom margin");
         return points;
       }
-      if (!name) return;
+      if (!name) return 0;
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

@@ -30,7 +30,8 @@ async function convert(input: Uint8Array, route: typeof routes[number] | "file" 
   return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
 }
 
-function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number) {
+function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number, bounds?: readonly (readonly [number, number])[]) {
+  if (bounds) assert.equal(pdf.pageCount, 1);
   // Embedded Liberation Sans uses integer thousandths for these glyph advances.
   // Use the horizontal advance: some interpreters include text rise in advanceWidth.
   // These 11pt automatic scripts lay out at 127 twips, then paint at 6.4pt.
@@ -63,7 +64,14 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
     }
     // Common and isolated underlines keep their span; uniform layouts use
     // the integer PDF-device span. A translated path can represent either.
-    for (const line of lines) {
+    if (bounds) assert.equal(lines.length, bounds.length, "one underline per selected line");
+    for (const [index, line] of lines.entries()) {
+      if (bounds) {
+        const [left, right] = bounds[index]!;
+        assert.ok(Math.abs(line.left - left) < 0.001, `underline starts at ${line.left}, expected ${left}`);
+        assert.ok(Math.abs(line.right - right) < 0.001, `underline ends at ${line.right}, expected ${right}`);
+        continue;
+      }
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
       const last = row.at(-1)!;
       const right = last.matrix[4] - line.originOffset + advance(last);
@@ -137,8 +145,18 @@ for (const route of routes) {
     const result = await convert(document(body), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
-    assert.ok(new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.baselineY)).size > 2);
-    paintedUnderlines(pdf, char => Number("XYZ ".includes(char)));
+    const {glyphs} = pdf.getPage(0).evaluateDisplayList();
+    const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+    assert.deepEqual(baselines.map(baseline => glyphs.filter(glyph => glyph.baselineY === baseline).map(glyph => glyph.unicode).join("")), [
+      "before" + "XY ".repeat(24), "XY ".repeat(26), "XY ".repeat(10) + "Zafter", "XYZ"
+    ]);
+    // Body bounds recorded from @matbee/libreoffice-converter 2.7.2 WASM:
+    // layout advances differ from rounded PDF glyph advances, including at
+    // selected wrap spaces. Only the body spans are reference-equivalent;
+    // the heading retains its existing isolated 35pt span and baseline checks.
+    paintedUnderlines(pdf, char => Number("XYZ ".includes(char)), [
+      [103.3, 528.8], [72.1, 533], [72.1, 256.1], [72.1, 107.1]
+    ]);
   });
 
   it(`uses the declared heading font size for underlines (${route})`, async () => {

@@ -11827,7 +11827,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 } else if background {
                     format!(r#"  <img src="{src}" width="{w}" height="{h}" style="position:absolute;left:0px;top:0px;"/>"#)
                 } else {
-                    format!(r#"  <img src="{src}" width="{w}" height="{h}"/>"#)
+                    format!(r#"  <img src="{src}" width="{w}" height="{h}"/><br/>"#)
                 });
                 Some(())
             };

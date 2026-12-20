@@ -1116,7 +1116,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const src = dataUrls
                     ? `data:${mime};base64,${encodeBase64(imgBytes)}`
                     : escapeHtmlXml(imgFile);
-                lines.push(`  <img src="${src}"/>`);
+                lines.push(`  <img src="${src}"/><br/>`);
             }
             let previous: { bbox: import("@poe-code/pdf-ast").PdfRect; id: number; output: number; lineHeight: number | undefined; lineNumber: number; transformed: boolean } | undefined;
             let lineNumber = 0;

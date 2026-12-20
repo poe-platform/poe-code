@@ -388,12 +388,14 @@ describe("safe-bash-command-pdftotext", () => {
     assert.equal(wideFixed.exitCode, 0);
     assert.ok(narrowFixed.output.indexOf("ColB") > wideFixed.output.indexOf("ColB"));
 
-    // Column spacing is measured directly in font sizes.
+    // Column spacing combines blocks while preserving their separate lines.
     const tightColBbox = extractPdfToTextBytes(bytes, ["-bbox-layout", "-colspacing", "0.3", "in.pdf", "-"]);
     const wideColBbox = extractPdfToTextBytes(bytes, ["-bbox-layout", "-colspacing", "3.0", "in.pdf", "-"]);
     const countLineTags = (s: string) => s.split("<line ").length - 1;
     assert.equal(countLineTags(tightColBbox.output), 2);
-    assert.equal(countLineTags(wideColBbox.output), 1);
+    assert.equal(countLineTags(wideColBbox.output), 2);
+    assert.equal(tightColBbox.output.split("<block ").length - 1, 2);
+    assert.equal(wideColBbox.output.split("<block ").length - 1, 1);
   });
 
   it("emits /Subtype /Link /URI annotations with pdftotext -urls and embeds data URLs / links in pdftohtml (-dataurls vs -i)", async () => {

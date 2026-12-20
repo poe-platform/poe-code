@@ -1276,7 +1276,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (reference) { variable = reference.variable; id = reference.id; }
         }
         if (assignment) {
-          await variables.set(await literal(assignment.variable), await literal(assignment.value));
+          const formula = await literal(assignment.value), value = await variables.get(formula);
+          // Capture an existing nonempty string now, before later SETs change it.
+          await variables.set(await literal(assignment.variable), value?.size ? value : formula);
           const key = await literal(stringVariableKey(assignment.variable));
           await masters.set(key, key);
         }

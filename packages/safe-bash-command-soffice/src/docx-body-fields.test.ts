@@ -187,7 +187,7 @@ it("retains default AUTONUM Arabic case aliases without an explicit number forma
     for (const character of instruction) fields.addInstruction(character);
     fields.marker("separate");
     assert.deepEqual(fields.autoNumber(), {name: "sequence", id: 7, fixed: false, ...expected});
-    assert.equal(fields.autoNumber(true), undefined);
+    assert.deepEqual(fields.autoNumber(true), {name: "sequence", id: 7, fixed: false, ...expected});
     fields.marker("end");
     assert.equal(fields.autoNumber(), undefined);
     for (const invalid of [instruction + " ", `AUTONUM \\* ${spelling} extra`, `AUTONUM \\* ${spelling} \\* MERGEFORMAT`, "AUTONUM \\* ArAbIc"]) {

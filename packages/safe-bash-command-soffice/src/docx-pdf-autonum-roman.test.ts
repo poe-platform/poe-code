@@ -9,6 +9,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-pdf-autonum-roman/expected.json" with {type: "json"};
 import alphabeticReferences from "./fixtures/docx-pdf-autonum-alphabetic.json" with {type: "json"};
+import arabicReferences from "./fixtures/docx-pdf-autonum-arabic.json" with {type: "json"};
 
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
@@ -32,7 +33,7 @@ async function convert(input: Uint8Array) {
 // DomainMapper_Impl.cxx:6698-6720 handleAutoNum attaches the sequence master and
 // applies the numbering type. This is not independent exact-build attestation.
 // Glyph origins were extracted from recorded PDFs; no live oracle runs in CI.
-for (const reference of [...references, ...alphabeticReferences]) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
+for (const reference of [...references, ...alphabeticReferences, ...arabicReferences]) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
   const input = readFileSync(new URL(`./fixtures/docx-odt-autonum/${reference.name}.docx`, import.meta.url));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const pdf = await convert(input);
@@ -51,9 +52,8 @@ for (const reference of [...references, ...alphabeticReferences]) it(`formats re
   }
 });
 
-// Recorded WASM text already matches these source PDFs. Retaining default-format
-// fields in ODT/RTF must not change the direct PDF bytes or cached values.
-for (const spelling of ["ARABIC", "arabic", "MERGEFORMAT"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
+// MERGEFORMAT retains its original direct PDF runs and authored values.
+for (const spelling of ["MERGEFORMAT"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-autonum/autonum-simple-${spelling}.docx`, import.meta.url)));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/source.docx"], files);
@@ -81,11 +81,15 @@ function document(body: string) {
 }
 
 // Derived simple/complex and split-cache controls supplement the recordings.
-for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"], ["ALPHABETIC", "A/CM/CN/CO/Z", "CM/1/92/93/CP"], ["alphabetic", "A/cm/cn/co/Z", "cm/1/92/93/cp"]] as const)
+for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"], ["ALPHABETIC", "A/CM/CN/CO/Z", "CM/1/92/93/CP"], ["alphabetic", "A/cm/cn/co/Z", "cm/1/92/93/cp"], ["ARABIC", "A/91/92/93/Z", "91/1/92/93/94"], ["arabic", "A/91/92/93/Z", "91/1/92/93/94"]] as const)
 for (const complex of [false, true]) it(`formats whole cached values and keeps neighboring sequences independent (${format}, ${complex})`, async () => {
   const instruction = `AUTONUM \\* ${format}`;
   const whole = await convert(document(run("A/") + field(["91"], complex, instruction) + run("/") + field(["92"], complex, instruction) + run("/") + field(["93"], complex, instruction) + run("/Z")));
   const split = await convert(document(run("A/") + field(["9", "1"], complex, instruction) + run("/") + field(["9", "2"], complex, instruction) + run("/") + field(["9", "3"], complex, instruction) + run("/Z")));
+  if (format === "ARABIC" || format === "arabic") {
+    const explicit = await convert(document(run("A/") + field(["91"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["92"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["93"], complex, 'AUTONUM \\* Arabic') + run("/Z")));
+    assert.deepEqual(split.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.matrix), explicit.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.matrix));
+  }
   const glyphs = split.getPage(0).evaluateDisplayList().glyphs, control = whole.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected);
   for (const [index, glyph] of glyphs.entries()) {
@@ -99,10 +103,10 @@ for (const complex of [false, true]) it(`formats whole cached values and keeps n
   assert.equal(mixed.getPage(0).extractText().trim(), mixedExpected);
 });
 
-for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"], ["ALPHABETIC", "CM"], ["alphabetic", "cm"]] as const)
-for (const mode of ["storage", "cancel expansion", "cancel publication", "output limit", "expansion limit"] as const)
+for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"], ["ALPHABETIC", "CM"], ["alphabetic", "cm"], ["ARABIC", "91"], ["arabic", "91"]] as const)
+for (const mode of ["storage", "cancel storage", "cancel publication", "output limit", "expansion limit"] as const)
 if (mode !== "expansion limit" || format === "ROMAN" || format === "roman")
-it(`bounds formatted AUTONUM expansion and preserves atomic output (${format}, ${mode})`, async t => {
+it(`bounds AUTONUM storage and preserves atomic output (${format}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = document(field([mode === "expansion limit" ? "17000000" : "9", mode === "expansion limit" ? "" : "1"], true, `AUTONUM \\* ${format}`) + run("Z"));
   const saved = new TextEncoder().encode("previous PDF"), scratch = new Set<unknown>();
@@ -110,10 +114,11 @@ it(`bounds formatted AUTONUM expansion and preserves atomic output (${format}, $
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
-    if (new TextDecoder().decode(bytes) === display) {
+    const text = new TextDecoder().decode(bytes);
+    if (format === "ARABIC" || format === "arabic" ? text.includes('"formulaFromCache":true') : text === display) {
       reached = true;
       if (mode === "storage") throw failure;
-      if (mode === "cancel expansion") controller.abort(failure);
+      if (mode === "cancel storage") controller.abort(failure);
     }
     return write.call(this, position, bytes);
   });
@@ -134,7 +139,7 @@ it(`bounds formatted AUTONUM expansion and preserves atomic output (${format}, $
       assert.equal((await pending).exitCode, 1);
       assert.ok(diagnostic.includes(mode === "storage" ? "conversion failed: storage" : "Roman list number exceeds supported range"), diagnostic);
     } else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
-    if (mode !== "expansion limit") assert.ok(reached, "exercised formatted AUTONUM expansion");
+    if (mode !== "expansion limit") assert.ok(reached, "exercised AUTONUM retention or formatting");
     assert.deepEqual(await readFuseFile(backing, "/input.pdf"), saved);
     assert.deepEqual(await readFuseFile(backing, "/input.docx"), input);
     assert.equal(scratch.size, 0);

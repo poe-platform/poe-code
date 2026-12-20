@@ -11,7 +11,7 @@ function detect(bytes: Uint8Array): boolean {
   return bytes.length >= 26 && signature.every((byte, index) => bytes[index] === byte);
 }
 
-function parseVoc(bytes: Uint8Array, options: ParseMediaOptions = {}) {
+function parseVoc(bytes: Uint8Array, options: ParseMediaOptions = {}, probing = false) {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(bytes.length);
   if (!detect(bytes)) throw new Error("Invalid VOC header");
@@ -52,11 +52,12 @@ function parseVoc(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         throw new Error("Unsupported VOC audio encoding");
       }
       if (!rate || !count) throw new Error("Invalid VOC sample rate or channel count");
-      if (format && (format !== nextFormat || sampleRate !== rate || channels !== count)) {
+      if (format && (format !== nextFormat || (!probing && sampleRate !== rate) || channels !== count)) {
         throw new Error("Changing VOC audio format is not supported");
       }
       format = nextFormat;
-      sampleRate = rate;
+      // FFmpeg probing keeps the first sound header's time base.
+      sampleRate ||= rate;
       channels = count;
       offset += headerSize;
       extension = undefined;
@@ -97,7 +98,7 @@ export function vocAst(): MediaAstPlugin {
     supportedAudioCodecs: [...encodings.values()].map(format => `pcm_${format}`),
     detect, parse: parseVoc,
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseVoc(bytes, { ...options, decodeAudio: false }), bytes.length, options.filename,
+      return buildProbeResultFromDoc(parseVoc(bytes, { ...options, decodeAudio: false }, true), bytes.length, options.filename,
         { ...options, formatName: "voc", formatLongName: "Creative Voice" });
     },
     serialize(doc, options = {}) {

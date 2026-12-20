@@ -16,7 +16,7 @@ function document(kind: string, story: string, styles = "") {
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${paragraph(run("zzzz"))}<w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgMar w:left="1800" w:right="1440" w:top="1440" w:bottom="1440" w:header="480" w:footer="600"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="story.xml"/></Relationships>`),
     "word/story.xml": encode(`<w:${kind === "header" ? "hdr" : "ftr"} ${ns}>${story}</w:${kind === "header" ? "hdr" : "ftr"}>`),
-    "word/styles.xml": encode(`<w:styles ${ns}>${styles}</w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="22"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>${styles}</w:styles>`)
   });
 }
 const routes = ["command", "file", "sync", "bytes"] as const;

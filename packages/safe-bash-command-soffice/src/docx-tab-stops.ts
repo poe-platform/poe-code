@@ -24,8 +24,9 @@ export function nextDocxTab(stops: readonly DocxTabStop[], position: number, rig
   // After the last explicit stop, continue on the document default grid.
   if (next === Infinity) next = (Math.floor((cursor + 0.001) / interval) + 1) * interval;
   // Writer subtracts a whole-twip following portion width for Word body tabs.
-  // Shared hosts and centered/decimal allocation keep their existing metrics.
-  const offset = alignment === "right" ? wordBody ? Math.round(width * 20) / 20 : width : alignment === "center" ? width / 2 : alignment === "decimal" ? decimal : 0;
+  // Center tabs halve that integer width; shared hosts and decimal tabs keep
+  // their existing metrics.
+  const offset = alignment === "right" ? wordBody ? Math.round(width * 20) / 20 : width : alignment === "center" ? wordBody ? Math.trunc(Math.round(width * 20) / 2) / 20 : width / 2 : alignment === "decimal" ? decimal : 0;
   // A wide span must never backtrack over preceding text or leave the text area.
   return Math.min(right, Math.max(0, position, Math.min(next, right) - offset));
 }

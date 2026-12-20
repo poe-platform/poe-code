@@ -7,13 +7,13 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from ".
 import {nextDocxTab} from "./docx-tab-stops.js";
 import reference from "./fixtures/docx-right-tab-width.json" with {type: "json"};
 
-// Right anchors: recorded Matbee LibreOffice WASM 2.7.2, wrapper
+// Right and center anchors: recorded Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0 (LibreOfficeDev 24.8.8.0.0).
 // Writer core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1,
-// sw/source/core/text/txttab.cxx:515-519,557-564 uses integer portion widths/gaps.
-// Left origins and center anchors retain the pre-fix renderer coordinates.
-// Shaped interior paint is covered separately by docx-shaped-paint.test.ts;
-// it must not enter the right-tab width or centered half-allocation.
+// sw/source/core/text/txttab.cxx:515-519,551,557-564 uses integer portion widths/gaps
+// and integer division for centered half-allocation. Left origins retain the
+// pre-fix renderer coordinates. Shaped interior paint is covered separately by
+// docx-shaped-paint.test.ts; it must not enter tab width or half-allocation.
 for (const mode of ["sync", "command"] as const)
 for (const sample of reference)
 for (const alignment of ["left", "center", "right"] as const)
@@ -57,8 +57,9 @@ test(`shared tab hosts retain fractional ${alignment} widths`, () => {
   const expected = alignment === "left" ? 120 : alignment === "right" ? 120 - width
     : alignment === "center" ? 120 - width / 2 : 120 - decimal;
   assert.equal(nextDocxTab(stops, 10, 468, width, decimal), expected);
-  assert.equal(nextDocxTab(stops, 10, 468, width, decimal, 36, true), alignment === "right" ? 79.05 : expected);
-  assert.equal(nextDocxTab(stops, 100, 468, width, decimal, 36, true), Math.max(100, alignment === "right" ? 79.05 : expected));
+  const wordExpected = alignment === "right" ? 79.05 : alignment === "center" ? 99.55 : expected;
+  assert.equal(nextDocxTab(stops, 10, 468, width, decimal, 36, true), wordExpected);
+  assert.equal(nextDocxTab(stops, 100, 468, width, decimal, 36, true), Math.max(100, wordExpected));
 });
 
 for (const width of [40.965332, 44.689453])
@@ -73,4 +74,14 @@ test("nearby left and center stops retain their fractional cursors", () => {
   for (const alignment of ["left", "center", "decimal"] as const)
     assert.equal(nextDocxTab([{position: 120, alignment}], 119.99, 468, 0, 0, 36, true), 120);
   assert.equal(nextDocxTab([], 119.99, 468, 0, 0, 120, true), 120);
+});
+
+// Rounded span widths 819 and 670 twips exercise odd and even integer halves.
+for (const [width, expected] of [[40.965332, 99.55], [33.51709, 103.25]] as const)
+test(`Word body center tabs allocate a whole-twip half (${width})`, () => {
+  const stops = [{position: 120, alignment: "center" as const}];
+  assert.equal(nextDocxTab(stops, 10, 468, width, width, 36, true), expected);
+  assert.equal(nextDocxTab(stops, 110, 468, width, width, 36, true), 110);
+  assert.equal(nextDocxTab(stops, 10, 100, width, width, 36, true), expected - 20);
+  assert.equal(nextDocxTab(stops, 10, 468, 0, 0, 36, true), 120);
 });

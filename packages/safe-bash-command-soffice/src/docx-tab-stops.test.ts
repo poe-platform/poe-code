@@ -51,7 +51,9 @@ for (const mode of ["sync", "async", "command"] as const) {
       const digits = chars.slice(6), first = digits[0]!, last = digits.at(-1)!;
       const right = last.matrix[4] + last.advanceWidth;
       const anchor = alignment === "right" ? right : alignment === "center" ? (first.matrix[4] + right) / 2 : digits.find(g => g.unicode === ".")!.matrix[4];
-      assert.ok(Math.abs(anchor - 360.1) < 0.02, `${alignment} anchor ${anchor}`);
+      // Whole-twip rounding followed by integer halving can shift the raw
+      // glyph midpoint by up to three quarters of a twip.
+      assert.ok(Math.abs(anchor - 360.1) < (alignment === "center" ? 0.0376 : 0.02), `${alignment} anchor ${anchor}`);
       assert.equal(chars.map(g => g.unicode).join(""), "Anchor123.45");
       assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);
     });
@@ -81,7 +83,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const chars = await glyphs(document("A\tB\tC\tD.5\tE", [1440, 2880, 5760], "", "", ["left", "center", "decimal"]));
     const at = (letter: string) => chars.find(g => g.unicode === letter)!;
     assert.equal(at("B").matrix[4], 126.1);
-    assert.ok(Math.abs(at("C").matrix[4] + at("C").advanceWidth / 2 - 198.1) < 0.02);
+    assert.equal(at("C").matrix[4], 194.15);
     assert.ok(Math.abs(at(".").matrix[4] - 342.1) < 0.02);
     assert.equal(at("E").matrix[4], 378.1);
     assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);

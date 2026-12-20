@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const tab = (position: number, alignment = "left") => `<w:tab w:val="${alignment}" w:pos="${position}"/>`;
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="22"/><w:kern w:val="0"/>${properties}</w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
 const paragraph = (runs: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:tabs>${stops}</w:tabs></w:pPr>${runs}</w:p>`;
 function document(kind: string, story: string, styles = "") {
   return createStoredZipArchive({

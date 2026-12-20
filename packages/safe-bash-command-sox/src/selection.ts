@@ -134,7 +134,9 @@ export function remixMatrix(
     const entries: { channel: number; weight: number; explicit: boolean }[] = [];
     let weighted = false;
     if (spec === "0") return new Array<number>(channels).fill(0);
-    for (const item of spec.split(",")) {
+    const items = spec.split(",");
+    if (spec.endsWith(",")) items.pop();
+    for (const item of items) {
       const separator = [...item].findIndex((char) => "vpi".includes(char));
       const selection = separator < 0 ? item : item.slice(0, separator);
       const unit = separator < 0 ? "" : item[separator]!;

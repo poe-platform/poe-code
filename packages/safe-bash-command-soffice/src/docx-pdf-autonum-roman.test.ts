@@ -53,7 +53,7 @@ for (const reference of [...references, ...alphabeticReferences]) it(`formats re
 
 // Recorded WASM text already matches these source PDFs. Retaining default-format
 // fields in ODT/RTF must not change the direct PDF bytes or cached values.
-for (const spelling of ["ARABIC", "arabic"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
+for (const spelling of ["ARABIC", "arabic", "MERGEFORMAT"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-autonum/autonum-simple-${spelling}.docx`, import.meta.url)));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/source.docx"], files);

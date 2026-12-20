@@ -173,7 +173,7 @@ export class DocxStoryContent<Image = never> {
   }
   get autoNum(): ReturnType<typeof docxAutoNumInstruction> {
     const format = this.field && docxFieldWords(this.field.instruction)[2];
-    if (format === "ARABIC" || format === "arabic") return;
+    if (format === "ARABIC" || format === "arabic" || format === "MERGEFORMAT") return;
     const field = this.field ? docxAutoNumInstruction(this.field.instruction) : undefined;
     return field?.numberFormat === "A" || field?.numberFormat === "a" ? undefined : field;
   }

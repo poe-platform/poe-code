@@ -65,7 +65,7 @@ for (const complex of [false, true]) {
     assert.deepEqual(await convert(input), encode('\ufeffBefore  After\n\n' + fields.map((_, index) => `[${index}]`).join("") + '\n'));
   });
   it(`keeps unsupported and oversized AUTONUM instructions opaque (${complex})`, async () => {
-    const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUMLGL extra', 'AUTONUMOUT extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+    const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT \\* ROMAN', 'AUTONUM \\* ROMAN \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT'.padEnd(257), 'AUTONUM extra', 'AUTONUMLGL extra', 'AUTONUMOUT extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
     assert.deepEqual(await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), complex)).join("")}</w:p>`)), encode('\ufeff' + 'Cache'.repeat(instructions.length) + '\n'));
   });
   it(`keeps PAGE evaluation adjacent to an omitted AUTONUM result (${complex})`, async () => {
@@ -76,7 +76,7 @@ for (const complex of [false, true]) {
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps TXT AUTONUM export atomic and releases bounded scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-autonum/autonum-body-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-autonum/autonum-simple-MERGEFORMAT.docx", import.meta.url)));
   const saved = encode("previous TXT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

@@ -7,6 +7,14 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 import {docxAutoNumInstruction, DocxBodyFields} from "./docx-body-fields.js";
 
+it("retains the default AUTONUM identity for one MERGEFORMAT switch within the instruction bound", () => {
+  assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* MERGEFORMAT".padEnd(256)), {sequence: "AutoNr", formulaFromCache: true});
+  assert.equal(docxAutoNumInstruction("AUTONUM \\* MERGEFORMAT", true), undefined);
+  assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* Arabic"), {sequence: "AutoNr", formulaFromCache: true, numberFormat: "1"});
+  for (const instruction of ["AUTONUM \\* MERGEFORMAT".padEnd(257), "AUTONUM \\* MERGEFORMAT \\* ROMAN", "AUTONUM \\* ROMAN \\* MERGEFORMAT", "AUTONUM \\* MERGEFORMAT extra"])
+    assert.equal(docxAutoNumInstruction(instruction), undefined);
+});
+
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const field = (complex: boolean) => complex
   ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PA</w:instrText></w:r><w:r><w:instrText>GE \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("99") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'

@@ -95,8 +95,8 @@ export function docxAutoNumInstruction(instruction: string, pdf = false): {seque
   if (!["AUTONUM", "AUTONUMLGL", "AUTONUMOUT"].includes(words[0]?.toUpperCase() ?? "")) return;
   const formats: Record<string, string> = {Arabic: "1", ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"};
   // Default-format aliases keep their original cached PDF runs and advances.
-  if (pdf && (words[2] === "ARABIC" || words[2] === "arabic")) return;
-  if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && (Object.hasOwn(formats, words[2]!) || words[2] === "ARABIC" || words[2] === "arabic"))) return;
+  if (pdf && (words[2] === "ARABIC" || words[2] === "arabic" || words[2] === "MERGEFORMAT")) return;
+  if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && (Object.hasOwn(formats, words[2]!) || words[2] === "ARABIC" || words[2] === "arabic" || words[2] === "MERGEFORMAT"))) return;
   return {sequence: "AutoNr", formulaFromCache: true, ...(words.length === 3 && Object.hasOwn(formats, words[2]!) ? {numberFormat: formats[words[2]!]!} : {})};
 }
 

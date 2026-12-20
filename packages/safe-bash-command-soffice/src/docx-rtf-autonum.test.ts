@@ -171,7 +171,7 @@ for (const complex of [false, true]) it(`scopes empty AUTONUM character properti
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions as cached RTF text (${complex})`, async () => {
-  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT \\* ROMAN', 'AUTONUM \\* ROMAN \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT'.padEnd(257), 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");
@@ -180,7 +180,7 @@ for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF AUTONUM export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-autonum/autonum-body-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-autonum/autonum-simple-MERGEFORMAT.docx", import.meta.url)));
   const saved = encode("previous RTF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const files = new Map([["/source.docx", input]]);

@@ -178,5 +178,15 @@
       "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
       "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
     ]
+  },
+  {
+    "name": "autonum-simple-MERGEFORMAT",
+    "inputSHA256": "ff89625cd027ba14e21e316dd848e1c7de34833f949a8ce62f521348f12b4c13",
+    "referenceRTFSHA256": "16ed832cf33b20e71ce5ef98194ad0591666841ef12b6cd95e99b999c87b3bec",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
   }
 ]

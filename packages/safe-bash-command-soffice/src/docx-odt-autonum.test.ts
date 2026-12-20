@@ -28,6 +28,7 @@ function text(node: XmlElement): string {
 // editing only the first formula to ooow:3+4 displays vii/xcii/xciii.
 // ALPHABETIC/alphabetic retains A/a: reload displays CM/CN/CO or cm/cn/co;
 // changing only the first formula to ooow:3+4 displays G/CN/CO or g/cn/co.
+// Single MERGEFORMAT retains the default format with no style:num-format.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx handleAutoNum attaches all three aliases to AutoNr.
 for (const reference of references) it(`preserves editable body AUTONUM sequences: ${reference.name}`, async () => {
@@ -99,7 +100,7 @@ for (const complex of [false, true]) it(`streams split AUTONUM caches without ro
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions opaque (${complex})`, async () => {
-  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT \\* ROMAN', 'AUTONUM \\* ROMAN \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT'.padEnd(257), 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const {fields, body} = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fields.length, 0);
   assert.equal(body, "Cache".repeat(instructions.length));
@@ -124,7 +125,7 @@ it("omits AUTONUM TXT results while RTF keeps empty editable fields", async () =
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps AUTONUM formula export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("AUTONUM \\* ROMAN", run("91"), true));
+  const input = document(field("AUTONUM \\* MERGEFORMAT", run("91"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

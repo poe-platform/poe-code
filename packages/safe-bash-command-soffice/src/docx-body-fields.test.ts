@@ -108,3 +108,34 @@ it("keeps uppercase alphabetic PAGE switches case-sensitive and bounded", async 
   for (const instruction of ["PAGE \\* Alphabetic", "NUMPAGES \\* ALPHABETIC", "PAGE \\* ALPHABETIC junk", "PAGE \\* ALPHABETIC \\* ROMAN", "PAGE \\* ALPHABETIC".padEnd(257)])
     assert.equal(docxPageInstruction(instruction), undefined, instruction);
 });
+
+it("preserves the first SEQ numeric switch with bounded MERGEFORMAT recognition", async () => {
+  const {docxSequenceInstruction, docxSequenceFormulaInstruction, DocxBodyFields} = await import("./docx-body-fields.js");
+  for (const switches of ["", " \\* ARABIC", " \\* MERGEFORMAT", " \\* ARABIC \\* MERGEFORMAT", " \\* MERGEFORMAT \\* ROMAN", " \\* ROMAN \\* MERGEFORMAT"]) {
+    const instruction = `SEQ Figure${switches}`.padEnd(256);
+    const roman = switches.startsWith(" \\* ROMAN");
+    assert.equal(docxSequenceInstruction(instruction), roman ? undefined : "Figure");
+    assert.deepEqual(docxSequenceFormulaInstruction(instruction), roman ? {sequence: "Figure", formula: "Figure+1", numberFormat: "I"} : undefined);
+    const fields = new DocxBodyFields();
+    fields.marker("begin");
+    for (const character of instruction) fields.addInstruction(character);
+    fields.marker("separate");
+    const sequence = fields.document ?? fields.sequenceFormula;
+    assert.equal(sequence?.name, "sequence");
+    assert.equal(sequence?.name === "sequence" ? sequence.numberFormat : undefined, roman ? "I" : undefined);
+  }
+});
+
+it("keeps unknown SEQ switches and oversized MERGEFORMAT instructions opaque", async () => {
+  const {docxSequenceInstruction, docxSequenceFormulaInstruction, DocxBodyFields} = await import("./docx-body-fields.js");
+  for (const instruction of ['SEQ "Figure" \\* MERGEFORMAT', 'SEQ Figure \\* Unknown', 'SEQ Figure \\* MERGEFORMAT \\* Unknown', 'SEQ Figure \\* Unknown \\* MERGEFORMAT', 'SEQ Figure \\* Arabic \\* MERGEFORMAT', 'SEQ Figure \\* Roman \\* MERGEFORMAT', 'SEQ Figure \\* ROMAN \\* MERGEFORMAT extra', 'SEQ Figure \\* MERGEFORMAT'.padEnd(257), 'SEQ Figure \\* ROMAN \\* MERGEFORMAT'.padEnd(257)]) {
+    assert.equal(docxSequenceInstruction(instruction), undefined, instruction);
+    assert.equal(docxSequenceFormulaInstruction(instruction), undefined, instruction);
+    const fields = new DocxBodyFields();
+    fields.marker("begin");
+    fields.addInstruction(instruction);
+    fields.marker("separate");
+    assert.equal(fields.document, undefined, instruction);
+    assert.equal(fields.sequenceFormula, undefined, instruction);
+  }
+});

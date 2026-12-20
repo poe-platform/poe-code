@@ -1,0 +1,157 @@
+[
+  {
+    "name": "mergeformat-simple",
+    "inputSHA256": "b0dc5ab789d6521257527cbe0acc6fc8960b36c85d1015323af331cf5daef66a",
+    "pdfSHA256": "4d053f40b7b0c4a5e44f6282c3d4642187a5eab7405d3b2ab510412b2add28a7",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "mergeformat-complex",
+    "inputSHA256": "30e5452be86626fd77f6055179128ef3aaa55c830a00df4cf2a0df4f7354b7ac",
+    "pdfSHA256": "da802b4b41a40e186f9292bd6baed978b9cd03c994d48292e0ee9deaafc2da99",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "merge-only",
+    "inputSHA256": "8369e88fcf0bd2f4619be2e3944cb8bbac5dbee7d7137ef1ca19e20180a8ad46",
+    "pdfSHA256": "eb9c614be2b932e1b87e9bfd907d117baf9531300cac6fa257e4ef5500945fea",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "merge-before-roman",
+    "inputSHA256": "0e9d0f5040a4deeb372c202c22712407c0477de6c4aef800650d24fadf6d0276",
+    "pdfSHA256": "dabc1912c00e47605e087d35757e409c6276671acc5310340bb4ecb0654c2ed5",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "roman-before-merge",
+    "inputSHA256": "8208d679566820d223d71b0bd44b46a7e880b1ce2d34e6aaf4abeddfb09f16f6",
+    "pdfSHA256": "9e9de287d8968c710375ac940da2744421e3db1e29fda1b5d0123aa252c37f07",
+    "pages": [
+      "Caption 1: I End.\nCaption 2: I End.\nCaption 3: II End.",
+      "Body page two."
+    ],
+    "origins": [
+      [
+        [
+          90.1,
+          83.25
+        ],
+        [
+          90.1,
+          109.10000000000002
+        ],
+        [
+          90.1,
+          134.95000000000005
+        ]
+      ],
+      [
+        [
+          90.1,
+          83.25
+        ]
+      ]
+    ]
+  }
+]

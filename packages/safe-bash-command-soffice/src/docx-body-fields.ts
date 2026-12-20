@@ -65,7 +65,11 @@ export function docxFieldWords(instruction: string): string[] {
 /** Named default increments only; other sequence switches keep their cached text. */
 export function docxSequenceInstruction(instruction: string): string | undefined {
   const words = docxFieldWords(instruction);
-  if (words[0]?.toUpperCase() !== "SEQ" || !(words.length === 2 || words.length === 4 && words[2] === "\\*" && words[3] === "ARABIC")) return;
+  // MERGEFORMAT as the first numeric switch selects the default Arabic format.
+  if (words[0]?.toUpperCase() !== "SEQ" || !(words.length === 2 ||
+    words.length === 4 && words[2] === "\\*" && (words[3] === "ARABIC" || words[3] === "MERGEFORMAT") ||
+    words.length === 6 && words[2] === "\\*" && words[4] === "\\*" &&
+      (words[3] === "ARABIC" && words[5] === "MERGEFORMAT" || words[3] === "MERGEFORMAT" && ["ARABIC", "ROMAN", "roman", "ALPHABETIC", "alphabetic"].includes(words[5]!)))) return;
   const name = words[1]!;
   for (const [index, character] of [...name].entries()) {
     if (character === "_" || character.toLowerCase() !== character.toUpperCase() || index > 0 && character >= "0" && character <= "9") continue;
@@ -98,6 +102,7 @@ export function docxSequenceFormulaInstruction(instruction: string): {sequence: 
     if (!digits || [...digits].some(character => character < "0" || character > "9")) return;
   }
   if (index >= 0) words.splice(index, repeat < 0 ? 2 : 1);
+  if (numberFormat && words.length === 6 && words[4] === "\\*" && words[5] === "MERGEFORMAT") words.splice(4, 2);
   if (numberFormat && words.length === 4 && words[2] === "\\*") words.splice(2, 2);
   const sequence = docxSequenceInstruction(words.join(" "));
   return sequence === undefined ? undefined : {sequence, formula: index < 0 ? `${sequence}+1` : repeat < 0 ? formula! : sequence, ...(numberFormat ? {numberFormat} : {})};

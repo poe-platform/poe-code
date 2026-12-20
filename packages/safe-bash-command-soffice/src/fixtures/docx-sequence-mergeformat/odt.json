@@ -1,0 +1,127 @@
+[
+  {
+    "name": "mergeformat-simple",
+    "inputSHA256": "b0dc5ab789d6521257527cbe0acc6fc8960b36c85d1015323af331cf5daef66a",
+    "odtSHA256": "8eb5472e5b157305158d21ddcf18cc50e72ea1b235cfac1ce47643ad04cb4c3d",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "mergeformat-complex",
+    "inputSHA256": "30e5452be86626fd77f6055179128ef3aaa55c830a00df4cf2a0df4f7354b7ac",
+    "odtSHA256": "c1d2c396986dcd25f8f9a86be9f08b332095c23236ad92bb707ce2341d14fed3",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "merge-only",
+    "inputSHA256": "8369e88fcf0bd2f4619be2e3944cb8bbac5dbee7d7137ef1ca19e20180a8ad46",
+    "odtSHA256": "1d2db87462cf0b23d8c0a8ff6f35f215ace1a653e36105917c825c6df6e2a9c3",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "merge-before-roman",
+    "inputSHA256": "0e9d0f5040a4deeb372c202c22712407c0477de6c4aef800650d24fadf6d0276",
+    "odtSHA256": "4419f66d3b2a07a93d346b5c1521c9cbd9732be606747b5bfa54f7d9ff09d97d",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "1",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ]
+  },
+  {
+    "name": "roman-before-merge",
+    "inputSHA256": "8208d679566820d223d71b0bd44b46a7e880b1ce2d34e6aaf4abeddfb09f16f6",
+    "odtSHA256": "d82df57b43bff633b9f900f508501d4bfeab4b7490008905c64b6e48e11873ea",
+    "fields": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "77"
+      },
+      {
+        "name": "Table",
+        "formula": "ooow:Table+1",
+        "format": "I",
+        "cache": "88"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "99"
+      }
+    ]
+  }
+]

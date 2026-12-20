@@ -1,0 +1,57 @@
+[
+  {
+    "name": "mergeformat-simple",
+    "input": "docx-sequence-mergeformat/mergeformat-simple.docx",
+    "inputSHA256": "b0dc5ab789d6521257527cbe0acc6fc8960b36c85d1015323af331cf5daef66a",
+    "rtfSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "mergeformat-complex",
+    "input": "docx-sequence-mergeformat/mergeformat-complex.docx",
+    "inputSHA256": "30e5452be86626fd77f6055179128ef3aaa55c830a00df4cf2a0df4f7354b7ac",
+    "rtfSHA256": "0c96b54cb1d4d968deaf7d0dada288e177bc06e8f0acb110cee395a846f77220",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "merge-only",
+    "input": "docx-sequence-mergeformat/merge-only.docx",
+    "inputSHA256": "8369e88fcf0bd2f4619be2e3944cb8bbac5dbee7d7137ef1ca19e20180a8ad46",
+    "rtfSHA256": "057b32aa6859828fdbd923407b48994d954b70e7881d5a30015f741e9c1b69ac",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "merge-before-roman",
+    "input": "docx-sequence-mergeformat/merge-before-roman.docx",
+    "inputSHA256": "0e9d0f5040a4deeb372c202c22712407c0477de6c4aef800650d24fadf6d0276",
+    "rtfSHA256": "057b32aa6859828fdbd923407b48994d954b70e7881d5a30015f741e9c1b69ac",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ARABIC }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ARABIC }{\\fldrslt 99}}"
+    ]
+  },
+  {
+    "name": "roman-before-merge",
+    "input": "docx-sequence-mergeformat/roman-before-merge.docx",
+    "inputSHA256": "8208d679566820d223d71b0bd44b46a7e880b1ce2d34e6aaf4abeddfb09f16f6",
+    "rtfSHA256": "bdc330c141915f18736964b27583abc03bd4d7d6bfdb98860bf2f7f6de11b966",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 77}}",
+      "{\\field{\\*\\fldinst  SEQ Table \\\\* ROMAN }{\\fldrslt 88}}",
+      "{\\field{\\*\\fldinst  SEQ Figure \\\\* ROMAN }{\\fldrslt 99}}"
+    ]
+  }
+]

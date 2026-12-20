@@ -37,7 +37,7 @@ import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertica
 import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
-import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction, docxAskInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -907,7 +907,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           if (fields.stringInput) fields.suppress = true;
         }
         if (pdf && run.localName === "fldSimple") {
-          if (docxAskInstruction(attribute(run, "instr") ?? "")) continue;
+          if (docxAskInstruction(attribute(run, "instr") ?? "") || docxSetInstruction(attribute(run, "instr") ?? "")) continue;
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
           const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");

@@ -2606,7 +2606,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              const endnoteLayout = endnotePaint && !wordSpacing && !active?.noteLabel && !active?.verticalAlign && !active?.rotation
+              const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
@@ -2632,7 +2632,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && !previous.pageField
@@ -2747,7 +2747,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              const endnoteLayout = endnotePaint && !wordSpacing && !active?.noteLabel && !active?.verticalAlign && !active?.rotation
+              const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
@@ -2766,7 +2766,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && !previous.pageField

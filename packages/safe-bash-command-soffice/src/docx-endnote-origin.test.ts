@@ -28,12 +28,12 @@ async function convert(input: Uint8Array, route: Route) {
 
 // Tab controls match the recorded Matbee LibreOffice WASM 2.7.2 note origins.
 // positions.json preserves pre-fix body/path/RTL output and adds only the
-// independently verified 0.1pt LTR note shift; label advances remain separate.
+// independently verified 0.1pt LTR note shift and 2.45pt generated-label advance.
 // Body positions include the completed superscript portion rounding.
 // Writer's fntcache.cxx adds one device pixel for LTR frames; its PDF device
 // uses 720 DPI. Thus the label and explicit 18pt tab paint at 90.1 and 108.1pt.
-// Other controls preserve current layout, including the separate label-advance
-// residual and RTL geometry. Body text and separator paths must not move.
+// Other controls preserve current layout and RTL geometry.
+// Body text and separator paths must not move.
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of route === "sync" || route === "command" ? reference.samples : reference.samples.filter(sample => sample.name === "note-origin-isolated-endnote-arial-tab"))
 it(`uses Writer endnote paint origins for ${sample.name} (${route})`, async () => {

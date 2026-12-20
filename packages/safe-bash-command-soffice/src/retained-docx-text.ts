@@ -1507,6 +1507,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
             const story = await open(part, !documentBlocks.preserveHiddenText), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const storyVariables = documentBlocks.preserveTextCase ? new SpanMap(storage, signal) : undefined;
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               const styleXml = styles ? await open(styles) : undefined;
@@ -1544,8 +1545,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol);
+                const variable = type === "end" && storyVariables ? content.stringReference : undefined;
+                const assigned = variable === undefined ? undefined : await storyVariables!.get(await literal(variable));
+                content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
+                  assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined);
                 const part = content.parts.at(-1);
+                if (type === "end" && storyVariables && part && "text" in part && part.assignment)
+                  await storyVariables.set(await literal(part.assignment.variable), await literal(part.assignment.value));
                 if (type === "end" && pdf && part && "text" in part && part.formulaFromCache) {
                   // Format the completed, page-bounded cache without advancing AutoNr.
                   const decimal = part.numberFormat === undefined || part.numberFormat === "1";
@@ -1807,7 +1813,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);
             } finally { await story.xml.close(); }
-            lines.finish(); selected[kind] = lines.parts;
+            lines.finish();
+            if (storyVariables) {
+              // Writer saves repeated-story presentations after the final SET.
+              // Keep every assignment/get in place so reopening stays positional.
+              const present = async (parts: typeof lines.parts): Promise<void> => {
+                for (const part of parts) {
+                  signal.throwIfAborted();
+                  if ("row" in part) for (const cell of part.row) await present(cell.parts);
+                  else if ("text" in part && part.reference !== undefined) {
+                    const value = (await storyVariables.get(await literal(part.reference)))!;
+                    part.text = new TextDecoder().decode(await storage.read(value.position, value.size));
+                  }
+                }
+              };
+              await present(lines.parts);
+            }
+            selected[kind] = lines.parts;
             if (pdf) {
               const retainedPath = await literal(path!);
               paths[`${kind}:${variant}`] = retainedPath;

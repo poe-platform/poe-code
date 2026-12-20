@@ -622,6 +622,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (part.assignment) {
           await openVariableSet(masters, part.assignment.variable, part.assignment.value);
           await append(masters, "</text:variable-set>");
+        } else if (part.reference !== undefined) {
+          const name = escape(part.reference).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+          await append(masters, `<text:variable-get text:name="${name}">${escape(part.text)}</text:variable-get>`);
         } else if (part.custom) {
           dataStyles.add(part.custom.dataStyle);
           const name = escape(part.custom.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");

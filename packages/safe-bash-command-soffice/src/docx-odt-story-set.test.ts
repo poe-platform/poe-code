@@ -10,6 +10,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import references from "./fixtures/docx-odt-story-set/expected.json" with {type: "json"};
 
+import fieldReferences from "./fixtures/docx-odt-story-set/references.json" with {type: "json"};
+
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.name === name)?.value;
@@ -87,6 +89,38 @@ for (const reference of references) {
   });
 }
 
+// Fresh actual WASM exports retain live gets. Grace/Grace is save-time
+// presentation after reassignment, not replacement of positional field identity.
+for (const reference of fieldReferences) it(`preserves recorded story variable identity and presentation: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-set/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "odt", "--outdir", "/output", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    const {nodes, story, body} = inspect(await readFuseFile(fs, "/output/source.odt"), reference.story);
+    const fields = [...elements(story)].filter(node => ["text:variable-set", "text:variable-get"].includes(node.name));
+    assert.deepEqual(fields.map(node => ({name: node.name, attributes: attributes(node), cache: text(node)})), reference.fields);
+    assert.deepEqual(body.filter(node => node.name === "text:variable-decl").map(attributes), reference.declarations);
+    assert.equal(text(story), reference.text);
+    assert.equal(body.filter(node => ["text:variable-set", "text:variable-get"].includes(node.name)).length, 0);
+    assert.equal(nodes.filter(node => node.name === "text:bookmark-ref").length, 0);
+    for (const field of fields) {
+      const span = nodes.find(node => node.children.includes(field))!;
+      const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+      const properties = style.children.find(node => node.name === "style:text-properties")!;
+      assert.equal(attr(properties, "fo:font-family"), "Arial");
+      assert.equal(attr(properties, "fo:font-size"), "12pt");
+    }
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+  } finally {await fs.destroy();}
+});
+
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
 const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
 function field(instruction: string, complex: boolean, cache = "Old assignment", separate = true) {
@@ -143,17 +177,63 @@ for (const complex of [false, true]) it(`retains an otherwise empty SET story an
   }
 });
 
+for (const complex of [false, true]) it(`keeps story gets live across paragraphs, empty reassignment and ordinary styles (${complex})`, async () => {
+  const input = source(field('SET Customer "Ada"', complex) + field('REF Customer', complex)
+    + run(" Before ", "<w:b/>") + '</w:p><w:p>' + field('SET Customer ""', complex)
+    + field('REF "Customer" \\* MERGEFORMAT', complex, "") + run(" After", "<w:i/>"));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {nodes, story} = inspect(files.get("/source.odt")!, "header");
+  const fields = [...elements(story)].filter(node => ["text:variable-set", "text:variable-get"].includes(node.name));
+  assert.deepEqual(fields.map(node => node.name), ["text:variable-set", "text:variable-get", "text:variable-set", "text:variable-get"]);
+  assert.deepEqual(fields.filter(node => node.name === "text:variable-get").map(node => ({attributes: attributes(node), text: text(node)})),
+    [{attributes: {"text:name": "Customer"}, text: ""}, {attributes: {"text:name": "Customer"}, text: ""}]);
+  assert.equal(text(story), " Before  After");
+  for (const [value, property, expected] of [[" Before ", "fo:font-weight", "bold"], [" After", "fo:font-style", "italic"]]) {
+    const span = nodes.find(node => node.name === "text:span" && text(node) === value)!;
+    const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+    assert.equal(attr(style.children.find(node => node.name === "style:text-properties")!, property!), expected);
+  }
+});
+
+it("does not treat bookmark or unsupported story REF instructions as string variables", async () => {
+  for (const instruction of ['REF Customer', 'REF Missing', 'REF Customer \\h', 'REF Customer extra', 'REF Customer'.padEnd(257)]) {
+    const input = source('<w:bookmarkStart w:id="0" w:name="Customer"/>' + run("Bookmark") + '<w:bookmarkEnd w:id="0"/>'
+      + (instruction === 'REF Customer' ? '' : field('SET Customer "Ada"', false)) + field(instruction, false));
+    const saved = encode("previous ODT"), files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+    const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("field instruction"), result.stderr);
+    assert.deepEqual(files.get("/source.odt"), saved);
+  }
+});
+
+it("keeps variable story PDF and RTF unsupported and leaves TXT unchanged", async () => {
+  const input = source(field('SET Customer "Ada"', true) + field('REF Customer', true));
+  const files = new Map([["/source.docx", input]]);
+  for (const format of ["pdf", "rtf"]) {
+    const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("field instruction"), result.stderr);
+    assert.equal(files.has(`/source.${format}`), false);
+  }
+  assert.equal((await runSofficeCli(["--convert-to", "txt", "/source.docx"], files)).exitCode, 0);
+  assert.deepEqual(files.get("/source.txt"), encode("\ufeffBody\n"));
+});
+
+for (const fieldName of ["variable-set", "variable-get"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps hidden story assignment export atomic and bounded (${mode})`, async t => {
+it(`keeps story ${fieldName} export atomic and bounded (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = source(field('SET Customer "Ada Lovelace"', true));
+  const input = source(field('SET Customer "Ada Lovelace"', true) + field("REF Customer", true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("<text:variable-set")) {
+    if (decode(bytes).includes(`<text:${fieldName}`)) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

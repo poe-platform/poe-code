@@ -84,7 +84,7 @@ export function audioTan(value: number): number {
   return result[0] + result[1];
 }
 
-// Fade cosine arguments are bounded to [0, pi/2]. Keep the low component
+// Fade cosine arguments are bounded to [0, pi]. Keep the low component
 // until the final rounding; Math.cos can differ by one bit from native FFmpeg.
 export function fadeCos(value: number): number {
   const negativeSquare = multiply([value, 0], [-value, 0]);

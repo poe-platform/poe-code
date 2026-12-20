@@ -30,7 +30,7 @@ export const audioFadeCurves: Record<string, (gain: number) => number> = {
     const x = 2 * gain - 1;
     return 1 - fadeCos(Math.PI / 4 * (x * x * x + 1));
   },
-  hsin: gain => (1 - Math.cos(gain * Math.PI)) / 2,
+  hsin: gain => (1 - fadeCos(gain * Math.PI)) / 2,
   log: gain => Math.max(0, Math.min(1, 1 + 0.2 * Math.log10(gain))),
   ipar: gain => 1 - (1 - gain) * (1 - gain),
   qua: gain => gain * gain,

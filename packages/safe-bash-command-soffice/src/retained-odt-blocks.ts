@@ -617,7 +617,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(50, characterSpacing ?? NaN);
             view.setUint16(58, horizontalScale ?? 0);
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
-            bytes[61] = (strike === "/" ? 64 : 0) | (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0);
+            bytes[61] = (strike === "X" ? 128 : strike === "/" ? 64 : 0) | (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0);
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
             bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
             bytes[49] = underline === undefined ? 255 : Number(underline);
@@ -648,7 +648,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         horizontalScale = view.getUint16(58) || undefined;
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
@@ -824,9 +824,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase() === "arial") {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (portionStart !== undefined && run.size || runStrike === "/" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
-              strike: runStrike === "/" ? runStrike : undefined,
+              strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,
               portionStart: run.size ? portionStart : undefined,
               rotation: rotation === 270 && !lineBreak ? 270 : undefined,
               overline: overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" ? overline : undefined,

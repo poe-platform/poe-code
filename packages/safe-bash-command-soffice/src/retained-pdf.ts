@@ -909,7 +909,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             localUnderline = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" | "X" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -2356,7 +2356,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const finishStrike = async () => {
         if (!joinedStrike) return;
         const {active, left, width, rise, offsets, thickness, paint} = joinedStrike;
-        if (active.strike === "/") {
+        if (active.strike === "/" || active.strike === "X") {
           const paintSize = active.size ?? size;
           const bold = active.bold ?? heading, italic = !!active.italic, family = active.fontFamily;
           const span = Math.trunc(Math.round(width * 120) / 12) / 10;
@@ -2449,7 +2449,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const joinStrike = active.strike === "/" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
+        const joinStrike = active.strike === "/" || active.strike === "X" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign
           && !active.smallCaps && !active.emphasis && !wordSpacing;
         if (joinStrike) {

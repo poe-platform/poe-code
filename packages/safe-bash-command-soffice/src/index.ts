@@ -2682,7 +2682,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const finishStrike = () => {
             if (!joinedStrike) return;
             const {style, left, right, width, size, rise, paint, local, device} = joinedStrike;
-            if (style.strike === "/") {
+            if (style.strike === "/" || style.strike === "X") {
               const span = Math.trunc(Math.round(width * 120) / 12) / 10;
               const ascent = Math.round(docxFontAscent(size, style.bold, !!style.italic, style.fontFamily) * 10) / 10;
               const descent = Math.round(docxFontDescent(size, style.bold, !!style.italic, style.fontFamily) * 10) / 10;
@@ -2716,7 +2716,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
             const local = style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
             const device = local && (style.noteLabel && style.strike === true || bodyPaint && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
-            const join = style.strike === "/" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
+            const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();
             if (joinedStrike) { joinedStrike.right = right; joinedStrike.width += width; }

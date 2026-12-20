@@ -1,0 +1,23 @@
+[
+  {"family": "Arial", "size": 18, "text": "Test", "count": 3, "width": 35.0, "ascent": 16.299, "descent": 3.801},
+  {"family": "Times New Roman", "size": 18, "text": "Test", "count": 3, "width": 30.9, "ascent": 15.999, "descent": 3.901},
+  {"family": "Courier New", "size": 18, "text": "Test", "count": 4, "width": 43.2, "ascent": 15.0, "descent": 5.4},
+  {"family": "Arial", "size": 12, "text": "i", "count": 1, "width": 2.6, "ascent": 10.9, "descent": 2.5},
+  {"family": "Arial", "size": 12, "text": "Repeated text", "count": 10, "width": 74.7, "ascent": 10.9, "descent": 2.5},
+  {"family": "Arial", "size": 18, "text": "i", "count": 1, "width": 4.0, "ascent": 16.299, "descent": 3.801},
+  {"family": "Arial", "size": 18, "text": "Repeated text", "count": 10, "width": 112.0, "ascent": 16.299, "descent": 3.801},
+  {"family": "Arial", "size": 24, "text": "i", "count": 1, "width": 5.299, "ascent": 21.7, "descent": 5.1},
+  {"family": "Arial", "size": 24, "text": "Repeated text", "count": 10, "width": 149.4, "ascent": 21.7, "descent": 5.1},
+  {"family": "Times New Roman", "size": 12, "text": "i", "count": 1, "width": 3.3, "ascent": 10.7, "descent": 2.6},
+  {"family": "Times New Roman", "size": 12, "text": "Repeated text", "count": 8, "width": 65.599, "ascent": 10.7, "descent": 2.6},
+  {"family": "Times New Roman", "size": 18, "text": "i", "count": 1, "width": 5.0, "ascent": 15.999, "descent": 3.901},
+  {"family": "Times New Roman", "size": 18, "text": "Repeated text", "count": 8, "width": 98.4, "ascent": 15.999, "descent": 3.901},
+  {"family": "Times New Roman", "size": 24, "text": "i", "count": 1, "width": 6.6, "ascent": 21.399, "descent": 5.201},
+  {"family": "Times New Roman", "size": 24, "text": "Repeated text", "count": 8, "width": 131.199, "ascent": 21.399, "descent": 5.201},
+  {"family": "Courier New", "size": 12, "text": "i", "count": 1, "width": 7.2, "ascent": 9.998, "descent": 3.601},
+  {"family": "Courier New", "size": 12, "text": "Repeated text", "count": 13, "width": 93.6, "ascent": 9.998, "descent": 3.601},
+  {"family": "Courier New", "size": 18, "text": "i", "count": 1, "width": 10.8, "ascent": 15.0, "descent": 5.4},
+  {"family": "Courier New", "size": 18, "text": "Repeated text", "count": 13, "width": 140.4, "ascent": 15.0, "descent": 5.4},
+  {"family": "Courier New", "size": 24, "text": "i", "count": 1, "width": 14.4, "ascent": 19.998, "descent": 7.201},
+  {"family": "Courier New", "size": 24, "text": "Repeated text", "count": 13, "width": 187.2, "ascent": 19.998, "descent": 7.201}
+]

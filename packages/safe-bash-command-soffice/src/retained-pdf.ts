@@ -1341,7 +1341,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && !selectionStyle.smallCaps && !selectionStyle.emphasis && (selectionStyle.horizontalScale ?? 100) === 100)) {
         await commonUnderlines.set(BigInt(commonCount * 3), BigInt(selectionStyle.start));
         await commonUnderlines.set(BigInt(commonCount * 3 + 1), BigInt(selectionEnd));
-        await commonUnderlines.set(BigInt(commonCount * 3 + 2), BigInt(selectionSuperscriptOnly && selectionStyle.underline === 1 ? 1 : 0));
+        await commonUnderlines.set(BigInt(commonCount * 3 + 2), BigInt(selectionSuperscriptOnly && selectionStyle.underline === 1 ? Math.round((selectionStyle.size ?? size) * 20) : 0));
         commonCount++;
       }
       selectionStyle = undefined;
@@ -1362,8 +1362,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           selectionColorOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor}, style);
           selectionBaselineOnly &&= sameDocxRunProperties({...selectionStyle, baselineReset: style.baselineReset}, style);
+          // Positive escapement contributes no height to CheckSpecialUnderline.
+          // Eligible ordinary portions still share one full-size font.
           selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
-            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign}, style);
+            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
         }
         selectionStyle ??= style;
         selectionEnd = style.start + style.length;
@@ -1808,7 +1810,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let portion = await portions?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
-    let commonIndex = 0, commonStart = 0, commonEnd = 0, commonSuperscript = false;
+    let commonIndex = 0, commonStart = 0, commonEnd = 0, commonFontSize = 0;
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
@@ -2277,11 +2279,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Writer stretches a common portion to its rounded twip width before
           // truncating to the PDF device span; glyph paint keeps its own advances.
           const common = !local && commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
-            && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonSuperscript) && !active.position
+            && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
+          // DrawStretchText uses two blanks; GenericSalLayout::Justify cannot
+          // shrink their common font span below one blank.
           // Round the cumulative layout on the 8640dpi grid before truncating
           // to 720dpi. Isolated scripts use their unrounded layout-size span.
-          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
+          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
             : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           const double = active.underline === 2 ? docxDoubleUnderline(size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
           for (const lineOffset of double?.offsets ?? [offset])
@@ -2357,11 +2361,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (active.start >= commonEnd && commonIndex < commonCount) {
           commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
           commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 1)));
-          commonSuperscript = !!await commonUnderlines.get(BigInt(commonIndex * 3 + 2));
+          commonFontSize = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 2))) / 20;
           commonIndex++;
         }
         const common = commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
-          && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonSuperscript) && !active.position
+          && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
@@ -2382,8 +2386,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const underlineSize = common && commonSuperscript ? runSize : paintSize;
-        const underlineRise = common && commonSuperscript ? 0 : rise;
+        const underlineSize = common && commonFontSize ? commonFontSize : paintSize;
+        const underlineRise = common && commonFontSize ? 0 : rise;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;

@@ -178,11 +178,14 @@ for (const route of routes) {
     assert.equal(pdf.getPage(0).evaluateDisplayList().paths[0]!.strokeWidth, 1);
   });
 
-  for (const underline of ["single", "double"]) it(`uses the actual size and baseline for ${underline}-underlined scripts (${route})`, async () => {
+  // Common single scripts are covered by the recorded full-size selection
+  // geometry in docx-subscript-underline-boundary.test.ts.
+  it(`uses the actual size and baseline for double-underlined scripts (${route})`, async () => {
+    const underline = "double";
     const body = `<w:p>${run("before")}${run("X", `<w:sz w:val="40"/><w:u w:val="${underline}"/>`)}${run("Y", `<w:vertAlign w:val="superscript"/><w:u w:val="${underline}"/>`)}${run("Z", `<w:vertAlign w:val="subscript"/><w:u w:val="${underline}"/>`)}${run("after")}</w:p>`;
     const result = await convert(document(body), route);
     assert.equal(result.exitCode, 0, result.stderr);
-    paintedUnderlines(PdfDocument.load(result.output), char => Number("XYZ".includes(char)) ? underline === "double" ? 2 : 1 : 0);
+    paintedUnderlines(PdfDocument.load(result.output), char => "XYZ".includes(char) ? 2 : 0);
   });
 
   for (const value of ["none", "off", "false", "0"]) it(`disables explicit DOCX underline ${value} (${route})`, async () => {

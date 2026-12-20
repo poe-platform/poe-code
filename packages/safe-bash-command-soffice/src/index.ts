@@ -1979,7 +1979,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
       const isolatedUnderlines = new Set<typeof styles[number]>();
-      const commonUnderlines = new Map<typeof styles[number], boolean>();
+      const commonUnderlines = new Map<typeof styles[number], number>();
       if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
@@ -1995,7 +1995,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               uniform &&= sameDocxRunProperties(selection, style);
               colorOnly &&= sameDocxRunProperties({...selection, color: style.color, underlineColor: style.underlineColor}, style);
               baselineOnly &&= sameDocxRunProperties({...selection, baselineReset: style.baselineReset}, style);
-              superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign}, style);
+              // Positive escapement contributes no height to CheckSpecialUnderline.
+              // Eligible ordinary portions still share one full-size font.
+              superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign, size: style.verticalAlign === "superscript" ? style.size : selection.size}, style);
               end++;
             }
             // Direct baseline resets split paint portions, but both underline
@@ -2004,7 +2006,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
               && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100)) {
-              for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly);
+              for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly ? selection.size ?? size : 0);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.underline === 1 || selection.underline === 3) && !selection.position
@@ -2575,9 +2577,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const common = !local && commonUnderlines.has(style)
               && !style.shadow && !style.characterSpacing && !style.autoKerning && (!style.verticalAlign || commonUnderlines.get(style)) && !style.position
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
+            // DrawStretchText uses two blanks; GenericSalLayout::Justify cannot
+            // shrink their common font span below one blank.
             // Round the cumulative layout on the 8640dpi grid before truncating
             // to 720dpi. Isolated scripts use their unrounded layout-size span.
-            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
+            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonUnderlines.get(style) ? docxFitWidth(" ", size, style.bold, !!style.italic, style.fontFamily) * 10 : 0)) / 10
               : local && (deviceUnderline || !localUnderline && !style.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             const double = style.underline === 2 ? docxDoubleUnderline(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             for (const shift of double ? [0, double.offsets[1]! - double.offsets[0]!] : [0]) {
@@ -2594,7 +2598,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // CheckSpecialUnderline keeps the normal portion's font and baseline
             // across equivalent superscript portions; CalcEsc only raises glyphs.
             if (commonUnderlines.get(style) && !wordSpacing) {
-              underlineSize = style.size ?? size;
+              underlineSize = commonUnderlines.get(style)!;
               const metrics = docxSingleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily);
               baseline = y;
               options = {...options, y1: y - metrics.offset, y2: y - metrics.offset, strokeWidth: metrics.width};

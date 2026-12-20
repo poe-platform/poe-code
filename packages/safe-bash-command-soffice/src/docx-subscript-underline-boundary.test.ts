@@ -6,10 +6,10 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function fixture(common: boolean, sub: boolean) {
+function fixture(common: boolean, sub: boolean, xsize = 12) {
   const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const underline = '<w:u w:val="single"/>';
-  const body = run("A") + run("X", common ? underline : "")
+  const body = run("A") + run("X", `<w:sz w:val="${xsize * 2}"/>` + (common ? underline : ""))
     + run("Y", '<w:vertAlign w:val="superscript"/>' + underline)
     + run("Z", '<w:vertAlign w:val="subscript"/>' + (sub ? underline : "")) + run("D");
   return createStoredZipArchive({
@@ -21,16 +21,27 @@ function fixture(common: boolean, sub: boolean) {
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten AXYZD pages.
 // itrpaint.cxx IsUnderlineBreak and CheckSpecialUnderline stop the common
 // selection at negative escapement; Z keeps its own lowered paint origin.
-const reference = {
-  baseline: 708.75, raised: 713.5, lowered: 707.75,
-  common: [[80, 88, 707.45, 0.6], [88, 92.6, 707.45, 0.6]],
-  isolated: [[88.1, 92.7, 712.7, 0.4]], sub: [92.75, 96.95, 706.95, 0.4]
+// X24/Y12 select the ordinary 24pt font independently of the 7pt glyph.
+// Its two-blank stretch cannot shrink below one selected-font blank (6.6pt).
+const references = {
+  12: {
+    baseline: 708.75, raised: 713.5, lowered: 707.75,
+    common: [[80, 88, 707.45, 0.6], [88, 92.6, 707.45, 0.6]],
+    isolated: [[88.1, 92.7, 712.7, 0.4]], sub: [92.75, 96.95, 706.95, 0.4]
+  },
+  24: {
+    baseline: 697.45, raised: 702.2, lowered: 696.45,
+    common: [[80, 96, 694.85, 1.3], [96, 102.6, 694.85, 1.3]],
+    isolated: [[96.1, 100.7, 701.4, 0.4]], sub: []
+  }
 };
 for (const route of ["command", "sync"] as const)
 for (const common of [false, true])
-for (const sub of [false, true])
-it(`ends ${common ? "common" : "isolated"} single underline before subscript (underlined=${sub}, ${route})`, async () => {
-  const input = fixture(common, sub), original = input.slice();
+for (const xsize of [12, 24] as const)
+for (const sub of xsize === 12 ? [false, true] : [false])
+it(`ends ${common ? "common" : "isolated"} single underline before subscript (underlined=${sub}, X${xsize}, ${route})`, async () => {
+  const reference = references[xsize];
+  const input = fixture(common, sub, xsize), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
   let bytes: Uint8Array;
   if (route === "sync") {
@@ -63,11 +74,12 @@ it(`ends ${common ? "common" : "isolated"} single underline before subscript (un
   assert.equal(page.height, 792);
   const {glyphs, paths} = page.evaluateDisplayList();
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "AXYZD");
-  const x = [72.1, common ? 80.1 : 80.09199523925781, 88.1, 92.75, 97];
+  const x = xsize === 12 ? [72.1, common ? 80.1 : 80.09199523925781, 88.1, 92.75, 97]
+    : [72.1, 80.1, 96.1, 100.75, 105];
   for (const [index, glyph] of glyphs.entries()) {
     assert.ok(Math.abs(glyph.matrix[4] - x[index]!) < 0.000016, "recorded glyph origin within PDF float precision");
     assert.ok(Math.abs(glyph.baselineY - (index === 2 ? reference.raised : index === 3 ? reference.lowered : reference.baseline)) < 0.000001);
-    assert.equal(glyph.fontSize, index === 2 || index === 3 ? 7 : 12);
+    assert.equal(glyph.fontSize, index === 2 || index === 3 ? 7 : index === 1 ? xsize : 12);
     assert.equal(glyph.fontName, "LiberationSans");
   }
   const strokes = paths.map(path => {
@@ -80,10 +92,11 @@ it(`ends ${common ? "common" : "isolated"} single underline before subscript (un
   assert.deepEqual(strokes, [...(common ? reference.common : reference.isolated), ...(sub ? [reference.sub] : [])]);
 });
 
+for (const xsize of [12, 24])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves a subscript selection boundary and existing PDF on ${failure}`, async () => {
+it(`preserves a common underline and existing PDF on ${failure} (X${xsize})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture(true, true), previous = Uint8Array.of(1, 2, 3);
+  const input = fixture(true, xsize === 12, xsize), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);

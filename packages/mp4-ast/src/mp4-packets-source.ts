@@ -24,6 +24,7 @@ type ProbeSample = {
   sample: Pick<Mp4SampleSpan, 'pts' | 'dts' | 'duration' | 'size' | 'isKeyframe' | 'offset'>;
   frameDts?: number | undefined;
   discard?: boolean;
+  unknownPacketDuration?: boolean;
   skipSamples?: number;
   nbSamples?: number;
   track: { index: number; type: MediaTrackType; timescale: number; width: number | undefined; height: number | undefined; codec: Mp4CodecMetadata | undefined };
@@ -35,7 +36,7 @@ export async function* scanMp4Packets(source: MediaProbeSource, options: Mp4Pack
     if (!('sample' in record)) continue;
     const { sample, track } = record;
     const scale = Math.max(1, track.timescale);
-    yield { codec_type: track.type, stream_index: track.index, pts: sample.pts, pts_time: (sample.pts / scale).toFixed(6), dts: sample.dts, dts_time: (sample.dts / scale).toFixed(6), duration: sample.duration, duration_time: (sample.duration / scale).toFixed(6), size: String(sample.size), pos: String(sample.offset), flags: `${sample.isKeyframe ? 'K' : '_'}${record.discard ? 'D' : '_'}_`,
+    yield { codec_type: track.type, stream_index: track.index, pts: sample.pts, pts_time: (sample.pts / scale).toFixed(6), dts: sample.dts, dts_time: (sample.dts / scale).toFixed(6), duration: record.unknownPacketDuration ? undefined : sample.duration, duration_time: record.unknownPacketDuration ? undefined : (sample.duration / scale).toFixed(6), size: String(sample.size), pos: String(sample.offset), flags: `${sample.isKeyframe ? 'K' : '_'}${record.discard ? 'D' : '_'}_`,
       ...(record.skipSamples ? { side_data_list: [{ side_data_type: 'Skip Samples', skip_samples: record.skipSamples, discard_padding: 0, skip_reason: 0, discard_reason: 0 }] } : {}) };
   }
 }
@@ -300,6 +301,9 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         if (mode === 'frames' && codec?.codecName === 'opus') {
           row.nbSamples = opusPacketDuration(await readMp4SampleRange(source, rawSample.offset, Math.min(2, rawSample.size), work)) - (row.skipSamples ?? 0);
         }
+        // The initial fragment packet is buffered before AAC decoder initialization.
+        row.unknownPacketDuration = mode === 'packets' && firstPacket && fragmented &&
+          declaredSampleCount === 0 && codec?.codecName === 'aac';
         firstPacket = false;
         if (decodeSamples) {
           const decoded = await decodeSamples.next();

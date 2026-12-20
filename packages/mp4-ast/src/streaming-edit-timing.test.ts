@@ -39,7 +39,7 @@ for (const count of [1, 2]) for (const mixed of [false, true]) {
       assert.deepEqual(info.packets!.map(packet => [packet.pts, packet.dts, packet.duration]),
         Array.from({ length: count * 3 }, (_, i) => {
           const pts = (i - 1) * (audio ? 1024 : 4096);
-          return [pts, pts, audio ? 1024 : 4096];
+          return [pts, pts, audio ? (i === 0 ? undefined : 1024) : 4096];
         }));
     }
   });

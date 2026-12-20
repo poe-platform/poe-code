@@ -2713,6 +2713,9 @@ export function buildProbeResultFromDoc(
               skip_samples: s.discardPaddingNs < 0 ? padding : 0,
               discard_padding: s.discardPaddingNs > 0 ? padding : 0, skip_reason: 0, discard_reason: 0 }];
           }
+          // The initial fragment packet is buffered before AAC decoder initialization.
+          const unknownDuration = desc?.codecName === "" || (firstPacket && doc.isFragmented &&
+            track.declaredSampleCount === 0 && desc?.codecName === "aac");
           packets.push({
             codec_type: track.type,
             stream_index: idx,
@@ -2720,8 +2723,8 @@ export function buildProbeResultFromDoc(
             pts_time: ptsTime,
             dts: s.dts / probeTickDuration,
             dts_time: dtsTime,
-            duration: desc?.codecName === "" ? undefined : s.duration / probeTickDuration,
-            duration_time: desc?.codecName === "" ? undefined : durTime,
+            duration: unknownDuration ? undefined : s.duration / probeTickDuration,
+            duration_time: unknownDuration ? undefined : durTime,
             size: String(s.size),
             pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
             flags: `${s.isKeyframe ? "K" : "_"}${audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart ? "D" : "_"}_`,

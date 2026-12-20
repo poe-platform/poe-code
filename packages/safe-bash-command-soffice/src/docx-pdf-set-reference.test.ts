@@ -6,8 +6,9 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import references from "./fixtures/docx-odt-set-field/expected.json" with {type: "json"};
+import emptySetReferences from "./fixtures/docx-odt-empty-set-field/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array) => new TextDecoder().decode(value);
@@ -148,19 +149,20 @@ it("keeps unsupported and oversized SET/REF instructions cached in PDF", async (
   assert.equal(PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Opaque|" + "Cache|".repeat(instructions.length * 2) + "Ada");
 });
 
-for (const name of ["Customer", "CUSTOMER"])
+for (const [name, empty, complex] of [["Customer", false, true], ["CUSTOMER", false, true], ["Customer", true, false], ["Customer", true, true]] as const)
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps evaluated reference PDF atomic and bounded (${name}, ${mode})`, async t => {
+it(`keeps evaluated reference PDF atomic and bounded (${name}, empty=${empty}, complex=${complex}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Source Ada Lovelace', "", true)
-    + field('SET Customer " Source "', run("Old assignment"), true) + field(`REF ${name}`, run("Old customer"), true));
+  const cache = (mode === "storage failure" || mode === "cancel storage" ? "Saved ".repeat(3000) : "Saved ") + "café & <answer>";
+  const input = document(empty ? field('SET Customer ""', run(cache), complex) + field(`REF ${name}`, run("Old customer"), complex)
+    : field('SET Source Ada Lovelace', "", true) + field('SET Customer " Source "', run("Old assignment"), true) + field(`REF ${name}`, run("Old customer"), true));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes) === " Source ") {
+    if (empty ? decode(bytes).includes("café & <answer>") : decode(bytes) === " Source ") {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -170,6 +172,7 @@ it(`keeps evaluated reference PDF atomic and bounded (${name}, ${mode})`, async 
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
     async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
   };
   try {
@@ -186,4 +189,65 @@ it(`keeps evaluated reference PDF atomic and bounded (${name}, ${mode})`, async 
     assert.equal(scratch.size, 0);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.pdf"]);
   } finally {await backing.destroy();}
+});
+
+// Ten recorded actual Matbee 2.7.2 WASM direct PDFs (same wrapper as above):
+// exactly empty SET adopts the complete saved result; nonempty/space values win.
+// Reuse the byte-verified input parts from the editable-format regression.
+for (const reference of emptySetReferences) it(`evaluates the recorded empty SET value in PDF: ${reference.name}`, async () => {
+  const body = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-empty-set-field/${reference.name}.xml`, import.meta.url)));
+  assert.equal(createHash("sha256").update(body).digest("hex"), reference.documentSHA256);
+  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-set-field/hidden-body-simple.docx", import.meta.url))));
+  parts.set("word/document.xml", body);
+  const input = createStoredZipArchive(Object.fromEntries(parts));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(files.get("/source.docx"), input);
+  const pdf = PdfDocument.load(files.get("/source.pdf")!);
+  assert.equal(pdf.pageCount, 2);
+  for (const [index, text] of [`Field 3:  End.Field 4: ${reference.value} End.`, "Body page two."].entries()) {
+    const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
+    assert.deepEqual([page.width, page.height], [612, 792]);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), text);
+    assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans" && glyph.fontSize === 12));
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - 90) < 0.15);
+  }
+});
+
+for (const complex of [false, true]) it(`captures the complete empty SET result with ordered REF styles (${complex})`, async () => {
+  const body = field('SET Alias ""', run("Saved ", '<w:b/><w:color w:val="FF0000"/>')
+      + run("answer", '<w:i/><w:color w:val="0000FF"/>'), complex)
+    + field('SET Captured " Alias "', run("Ignored"), complex)
+    + run("Before ", '<w:b/><w:color w:val="FF0000"/>')
+    + field("REF Alias", run("Old", '<w:i/><w:color w:val="0000FF"/>') + run(" cache"), complex)
+    + run(" After|") + field('SET Alias "Replacement"', run("Ignored again"), complex)
+    + field("REF Captured", run("Old captured"), complex) + run("|")
+    + field("REF Alias", run("Old alias"), complex) + run("|")
+    + field("REF ALIAS", run("Wrong case"), complex) + run("|")
+    + field('SET Empty ""', "", complex) + field("REF Empty", run("Must disappear"), complex);
+  const input = document(body), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const {glyphs} = PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList();
+  const text = glyphs.map(glyph => glyph.unicode).join("");
+  assert.equal(text, "Before Saved answer After|Saved answer|Replacement||");
+  for (const [value, font, color] of [["Before ", "Bold", {r: 1, g: 0, b: 0}], ["Saved answer", "Italic", {r: 0, g: 0, b: 1}]] as const) {
+    const start = text.indexOf(value);
+    for (const glyph of glyphs.slice(start, start + value.length)) {assert.ok(glyph.fontName.includes(font)); assert.deepEqual(glyph.color, color);}
+  }
+});
+
+for (const complex of [false, true]) it(`looks up a saved SET result across storage chunks (${complex})`, async () => {
+  const input = document(field('SET Source&café "Saved answer"', "", complex)
+    + field('SET Alias ""', run(" ".repeat(16383) + "Source&caf") + run("é "), complex)
+    + field("REF Alias", run("Old answer"), complex));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const {glyphs} = PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList();
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Saved answer");
 });

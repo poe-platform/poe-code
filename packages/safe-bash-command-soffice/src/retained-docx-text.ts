@@ -1290,31 +1290,46 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // Tables and layout probes reread body text. Bind each REF once in source
       // order, retaining values in caller storage rather than the final assignment.
       const variables = new SpanMap(storage, signal), masters = new SpanMap(storage, signal), fields = new DocxBodyFields();
+      let cacheStart: number | undefined;
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
         if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
+        let cache: SofficeSnapshot | undefined;
         let assignment: ReturnType<typeof docxSetInstruction>, variable: string | undefined, id = run.first;
         if (name === "fldSimple") {
           if (fields.suppress) continue;
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
           assignment = docxSetInstruction(instruction);
+          if (assignment?.value === "") cache = await setCache(run.open + 1, run.end);
           variable = docxReferenceInstruction(instruction);
         } else {
           const type = await fieldValue(await xml.attribute(run, "fldCharType"));
           const previous = type === "end" ? fields.stringAssignment : undefined;
+          const previousDocument = fields.document;
           fields.marker(type, run.first);
-          if (previous && !fields.document) assignment = previous;
+          if (type === "separate" && !previousDocument && fields.document?.name === "variable-set" && fields.document.value === "")
+            cacheStart = run.end + 1;
+          if (previous && !fields.document) {
+            assignment = previous;
+            if (cacheStart !== undefined) cache = await setCache(cacheStart, run.first);
+            cacheStart = undefined;
+          }
           const reference = type === "separate" ? fields.stringReference : undefined;
           if (reference) { variable = reference.variable; id = reference.id; }
         }
         if (assignment) {
-          const formula = await literal(assignment.value);
-          let from = 0, to = assignment.value.length;
-          while (from < to && assignment.value[from] === " ") from++;
-          while (to > from && assignment.value[to - 1] === " ") to--;
-          // Writer LookString strips only U+0020 for lookup. ASCII edge bytes can
-          // be excluded from the span without changing the original fallback.
-          const value = await variables.get({position: formula.position + from, size: formula.size - from - (assignment.value.length - to)});
+          // Exactly empty SET Content adopts the complete saved result. Keep it
+          // in caller storage, including across runs and XML decoding chunks.
+          const formula = cache ?? await literal(assignment.value);
+          let first = -1, last = 0, offset = 0;
+          for await (const bytes of read(formula)) for (const byte of bytes) {
+            if (byte !== 32) { if (first < 0) first = offset; last = offset + 1; }
+            offset++;
+          }
+          // Writer LookString strips only U+0020 for lookup, retaining the
+          // complete original formula when no nonempty named value exists.
+          const from = Math.max(0, first);
+          const value = await variables.get({position: formula.position + from, size: last - from});
           // Capture an existing nonempty string now, before later SETs change it.
           await variables.set(await literal(assignment.variable), value?.size ? value : formula);
           const key = await literal(stringVariableKey(assignment.variable));

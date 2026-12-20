@@ -252,11 +252,10 @@ impl<'a> Resources<'a> {
                         let Value::Array(descendants) = objects.resolve(dict.get(b"DescendantFonts")?)? else { return None; };
                         if descendants.len() != 1 { return None; }
                         let cid = objects.resolve(&descendants[0])?;
-                        if cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2")
-                            || cmap.is_some() && cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType0")
+                        if matches!(cid.get(b"Subtype").and_then(Value::word), Some(b"/CIDFontType2" | b"/CIDFontType0"))
                         {
                             let descriptor = objects.resolve(cid.get(b"FontDescriptor")?)?;
-                            if cmap.is_none() {
+                            if cmap.is_none() && cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2") {
                                 let bytes = objects.decoded_stream(descriptor.get(b"FontFile2")?.reference()?)?.into_owned();
                                 let map = match cid.get(b"CIDToGIDMap") {
                                     None => None,
@@ -399,9 +398,6 @@ impl<'a> Resources<'a> {
                     // A named encoding supplies its own glyph labels, without a CFF program.
                     unicode = Some(pdf_type1c::read(&[], encoding.as_ref(), objects)?);
                 }
-                let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
-                    && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
-                    && !matches!(family, b"Symbol" | b"ZapfDingbats");
                 if let Some(value) = encoding.as_ref().and_then(|v| v.get(b"Differences")) {
                     let Value::Array(values) = objects.resolve(value)? else { return None; };
                     let mut code = 0u16;
@@ -411,17 +407,23 @@ impl<'a> Resources<'a> {
                             code = n as u16;
                         } else {
                             if code > 255 { return None; }
-                            // Undefined glyphs have no text, but an explicit ToUnicode wins.
-                            if value.word()? == b"/.notdef"
+                            // Explicit Unicode wins; otherwise declared glyph names supply text
+                            // independently of whether the embedded program can be rasterized.
+                            if (dict.get(b"ToUnicode").is_none() || value.word()? == b"/.notdef")
                                 && let std::collections::btree_map::Entry::Vacant(entry) = unicode.get_or_insert_default().entry(code)
                             {
-                                objects.remaining_bytes = objects.remaining_bytes.checked_sub(96)?;
-                                entry.insert(String::new());
+                                let name = std::str::from_utf8(value.word()?.strip_prefix(b"/")?).ok()?;
+                                objects.tokens.consume(name.len() + 1)?;
+                                objects.remaining_bytes = objects.remaining_bytes.checked_sub(name.len().checked_mul(4)?.checked_add(96)?)?;
+                                if let Some(label) = pdf_type1c::glyph_name(name) { entry.insert(label); }
                             }
                             code += 1;
                         }
                     }
                 }
+                let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
+                    && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
+                    && !matches!(family, b"Symbol" | b"ZapfDingbats");
                 let name = Rc::from(String::from_utf8_lossy(family).as_ref());
                 let font=Rc::new(Font {
                         metrics,
@@ -875,7 +877,8 @@ impl<'a> PageSource<'a> {
                             let Value::String { bytes: raw, .. } = item else {
                                 continue;
                             };
-                            let composite = font.cmap.is_some() || matches!(font.program, Program::CidTrueType { .. });
+                            // CID text boundaries depend on the font encoding, not raster support.
+                            let composite = font.cid_widths.is_some();
                             let length = if composite { 2 } else { 1 };
                             if raw.len() % length != 0 { return None; }
                             let mut remaining: &[u8] = raw.as_ref();
@@ -921,7 +924,7 @@ impl<'a> PageSource<'a> {
                                         program: &font.program,
                                         size,
                                         bounds: [x, y - size * 0.2, right, y + size * 0.8],
-                                        text_bounds: font.extractable.then_some([matrix[4], matrix[5] + size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs().max(advance), matrix[5] + size * font.metrics[1]]),
+                                        text_bounds: (font.extractable && (font.unicode.is_none() || unicode.is_some())).then_some([matrix[4], matrix[5] + size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs().max(advance), matrix[5] + size * font.metrics[1]]),
                                         matrix,
                                         ctm: st.ctm,
                                         mode: st.mode,

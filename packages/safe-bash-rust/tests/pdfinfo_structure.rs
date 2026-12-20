@@ -279,3 +279,107 @@ fn cyclic_attribute_references_refuse_without_partial_output() {
         assert!(!result.2.is_empty());
     }
 }
+
+#[test]
+fn structure_text_decodes_identity_h_cff_corpus() {
+    // Recorded Poppler title; these PDFs embed CIDFontType0 CFF programs.
+    for input in [
+        include_bytes!("../../pdf-ast/src/fixtures/pdfjs-tagged-toc.pdf").as_slice(),
+        include_bytes!("../../pdf-ast/src/fixtures/pdfjs-tagged-toc-small-a.pdf").as_slice(),
+    ] {
+        let result = report(input, &["-struct-text"], 1_000_000);
+        assert_eq!(result.0, 0, "{}", result.2);
+        assert!(
+            result.1.contains("\"A Two Column Example\""),
+            "{}",
+            result.1.chars().take(300).collect::<String>()
+        );
+        assert!(!result.1.contains('\0'));
+        assert!(result.2.is_empty());
+    }
+}
+
+#[test]
+fn structure_text_preserves_centered_table_simple_fonts() {
+    let input = include_bytes!("../../pdf-ast/src/fixtures/verapdf-centered-table.pdf");
+    let result = report(input, &["-struct-text"], 65536);
+    assert_eq!(result.0, 0, "{}", result.2);
+    assert!(result.1.contains("\"THead-TR-TH\""), "{}", result.1);
+    assert!(result.1.contains("\"TBody-TR-TD\""));
+    assert!(result.1.contains("\"TFoot-TR-TD\""));
+    assert!(
+        result
+            .1
+            .contains("\"Table 1: Example of Table structure types\"")
+    );
+    assert!(!result.1.contains('\0'));
+    assert!(result.2.is_empty());
+}
+
+fn cid_structure_pdf(encoding: &str, unicode: &str, codes: &str) -> Vec<u8> {
+    use std::fmt::Write;
+    let content = format!("/P << /MCID 0 >> BDC BT /F 12 Tf <{codes}> Tj ET EMC");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot << /K << /S /P /Pg 3 0 R /K 0 >> >> >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>".into(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        format!("<< /Type /Font /Subtype /Type0 /BaseFont /Helvetica /Encoding /{encoding} /DescendantFonts [6 0 R] {} >>", if unicode.is_empty() { "" } else { "/ToUnicode 8 0 R" }),
+        "<< /Type /Font /Subtype /CIDFontType0 /FontDescriptor 7 0 R /DW 600 >>".into(),
+        "<< /Type /FontDescriptor /FontName /Helvetica /Ascent 700 /Descent -200 >>".into(),
+        format!("<< /Length {} >>\nstream\n{unicode}\nendstream", unicode.len()),
+    ];
+    let mut pdf = "%PDF-1.7\n".to_string();
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        writeln!(pdf, "{} 0 obj\n{object}\nendobj", i + 1).unwrap();
+    }
+    let xref = pdf.len();
+    writeln!(pdf, "xref\n0 9\n0000000000 65535 f ").unwrap();
+    for offset in offsets {
+        writeln!(pdf, "{offset:010} 00000 n ").unwrap();
+    }
+    writeln!(
+        pdf,
+        "trailer\n<< /Size 9 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+    )
+    .unwrap();
+    pdf.into_bytes()
+}
+
+#[test]
+fn structure_text_uses_full_cid_codes_without_a_raster_program() {
+    let unicode = "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 3 beginbfchar <001B> <0041> <011B> <00660069> <FFFF> <D83DDE00> endbfchar endcmap";
+    let input = cid_structure_pdf("Identity-H", unicode, "001B011BFFFF");
+    assert_eq!(
+        report(&input, &["-struct-text"], 4096),
+        (0, "P (block)\n  \"Afi😀\"\n".into(), String::new())
+    );
+    let result = report(&input, &["-struct-text"], 12);
+    assert_ne!(result.0, 0);
+    assert!(result.1.is_empty());
+    assert!(!result.2.is_empty());
+}
+
+#[test]
+fn structure_text_refuses_unsupported_or_incomplete_cid_text_without_stdout() {
+    let unicode = "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <001B> <0041> endbfchar endcmap";
+    for (encoding, map, codes) in [
+        ("Identity-H", "", "001B"),
+        ("Identity-H", "invalid CMap", "001B"),
+        ("Identity-H", unicode, "001B001C"),
+        ("Identity-H", unicode, "001B00"),
+        ("Unsupported", unicode, "001B"),
+    ] {
+        let input = cid_structure_pdf(encoding, map, codes);
+        let result = report(&input, &["-struct-text"], 4096);
+        assert_ne!(result.0, 0, "{encoding} {map} {codes}: {result:?}");
+        assert!(result.1.is_empty(), "{result:?}");
+        assert!(!result.2.is_empty());
+        assert_eq!(
+            report(&input, &["-struct"], 4096),
+            (0, "P (block)\n".into(), String::new())
+        );
+    }
+}

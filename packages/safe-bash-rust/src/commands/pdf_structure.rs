@@ -282,14 +282,17 @@ impl<'a> PageSource<'a> {
                     code,
                     unicode,
                     program,
+                    text_bounds,
                     ..
                 } => {
                     if let Some(mcid) = marked.last().copied().flatten() {
+                        text_bounds?;
                         let decoded = if let Some(value) = unicode {
                             std::borrow::Cow::Borrowed(value)
                         } else if matches!(
                             program,
                             super::pdf_text_layout::Program::CidTrueType { .. }
+                                | super::pdf_text_layout::Program::Unsupported
                         ) {
                             return None;
                         } else {

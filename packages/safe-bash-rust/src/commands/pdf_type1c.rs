@@ -72,7 +72,7 @@ impl<'a> Index<'a> {
         self.data.get(start..end)
     }
 }
-fn glyph_name(name: &str) -> Option<String> {
+pub(super) fn glyph_name(name: &str) -> Option<String> {
     if name == ".notdef" || name.is_empty() {
         return Some(String::new());
     }

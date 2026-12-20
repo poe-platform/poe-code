@@ -31,9 +31,13 @@ it(`stacks equation rows without overlapping prose (${mode}, ${sample})`, async 
     const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/input.pdf") : files.get("/input.pdf")!);
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.map(g => g.unicode).join(""), sample === "reference" ? "x=1y=2" : sample === "single" ? "Beforex=1AfterBelow" : "Beforex=1y=222z=3AfterBelow");
-    const rows = sample === "reference" ? [glyphs.slice(0, 3), glyphs.slice(3)] :
-      sample === "single" ? [glyphs.slice(6, 9)] : [glyphs.slice(6, 9), glyphs.slice(9, 14), glyphs.slice(14, 17)];
+    // The shaped renderer batches prose and may use ligatures; inspect math separately.
+    const math = sample === "reference" ? glyphs : glyphs.filter(g => g.fontName !== glyphs[0]!.fontName);
+    const prose = sample === "reference" ? [] : glyphs.filter(g => g.fontName === glyphs[0]!.fontName);
+    assert.equal(prose.map(g => g.unicode).join(""), sample === "reference" ? "" : "BeforeAfterBelow");
+    assert.equal(math.map(g => g.unicode).join(""), sample === "reference" ? "x=1y=2" : sample === "single" ? "x=1" : "x=1y=222z=3");
+    const rows = sample === "reference" ? [math.slice(0, 3), math.slice(3)] :
+      sample === "single" ? [math] : [math.slice(0, 3), math.slice(3, 8), math.slice(8)];
     for (const [index, row] of rows.entries()) {
       assert.ok(row.every(g => g.baselineY === row[0]!.baselineY));
       if (index) assert.ok(Math.min(...rows[index - 1]!.map(g => g.bbox[1])) > Math.max(...row.map(g => g.bbox[3])), "rows have separate, nonoverlapping baselines");
@@ -42,10 +46,9 @@ it(`stacks equation rows without overlapping prose (${mode}, ${sample})`, async 
       // Actual pinned LibreOffice WASM baselines: 82.8 and 96.7pt from page top.
       assert.ok(Math.abs(rows[0]![0]!.baselineY - rows[1]![0]!.baselineY - 13.9) < 1);
     } else {
-      const math = rows.flat();
-      assert.ok(glyphs[5]!.bbox[2] < Math.min(...math.map(g => g.bbox[0])));
-      assert.ok(glyphs.at(-10)!.bbox[0] >= Math.max(...math.map(g => g.bbox[2])) - 0.01);
-      assert.ok(Math.max(...glyphs.slice(-5).map(g => g.bbox[3])) < Math.min(...math.map(g => g.bbox[1])), "next paragraph clears the full array");
+      assert.ok(prose[5]!.bbox[2] < Math.min(...math.map(g => g.bbox[0])));
+      assert.ok(prose[6]!.bbox[0] >= Math.max(...math.map(g => g.bbox[2])) - 0.01);
+      assert.ok(Math.max(...prose.slice(-5).map(g => g.bbox[3])) < Math.min(...math.map(g => g.bbox[1])), "next paragraph clears the full array");
     }
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -121,8 +124,10 @@ it(`centers a wider middle row with glyph bearings (${rows.join(",")})`, () => {
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(files.get("/input.pdf")!);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs.map(g => g.unicode).join(""), `Before${rows.join("")}After`);
-  const math = glyphs.slice(6, -5);
+  const math = glyphs.filter(g => g.fontName !== glyphs[0]!.fontName);
+  const prose = glyphs.filter(g => g.fontName === glyphs[0]!.fontName);
+  assert.equal(prose.map(g => g.unicode).join(""), "BeforeAfter");
+  assert.equal(math.map(g => g.unicode).join(""), rows.join(""));
   const starts = [0, rows[0]!.length, rows[0]!.length + rows[1]!.length];
   // Digit offsets from the WASM control, reordered to put its widest row in the middle.
   // Italic metric rectangles (pt): f=[-0.5,5.35], xxx=[-0.75,16.55], j=[-1.9,3.7].
@@ -131,6 +136,6 @@ it(`centers a wider middle row with glyph bearings (${rows.join(",")})`, () => {
     assert.ok(Math.abs(math[start]!.matrix[4] - math[starts[1]!]!.matrix[4] - offsets[i]!) < 0.1);
     if (i) assert.ok(Math.abs(math[starts[i - 1]!]!.baselineY - math[start]!.baselineY - 13.892) < 0.01);
   }
-  assert.ok(glyphs[5]!.bbox[2] < Math.min(...math.map(g => g.bbox[0])), "preceding prose clears ink");
-  assert.ok(glyphs.at(-5)!.bbox[0] >= Math.max(...math.map(g => g.bbox[2])), "following prose clears ink");
+  assert.ok(prose[5]!.bbox[2] < Math.min(...math.map(g => g.bbox[0])), "preceding prose clears ink");
+  assert.ok(prose[6]!.bbox[0] >= Math.max(...math.map(g => g.bbox[2])), "following prose clears ink");
 });

@@ -26,7 +26,7 @@ for (const { name, inputHex, expected } of cases) {
       const streamed = await probeWavStream((async function* () {
         for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
       })());
-      assert.deepEqual(streamed.format.tags, expected.format.tags);
+      assert.deepEqual(streamed.format.tags, trailing ? {} : expected.format.tags);
     });
   }
 }

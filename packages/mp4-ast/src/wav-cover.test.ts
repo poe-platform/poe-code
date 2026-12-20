@@ -29,7 +29,8 @@ for (const id of ["id3 ", "ID3 "]) for (const afterData of [false, true]) {
         const part = bytes.subarray(offset, offset + 7); borrowed.set(part); yield borrowed.subarray(0, part.length);
       }
     })());
-    for (const probe of [wavAst().probe(bytes), source, stream]) {
+    assert.equal(stream.format.nb_streams, afterData ? 1 : 2);
+    for (const probe of [wavAst().probe(bytes), source, ...afterData ? [] : [stream]]) {
       assert.equal(probe.format.nb_streams, 2);
       assert.equal(probe.streams[0]!.codec_name, "pcm_s16le");
       const picture = probe.streams[1]!;

@@ -134,6 +134,11 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
     }
     if (wave64 && !wave64Guid(id).every((value, i) => chunk[i] === value)) id = "";
     const start = pos + chunkHeader, end = Math.min(byteLength, start + size);
+    // Packet discovery can continue, but pipe header metadata ends at data.
+    if (!seekable && header.dataOffset && id !== "data") {
+      pos = end + (wave64 ? (8 - size % 8) % 8 : size & 1);
+      continue;
+    }
     if (id === "fmt " && header.formatOffset === undefined) {
       if (size < 14) throw new Error("Invalid WAV fmt chunk: expected at least 14 bytes");
       header.formatOffset = start;
@@ -172,7 +177,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
             !(littleEndian && header.bitsPerSample === 32 && header.validBitsPerSample === 24))
           header.bitsPerSample = Math.ceil(header.validBitsPerSample / 8) * 8;
       }
-    } else if (!wave64 && id === "cue " && header.formatOffset !== undefined && (seekable || !header.dataOffset)) {
+    } else if (!wave64 && id === "cue " && header.formatOffset !== undefined) {
       if (size < 4) throw new Error("Invalid WAV cue chunk");
       const countRead = yield { offset: start, length: 4 };
       const count = new DataView(countRead.bytes.buffer, countRead.bytes.byteOffset, countRead.bytes.byteLength).getUint32(0, littleEndian);
@@ -259,7 +264,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
           }
           offset += 8 + length + (length & 1);
         }
-      } else if (decodeFourCC(list.bytes, 0) === "adtl" && (seekable || !header.dataOffset)) {
+      } else if (decodeFourCC(list.bytes, 0) === "adtl") {
         for (let offset = start + 4; offset + 8 <= end;) {
           const read = yield { offset, length: 8 };
           // FFmpeg ends this adtl list at the first non-label subchunk.

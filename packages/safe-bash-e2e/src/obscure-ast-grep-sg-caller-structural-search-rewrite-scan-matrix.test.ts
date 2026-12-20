@@ -5,15 +5,17 @@ import { SafeBashE2EHarness } from "./harness.js";
 describe("obscure ast-grep, sg, and caller structural search, rewrite, scan, and stack-frame matrix", () => {
   test("1. ast-grep and sg --help / -h emit usage documentation and exit 0", async () => {
     const h = await SafeBashE2EHarness.create();
-    const r = await h.exec(String.raw`
-set -euo pipefail
-ast-grep --help | grep -q "Usage: ast-grep"
-sg -h | grep -q "Aliases: sg"
-ast-grep --help | grep -q "Languages: ts, tsx, js, jsx, json, yaml, html, css"
-echo "HELP_OK"
-`);
-    assert.equal(r.exitCode, 0, `stderr: ${r.stderr}`);
-    assert.equal(r.stdout.trim(), "HELP_OK");
+    for (const command of ["ast-grep --help", "sg -h"]) {
+      const r = await h.exec(command);
+      assert.equal(r.exitCode, 0, `${command} stderr: ${r.stderr}`);
+      assert.match(r.stdout, /^Usage: ast-grep/m);
+      assert.match(r.stdout, /^Aliases: sg$/m);
+      const languages = r.stdout.match(/^Languages: (.+(?:\n[ \t]+.+)*)/m)?.[1]
+        .split(",").map((language) => language.trim()) ?? [];
+      for (const language of ["ts", "tsx", "js", "jsx", "json", "yaml", "html", "css"]) {
+        assert.ok(languages.includes(language), `${command} is missing language ${language}`);
+      }
+    }
   });
 
   test("2. ast-grep searches directories structurally, skips unsupported extensions, and emits UTF-8 byte offsets and Unicode scalar columns", async () => {

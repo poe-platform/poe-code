@@ -145,7 +145,8 @@ it("keeps async byte API comment anchors at painted range endpoints on each page
     const glyphs = parsed.getPage(index).evaluateDisplayList().glyphs;
     const label = glyphs.map(glyph => glyph.unicode).join("");
     const end = index === 0 ? label.indexOf("MARKER") + 5 : label.indexOf("END") + 2;
-    assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - glyphs[end]!.bbox[2]) < 0.01,
+    // Glyph advances are mapped to twips; annotation positions retain layout precision.
+    assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - glyphs[end]!.bbox[2]) < 0.05,
       "comment follows the painted endpoint, including the body text origin offset");
   }
 });

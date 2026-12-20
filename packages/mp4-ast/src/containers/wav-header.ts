@@ -57,7 +57,7 @@ export function* scanWavHeader(byteLength = Infinity, ignoreLength = false, seek
   if (byteLength < 12) throw new Error("Invalid WAV file: missing RIFF WAVE signature");
   const signature = yield { offset: 0, length: 12 };
   if (signature.end !== undefined) byteLength = signature.end;
-  const rf64 = decodeFourCC(signature.bytes, 0) === "RF64";
+  const rf64 = decodeFourCC(signature.bytes, 0) === "RF64" || decodeFourCC(signature.bytes, 0) === "BW64";
   const littleEndian = decodeFourCC(signature.bytes, 0) !== "RIFX";
   const wave64 = decodeFourCC(signature.bytes, 0) === "riff";
   if (wave64) {

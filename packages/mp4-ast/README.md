@@ -42,7 +42,9 @@ Use retained-source probes when you need metadata without loading the full media
 
 The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
-ASF, MXF, NUT, AIFF, and Ogg. The raw G.726 muxer writes headerless,
+ASF, MXF, NUT, AIFF, and Ogg. WAV input supports RIFF, RIFX, RF64, BW64,
+and Sony Wave64; RF64 and BW64 use `ds64` sizes for bounded retained and streaming
+reads. The raw G.726 muxer writes headerless,
 big-endian 32 kb/s mono audio at 8000 Hz, including a padded final nibble. MOV and Matroska output also support G.726 at 16–40 kb/s,
 retaining encoded packets and exact audio duration. Matroska PNG covers expose one packet with the original attachment bytes; text attachments remain metadata-only. ASF and MXF expose stream metadata and encoded
 packets; NUT probing also accepts compressed audio and video codecs. NUT audio

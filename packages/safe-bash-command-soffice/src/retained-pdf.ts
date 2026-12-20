@@ -877,7 +877,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const emitComments = async (offset: number, size: number) => {
             while (comment && !comment.done && comment.value.offset <= offset) {
               const [a, b, c, d, e, f] = transform;
-              await pdf.comment(comment.value, a! * runX + c! * (runY + size) + e!, b! * runX + d! * (runY + size) + f! - 16);
+              const left = a! * runX + c! * (runY + size) + e!, top = b! * runX + d! * (runY + size) + f!;
+              await pdf.comment(comment.value, [left, top - 16, left + 16, top]);
               comment = await comments!.next();
             }
           };
@@ -2234,7 +2235,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const paintX = x + textOriginOffset;
           const left = frameTransform ? frameTransform[0]! * paintX + frameTransform[2]! * y + frameTransform[4]! : paintX;
           const top = frameTransform ? frameTransform[1]! * paintX + frameTransform[3]! * y + frameTransform[5]! : y;
-          await pdf.comment(comment.value, left, top + ascent - 16);
+          // Writer exports GetCharRect: one twip wide, with the natural line
+          // height. Use the layout cursor, independent of PDF glyph origins.
+          if (text.writerPageGeometry && bodyFit) {
+            const anchor = Math.round((x + layoutLoss) * 20) / 20, lineTop = Math.round((y + ascent) * 20) / 20;
+            await pdf.comment(comment.value, [anchor, Math.round((lineTop - lineNatural) * 20) / 20, anchor + 0.05, lineTop]);
+          } else await pdf.comment(comment.value, [left, top + ascent - 16, left + 16, top + ascent]);
           comment = await comments!.next();
         }
       };

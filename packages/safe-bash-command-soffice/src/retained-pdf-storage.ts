@@ -394,7 +394,7 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async comment(comment: import("./retained-docx-comments.js").RetainedComment, x: number, y: number): Promise<void> {
+  async comment(comment: import("./retained-docx-comments.js").RetainedComment, rect: readonly number[]): Promise<void> {
     const annotation = new ByteChain(this.storage, this.signal);
     await annotation.append(this.encoder.encode(" /Name /Comment"));
     for (const [key, span] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
@@ -414,10 +414,8 @@ export class RetainedPdf {
       await annotation.append(this.encoder.encode(">"));
     }
     await annotation.append(this.encoder.encode(" >>\n"));
-    await this.annotations.set(BigInt(this.annotationCount * 4), BigInt(annotation.first));
-    await this.annotations.set(BigInt(this.annotationCount * 4 + 1), BigInt(annotation.size));
-    await this.annotations.set(BigInt(this.annotationCount * 4 + 2), BigInt(Math.round(x * 1_000_000)));
-    await this.annotations.set(BigInt(this.annotationCount * 4 + 3), BigInt(Math.round(y * 1_000_000)));
+    const values = [annotation.first, annotation.size, ...rect.map(value => Math.round(value * 1_000_000))];
+    for (const [field, value] of values.entries()) await this.annotations.set(BigInt(this.annotationCount * 6 + field), BigInt(value));
     this.annotationCount++;
   }
   async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
@@ -875,12 +873,12 @@ export class RetainedPdf {
       const first = Number(await pageAnnotations.get(BigInt(source * 2))), end = Number(await pageAnnotations.get(BigInt(source * 2 + 1)));
       for (let note = first; note < end; note++) {
         signal.throwIfAborted();
-        const x = Number(await annotations.get(BigInt(note * 4 + 2))) / 1_000_000;
-        const y = Number(await annotations.get(BigInt(note * 4 + 3))) / 1_000_000 + (await pageGeometry(source)).offset;
-        const prefix = encoder.encode(`<< /Type /Annot /Subtype /Text /Rect [${[x, y, x + 16, y + 16].map(formatPdfNumber).join(" ")}]`);
-        const pointer = Number(await annotations.get(BigInt(note * 4)));
+        const rect = [], {offset} = await pageGeometry(source);
+        for (let field = 0; field < 4; field++) rect.push(Number(await annotations.get(BigInt(note * 6 + 2 + field))) / 1_000_000 + (field % 2 ? offset : 0));
+        const prefix = encoder.encode(`<< /Type /Annot /Subtype /Text /Rect [${rect.map(formatPdfNumber).join(" ")}]`);
+        const pointer = Number(await annotations.get(BigInt(note * 6)));
         yield {objectNumber: Number(await outputAnnotations.get(BigInt(page))) + note - first, generationNumber: 0, body: {
-          length: prefix.length + Number(await annotations.get(BigInt(note * 4 + 1))),
+          length: prefix.length + Number(await annotations.get(BigInt(note * 6 + 1))),
           chunks: (async function* () { yield prefix; yield* readChain(storage, pointer, signal); })()
         }};
       }

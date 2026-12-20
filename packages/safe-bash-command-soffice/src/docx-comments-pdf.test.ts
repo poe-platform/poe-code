@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PDFDocument, PDFRef, PDFDict, PDFName, PDFHexString, PDFString, PDFArray, PDFNumber } from "pdf-lib";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, parseTrueTypeFont } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import {docxEmbeddedFont} from "./docx-pdf-font.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(invalid = false) {
@@ -41,7 +42,9 @@ it("exports ordinary DOCX comments at range ends, respecting ExportNotes without
       const end = index === 0 ? label.indexOf("MARKER") + 5 : label.indexOf("END") + 2;
       const glyph = glyphs[end]!;
       const rect = annotation.lookup(PDFName.of("Rect"), PDFArray);
-      assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - glyph.bbox[2]) < 0.1, "anchor follows the final range glyph");
+      // The retained glyph origin is 0.1pt right of the character layout.
+      assert.ok(Math.abs(rect.lookup(2, PDFNumber).asNumber() - rect.lookup(0, PDFNumber).asNumber() - 0.05) < 0.00001);
+      assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - (glyph.bbox[2] - 0.1)) < 0.1, "anchor follows the final range glyph in layout coordinates");
       assert.ok(rect.lookup(1, PDFNumber).asNumber() <= glyph.bbox[3] && rect.lookup(3, PDFNumber).asNumber() >= glyph.bbox[1]);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -72,10 +75,8 @@ it("preserves the reported DOCX comment through file conversion and page selecti
       assert.equal(annotation.lookup(PDFName.of("T"), PDFString, PDFHexString).decodeText(), "Review Author");
       assert.equal(annotation.lookup(PDFName.of("M"), PDFString, PDFHexString).decodeText(), "D:20260101000000Z");
       const rect = annotation.lookup(PDFName.of("Rect"), PDFArray);
-      // Recorded LibreOffice WASM endpoint: x=180.05, top=720. The retained
-      // body has a 0.1pt margin difference, unrelated to comment export.
-      assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - 180.05) < 0.2);
-      assert.ok(Math.abs(rect.lookup(3, PDFNumber).asNumber() - 720) < 1);
+      // Recorded actual WASM rectangle, including its one-twip width.
+      assert.deepEqual(rect.asArray().map(value => (value as PDFNumber).asNumber()), [180.05, 706.2, 180.1, 720]);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
     assert.ok(!PdfDocument.load(output).extractText().includes("COMMENT"));
@@ -99,7 +100,14 @@ it("anchors point comments after trimmed and wrapped Unicode text and shaped RTL
   const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
   const last = glyphs.filter(g => g.unicode === "D").at(-1)!;
   const point = annotations.lookup(0, PDFDict).lookup(PDFName.of("Rect"), PDFArray);
-  assert.ok(Math.abs(point.lookup(0, PDFNumber).asNumber() - last.bbox[2]) < 0.1);
+  // This long Carlito line accumulates a difference between original hmtx
+  // advances and PDF integer widths. Check the layout endpoint from the font
+  // program, retaining a half-twip bound instead of widening the glyph tolerance.
+  const line = glyphs.filter(g => g.baselineY === last.baselineY);
+  const font = parseTrueTypeFont(docxEmbeddedFont("Regular", "Carlito").bytes);
+  assert.ok(line.every(g => g.fontName === "Carlito-Regular"));
+  const width = line.reduce((sum, g) => sum + font.getAdvanceWidthUnits(font.getGlyphId(g.unicode.codePointAt(0)!)) * g.fontSize / font.unitsPerEm, 0);
+  assert.ok(Math.abs(point.lookup(0, PDFNumber).asNumber() - (line[0]!.matrix[4] - 0.1 + width)) <= 0.025);
   assert.ok(point.lookup(1, PDFNumber).asNumber() < last.bbox[3]);
   const rtl = annotations.lookup(1, PDFDict);
   assert.equal(rtl.lookup(PDFName.of("Contents"), PDFString, PDFHexString).decodeText(), "نص التعليق");
@@ -129,7 +137,7 @@ for (const range of ["2", "2,1,2"]) it(`keeps independent comment objects on sel
   assert.ok(pdf.catalog.lookup(PDFName.of("StructTreeRoot"), PDFDict));
 });
 
-it("keeps async byte API comment anchors at painted range endpoints on each page", async () => {
+it("keeps async byte API comment anchors at layout range endpoints on each page", async () => {
   const {runSofficeCli} = await import("./index.js");
   const source = document(), original = source.slice();
   const files = new Map([["/input.docx", source]]);
@@ -145,8 +153,9 @@ it("keeps async byte API comment anchors at painted range endpoints on each page
     const glyphs = parsed.getPage(index).evaluateDisplayList().glyphs;
     const label = glyphs.map(glyph => glyph.unicode).join("");
     const end = index === 0 ? label.indexOf("MARKER") + 5 : label.indexOf("END") + 2;
-    // Glyph advances are mapped to twips; annotation positions retain layout precision.
-    assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - glyphs[end]!.bbox[2]) < 0.05,
-      "comment follows the painted endpoint, including the body text origin offset");
+    // Retained DOCX paints glyphs 0.1pt to the right of the layout origin.
+    // GetCharRect stays on the layout twip grid; keep the endpoint tolerance.
+    assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - (glyphs[end]!.bbox[2] - 0.1)) < 0.05,
+      "comment follows the range endpoint independently of the glyph origin offset");
   }
 });

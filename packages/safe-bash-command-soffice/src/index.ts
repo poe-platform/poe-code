@@ -2598,12 +2598,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
+        let layoutLoss = 0;
         const emitComments = (offset: number, x: number) => {
           while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
             const comment = comments[commentIndex++]!;
-            const top = y + ascent + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
+            const top = (writerPageGeometry && bodyFit ? Math.round((y + ascent) * 20) / 20 : y + ascent) + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
+            // GetCharRect uses the twip layout cursor and natural line box;
+            // glyph origins and following-text portion rounding stay separate.
+            const left = writerPageGeometry && bodyFit ? Math.round((x + layoutLoss) * 20) / 20 : x + textOriginOffset;
+            const rect = writerPageGeometry && bodyFit ? [left, top - natural, left + 0.05, top] : [left, top - 16, left + 16, top];
             const annotation = cosDict({Type: cosName("Annot"), Subtype: cosName("Text"), Name: cosName("Comment"),
-              Rect: cosArray([x, top - 16, x + 16, top].map(value => cosNumber(value)))});
+              Rect: cosArray(rect.map(value => cosNumber(value)))});
             for (const [key, value] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
               if (!value && key === "M") continue;
               const bytes = new Uint8Array(2 + value.length * 2), view = new DataView(bytes.buffer);
@@ -2667,14 +2672,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
           while (comments[commentIndex] && comments[commentIndex]!.offset <= end) {
             const offset = comments[commentIndex]!.offset;
-            emitComments(offset, lineLeft + shaped.anchor(byteOffsets[offset]!) + textOriginOffset);
+            emitComments(offset, lineLeft + shaped.anchor(byteOffsets[offset]!));
           }
           offset = end;
         }
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
-          emitComments(start, x + textOriginOffset);
+          emitComments(start, x);
           let rotationPaint: {start: number; x: number; advance: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
@@ -2816,7 +2821,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
-          let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
+          let spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
           let portionLeft = x, scriptWordLayout = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
@@ -3112,7 +3117,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
-              emitComments(offset, x + textOriginOffset);
+              emitComments(offset, x);
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
@@ -3422,7 +3427,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active && end === active.end) x += active.markerAdvance ?? 0;
               if (link) link.right = x + (rotation ? 0 : textOriginOffset);
               offset = end;
-              emitComments(offset, x + textOriginOffset);
+              emitComments(offset, x);
             }
           }
           // Soft-wrap spaces retain their decoration without participating in
@@ -3511,7 +3516,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               offset++;
             }
           }
-          emitComments(end, x + textOriginOffset);
+          emitComments(end, x);
           finishRunBorder();
           finishStrike();
           finishJoinedUnderline();

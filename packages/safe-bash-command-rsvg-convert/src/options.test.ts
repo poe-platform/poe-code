@@ -15,7 +15,7 @@ async function run(args: string[], source = drawing, env: Record<string, string>
   const stdout: Uint8Array[] = []; let stderr = "";
   const result = await createRsvgConvertCommand({ limits: { maxInputBytes } }).execute({
     command: "rsvg-convert", args: createCommandArguments(args).args, cwd: "/", env, fs,
-    signal: new AbortController().signal, stdin: toByteSource(source),
+    signal: new AbortController().signal, stdin: toByteSource(args.includes("input.svg") ? "" : source),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });

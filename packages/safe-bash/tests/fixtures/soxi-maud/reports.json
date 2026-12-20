@@ -1,0 +1,306 @@
+[
+  {
+    "args": [
+      "maud-1-32.maud"
+    ],
+    "stdout": "\nInput File     : 'maud-1-32.maud'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "maud-1-32.maud"
+    ],
+    "stdout": "maud\n"
+  },
+  {
+    "args": [
+      "-r",
+      "maud-1-32.maud"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "maud-1-32.maud"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "maud-1-32.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "maud-1-32.maud"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "maud-1-32.maud"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "maud-1-32.maud"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "maud-1-32.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "maud-1-32.maud"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "maud-1-32.maud"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "maud-1-128.maud"
+    ],
+    "stdout": "\nInput File     : 'maud-1-128.maud'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "maud-1-128.maud"
+    ],
+    "stdout": "maud\n"
+  },
+  {
+    "args": [
+      "-r",
+      "maud-1-128.maud"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "maud-1-128.maud"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "maud-1-128.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "maud-1-128.maud"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "maud-1-128.maud"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "maud-1-128.maud"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "maud-1-128.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "maud-1-128.maud"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "maud-1-128.maud"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "maud-2-32.maud"
+    ],
+    "stdout": "\nInput File     : 'maud-2-32.maud'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "maud-2-32.maud"
+    ],
+    "stdout": "maud\n"
+  },
+  {
+    "args": [
+      "-r",
+      "maud-2-32.maud"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "maud-2-32.maud"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "maud-2-32.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "maud-2-32.maud"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "maud-2-32.maud"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "maud-2-32.maud"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "maud-2-32.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "maud-2-32.maud"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "maud-2-32.maud"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "maud-2-128.maud"
+    ],
+    "stdout": "\nInput File     : 'maud-2-128.maud'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "maud-2-128.maud"
+    ],
+    "stdout": "maud\n"
+  },
+  {
+    "args": [
+      "-r",
+      "maud-2-128.maud"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "maud-2-128.maud"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "maud-2-128.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "maud-2-128.maud"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "maud-2-128.maud"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "maud-2-128.maud"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "maud-2-128.maud"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "maud-2-128.maud"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "maud-2-128.maud"
+    ],
+    "stdout": ""
+  }
+]

@@ -4,11 +4,11 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
-async function run(channels: number[][], effects: string[], stdin = false) {
+async function run(channels: number[][], effects: string[], stdin = false, sampleRate = 1000) {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const input = encodeWav({
-    sampleRate: 1000,
+    sampleRate,
     channels: channels.map(samples => Float64Array.from(samples, sample => sample / 2 ** 31))
   }, { bitsPerSample: 32 });
   await writeFuseFile(fs, "/in.wav", input);
@@ -88,3 +88,17 @@ it.each([
   expect(await run(stereo, ["compand", times, "6:-60,-60,-20,-30,0,-10", "-3", "-12", delay]))
     .toEqual(expected);
 });
+
+// Identity transfer isolates timing admission and FIFO drain from envelope math.
+it.each([8000, 16000].flatMap(sampleRate => [0, 17].flatMap(delayFrames => [
+  { channelCount: 1, pairs: 1 }, { channelCount: 1, pairs: 2 },
+  { channelCount: 2, pairs: 1 }, { channelCount: 2, pairs: 2 }, { channelCount: 2, pairs: 3 }
+].map(configuration => ({ ...configuration, sampleRate, delayFrames })))))
+("preserves PCM with $channelCount channels, $pairs pairs, $sampleRate Hz, $delayFrames delay frames",
+  async ({ channelCount, pairs, sampleRate, delayFrames }) => {
+    const samples = [0, 1, -1, 7, -7, 65536, -131072, 536870912, -536870912, 1073741823, -1073741824, 31, -31];
+    const channels = [samples, samples.slice().reverse()].slice(0, channelCount);
+    const times = Array(pairs).fill("0.01,0.02").join(",");
+    expect(await run(channels, ["compand", times, "-60,-60,0,0", "0", "-90", String(delayFrames / sampleRate)],
+      false, sampleRate)).toEqual(channels);
+  });

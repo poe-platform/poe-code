@@ -35,8 +35,8 @@ export function compandAudio(
     if (value < 0) throw new Error("Negative attack/decay");
     return value <= 1 / pcm.sampleRate ? 1 : -Math.expm1(-1 / (pcm.sampleRate * value));
   });
-  if (times.length !== 2 && times.length !== pcm.channels.length * 2)
-    throw new Error("Expected one attack/decay pair or a pair per channel");
+  if (times.length % 2 || (times.length !== 2 && times.length < pcm.channels.length * 2))
+    throw new Error("Expected one attack/decay pair or at least one pair per channel");
   const curve = args[1]!.split(":");
   if (curve.length > 2) throw new Error("Invalid compand curve");
   const knee = Math.max(0.01, curve.length === 2 ? numeric(curve[0], "soft knee") : 0);
@@ -113,7 +113,8 @@ export function compandAudio(
     Math.min(length, delay) * pcm.channels.length);
   signal?.throwIfAborted();
   charge(0);
-  const envelopes = memory.allocate((times.length / 2) * 8, () => new Float64Array(times.length / 2)).fill(10 ** (initial / 20));
+  const envelopeCount = Math.min(times.length / 2, pcm.channels.length);
+  const envelopes = memory.allocate(envelopeCount * 8, () => new Float64Array(envelopeCount)).fill(10 ** (initial / 20));
   const gains = memory.allocate(envelopes.length * 8, () => new Float64Array(envelopes.length));
   const output = pcm.channels.map(() => memory.allocate(length * 8, () => new Float64Array(length)));
   for (let i = 0; i < length; i++) {

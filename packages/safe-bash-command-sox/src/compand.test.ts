@@ -105,3 +105,13 @@ it.each([false, true])("checks cancellation during compand processing, drain=%s"
     () => {}, () => {}, controller.signal)).toThrow(reason);
   expect(logarithm).toHaveBeenCalledTimes(stopAfter);
 });
+
+it.each([
+  { channels: 1, times: "0.01,0.02,0.03" },
+  { channels: 2, times: "0.01,0.02,0.03,0.04,0.05" },
+  { channels: 3, times: "0.01,0.02,0.03,0.04" }
+])("rejects incomplete timing pairs for $channels channels: $times", ({ channels, times }) => {
+  expect(() => compandAudio({ sampleRate: 8000,
+    channels: Array.from({ length: channels }, () => Float64Array.of(.25)) },
+  [times, "-60,-60,0,0"], () => {}, () => {})).toThrow("attack/decay pair");
+});

@@ -3074,7 +3074,7 @@ async function applyVideoFilterChain(
   let pixelFormat = diagnostics.pixelFormat;
   let timescale = diagnostics.timescale;
   let endTimeSeconds = diagnostics.endTimeSeconds;
-  let current: (MediaVideoFrame & { filterMetadata?: Record<string, string>; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
+  let current: (MediaVideoFrame & { filterMetadata?: Record<string, string>; sarWidth?: number; sarHeight?: number; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
   if (current.length === 0) return current;
   let { width, height } = current[0]!;
   let pending: AsyncIterable<typeof current[number]> | undefined;
@@ -3560,6 +3560,7 @@ async function applyVideoFilterChain(
       diagnostics.sarWidth = numerator / divisor;
       diagnostics.sarHeight = denominator / divisor;
       diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight;
+      current = await mapWork(current, ({ sarWidth: _sarWidth, sarHeight: _sarHeight, ...frame }) => frame, signal);
     } else if (name === "showinfo") {
       const option = named.checksum ?? positional[0];
       if (positional.length > 1 || Object.keys(named).some(key => key !== "checksum") ||
@@ -3646,7 +3647,7 @@ async function applyVideoFilterChain(
           }
           stats = ` checksum:${hex(checksum)} plane_checksum:[${checksums.join(" ")}] mean:[${means.join(" ")}] stdev:[${deviations.join(" ")}]`;
         }
-        await diagnostics.write(`[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${diagnostics.sarWidth}/${diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`);
+        await diagnostics.write(`[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`);
       }
     } else if (name === "zoompan") {
       const result = await zoompan(current, argStr, diagnostics.sar, budget, signal);
@@ -3759,6 +3760,10 @@ async function applyVideoFilterChain(
           diagnostics.sarWidth = numerator / commonFactor;
           diagnostics.sarHeight = denominator / commonFactor;
           diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
+        }
+        if (f.sarWidth !== undefined && f.sarHeight !== undefined) {
+          const [sarWidth, sarHeight] = timingRatio(f.sarWidth * f.width * targetH / (f.sarHeight * f.height * targetW));
+          f = { ...f, sarWidth, sarHeight };
         }
         budget.recordFrame(targetW, targetH);
         // Retain native samples when scaling leaves the frame dimensions unchanged.
@@ -4515,6 +4520,8 @@ async function applyVideoFilterChain(
       commands.sort((a, b) => a.time - b.time);
       let nextCommand = 0;
       current = await mapWork(current, async (f, n) => {
+        // Crop changes the output link SAR, but forwards the input frame's SAR.
+        if (keepAspect) f = { ...f, sarWidth: f.sarWidth ?? inputSar.width, sarHeight: f.sarHeight ?? inputSar.height };
         while (nextCommand < commands.length && commands[nextCommand]!.time <= f.ptsSeconds) {
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const command = commands[nextCommand++]!;
@@ -4658,57 +4665,61 @@ async function applyVideoFilterChain(
       if (!Number.isFinite(aspect) || aspect < 0) {
         throw new RangeError("pad: aspect must be a finite nonnegative ratio");
       }
-      const iw = current[0]!.width;
-      const ih = current[0]!.height;
-      const width = named.w ?? named.width ?? (positional[0]?.includes("=") ? undefined : positional[0]) ?? String(iw);
-      const height = named.h ?? named.height ?? (positional[1]?.includes("=") ? undefined : positional[1]) ?? String(ih);
-      const format = current[0]!.native?.format;
-      const hsub = format === 0 || format === 12 || format === 4 || format === 13 ? 2 : 1;
-      const vsub = format === 0 || format === 12 ? 2 : 1;
-      const dimensions = {
-        iw, ih, in_w: iw, in_h: ih, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN,
-        a: iw / ih, sar: diagnostics.sar, dar: iw / ih * diagnostics.sar, hsub, vsub
+      const configurePad = (frame: typeof current[number], sar: number) => {
+        const iw = frame.width;
+        const ih = frame.height;
+        const width = named.w ?? named.width ?? (positional[0]?.includes("=") ? undefined : positional[0]) ?? String(iw);
+        const height = named.h ?? named.height ?? (positional[1]?.includes("=") ? undefined : positional[1]) ?? String(ih);
+        const format = frame.native?.format;
+        const hsub = format === 0 || format === 12 || format === 4 || format === 13 ? 2 : 1;
+        const vsub = format === 0 || format === 12 ? 2 : 1;
+        const dimensions = {
+          iw, ih, in_w: iw, in_h: ih, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN,
+          a: iw / ih, sar: sar || 1, dar: iw / ih * (sar || 1), hsub, vsub
+        };
+        // Resolve width again after height so either dimension can depend on the other.
+        dimensions.ow = dimensions.out_w = Math.trunc(parseFilterExpression(width, "pad", dimensions));
+        dimensions.oh = dimensions.out_h = Math.trunc(parseFilterExpression(height, "pad", dimensions));
+        if (dimensions.oh === 0) dimensions.oh = dimensions.out_h = ih;
+        let pw = Math.trunc(parseFilterExpression(width, "pad", dimensions));
+        let ph = dimensions.oh;
+        if (!Number.isFinite(pw) || !Number.isFinite(ph)) {
+          throw new Error("pad: invalid or unsupported expression");
+        }
+        pw ||= iw;
+        if (aspect > 0) {
+          const pixelAspect = aspect / sar;
+          const aspectHeight = Math.round(pw / pixelAspect);
+          if (ph < aspectHeight) ph = aspectHeight;
+          else pw = Math.round(ph * pixelAspect);
+        }
+        // Position expressions use the requested dimensions before chroma alignment.
+        const variables = {
+          ...dimensions, ow: pw, oh: ph, out_w: pw, out_h: ph, x: NaN, y: NaN,
+          PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2
+        };
+        pw = Math.floor(pw / hsub) * hsub;
+        ph = Math.floor(ph / vsub) * vsub;
+        if (!Number.isFinite(pw) || !Number.isFinite(ph) || pw < iw || ph < ih) {
+          throw new Error("Padded dimensions cannot be smaller than input dimensions");
+        }
+        const xExpression = named.x ?? (positional[2]?.includes("=") ? undefined : positional[2]) ?? "0";
+        const yExpression = named.y ?? (positional[3]?.includes("=") ? undefined : positional[3]) ?? "0";
+        // FFmpeg evaluates x again after y so either coordinate can depend on the other.
+        variables.x = parseFilterExpression(xExpression, "pad", variables);
+        variables.y = parseFilterExpression(yExpression, "pad", variables);
+        variables.x = parseFilterExpression(xExpression, "pad", variables);
+        if (!Number.isFinite(variables.x) || !Number.isFinite(variables.y)) {
+          throw new Error("pad: invalid or unsupported expression");
+        }
+        const x = Math.trunc(variables.x);
+        const y = Math.trunc(variables.y);
+        // Align placement to the source chroma grid, as with crop.
+        const px = Math.floor((x < 0 || x > pw - iw ? Math.trunc((pw - iw) / 2) : x) / hsub) * hsub;
+        const py = Math.floor((y < 0 || y > ph - ih ? Math.trunc((ph - ih) / 2) : y) / vsub) * vsub;
+        return { pw, ph, px, py, hsub, vsub };
       };
-      // Resolve width again after height so either dimension can depend on the other.
-      dimensions.ow = dimensions.out_w = Math.trunc(parseFilterExpression(width, "pad", dimensions));
-      dimensions.oh = dimensions.out_h = Math.trunc(parseFilterExpression(height, "pad", dimensions));
-      if (dimensions.oh === 0) dimensions.oh = dimensions.out_h = ih;
-      let pw = Math.trunc(parseFilterExpression(width, "pad", dimensions));
-      let ph = dimensions.oh;
-      if (!Number.isFinite(pw) || !Number.isFinite(ph)) {
-        throw new Error("pad: invalid or unsupported expression");
-      }
-      pw ||= iw;
-      if (aspect > 0) {
-        const pixelAspect = aspect / (diagnostics.sarWidth / diagnostics.sarHeight);
-        const aspectHeight = Math.round(pw / pixelAspect);
-        if (ph < aspectHeight) ph = aspectHeight;
-        else pw = Math.round(ph * pixelAspect);
-      }
-      // Position expressions use the requested dimensions before chroma alignment.
-      const variables = {
-        ...dimensions, ow: pw, oh: ph, out_w: pw, out_h: ph, x: NaN, y: NaN,
-        PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2
-      };
-      pw = Math.floor(pw / hsub) * hsub;
-      ph = Math.floor(ph / vsub) * vsub;
-      if (!Number.isFinite(pw) || !Number.isFinite(ph) || pw < iw || ph < ih) {
-        throw new Error("Padded dimensions cannot be smaller than input dimensions");
-      }
-      const xExpression = named.x ?? (positional[2]?.includes("=") ? undefined : positional[2]) ?? "0";
-      const yExpression = named.y ?? (positional[3]?.includes("=") ? undefined : positional[3]) ?? "0";
-      // FFmpeg evaluates x again after y so either coordinate can depend on the other.
-      variables.x = parseFilterExpression(xExpression, "pad", variables);
-      variables.y = parseFilterExpression(yExpression, "pad", variables);
-      variables.x = parseFilterExpression(xExpression, "pad", variables);
-      if (!Number.isFinite(variables.x) || !Number.isFinite(variables.y)) {
-        throw new Error("pad: invalid or unsupported expression");
-      }
-      const x = Math.trunc(variables.x);
-      const y = Math.trunc(variables.y);
-      // Align placement to the source chroma grid, as with crop.
-      const px = Math.floor((x < 0 || x > pw - iw ? Math.trunc((pw - iw) / 2) : x) / hsub) * hsub;
-      const py = Math.floor((y < 0 || y > ph - ih ? Math.trunc((ph - ih) / 2) : y) / vsub) * vsub;
+      const initial = configurePad(current[0]!, diagnostics.sarWidth / diagnostics.sarHeight);
       let col: [number, number, number, number];
       try {
         col = parseColorRgba(named.color ?? (positional[4]?.includes("=") ? undefined : positional[4]) ?? "black");
@@ -4723,6 +4734,9 @@ async function applyVideoFilterChain(
         if (pixelFormat !== "ya8") col[3] = 255;
       }
       current = await mapWork(current, async (f) => {
+        const { pw, ph, px, py, hsub, vsub } = roundToEven(evaluation) === 1
+          ? configurePad(f, (f.sarWidth ?? diagnostics.sarWidth) / (f.sarHeight ?? diagnostics.sarHeight))
+          : initial;
         const source = f.native;
         if (source?.rgba === f.data && source.width === f.width && source.height === f.height &&
             [29, 30, 34, 35, 104, 105].includes(source.format)) {
@@ -4803,8 +4817,8 @@ async function applyVideoFilterChain(
         const padded = extendImage(makeRgbaImg(f.width, f.height, f.data), {
           left: px,
           top: py,
-          right: Math.max(0, pw - iw - px),
-          bottom: Math.max(0, ph - ih - py),
+          right: Math.max(0, pw - f.width - px),
+          bottom: Math.max(0, ph - f.height - py),
           background: { r: col[0], g: col[1], b: col[2], a: col[3] },
           extendWith: "background"
         });
@@ -4931,6 +4945,7 @@ async function applyVideoFilterChain(
       const first = current[0];
       current = await mapWork(current, async (f) => {
         if ((pass === 1 && f.width >= f.height) || (pass === 2 && f.width <= f.height)) return f;
+        if (f.sarWidth && f.sarHeight !== undefined) f = { ...f, sarWidth: f.sarHeight, sarHeight: f.sarWidth };
         if (f.native?.format === 4 && f.native.rgba === f.data && f.native.width === f.width && f.native.height === f.height) {
           budget.allocateMemory(f.width * f.height * 7);
           f = await formatYuv(f, "yuv444p", signal);

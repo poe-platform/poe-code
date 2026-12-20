@@ -8943,7 +8943,10 @@ function pngOutputExcludedChunks(state: Pick<MagickState, "strip" | "optionPrope
 
 function pngOutputBitDepth(state: Pick<MagickState, "pngBitDepth">, analysis: { warnings: string; pngDefinitionWarning?: boolean }) {
     // Only png:bit-depth fixes storage; -depth still permits lossless reduction.
-    return { pngBitDepth: state.pngBitDepth, onPngBitDepthFallback() {
+    return { pngBitDepth: state.pngBitDepth, onPngWarning(message: string) {
+        analysis.warnings += `magick: ${message}\n`;
+        analysis.pngDefinitionWarning = true;
+    }, onPngBitDepthFallback() {
         analysis.warnings += "magick: Cannot write image with defined png:bit-depth or png:color-type\n";
         analysis.pngDefinitionWarning = true;
     } };

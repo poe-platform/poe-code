@@ -16476,7 +16476,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       }
                       const stereoExpansion = inputLayout === "stereo" && (layouts[0] === "2.1" || layouts[0] === "quad" || layouts[0] === "5.1");
                       const multichannelStereo = layouts[0] === "stereo" && inputMask !== undefined &&
-                        [0x7, 0xb, 0x33, 0x107, 0x3f, 0x60f, 0x63f].includes(inputMask);
+                        [0x7, 0xb, 0x33, 0x107, 0x3f, 0x607, 0x60f, 0x63f].includes(inputMask);
                       const twoChannelStereo = layouts[0] === "stereo" && (inputMask === 0xc || inputMask === 0x60000000);
                       const centerLfeExpansion = layouts[0] === "2.1" && inputMask === 0xc;
                       const centerLfeMono = layouts[0] === "mono" && inputMask === 0xc;

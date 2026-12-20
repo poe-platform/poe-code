@@ -1,0 +1,70 @@
+--- a/libavfilter/af_afade.c
++++ b/libavfilter/af_afade.c
+@@ -71,6 +71,58 @@
+         AV_SAMPLE_FMT_NONE
+     };
+ 
++/* Retain a low component until cosine's final rounding. The fixed series
++ * covers hsin's [0, pi] argument without changing PCM conversion. */
++typedef struct FadePair {
++    double high, low;
++} FadePair;
++
++static FadePair fade_add(FadePair a, FadePair b)
++{
++    double sum = a.high + b.high;
++    double v = sum - a.high;
++    double error = (a.high - (sum - v)) + (b.high - v) + a.low + b.low;
++    return (FadePair) { sum + error, error - ((sum + error) - sum) };
++}
++
++static FadePair fade_multiply(FadePair a, FadePair b)
++{
++    double product = a.high * b.high;
++    double split_a = 134217729.0 * a.high;
++    double split_b = 134217729.0 * b.high;
++    double a_high = split_a - (split_a - a.high);
++    double b_high = split_b - (split_b - b.high);
++    double a_tail = a.high - a_high;
++    double b_tail = b.high - b_high;
++    double error = ((a_high * b_high - product) + a_high * b_tail + a_tail * b_high)
++                 + a_tail * b_tail + a.high * b.low + a.low * b.high;
++    return (FadePair) { product + error, error - ((product + error) - product) };
++}
++
++static FadePair fade_divide(FadePair value, double divisor)
++{
++    double quotient = value.high / divisor;
++    FadePair remainder = fade_add(value, fade_multiply((FadePair) { quotient, 0 },
++                                                       (FadePair) { -divisor, 0 }));
++    return fade_add((FadePair) { quotient, 0 },
++                    (FadePair) { (remainder.high + remainder.low) / divisor, 0 });
++}
++
++static double hsin_cos(double value)
++{
++    FadePair negative_square = fade_multiply((FadePair) { value, 0 },
++                                             (FadePair) { -value, 0 });
++    FadePair term = { 1, 0 }, sum = term;
++    int i;
++
++    /* At pi the omitted term is below 1.1e-26; no allocation or adaptive loop. */
++    for (i = 1; i <= 18; i++) {
++        term = fade_divide(fade_multiply(term, negative_square), (2 * i - 1) * 2 * i);
++        sum = fade_add(sum, term);
++    }
++    return sum.high + sum.low;
++}
++
+ static double fade_gain(int curve, int64_t index, int64_t range, double silence, double unity)
+ {
+ #define CUBE(a) ((a)*(a)*(a))
+@@ -90,7 +142,7 @@
+         gain = 1.0 - cos(M_PI / 4.0 * (CUBE(2.0*gain - 1) + 1));
+         break;
+     case HSIN:
+-        gain = (1.0 - cos(gain * M_PI)) / 2.0;
++        gain = (1.0 - hsin_cos(gain * M_PI)) / 2.0;
+         break;
+     case IHSIN:
+         /* 0.3... = 1 / M_PI */

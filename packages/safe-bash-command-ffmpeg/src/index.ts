@@ -185,6 +185,7 @@ import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   compositeImage,
   isExrBytes,
+  isPngBytes,
   decodeImage,
   readImageMetadata,
   encodeImage,
@@ -11210,6 +11211,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     async execute(context: CommandContext) {
       const reservations: (() => void)[] = [];
       let reservedBytes = 0;
+      let imageSequenceBytes = 0;
       let parentFailure: { reason: unknown } | undefined;
       const budget = new class extends MediaBudgetTracker {
         override checkCpu(): void {
@@ -13777,6 +13779,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                   }
                   {
+                    const png = !planeFrame && isPngBytes(imgBytes);
+                    if (png) {
+                      const { width, height } = readImageMetadata(imgBytes);
+                      budget.recordFrame(width, height);
+                      // The sequence retains each RGBA raster until execution ends.
+                      // Reserve before decoding, including failed admission in cleanup.
+                      const bytes = width * height * 4;
+                      imageSequenceBytes += bytes;
+                      budget.allocateMemory(bytes);
+                    }
                     const exr = !planeFrame && isExrBytes(imgBytes) ? decodeExr(imgBytes, { budget }) : undefined;
                     const decoded = planeFrame
                       ? { ...planeFrame, format: "rawvideo", hasAlpha: false, resolution: undefined, depth: undefined, data16: undefined }
@@ -13824,7 +13836,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const gc = (globalThis as { gc?: () => void }).gc;
                       if (typeof gc === "function") { gc(); gc(); }
                     }
-                    if (!planeFrame && decoded.format !== "exr") budget.recordFrame(decoded.width, decoded.height);
+                    if (!planeFrame && !png && decoded.format !== "exr") budget.recordFrame(decoded.width, decoded.height);
                     frames.push({
                       ...(native ? { native } : {}),
                       width: decoded.width,
@@ -24271,6 +24283,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         if (parentFailure) throw parentFailure.reason;
         throw error;
       } finally {
+        budget.releaseMemory(imageSequenceBytes);
         try { readSource.dispose(); }
         finally { while (reservations.length) reservations.pop()!(); }
       }

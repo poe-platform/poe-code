@@ -294,11 +294,14 @@ export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<
     if (!style?.underlineTab || style.underline !== 1) continue;
     const metrics = docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font);
     const rise = style.baselineRise ?? docxScript(style.size ?? tab.size, style.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis).baselineRise;
-    const bottom = y + rise + (style.underlineOffset === undefined ? -metrics.offset : style.underlineOffset * tab.size);
+    const bottom = style.underlineOffset === undefined ? -metrics.offset : style.underlineOffset * tab.size;
     const color = style.underlineColor ?? style.color ?? "000000";
     // Writer decorates each blank portion on its 720dpi paint grid. Keep
     // these endpoints separate from the exact advance used for following text.
     yield {kind: "graphics-group", ops: [
+      // Keep Writer's text origin separate from the local underline offset:
+      // flattening them to absolute Y changes rasterized stroke edges.
+      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, y + rise].map(value => cosNumber(value))},
       {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
       {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
       {kind: "path-op", segments: [{kind: "move", x: Math.round((x + tab.x) * 10) / 10, y: bottom},

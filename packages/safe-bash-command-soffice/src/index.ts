@@ -2786,8 +2786,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const offset of metrics.offsets) {
                   const bottom = y + rise + offset;
                   if ((active.emboss || active.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, next, bottom, metrics.width, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                  else page.drawLine({x1: x, x2: next, y1: bottom, y2: bottom, strokeWidth: metrics.width,
-                    stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                  else {
+                    const local = block.endnoteSeparator !== undefined && active.underline === 1;
+                    page.drawLine({x1: x, x2: next, y1: local ? offset : bottom, y2: local ? offset : bottom, strokeWidth: metrics.width,
+                      stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                    if (local) {
+                      const content = page.getContentAst(), drawing = content.pop()!;
+                      content.push({kind: "graphics-group", ops: [
+                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, y + rise].map(value => cosNumber(value))}, drawing
+                      ]});
+                      page.setContentAst(content);
+                    }
+                  }
                 }
               }
               if (!active?.strikeWords && (active?.strike === "double" || (active?.strike && active.underline !== 3))) {

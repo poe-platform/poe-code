@@ -33,7 +33,9 @@ function document(kind: "footnote" | "endnote", direction: "ltr" | "rtl", text: 
   const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document ${w}><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`,
-    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
+    // This stop matrix uses a half-inch fallback; omitted settings use 709 twips.
+    "word/settings.xml": `<w:settings ${w}><w:defaultTabStop w:val="720"/></w:settings>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s ${w}><w:${kind} w:id="1"><w:p><w:pPr><w:jc w:val="${alignment}"/>${indent}<w:bidi w:val="${direction === "rtl" ? 1 : 0}"/>${stop ? `<w:tabs><w:tab w:val="left" w:pos="${stop * 20}"/></w:tabs>` : ""}</w:pPr><w:r><w:${kind}Ref/>${stop === undefined ? "" : "<w:tab/>"}<w:t>${text.replaceAll("\t", "</w:t><w:tab/><w:t>").replaceAll("\n", "</w:t><w:br/><w:t>")}</w:t></w:r></w:p></w:${kind}></w:${kind}s>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }

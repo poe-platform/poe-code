@@ -2510,8 +2510,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (active?.underlineTab && (active.underline === 1 && !active.outline || active.underline === 2)) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
-            await decorate({...active, strike: false}, x, next, rise, rgb);
-            await finishJoinedUnderline();
+            if (endnoteSeparator !== undefined && active.underline === 1 && !active.shadow && !active.emboss && !active.imprint && !active.overline) {
+              const single = active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+              const offset = single ? -single.offset : active.underlineOffset! * paintSize;
+              const paint = active.underlineColor ? [0, 2, 4].map(start => parseInt(active.underlineColor!.slice(start, start + 2), 16) / 255).join(" ") : rgb;
+              const right = next + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
+              // Only the note tab's vertical stroke origin changes; retain its
+              // horizontal span and restore the existing text matrix afterward.
+              await pdf.append(`ET\nq\n1 0 0 1 0 ${y + rise} cm\n${paint} RG\n${single?.width ?? paintSize * 0.05} w\n${x} ${offset} m\n${right} ${offset} l\nS\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+            } else {
+              await decorate({...active, strike: false}, x, next, rise, rgb);
+              await finishJoinedUnderline();
+            }
           }
           if (!active?.strikeWords && (active?.strike === "double" || (active?.strike && active.underline !== 3))) {
             const color = active.color;

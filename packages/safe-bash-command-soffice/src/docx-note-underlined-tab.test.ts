@@ -147,9 +147,10 @@ it(`an isolated tab keeps its own underline color (${mode})`, async () => {
   assert.equal(control.paths.filter(path => path.strokeColor?.r === 1 || path.strokeColor?.b === 1).length, 0);
 });
 
+for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["output limit", "cancel publication"] as const)
-it(`note-tab paint preserves atomic file output on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("footnote", '<w:u w:val="single"/>', 2);
+it(`${kind} tab paint preserves atomic file output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(kind, '<w:u w:val="single"/>', 1, true);
   const previous = new TextEncoder().encode("previous PDF"), controller = new AbortController();
   const stopped = new Error("cancel note output");
   try {

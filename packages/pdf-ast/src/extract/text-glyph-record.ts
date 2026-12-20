@@ -2,6 +2,10 @@ import type { PdfPixelStorage } from "../ast.js";
 import type { PdfTextGlyph } from "./stored-text-glyphs.js";
 import type { PdfTextRunGlyph } from "./text-glyphs.js";
 
+// Bytes 230–238 of the 240-byte record are reserved for the logical next
+// pointer and ordering flags; geometry, run/duplicate links and prefix end at 230.
+export const textGlyphLogicalOffset = 230;
+
 type GlyphRecord = PdfTextGlyph & PdfTextRunGlyph & { readonly duplicateNext: number };
 
 /** Private fixed-width records: geometry stays numeric, text stays in caller

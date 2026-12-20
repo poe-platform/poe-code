@@ -1,7 +1,7 @@
 import type {PdfPixelStorage,PdfRect} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
-import {readTextGlyphRecord} from './text-glyph-record.js';
+import {readTextGlyphRecord,textGlyphLogicalOffset} from './text-glyph-record.js';
 import {mergeBBox} from './text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import {glyphText} from './stored-text-glyphs.js';
@@ -20,13 +20,13 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
     options.signal?.throwIfAborted();
     if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;reference=glyph;fontSize=glyph.fontSize;}
     for await(const part of glyphText(glyph,signal)){directionBalance+=textDirectionBalance(part);if(numeric&&!numericTextPart(part))numeric=false;}
-    // Keep the immutable ordered record in place; only links and ordering flags
-    // belong to this chain. Never rewrite the original run/duplicate links.
-    const position=backing.allocate(24);
-    view.setFloat64(0,-1);view.setFloat64(8,glyph.recordPosition);
-    view.setFloat64(16,Number(glyph.lineStart)|(glyph.wordStart===undefined?0:glyph.wordStart?6:2));
-    await backing.write(position,buffer,io);
-    if(last!==-1){view.setFloat64(0,position);await backing.write(last,buffer.subarray(0,8),io);}
+    // The reserved tail keeps logical links on the glyph's page. The original
+    // record, including its run/duplicate links and text prefix, stays intact.
+    const position=glyph.recordPosition;
+    view.setFloat64(0,-1);
+    view.setUint8(8,Number(glyph.lineStart)|(glyph.wordStart===undefined?0:glyph.wordStart?6:2));
+    await backing.write(position+textGlyphLogicalOffset,buffer.subarray(0,9),io);
+    if(last!==-1){view.setFloat64(0,position);await backing.write(last+textGlyphLogicalOffset,buffer.subarray(0,8),io);}
     last=position;if(first===-1)first=last;
     if(glyph.unicode!==' '&&glyph.unicode!=='\t')box=box?mergeBBox(box,glyph.bbox):[...glyph.bbox];
   }
@@ -55,11 +55,12 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
     while(at!==-1){
       if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
       signal.throwIfAborted();
-      const [next,recordPosition,flags]=await read(at,3);
-      const record=await readTextGlyphRecord(backing,recordPosition!,signal);
-      yield {...record.value,recordPosition:recordPosition!,lineStart:!!(flags!&1)&&!(join&&at===line.first),
-        ...(flags!&2?{wordStart:!!(flags!&4)}:{})};
-      at=next!;
+      const bytes=await backing.read(at+textGlyphLogicalOffset,9,io),link=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      const next=link.getFloat64(0),flags=link.getUint8(8);
+      const record=await readTextGlyphRecord(backing,at,signal);
+      yield {...record.value,recordPosition:at,lineStart:!!(flags&1)&&!(join&&at===line.first),
+        ...(flags&2?{wordStart:!!(flags&4)}:{})};
+      at=next;
     }
   }}catch(error){failed=true;throw error;}finally{await order.close().catch(error=>{if(!failed)throw error;});}
 }

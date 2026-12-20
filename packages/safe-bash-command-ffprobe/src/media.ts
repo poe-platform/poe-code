@@ -1050,6 +1050,13 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-max_size") {
       maxSize = parseMaxSize(value());
     }
+    else if (arg === "-max_gif_delay") {
+      const text = value(), delay = Number(text);
+      if (!text.trim() || !Number.isInteger(delay) || delay < 0 || delay > 65535)
+        throw new Error("-max_gif_delay requires an integer from 0 to 65535");
+      // FFmpeg n7's GIF parser uses authored nonzero delays, otherwise 10,
+      // independently of the demuxer's maximum-delay option.
+    }
     else if (arg === "-ignore_length") {
       const length = value().toLowerCase();
       if (["1", "true", "yes", "on"].includes(length)) ignoreLength = true;

@@ -120,6 +120,23 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
       if (tok.kind === "dict-end") {
         yield* pop();
         memory += parent.memory;
+        let page = false, lastContents = -1;
+        for (let index = 0; index < parent.entries.length; index++) {
+          const { key, value } = parent.entries[index]!;
+          if (key.decoded === "Type") page = value.kind === "name" && value.decoded === "Page";
+          if (key.decoded === "Contents") lastContents = index;
+        }
+        if (page && lastContents >= 0) {
+          let kept = 0;
+          for (let index = 0; index < parent.entries.length; index++) {
+            const entry = parent.entries[index]!;
+            if (entry.key.decoded !== "Contents" || index === lastContents) parent.entries[kept++] = entry;
+          }
+          if (kept !== parent.entries.length) {
+            parent.entries.length = kept;
+            options.onWarning?.("dictionary has duplicated key /Contents; last occurrence overrides earlier ones");
+          }
+        }
         node = (yield { kind: "dict", entries: parent.entries, ...(parent.deferred ? {deferred:true} : {}), ...(parent.storedEntries ? {storedEntries: parent.storedEntries} : {}), span: { start: parent.start, end: tok.span.end } }) as PdfCosNode;
       } else if (tok.kind === "name") {
         charge();

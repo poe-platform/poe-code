@@ -525,7 +525,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -547,6 +547,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
+          // TXT exports the empty sequence presentation, not the authored cache.
+          if (plainText && docxAutoNumInstruction(instruction)) continue;
           const custom = documentBlocks ? await customField(docxPropertyInstruction(instruction), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))) : undefined;
           if (custom) {
             const previous = simpleDocument;
@@ -634,6 +636,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           fields.document = fields.autoNumber;
           autoNumberDisplay = await autoNumberPdf(fields.document, run.end + 1, element.end);
         }
+        if (type === "separate" && plainText && fields.autoNumber) fields.suppress = true;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);

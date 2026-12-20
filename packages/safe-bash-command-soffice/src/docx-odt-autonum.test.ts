@@ -99,7 +99,7 @@ for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM
   assert.equal(body, "Cache".repeat(instructions.length));
 });
 
-it("keeps AUTONUM TXT caches while RTF exports empty editable results", async () => {
+it("omits AUTONUM TXT results while RTF keeps empty editable fields", async () => {
   const input = document(field('AUTONUM \\* ROMAN', run("91"), false) + field("AUTONUMLGL", run("92"), true));
   for (const format of ["txt", "rtf"]) {
     const files = new Map([["/source.docx", input]]);
@@ -107,8 +107,7 @@ it("keeps AUTONUM TXT caches while RTF exports empty editable results", async ()
     assert.equal(result.exitCode, 0, result.stderr);
     const output = decode(files.get(`/source.${format}`));
     if (format === "txt") {
-      assert.ok(output.includes("91") && output.includes("92"));
-      assert.ok(!output.includes("SEQ AutoNr"));
+      assert.equal(output, "\n");
     } else {
       assert.ok(!output.includes("91") && !output.includes("92"));
       assert.equal(output.split("SEQ AutoNr").length - 1, 2);

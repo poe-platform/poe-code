@@ -1,0 +1,100 @@
+[
+  {
+    "name": "autonum-body-simple",
+    "fixture": "docx-odt-autonum/autonum-body-simple.docx",
+    "inputSHA256": "ddda2e59e6cd4cf38dda11a629d3c2b2bd83c8e6f8e36a90871158a001e5feb4",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-body-complex",
+    "fixture": "docx-odt-autonum/autonum-body-complex.docx",
+    "inputSHA256": "1b076896cc730e51e6642c44f3a4403af8d69ffc28819893f2baf57c13045f0c",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-header-simple",
+    "fixture": "docx-odt-story-autonum/autonum-header-simple.docx",
+    "inputSHA256": "16217c0effbb8c7d7f009bce3eaf678c06644862e36e3840c133bf9b95c9bd3b",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-footer-complex",
+    "fixture": "docx-odt-story-autonum/autonum-footer-complex.docx",
+    "inputSHA256": "fd17368625a9a37d4913fe97475aa2e38c44b9d67b915fe721419c0f2e0d7a09",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonumlgl-body-simple",
+    "fixture": "docx-odt-autonum/autonumlgl-body-simple.docx",
+    "inputSHA256": "886ba5924b6f13ab532de047395ee567a7db5a6dbb0746e18e6f50b8f8d2ac3a",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonumlgl-body-complex",
+    "fixture": "docx-odt-autonum/autonumlgl-body-complex.docx",
+    "inputSHA256": "3da16055cfdefe54c17c1fbfd8a17091b910a9456d0e7b77d8c14930acb586e7",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonumlgl-header-simple",
+    "fixture": "docx-odt-story-autonum/autonumlgl-header-simple.docx",
+    "inputSHA256": "03d0c28e5bf7033175e820b3e2b88ef61f16c358e2808527fc094e12e0755189",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonumlgl-footer-complex",
+    "fixture": "docx-odt-story-autonum/autonumlgl-footer-complex.docx",
+    "inputSHA256": "b2ad510d522268e2ecf95a49605ec795a3ba7a7098cb7988d37adfcd9ad09113",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonumout-body-simple",
+    "fixture": "docx-odt-autonum/autonumout-body-simple.docx",
+    "inputSHA256": "fbb394cba9612a2d37adeb23bbca53483c67949522618e905ef5464588b2a3c9",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonumout-body-complex",
+    "fixture": "docx-odt-autonum/autonumout-body-complex.docx",
+    "inputSHA256": "7d26c76ec9683dba24a41f66d7df633bedb7c59bbbfc5b99262c582751e56740",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonumout-header-simple",
+    "fixture": "docx-odt-story-autonum/autonumout-header-simple.docx",
+    "inputSHA256": "98108269e55b1309d09a8c995ddc5f7326b5a10cc5cf483d14d42ea66fbaec92",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonumout-footer-complex",
+    "fixture": "docx-odt-story-autonum/autonumout-footer-complex.docx",
+    "inputSHA256": "86969b3882bc1e7bcac135fcc753b9f9a53e6ff03ba53ef9ffff21f2b47d21ae",
+    "outputSHA256": "5f4a646eec0b823316a37bfa13f7bbbe3ed2543f965655dfc40dbe5fe62a4031",
+    "text": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-Arabic-body-simple",
+    "fixture": "docx-odt-autonum/autonum-Arabic-body-simple.docx",
+    "inputSHA256": "5e272951e3b5a66c5d60a025f8e02f199b013ba182d6d50903963034e60a48de",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-ROMAN-body-simple",
+    "fixture": "docx-odt-autonum/autonum-ROMAN-body-simple.docx",
+    "inputSHA256": "21824e174e10b76cf6f33a9dc8768dc0de12ca8fef4c71755a8306216f8b5c54",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  }
+]

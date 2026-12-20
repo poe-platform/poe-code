@@ -8146,6 +8146,28 @@ async function applyVideoFilterChain(
         }
         return { ...f, data: nextData };
       }, signal);
+    } else if (name === "copy") {
+      if (argStr) throw new Error("copy: options are not supported");
+      current = await mapWork(current, async frame => {
+        const native = frame.native?.rgba === frame.data && frame.native.width === frame.width &&
+          frame.native.height === frame.height ? frame.native : undefined;
+        budget.allocateMemory(frame.data.byteLength + (native?.pixels.byteLength ?? 0) + 128);
+        const data = new Uint8Array(frame.data.byteLength);
+        const pixels = native ? new Uint8Array(native.pixels.byteLength) : undefined;
+        for (const [source, target] of [[frame.data, data], ...(native && pixels ? [[native.pixels, pixels]] : [])]) {
+          for (let offset = 0; offset < source!.byteLength; offset += 65536) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+            target!.set(source!.subarray(offset, offset + 65536), offset);
+          }
+        }
+        // New buffers leave any split branch's shared storage untouched.
+        const copied = { ...frame, data };
+        if (native && pixels) copied.native = { ...native, pixels, rgba: data };
+        else delete copied.native;
+        return copied;
+      }, signal);
     } else if (name !== "format" && name !== "null") {
       throw new Error(`Unsupported video filter: ${name}`);
     }

@@ -77,7 +77,8 @@ function* scanMp3Frames(size = Infinity): Generator<{ offset: number; length: nu
       const text = (pos: number) => String.fromCharCode(...payload.subarray(pos, pos + 4));
       metadata = first && (["Xing", "Info"].includes(text(xing)) || text(32) === "VBRI");
       if (metadata && ["Xing", "Info"].includes(text(xing)) && xing + 8 <= payload.length) {
-        const flags = new DataView(payload.buffer, payload.byteOffset, payload.length).getUint32(xing + 4);
+        const view = new DataView(payload.buffer, payload.byteOffset, payload.length);
+        const flags = view.getUint32(xing + 4);
         const encoder = xing + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
         if (encoder + 24 <= payload.length && ["LAME", "Lavc", "Lavf"].includes(text(encoder))) {
           const delay = payload[encoder + 21]! * 16 + (payload[encoder + 22]! >>> 4);
@@ -85,6 +86,13 @@ function* scanMp3Frames(size = Infinity): Generator<{ offset: number; length: nu
           // Layer III decoding adds 529 samples beyond the encoder's delay.
           skipSamples = delay + 529;
           discardPadding = Math.max(0, padding - 529);
+          const declaredSize = flags & 2 ? view.getUint32(xing + 8 + (flags & 1 ? 4 : 0)) : 0;
+          const remaining = size - offset - 4;
+          // FFmpeg invalidates the Info frame count when the physical file is
+          // over 1/16 larger. Keep start skip, but discard no tail samples.
+          if (size !== Infinity && declaredSize && remaining - declaredSize > (declaredSize >>> 4)) {
+            discardPadding = 0;
+          }
         }
       }
     }

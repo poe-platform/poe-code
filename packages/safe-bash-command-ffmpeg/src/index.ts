@@ -23775,7 +23775,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               limits: options.limits,
               budget
             }, fileSize);
-            for (const trk of workingDoc.tracks) {
+            // Later outputs may still own the cached rawvideo input buffers.
+            if (progressOutputIndex === outputs.length - 1) for (const trk of workingDoc.tracks) {
               if (trk.decodedVideoFrames) {
                 for (const f of trk.decodedVideoFrames) detachBytesBuffer(f.data);
               }

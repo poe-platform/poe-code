@@ -4169,9 +4169,23 @@ async function applyVideoFilterChain(
       const halfHeight = options.in === "ab2l" || options.in === "ab2r";
       const interleavedOutput = options.out === "irl" || options.out === "irr";
       const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : undefined;
+      // FFmpeg n7.0.2 vf_stereo3d.c ana_coeff, in left RGB / right RGB order.
+      const matrix = options.out === "agmh" ? [
+        [0, 0, 0, 65536, 0, 0],
+        [19595, 38470, 7471, 0, 0, 0],
+        [0, 0, 0, 0, 0, 65536]
+      ] : options.out === "arch" ? [
+        [19595, 38470, 7471, 0, 0, 0],
+        [0, 0, 0, 0, 65536, 0],
+        [0, 0, 0, 0, 0, 65536]
+      ] : options.out === "aybh" ? [
+        [0, 0, 0, 65536, 0, 0],
+        [0, 0, 0, 0, 65536, 0],
+        [19595, 38470, 7471, 0, 0, 0]
+      ] : undefined;
       if (interleavedRows || halfWidth || halfHeight ? !["ml", "mr"].includes(options.out ?? "") :
-          options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
+          options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? ""))) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc, agmc, agmh, arch or aybh, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows || halfHeight) {
@@ -4191,7 +4205,7 @@ async function applyVideoFilterChain(
           // Row output alternates eyes; above-below keeps each eye's rows together.
           const right = halfWidth ? (options.in === "sbs2r") !== (options.out === "mr") :
             interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
-            leftChannel !== undefined || options.out === "mr" || row >= f.height;
+            matrix !== undefined || leftChannel !== undefined || options.out === "mr" || row >= f.height;
           const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.
           const start = interleavedRows ? (row * 2 + Number(options.out === "mr")) * f.width :
@@ -4208,7 +4222,26 @@ async function applyVideoFilterChain(
                 f.data[(start - width + column) * 4 + leftChannel]!;
             }
           }
-          if (source && pixels) {
+          if (matrix) {
+            for (let column = 0; column < width; column++) {
+              if (column > 0 && column % 4096 === 0) {
+                await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+              }
+              const left = (start - width + column) * 4;
+              const right = (start + column) * 4;
+              const output = row * width + column;
+              for (let channel = 0; channel < 3; channel++) {
+                const coefficients = matrix[channel]!;
+                const sum = coefficients[0]! * f.data[left]! + coefficients[1]! * f.data[left + 1]! +
+                  coefficients[2]! * f.data[left + 2]! + coefficients[3]! * f.data[right]! +
+                  coefficients[4]! * f.data[right + 1]! + coefficients[5]! * f.data[right + 2]!;
+                // Fixed-point conversion truncates before clipping; no rounding offset.
+                const value = Math.max(0, Math.min(255, sum >> 16));
+                data[output * 4 + channel] = value;
+                if (pixels) pixels[(channel + 2) % 3 * width * height + output] = value;
+              }
+            }
+          } else if (source && pixels) {
             for (let plane = 0; plane < 3; plane++) {
               // Native planes are ordered G, B, R.
               const leftPlane = leftChannel !== undefined && plane === (leftChannel + 2) % 3;

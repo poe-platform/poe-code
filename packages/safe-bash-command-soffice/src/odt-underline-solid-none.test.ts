@@ -8,10 +8,10 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties: string, parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
-function document(family: string, type: "none" | "single") {
-  const attributes = ['style:text-underline-style="solid"', `style:text-underline-type="${type}"`, 'style:text-underline-width="auto"'];
+function document(family: string, lineStyle: "none" | "solid", type: "none" | "single", width: "auto" | "bold") {
+  const attributes = [`style:text-underline-style="${lineStyle}"`, `style:text-underline-type="${type}"`, `style:text-underline-width="${width}"`];
   const underline = attributes.join(" ");
-  const solid = 'style:text-underline-style="solid" style:text-underline-type="single" style:text-underline-width="auto"';
+  const solid = `style:text-underline-style="solid" style:text-underline-type="single" style:text-underline-width="${width}"`;
   const off = 'style:text-underline-style="none" style:text-underline-type="none" style:text-underline-width="auto"';
   const partial = 'style:text-underline-type="none"';
   const styles = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>` +
@@ -67,10 +67,12 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 for (const route of ["command", "sync"] as const)
 for (const family of ["Arial", "Times New Roman", "Courier New"])
-it(`merges local solid underline with type none before inheritance (${family}, ${route})`, async () => {
-  // Recorded LibreOffice WASM normalizes solid/none/auto to solid/single/auto.
-  const actual = await convert(document(family, "none"), route);
-  const target = await convert(document(family, "single"), route);
+for (const [lineStyle, width] of [["solid", "auto"], ["none", "bold"]] as const)
+it(`merges local ${lineStyle}/none/${width} underline before inheritance (${family}, ${route})`, async () => {
+  // Recorded LibreOffice WASM normalizes both declarations to solid/single
+  // while preserving width; complete none/none/auto still clears the line.
+  const actual = await convert(document(family, lineStyle, "none", width), route);
+  const target = await convert(document(family, "solid", "single", width), route);
   assert.deepEqual(actual.glyphs, target.glyphs, "preserve text, font, size, color and baselines");
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "PACABCACBBABCAAAAAA");
   assert.deepEqual(actual.paths, target.paths, "match single underline, including complete and partial resets and all attribute orders");
@@ -84,8 +86,9 @@ it(`merges local solid underline with type none before inheritance (${family}, $
   }
 });
 
-it("preserves solid/none input and previous output when the PDF exceeds its limit", async () => {
-  const input = document("Arial", "none"), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
+for (const [lineStyle, width] of [["solid", "auto"], ["none", "bold"]] as const)
+it(`preserves ${lineStyle}/none/${width} input and previous output when the PDF exceeds its limit`, async () => {
+  const input = document("Arial", lineStyle, "none", width), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     await assert.rejects(async () => createSofficeCommand({limits: {maxOutputBytes: 1}}).execute({fs, cwd: "/", signal: new AbortController().signal, command: "soffice", env: {},

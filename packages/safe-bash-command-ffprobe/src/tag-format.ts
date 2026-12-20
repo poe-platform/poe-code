@@ -123,10 +123,11 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
   }
   const enabled = (key: string, fallback: boolean) => { const value = settings.get(key); return value === undefined ? fallback : parseWriterBoolean(value); };
   if (format === "ini") {
-    yield "# ffprobe output\n";
+    yield "# ffprobe output\n\n";
     if (["stream", "stream_tags"].some(key => sections.has(key) && sections.get(key)?.length !== 0)) yield "\n\n";
   }
   let streamIndex = 0;
+  let firstIniSection = true;
   for await (const entry of rows) {
     budget?.checkCpu();
     const { section, row } = entry; tags = entry.tags;
@@ -138,7 +139,8 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
     }
     if (format === "ini") {
       const path = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams."}stream.${streamIndex++}` : section;
-      yield `\n[${path}]\n`;
+      yield `${firstIniSection ? "" : "\n"}[${path}]\n`;
+      firstIniSection = false;
       let hasFields = false;
       for (const [key, value] of Object.entries(row)) {
         if (typeof value === "object") continue;

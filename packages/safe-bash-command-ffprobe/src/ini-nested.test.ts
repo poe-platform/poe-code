@@ -88,10 +88,10 @@ for (const scalars of [true, false]) {
       expected: `# ffprobe output\n\n[format]\n${scalars ? "format_name=wav\n" : ""}${gap}[format.tags]\nartist=Band\n` },
     { name: "stream disposition", input: wav,
       entries: `${scalars ? "stream=codec_name:" : ""}stream_disposition=default`,
-      expected: `# ffprobe output\n\n\n\n[streams.stream.0]\n${scalars ? "codec_name=pcm_s16le\n" : ""}${gap}[streams.stream.0.disposition]\ndefault=0\n` },
+      expected: `# ffprobe output\n\n${scalars ? "\n\n" : ""}[streams.stream.0]\n${scalars ? "codec_name=pcm_s16le\n" : ""}${gap}[streams.stream.0.disposition]\ndefault=0\n` },
     { name: "stream tags", input: avi,
       entries: `${scalars ? "stream=codec_name:" : ""}stream_tags=title`,
-      expected: "# ffprobe output\n\n\n" + ["Alice", "Bob"].map((title, i) =>
+      expected: "# ffprobe output\n" + (scalars ? "\n\n" : "") + ["Alice", "Bob"].map((title, i) =>
         `\n[streams.stream.${i}]\n${scalars ? "codec_name=aac\n" : ""}${gap}[streams.stream.${i}.tags]\ntitle=${title}\n`).join("") },
     { name: "chapter tags", input: metadata,
       entries: `${scalars ? "chapter=id:" : ""}chapter_tags=title`,

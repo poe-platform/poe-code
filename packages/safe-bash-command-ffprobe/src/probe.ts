@@ -332,11 +332,11 @@ export function formatAudioProbe(audio: Omit<AudioAst, "data" | "pictures">, siz
     return Array.from(probeJsonSteps(result, false, 0)).join("") + "\n";
   }
   if (format === "ini") {
-    let output = "# ffprobe output\n", index = 0;
+    let output = "# ffprobe output\n\n", index = 0;
     if (rows.some(row => row.section === "stream")) output += "\n\n";
-    for (const { section, row } of rows) {
+    for (const [rowIndex, { section, row }] of rows.entries()) {
       const path = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams."}stream.${index++}` : section;
-      for (const part of iniSection(row, path)) output += part;
+      for (const part of iniSection(row, path, rowIndex > 0)) output += part;
     }
     return output;
   }

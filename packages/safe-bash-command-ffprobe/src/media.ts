@@ -838,7 +838,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       ? '<ffprobe:ffprobe xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ffprobe="http://www.ffmpeg.org/schema/ffprobe" xsi:schemaLocation="http://www.ffmpeg.org/schema/ffprobe ffprobe.xsd">\n'
       : "<ffprobe>\n";
   }
-  if (fmt === "ini") yield "# ffprobe output\n";
+  if (fmt === "ini") yield "# ffprobe output\n\n";
+  let firstIniSection = true;
   let streamIndex = 0;
   let xmlSectionCount = 0;
   function* render(section: Record<string, unknown>, name: string, index = 0, parentPath = ""): Generator<ProbeOutputPart> {
@@ -847,15 +848,17 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       if (topLevel && xmlSectionCount++ > 0) yield "\n";
       yield* xmlSection(section, name, topLevel ? 1 : 2);
     } else if (fmt === "ini") {
+      const separate = !firstIniSection;
+      firstIniSection = false;
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
       const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
       const path = name === "format" || name === "error" || name === "program_version" ? name : `${hierarchical ? parent + "." : ""}${name}.${index}`;
       const { streams: members, ...fields } = section;
       if (name === "pixel_format" && Array.isArray(fields.components)) {
         const { components, ...descriptor } = fields;
-        yield* iniSection(descriptor, parentPath + path);
+        yield* iniSection(descriptor, parentPath + path, separate);
         for (const [i, component] of components.entries()) yield* iniSection(component, `${parentPath}${path}.${hierarchical ? "components." : ""}component.${i}`);
-      } else yield* iniSection(fields, parentPath + path);
+      } else yield* iniSection(fields, parentPath + path, separate);
       if (Array.isArray(members)) for (const [i, member] of members.entries()) yield* render(member, "stream", i, path + ".");
     } else if (fmt === "csv" || fmt === "compact") {
       const sep = paramMap.item_sep ?? (fmt === "csv" ? "," : "|");

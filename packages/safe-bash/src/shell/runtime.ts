@@ -11601,7 +11601,16 @@ export class Runtime {
           if (controlNames.has(targetName) && targetName !== "IFS" && targetName !== "OPTIND") throw new ArrayFailure("control binding cannot be indexed");
           const existingLocal = locals?.get(targetName);
           const current = arrayStore(state)?.get(targetName);
-          if (indexedLocal && (!locals || existingLocal || inheritLocal) && current && current.associative !== associativeDeclaration) throw new ArrayFailure("cannot convert array kind");
+          if (indexedLocal && (!locals || existingLocal || inheritLocal) && current && current.associative !== associativeDeclaration) {
+            await this.diagnostic(context, `${context.command}: ${targetName}: indexed array: cannot convert array kind`);
+            status = 1;
+            continue;
+          }
+          if (!compound && state.readonlyVariables?.has(targetName) && !shadowReadonly) {
+            await this.diagnostic(context, `${context.command}: ${targetName}: indexed array: readonly binding`);
+            status = 1;
+            continue;
+          }
           const saved = !locals || existingLocal ? undefined : assignments.get(targetName) ?? saveVariable(state, targetName);
           let operation: ArrayOwner | undefined;
           let holding: ReturnType<ArrayOwner["hold"]> | undefined;

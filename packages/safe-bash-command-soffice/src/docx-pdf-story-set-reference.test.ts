@@ -12,6 +12,8 @@ import references from "./fixtures/docx-odt-story-set/pdf.json" with {type: "jso
 // Actual Matbee 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0,
 // LibreOfficeDev 24.8.8.0.0 Emscripten. Fresh converter repeats confirmed that
 // reassignment gives Ada/Grace on page one, then Grace/Grace on page two.
+// Plain controls retain every recorded DOCX member byte; only ZIP compression changed.
+// Per-glyph origins distinguish completed fields from equal-format literal text.
 for (const reference of references) it(`evaluates recorded repeated story SET/REF: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-set/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
@@ -27,18 +29,21 @@ for (const reference of references) it(`evaluates recorded repeated story SET/RE
     const pdf = PdfDocument.load(await readFuseFile(fs, "/output/source.pdf"));
     assert.equal(pdf.pageCount, reference.pages.length);
     for (const [pageIndex, expected] of reference.pages.entries()) {
-      const lines = new Map<number, {text: string; x: number; y: number}>();
+      const lines = new Map<number, {text: string; x: number; y: number; positions: number[]}>();
       for (const glyph of pdf.getPage(pageIndex).evaluateDisplayList().glyphs) {
         const y = 792 - glyph.baselineY;
-        const line = lines.get(y) ?? {text: "", x: glyph.matrix[4], y};
-        line.text += glyph.unicode; lines.set(y, line);
+        const line = lines.get(y) ?? {text: "", x: glyph.matrix[4], y, positions: []};
+        line.text += glyph.unicode; line.positions.push(glyph.matrix[4]); lines.set(y, line);
         assert.equal(glyph.fontName, "LiberationSans"); assert.equal(glyph.fontSize, 12);
       }
       const actual = [...lines.values()].sort((a, b) => a.y - b.y);
       assert.deepEqual(actual.map(line => line.text), expected.map(line => line.text));
       for (const [index, line] of actual.entries()) {
-        assert.ok(Math.abs(line.x - expected[index]!.x) < 0.15, JSON.stringify(line));
-        assert.ok(Math.abs(line.y - expected[index]!.y) < 0.15, JSON.stringify(line));
+        assert.ok(Math.abs(line.x - expected[index]!.x) < 0.0001, JSON.stringify(line));
+        for (const [glyphIndex, x] of line.positions.entries())
+          assert.ok(Math.abs(x - expected[index]!.positions[glyphIndex]!) < 0.0001,
+            `${reference.name} page ${pageIndex + 1} ${line.text} glyph ${glyphIndex}: x=${x}, expected ${expected[index]!.positions[glyphIndex]}`);
+        assert.ok(Math.abs(line.y - expected[index]!.y) < 0.0001, JSON.stringify(line));
       }
     }
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);

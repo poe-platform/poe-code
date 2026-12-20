@@ -1,0 +1,68 @@
+[
+  {
+    "name": "autonum-header-simple",
+    "inputSHA256": "16217c0effbb8c7d7f009bce3eaf678c06644862e36e3840c133bf9b95c9bd3b",
+    "referenceRTFSHA256": "e220fb3e60f0bc7613df046f2beffc7733a20da2378dd38f04c38870921a721e",
+    "story": "header",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-footer-complex",
+    "inputSHA256": "fd17368625a9a37d4913fe97475aa2e38c44b9d67b915fe721419c0f2e0d7a09",
+    "referenceRTFSHA256": "d04e0434119ce62983e8e2df9cd6a9f35d1a9a2b704caefc1c3c1a2b6f6c1fd6",
+    "story": "footer",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumlgl-header-simple",
+    "inputSHA256": "03d0c28e5bf7033175e820b3e2b88ef61f16c358e2808527fc094e12e0755189",
+    "referenceRTFSHA256": "e220fb3e60f0bc7613df046f2beffc7733a20da2378dd38f04c38870921a721e",
+    "story": "header",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumlgl-footer-complex",
+    "inputSHA256": "b2ad510d522268e2ecf95a49605ec795a3ba7a7098cb7988d37adfcd9ad09113",
+    "referenceRTFSHA256": "d04e0434119ce62983e8e2df9cd6a9f35d1a9a2b704caefc1c3c1a2b6f6c1fd6",
+    "story": "footer",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumout-header-simple",
+    "inputSHA256": "98108269e55b1309d09a8c995ddc5f7326b5a10cc5cf483d14d42ea66fbaec92",
+    "referenceRTFSHA256": "e220fb3e60f0bc7613df046f2beffc7733a20da2378dd38f04c38870921a721e",
+    "story": "header",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonumout-footer-complex",
+    "inputSHA256": "86969b3882bc1e7bcac135fcc753b9f9a53e6ff03ba53ef9ffff21f2b47d21ae",
+    "referenceRTFSHA256": "d04e0434119ce62983e8e2df9cd6a9f35d1a9a2b704caefc1c3c1a2b6f6c1fd6",
+    "story": "footer",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  }
+]

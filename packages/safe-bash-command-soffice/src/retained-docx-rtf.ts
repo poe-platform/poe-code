@@ -268,20 +268,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence && !part.formulaFromCache)) {
+        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`}`;
+        if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
-          if (part.sequence) instruction = sequenceInstruction(part.sequence, part.numberFormat);
+          if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined
+            ? `SEQ ${part.sequence}` : sequenceInstruction(part.sequence, part.numberFormat);
           if (part.custom) instruction = `DOCPROPERTY "${part.custom.property.replaceAll('"', '\\"')}"`;
           if (part.conditional) {
             const {condition, whenTrue, whenFalse} = part.conditional;
             instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
           }
           // Custom-property RTF caches stay locked even when their ODT fields are live.
-          await append(`{\\field${part.custom ? "\\fldlock" : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+          // Empty AutoNr results need their resolved style on the outer field.
+          await append(`{\\field${part.custom ? "\\fldlock" : ""}${part.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
         }
-        await append(`{\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`} `);
-        await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : "1"}}}` : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
-        await append("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence && !part.formulaFromCache) ? "}}}" : "}");
+        await append(`{${properties} `);
+        await append("field" in part ? `{\\field{\\*\\fldinst ${part.field}${part.numberFormat ? ` \\\\* ${part.numberFormat}` : ""}}{\\fldrslt ${part.numberFormat === "ROMAN" ? "I" : part.numberFormat === "roman" ? "i" : "1"}}}` : part.formulaFromCache ? "" : part.text.split("\n").map(text => escape(text)).join("\\par\n"));
+        await append("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence) ? "}}}" : "}");
       }
     }
     await append("}\n");

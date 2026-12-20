@@ -137,7 +137,8 @@ export function extractPageFromDisplayList(
         continue;
       }
       const gap = textDirection(g, options.preserveMirroredOrder).along - (textDirection(prev, options.preserveMirroredOrder).along + textDirection(prev, options.preserveMirroredOrder).advance);
-      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * (options.colSpacing ?? 0.7);
+      // Column spacing can combine blocks beyond the maximum inter-word gap.
+      const colSplitThreshold = Math.max(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * Math.min(options.colSpacing ?? 0.7, 1.5);
       if ((options.mode !== "raw" && prev.run !== g.run && gap < -Math.min(Math.abs(prev.fontSize), Math.abs(g.fontSize)) * 0.2) || ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold)) {
         subLines.push([g]);
       } else {
@@ -266,7 +267,9 @@ function isBulletPrefixedLine(str: string): boolean {
     const sameKind = prevBlock.kind === lineKind && (lineKind === "paragraph"
       || (options.mode !== "raw" && lineKind === "heading" && lineFontSize === prevLine.words[0]?.fontSize));
     const belowSpanningTitle = options.mode === "logical" && prevLine.bbox[0] < displayList.width / 2 - 18 && prevLine.bbox[2] > displayList.width / 2 + 18 && line.bbox[2] <= displayList.width / 2 + 18 && vGap > 0 && vGap <= avgSize * 3;
-    if (sameDirection && (belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))
+    const beside = options.mode !== "raw" && options.colSpacing !== undefined && vGap === 0
+      && box[0] >= previousBox[2] && box[0] - previousBox[2] <= Math.max(avgSize, lineFontSize) * options.colSpacing;
+    if (sameDirection && (belowSpanningTitle || (sameKind && (beside || ((type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))))
       && (direction.ux === 1 || continuesTextFlow(previousBox, avgSize, box, lineFontSize))) {
       prevBlock.lines.push(line);
       blocks[blocks.length - 1] = {

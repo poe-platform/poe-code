@@ -183,7 +183,9 @@ export class PdfRawTextIndex {
       const sameKind = block?.kind === kind && (kind === 0 || (ordered && kind === 1 && line.fontSize === previousLine?.fontSize));
       const midpoint = (this.options.pageWidth ?? 0) / 2;
       const belowSpanningTitle = this.options.mode === "logical" && previousLine && previousLine.bbox[0] < midpoint - 18 && previousLine.bbox[2] > midpoint + 18 && line.bbox![2] <= midpoint + 18 && gap > 0 && gap <= previousLine.fontSize * 3;
-      const sameBlock = sameDirection && (belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(box[0] - previousBox![0]) < previousLine.fontSize * 5)
+      const beside = ordered && this.options.colSpacing !== undefined && previousLine && gap === 0
+        && box[0] >= previousBox![2] && box[0] - previousBox![2] <= Math.max(previousLine.fontSize, line.fontSize) * this.options.colSpacing;
+      const sameBlock = sameDirection && (belowSpanningTitle || sameKind && previousLine && (beside || ((line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(box[0] - previousBox![0]) < previousLine.fontSize * 5)))
         && (line.direction.ux === 1 || continuesTextFlow(previousBox!, previousLine!.fontSize, box, line.fontSize));
       if (!sameBlock) { await flushBlock(); block = { direction: line.direction, kind, firstLine: position, count: 1, bbox: line.bbox! }; }
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }

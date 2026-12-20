@@ -12,6 +12,31 @@ const context = {yield: async () => {}};
 const attr = ["", [], []] as const;
 const str = (c: string): Inline => ({t: "Str", c});
 
+it.each([undefined, "retain", "escape", "reject"])("converts fenced OpenXML through the DOCX command with raw policy %s", async rawContent => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const fragment = '<w:p><w:r><w:br w:type="page"/><w:t>RAW_OPENXML_MARKER</w:t></w:r></w:p>';
+  await writeFuseFile(fs, "/work/input.md", new TextEncoder().encode(`Before\n\n\`\`\`{=openxml}\n${fragment}\n\`\`\`\n\nAfter\n`));
+  const original = new TextEncoder().encode("existing output");
+  await writeFuseFile(fs, "/work/output.docx", original);
+  const errors: string[] = [];
+  const result = await createPandocCommand().execute({command: "pandoc", args: ["input.md", "-o", "output.docx", ...(rawContent ? [`--raw-content=${rawContent}`] : [])], cwd: "/work", env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+    stderr: {async write(bytes: Uint8Array) {errors.push(new TextDecoder().decode(bytes));}}});
+  if (rawContent === "reject") {
+    expect(result.exitCode).toBe(3);
+    expect(errors.join("")).toContain("E_CAPABILITY");
+    expect(await readFuseFile(fs, "/work/output.docx")).toEqual(original);
+    return;
+  }
+  expect(result.exitCode, errors.join("")).toBe(0);
+  const xml = new TextDecoder().decode(readZipArchiveEntries(await readFuseFile(fs, "/work/output.docx")).get("word/document.xml"));
+  new SaxesParser({xmlns: true}).write(xml).close();
+  expect(xml).toContain(rawContent === "escape" ? "&lt;w:p&gt;" : fragment);
+  expect(xml.indexOf("Before")).toBeLessThan(xml.indexOf("RAW_OPENXML_MARKER"));
+  expect(xml.indexOf("RAW_OPENXML_MARKER")).toBeLessThan(xml.indexOf("After"));
+});
+
 it.each(["Strikeout", "Superscript", "Subscript", "Underline"] as const)("preserves nested %s formatting and hyperlinks in DOCX", async t => {
   const blocks = [{t: "Para", c: [{t: "Link", c: [attr, [{t: "Strong", c: [{t, c: [str("styled")]}]}], ["https://example.com", ""]]}]}] as const;
   const result = await writeDocument({blocks, metadata: {}, resources: []}, {to: "docx"}, context);

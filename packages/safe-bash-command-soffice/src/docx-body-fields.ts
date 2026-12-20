@@ -159,7 +159,6 @@ export function docxConditionalInstruction(instruction: string): DocxConditional
   if (tokens[0]!.value.toUpperCase() !== "IF" || tokens[0]!.quoted || (tokens[2]!.value !== "<" && tokens[2]!.value !== ">" && tokens[2]!.value !== "<=" && tokens[2]!.value !== ">=") || tokens[2]!.quoted || !tokens[4]!.quoted || !tokens[5]!.quoted) return;
   for (const index of [1, 3]) {
     const token = tokens[index]!;
-    if (token.quoted) return;
     let digits = 0, point = false, exponent = false;
     for (let at = 0; at < token.value.length; at++) {
       const char = token.value[at]!;
@@ -176,7 +175,7 @@ export function docxConditionalInstruction(instruction: string): DocxConditional
     }
     if (!digits) return;
   }
-  return {condition: instruction.slice(tokens[1]!.start, tokens[3]!.end), whenTrue: tokens[4]!.value, whenFalse: tokens[5]!.value};
+  return {condition: tokens[1]!.value + instruction.slice(tokens[1]!.end, tokens[3]!.start) + tokens[3]!.value, whenTrue: tokens[4]!.value, whenFalse: tokens[5]!.value};
 }
 
 export function docxFieldWords(instruction: string): string[] {

@@ -120,7 +120,7 @@ it("admits only bounded numeric <, > and <= IF with the existing quoted branches
     if (fields.document?.name === "conditional-text") assert.deepEqual(fields.document.conditional, expected);
     assert.equal(docxConditionalInstruction(instruction + " "), undefined);
   }
-  for (const condition of ["1 < = 2", "1 <== 2", '1 "<=" 2', "1<=2", "1 <= 2 < 3", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
+  for (const condition of ["1 < = 2", "1 <== 2", '1 "<=" 2', "1<=2", "1 <= 2 < 3", "1 = 2", "1 <> 2", "x > y", "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
     assert.equal(docxConditionalInstruction(`IF ${condition} "Yes" "No"`), undefined, condition);
   for (const instruction of ['IF 2 > 1 "Unclosed', 'IF 2 > 1 "Yes" "No" extra', 'IF 2 > 1 "Yes" "No"'.padEnd(257)]) {
     const fields = new DocxBodyFields();
@@ -204,7 +204,7 @@ it("preserves bounded scientific IF operand spelling and split instructions", ()
 });
 
 it("keeps malformed scientific IF operands opaque on either side", () => {
-  for (const operand of ["e3", ".e3", "1e", "1E+", "1e-", "1e+-3", "1e--3", "1e2.3", "1e2e3", "1..2e3", "1e 3", "1e+ 3", "0x1e3", "NaN", "Infinity", '"1e3"']) {
+  for (const operand of ["e3", ".e3", "1e", "1E+", "1e-", "1e+-3", "1e--3", "1e2.3", "1e2e3", "1..2e3", "1e 3", "1e+ 3", "0x1e3", "NaN", "Infinity"]) {
     for (const condition of [`${operand} < 2`, `2 > ${operand}`]) {
       const instruction = `IF ${condition} "Yes" "No"`;
       assert.equal(docxConditionalInstruction(instruction), undefined, instruction);

@@ -45,7 +45,7 @@ function field(instruction: string, cache: string, complex: boolean) {
     : `<w:fldSimple w:instr="${escape(instruction)}">${cache}</w:fldSimple>`;
 }
 for (const complex of [false, true]) it(`replaces split caches once and preserves surrounding formatting (${complex})`, async () => {
-  const body = run("Before ") + field('IF -2.5 < +1 "R&D approved" "Rejected branch" \\* MERGEFORMAT', run("Old", "<w:b/>") + run(" result", "<w:i/>"), complex)
+  const body = run("Before ") + field('IF "-2.5" < "+1" "R&D approved" "Rejected branch" \\* MERGEFORMAT', run("Old", "<w:b/>") + run(" result", "<w:i/>"), complex)
     + field('IF 2 < 1 "Wrong" " No"', run("Other"), complex)
     + field('IF 1 < 2 "" "Wrong"', run("Empty"), complex)
     + field('IF 1 = 2 "Wrong" "Wrong"', run(" Cache"), complex)
@@ -68,7 +68,7 @@ it(`keeps conditional PDF output atomic and releases scratch storage (${mode})`,
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-conditional-field/less-true-body-complex.docx", import.meta.url)));
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${field('IF "1" < "2" "Approved branch" "Rejected branch"', run("Old result"), true)}</w:p></w:body></w:document>`)});
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

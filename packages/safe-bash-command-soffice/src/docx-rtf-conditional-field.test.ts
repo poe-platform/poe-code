@@ -68,11 +68,12 @@ async function convert(body: string) {
 }
 for (const complex of [false, true]) it(`keeps one RTF field across styled cache chunks and adjacent fields (${complex})`, async () => {
   const cache = "x".repeat(16383) + "🚀 {old} \\ cache";
-  const output = await convert(run("Before ") + field('IF 1 < 2 "Approved branch" "Rejected branch"', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"), complex)
+  const output = await convert(run("Before ") + field('IF "1" < "2" "Approved branch" "Rejected branch"', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"), complex)
     + field('IF 2 < 1 "Approved branch" "Rejected branch"', run("Other"), complex) + run(" After")
     + field("PAGE", run("99"), false) + field("UNKNOWN", run("opaque"), false));
   const rtf = decode(output), {runs, text} = inspect(output);
   assert.equal(rtf.split("\\fldinst IF ").length - 1, 2);
+  assert.ok(rtf.includes('{\\*\\fldinst IF 1 < 2 "Approved branch" "Rejected branch"}'));
   assert.ok(rtf.includes('{\\*\\fldinst IF 2 < 1 "Approved branch" "Rejected branch"}'));
   assert.ok(rtf.includes("{\\*\\fldinst PAGE}"));
   assert.equal(text, `Before ${cache}Other After1opaque\n`);

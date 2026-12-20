@@ -66,11 +66,13 @@ async function convert(body: string) {
 }
 for (const complex of [false, true]) it(`keeps split caches, adjacent fields, and escaped branches (${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>";
-  const {nodes, fields, body} = await convert(run("Before ") + field(' IF 1 < 2 "R&D <approved>" "Rejected branch" \\* MERGEFORMAT ', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"), complex) + field('IF 2 < 1 "Yes" "No"', run("Other"), complex) + run(" After"));
+  const {nodes, fields, body} = await convert(run("Before ") + field(' IF "1" < "2" "R&D <approved>" "Rejected branch" \\* MERGEFORMAT ', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"), complex) + field('IF 2 < 1 "Yes" "No"', run("Other"), complex) + run(" After"));
   assert.equal(fields.length, 2);
   assert.equal(text(fields[0]!), cache);
   assert.equal(fields[0]!.children.length, 0);
   assert.equal(attr(fields[0]!, "text:string-value-if-true"), "R&D <approved>");
+  assert.equal(attr(fields[0]!, "text:condition"), "ooow:1 < 2");
+  assert.equal(attr(fields[0]!, "text:string-value-if-false"), "Rejected branch");
   assert.equal(attr(fields[1]!, "text:condition"), "ooow:2 < 1");
   assert.equal(body, `Before ${cache}Other After`);
   const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;

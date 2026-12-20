@@ -104,9 +104,10 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const darHeight = (h ?? 0) * (desc?.sarHeight ?? 0);
   const darGcd = darWidth && darHeight ? gcd(darWidth, darHeight) : 1;
 
+  const standaloneAudio = ["flac", "caf", "aiff", "au"].includes(containerFormat);
   const streamTags: Record<string, string | T> = {
     ...track.metadata,
-    ...(adts || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
+    ...(standaloneAudio || adts || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
       containerFormat === "wav" || containerFormat === "sln" || codecName === `pcm_${containerFormat}`
       ? {} : { language: track.language || "und" })
   };
@@ -210,7 +211,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       multilayer: 0,
       ...track.disposition
     },
-    tags: (adts || containerFormat === "webvtt" || containerFormat === "wav") && Object.keys(streamTags).length === 0 ? undefined : streamTags,
+    tags: (standaloneAudio || adts || containerFormat === "webvtt" || containerFormat === "wav") && Object.keys(streamTags).length === 0 ? undefined : streamTags,
     side_data_list: hasDisplayMatrix
       ? [{ side_data_type: "Display Matrix",
           displaymatrix: "\n" + [0, 1, 2].map(row =>

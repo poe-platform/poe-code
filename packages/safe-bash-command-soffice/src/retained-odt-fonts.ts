@@ -128,7 +128,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       else if ((overlineStyle === "dotted" || overlineStyle === "dash" || overlineStyle === "long-dash" || overlineStyle === "dot-dash" || overlineStyle === "dot-dot-dash") && (overlineType === undefined || overlineType === "single")
         && (overlineWidth === undefined || overlineWidth === "auto")) result.overline = overlineStyle;
       else if (overlineStyle === "solid" && (overlineType === undefined || overlineType === "single")
-        && (overlineWidth === undefined || overlineWidth === "auto" || overlineWidth === "bold" || overlineType === "single" && overlineWidth === "thin")) result.overline = overlineWidth === "bold" ? "bold" : true;
+        && (overlineWidth === undefined || overlineWidth === "auto" || overlineWidth === "bold" || overlineType === "single" && (overlineWidth === "thin" || overlineWidth === "medium"))) result.overline = overlineWidth === "bold" ? "bold" : true;
       else if (overlineStyle === "solid" && overlineType === "double"
         && (overlineWidth === undefined || overlineWidth === "auto")) result.overline = "double";
       else if (overlineStyle === "wave" && (overlineType === undefined || overlineType === "single" || overlineType === "double")

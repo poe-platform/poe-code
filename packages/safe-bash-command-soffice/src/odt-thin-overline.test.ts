@@ -54,14 +54,15 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-// Recorded LibreOffice WASM 2.7.2: solid/single overline thin equals auto.
+// Recorded LibreOffice WASM 2.7.2: solid/single overline thin and medium equal auto.
 // Compare glyphs and paths independently within each maintained renderer.
+for (const width of ["thin", "medium"])
 for (const route of ["command", "sync"] as const)
 for (const font of ["Arial", "Times New Roman", "Courier New"])
-it(`treats thin overline as auto through inheritance and nested resets (${font}, ${route})`, async () => {
-  const actual = await convert(document(font, "thin"), route);
+it(`treats ${width} overline as auto through inheritance and nested resets (${font}, ${route})`, async () => {
+  const actual = await convert(document(font, width), route);
   const ordinary = await convert(document(font, "auto"), route);
-  assert.deepEqual(actual, ordinary, "thin and auto must produce identical glyphs and paths");
+  assert.deepEqual(actual, ordinary, `${width} and auto must produce identical glyphs and paths`);
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "PACABCASBABCASC");
   for (const glyph of actual.glyphs) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
@@ -72,12 +73,13 @@ it(`treats thin overline as auto through inheritance and nested resets (${font},
     assert.equal(paths.length, "PB".includes(glyph.unicode) ? 0 : 1, `overline coverage above ${glyph.unicode}`);
   }
   for (const family of ["underline", "line-through"])
-    assert.deepEqual(await convert(document(font, "thin", family), route), await convert(document(font, "auto", family), route), `thin ${family} retains ordinary width`);
+    assert.deepEqual(await convert(document(font, width, family), route), await convert(document(font, "auto", family), route), `${width} ${family} retains ordinary width`);
   assert.deepEqual(await convert(document(font, "thick", "line-through"), route), await convert(document(font, "auto", "line-through"), route), "thick strikethrough must retain ordinary width");
 });
 
-it("preserves input and previous output when a thin overline PDF exceeds its limit", async () => {
-  const input = document("Arial", "thin"), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
+for (const width of ["thin", "medium"])
+it(`preserves input and previous output when a ${width} overline PDF exceeds its limit`, async () => {
+  const input = document("Arial", width), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     await assert.rejects(async () => createSofficeCommand({limits: {maxOutputBytes: 1}}).execute({fs, cwd: "/", signal: new AbortController().signal, command: "soffice", env: {},

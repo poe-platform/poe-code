@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
+import { parseImageFrameRate } from "./image-framerate.js";
 import { evalSyncFfprobe } from "./media.js";
 
 // Independently constructed 1x1 RGB PNG, not encoded by the image implementation.
@@ -9,6 +10,7 @@ const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAAC
 
 for (const input of ["literal", "pipe", "numbered", "detected"] as const) {
   it.each([
+    { rate: "23.976", expectedRate: "2997/125", timeBase: "125/2997", duration: "0.041708" },
     { rate: "30000/1001", timeBase: "1001/30000", duration: "0.033367" },
     { rate: "24000/1001", timeBase: "1001/24000", duration: "0.041708" },
     { rate: "film", expectedRate: "24/1", timeBase: "1/24", duration: "0.041667" },
@@ -51,3 +53,9 @@ for (const input of ["literal", "pipe", "numbered", "detected"] as const) {
     }
   });
 }
+
+it.each(["0.0", "-0.5", "23.9.76", "23.976/0", "Infinity", "NaN", "9007199254740992.5"])(
+  "rejects invalid image framerate %s", rate => {
+    expect(() => parseImageFrameRate(rate)).toThrow();
+  }
+);

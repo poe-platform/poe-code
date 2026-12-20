@@ -3,8 +3,13 @@ import type { MediaProbeResult } from "@poe-code/mp4-ast";
 export function parseImageFrameRate(frameRate: string) {
   const rate = (frameRate === "film" ? "24" : frameRate === "ntsc" ? "30000/1001" : frameRate).split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
+  const decimal = frameRate.split(".");
+  if (rate.length === 1 && decimal.length === 2 && decimal.every(part => Array.from(part).every(char => char >= "0" && char <= "9"))) {
+    numerator = Number(decimal.join(""));
+    denominator = 10 ** decimal[1]!.length;
+  }
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
-    throw new Error("image2 input requires a positive integer or fraction for -framerate");
+    throw new Error("image2 input requires a positive integer, decimal or fraction for -framerate");
   let divisor = numerator, remainder = denominator;
   while (remainder !== 0) [divisor, remainder] = [remainder, divisor % remainder];
   numerator /= divisor;

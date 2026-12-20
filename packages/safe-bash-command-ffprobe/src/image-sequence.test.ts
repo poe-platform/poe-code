@@ -9,8 +9,10 @@ import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json"
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import timestampModeCases from "./fixtures/image-timestamp-modes.json" with { type: "json" };
 import exportPathCases from "./fixtures/image-export-path-metadata.json" with { type: "json" };
+import loopCases from "./fixtures/image-loop.json" with { type: "json" };
 import globCases from "./fixtures/image-glob.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
+import decimalCases from "./fixtures/image-framerate-decimals.json" with { type: "json" };
 import aliasCases from "./fixtures/image-framerate-aliases.json" with { type: "json" };
 import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
 import durationCases from "./fixtures/image-sequence-duration.json" with { type: "json" };
@@ -61,6 +63,7 @@ it("uses the input frame rate for numbered packets", async () => {
 
 it.each([
   { frameRate: undefined, rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
+  { frameRate: "23.976", rate: "2997/125", timeBase: "125/2997", times: ["0.000000", "0.041708", "0.083417"], duration: "0.041708" },
   { frameRate: "25", rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
   { frameRate: "50/2", rate: "25/1", timeBase: "1/25", times: ["0.000000", "0.040000", "0.080000"], duration: "0.040000" },
   { frameRate: "30000/1001", rate: "30000/1001", timeBase: "1001/30000", times: ["0.000000", "0.033367", "0.066733"], duration: "0.033367" },
@@ -287,7 +290,7 @@ it.each([
 });
 
 // Recorded with FFprobe 7.0.2: image2 has no declared frame count or container byte size.
-it.each([...countCases, ...formatCases, ...averageCases, patternSequenceCase, patternNoneCase])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
+it.each([...decimalCases, ...countCases, ...formatCases, ...averageCases, patternSequenceCase, patternNoneCase])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -443,7 +446,7 @@ it("does not fall back to numbered files when the literal pattern file is missin
 });
 
 // Recorded with FFprobe 7.0.2; path tags, packet sizes and timing are compared.
-it.each([...aliasCases, ...globCases, ...timestampModeCases, ...exportPathCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
+it.each([...aliasCases, ...globCases, ...timestampModeCases, ...exportPathCases, ...loopCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));

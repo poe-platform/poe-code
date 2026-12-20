@@ -47,6 +47,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye, halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=irl` or `out=irr` to alternate left-first or right-first eye rows with the same dimensions and sample preservation, or `out=ml` / `out=mr` to extract one eye.
 
+`stereo3d=in=sbsl:out=arcc` produces red-cyan color anaglyphs from side-by-side eyes: red comes from the left eye, green and blue from the right. Use `out=agmc` for green-magenta: green comes from the left eye, red and blue from the right. Both halve the width while preserving height, frame timing, and RGB24/GBRP samples.
+
 `-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin.
 
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.

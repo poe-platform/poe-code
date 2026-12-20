@@ -4133,9 +4133,10 @@ async function applyVideoFilterChain(
       }
       const interleavedRows = options.in === "irl" || options.in === "irr";
       const interleavedOutput = options.out === "irl" || options.out === "irr";
+      const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : undefined;
       if (interleavedRows ? !["ml", "mr"].includes(options.out ?? "") :
-          options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl or irr, and irl/irr to ml or mr");
+          options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? "")) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc or agmc, and irl/irr to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows) {
@@ -4154,15 +4155,27 @@ async function applyVideoFilterChain(
           if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           // Row output alternates eyes; above-below keeps each eye's rows together.
           const right = interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
-            options.out === "mr" || row >= f.height;
+            leftChannel !== undefined || options.out === "mr" || row >= f.height;
           const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.
           const start = interleavedRows ? (row * 2 + Number(options.out === "mr")) * f.width :
             sourceRow * f.width + (right ? width : 0);
           data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
+          // Color anaglyphs take red (arcc) or green (agmc) from the left eye.
+          if (leftChannel !== undefined) {
+            for (let column = 0; column < width; column++) {
+              if (column > 0 && column % 4096 === 0) {
+                await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+              }
+              data[(row * width + column) * 4 + leftChannel] =
+                f.data[(start - width + column) * 4 + leftChannel]!;
+            }
+          }
           if (source && pixels) {
             for (let plane = 0; plane < 3; plane++) {
-              const offset = plane * f.width * f.height + start;
+              // Native planes are ordered G, B, R.
+              const leftPlane = leftChannel !== undefined && plane === (leftChannel + 2) % 3;
+              const offset = plane * f.width * f.height + start - (leftPlane ? width : 0);
               pixels.set(source.pixels.subarray(offset, offset + width), (plane * height + row) * width);
             }
           }

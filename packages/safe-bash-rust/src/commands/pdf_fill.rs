@@ -785,7 +785,7 @@ impl<'a> Fill<'_, 'a> {
                     set(&mut d, b"I", Value::Array(vec![]));
                 }
                 if a.kind == "Ch"
-                    && let Some(Value::Array(opts)) = self.attr(&d, b"Opt")
+                    && let Some(Value::Array(opts)) = self.inherited_attr(&d, b"Opt")?
                 {
                     // Display labels are fallbacks only for values without an exact export.
                     let mut exact = BTreeSet::new();
@@ -900,7 +900,7 @@ impl<'a> Fill<'_, 'a> {
                 } else {
                     let mut display = text(&v).unwrap_or_default();
                     if a.kind == "Ch"
-                        && let Some(Value::Array(choices)) = self.attr(&d, b"Opt")
+                        && let Some(Value::Array(choices)) = self.inherited_attr(&d, b"Opt")?
                     {
                         for choice in choices {
                             if let Some((_, Value::Array(pair))) = self.resolve(&choice)
@@ -1409,3 +1409,7 @@ mod tests {
 #[cfg(test)]
 #[path = "pdf_fill_index_tests.rs"]
 mod index_tests;
+
+#[cfg(test)]
+#[path = "pdf_fill_combo_tests.rs"]
+mod combo_tests;

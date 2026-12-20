@@ -2599,14 +2599,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
-              // ODT formatting boundaries keep the embedded paint cursor while
-              // the existing layout-loss cursor retains decoration geometry.
-              const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial";
+              // Retain ODT paint continuity while text color is unchanged. A change
+              // completes the layout portion before the next glyphs are painted.
+              const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
+                && paintedStyle.color === active?.color;
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Body page fields complete a
               // portion too; equivalent XML runs share one without rounding glyphs.
+              // ODT's authored Arial uses Helvetica layout metrics and real Arial
+              // glyph paint; complete that layout portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
-                && (paintedStyle.verticalAlign || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
+                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && paintedStyle.color !== active?.color
+                  || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {

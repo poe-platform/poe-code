@@ -19,8 +19,9 @@ export function cairoPrintLayout(plan: PdftocairoPlan, mediaBox: PdfRect, cropBo
  return { box, pageW, pageH, cropW, cropH, scale, left, bottom };
 }
 
-export function cairoPdfLayout(plan: PdftocairoPlan, mediaBox: PdfRect, cropBox: PdfRect, rotation: number) {
- const layout = cairoPrintLayout(plan, mediaBox, cropBox, rotation);
+export function cairoPdfLayout(plan: PdftocairoPlan, mediaBox: PdfRect, cropBox: PdfRect, rotation: number, userUnit: number) {
+ // The copied page retains UserUnit, so paper points must use its coordinate units.
+ const layout = cairoPrintLayout({ ...plan, paperW: plan.paperW / userUnit, paperH: plan.paperH / userUnit }, mediaBox, cropBox, rotation);
  const { box, cropW, cropH, scale, left, bottom } = layout;
  const width = Math.abs(box[2] - box[0]), height = Math.abs(box[3] - box[1]);
  const sideways = rotation === 90 || rotation === 270;

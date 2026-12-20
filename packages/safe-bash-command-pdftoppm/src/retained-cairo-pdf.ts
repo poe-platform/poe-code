@@ -42,7 +42,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
    await yieldTurn(signal);const number=page.index+1;
    if(number<plan.firstPage||number>last||plan.oddOnly&&number%2===0||plan.evenOnly&&number%2===1)continue;
    const geometry=await page.attributes();
-   pageLayout=cairoPdfLayout(plan,geometry.mediaBox,geometry.cropBox,geometry.rotation);
+   pageLayout=cairoPdfLayout(plan,geometry.mediaBox,geometry.cropBox,geometry.rotation,geometry.userUnit);
    yield {document:retained,indices:[page.index]};
   }}
   if(plan.format==="pdf"){

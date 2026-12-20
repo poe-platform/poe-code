@@ -33,9 +33,18 @@ impl<'a> Copy<'_, 'a> {
         if layout.paper.is_none() && layout.crop.is_none() {
             return Some(());
         }
+        let user_unit = entries
+            .iter()
+            .find(|(key, _)| key.as_ref() == b"UserUnit")
+            .and_then(|(_, value)| self.objects.resolve(value))
+            .and_then(|value| value.number())
+            .filter(|unit| unit.is_finite() && *unit > 0.)
+            .unwrap_or(1.);
         let [ox, oy, right, top] = media;
         let (width, height) = ((right - ox).abs(), (top - oy).abs());
         let [page_w, page_h] = layout.paper.map_or([width, height], |[w, h]| {
+            // Keep UserUnit and the artwork; convert paper points to page units.
+            let (w, h) = (w / user_unit, h / user_unit);
             if width > height { [h, w] } else { [w, h] }
         });
         let side = rotation == 90. || rotation == 270.;

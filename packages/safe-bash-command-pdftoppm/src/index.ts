@@ -445,7 +445,9 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const [copied] = outDoc.copyPagesFrom(doc, [idx]);
-                const layout = copied && cairoPdfLayout(parsed, copied.getMediaBox(), copied.getCropBox(), copied.getRotation());
+                const unit = copied && outDoc.cos.resolve(dictGet(copied.pageDict, "UserUnit"));
+                const userUnit = unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1;
+                const layout = copied && cairoPdfLayout(parsed, copied.getMediaBox(), copied.getCropBox(), copied.getRotation(), userUnit);
                 if (copied && layout) {
                     dictSet(copied.pageDict, "MediaBox", cosArray(layout.mediaBox.map(value => cosNumber(value))));
                     dictSet(copied.pageDict, "CropBox", cosArray(layout.cropBox.map(value => cosNumber(value))));

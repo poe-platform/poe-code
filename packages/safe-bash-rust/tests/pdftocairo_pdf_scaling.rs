@@ -3,19 +3,19 @@ use safe_bash_rust::{
     ExecutionBudget, MemoryVfs, ShellLimits, commands::archive::try_run_archive_command,
 };
 
-fn pdf(media: &str, content: &str) -> Vec<u8> {
+fn pdf(media: &str, content: &str, unit: f64) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [{media}] /Resources << >> /Contents 4 0 R >>"
+            "<< /Type /Page /Parent 2 0 R /MediaBox [{media}] /UserUnit {unit} /Resources << >> /Contents 4 0 R >>"
         ),
         format!(
             "<< /Length {} >>\nstream\n{content}\nendstream",
             content.len()
         ),
     ];
-    let mut data = String::from("%PDF-1.4\n");
+    let mut data = String::from("%PDF-1.7\n");
     let mut offsets = Vec::new();
     for (i, object) in objects.iter().enumerate() {
         offsets.push(data.len());
@@ -118,7 +118,7 @@ fn pdf_scaling_preserves_defaults_and_honors_expand_and_noshrink() {
             ],
         ),
     ] {
-        let input = pdf(media, content);
+        let input = pdf(media, content, 1.);
         for switches in [
             vec![],
             vec!["-expand"],
@@ -193,7 +193,7 @@ fn pdf_scaling_preserves_defaults_and_honors_expand_and_noshrink() {
 
 #[test]
 fn pdf_scale_policy_uses_both_fit_ratios_and_preserves_original_page_sizes() {
-    let input = pdf("10 20 170 220", "1 0 0 rg 20 40 30 40 re f");
+    let input = pdf("10 20 170 220", "1 0 0 rg 20 40 30 40 re f", 1.);
     for (paper, switches, transform) in [
         (["320", "600"], vec!["-expand"], "2 0 0 2 -20 60"),
         (["480", "300"], vec!["-expand"], "1.5 0 0 1.5 105 -30"),
@@ -227,5 +227,79 @@ fn pdf_scale_policy_uses_both_fit_ratios_and_preserves_original_page_sizes() {
         let (code, output, _) = convert(&input, &flags, 4 * 1024 * 1024);
         assert_eq!(code, 0);
         assert_eq!(output, original);
+    }
+}
+
+#[test]
+fn pdf_paper_points_preserve_user_unit_artwork_and_centering() {
+    for unit in [1., 2., 0.5] {
+        let media = format!("0 0 {} {}", 200. / unit, 320. / unit);
+        let content = format!(
+            "1 0 0 rg {} {} {} {} re f 0 1 0 rg {} {} {} {} re f",
+            20. / unit,
+            40. / unit,
+            60. / unit,
+            80. / unit,
+            40. / unit,
+            200. / unit,
+            80. / unit,
+            60. / unit,
+        );
+        let input = pdf(&media, &content, unit);
+        let (code, output, fs) = convert(
+            &input,
+            &["-paperw", "300", "-paperh", "400"],
+            4 * 1024 * 1024,
+        );
+        assert_eq!(code, 0);
+        let text = String::from_utf8_lossy(&output);
+        for name in ["MediaBox", "CropBox"] {
+            assert!(
+                text.contains(&format!("/{name} [ 0 0 {} {} ]", 300. / unit, 400. / unit)),
+                "{text}"
+            );
+        }
+        assert!(text.contains(&format!("/UserUnit {unit}")));
+        assert!(text.contains(&content));
+        let budget = ExecutionBudget::default();
+        let raster = try_run_archive_command(
+            "pdftoppm",
+            &["-r", "72", "-singlefile", "/out.pdf", "/page"].map(str::to_owned),
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(raster.exit_code, 0, "{}", raster.stderr);
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
+        let header = b"P6\n300 400\n255\n";
+        assert!(ppm.starts_with(header));
+        // Physical bounds derived from 200x320 artwork centered on 300x400 paper.
+        let mut expected = vec![255; 300 * 400 * 3];
+        for ([left, top, right, bottom], color) in [
+            ([70, 240, 130, 320], [255, 0, 0]),
+            ([90, 100, 170, 160], [0, 255, 0]),
+        ] {
+            for y in top..bottom {
+                for x in left..right {
+                    expected[(y * 300 + x) * 3..(y * 300 + x) * 3 + 3].copy_from_slice(&color);
+                }
+            }
+        }
+        let actual = &ppm[header.len()..];
+        assert_eq!(actual.len(), expected.len());
+        assert_eq!(
+            actual.iter().zip(&expected).position(|(a, b)| a != b),
+            None,
+            "UserUnit={unit}"
+        );
     }
 }

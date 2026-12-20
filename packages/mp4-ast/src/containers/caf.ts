@@ -341,7 +341,9 @@ export function cafAst(): MediaAstPlugin {
           bits_per_sample: alac ? 0 : stream.bits_per_sample,
           bit_rate: alac ? undefined : stream.bit_rate
         })),
-        frames: result.frames?.map(frame => ({ ...frame, sample_fmt: sampleFormat })),
+        frames: result.frames?.map(frame => ({ ...frame, sample_fmt: sampleFormat,
+          ...(!compressed ? { duration: frame.pkt_duration, duration_time: frame.pkt_duration_time } : {})
+        })),
         format: { ...result.format, bit_rate: doc.durationSeconds > 0
           ? String(Math.trunc(bytes.length * 8 / doc.durationSeconds)) : result.format.bit_rate }
       };

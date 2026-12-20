@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirect
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (properties: string, text = "Target paragraph</w:t><w:br/><w:t>Continuation line") => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Anchor before")}${paragraph(text, properties)}${paragraph("Anchor after")}</w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Anchor before")}${paragraph(text, properties)}${paragraph("Anchor after")}<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
 });
 const modes = ["sync", "async", "soffice", "libreoffice"] as const;
 async function convert(input: Uint8Array, mode: typeof modes[number] | "file") {
@@ -47,17 +47,20 @@ it(`preserves DOCX paragraph geometry against one unindented control (${mode})`,
     const pdf = await convert(fixture(properties), mode);
     assert.equal(pdf.pageCount, page + 1);
     const controlGlyphs = control.getPage(0).evaluateDisplayList().glyphs;
-    const before = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.baselineY === 720);
-    assert.deepEqual(before, controlGlyphs.filter(g => g.baselineY === 720));
+    const beforeY = controlGlyphs[0]!.baselineY;
+    const before = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.baselineY === beforeY);
+    assert.deepEqual(before, controlGlyphs.filter(g => g.baselineY === beforeY));
+    const pageOffset = page ? beforeY - controlGlyphs.find(g => g.unicode === "T")!.baselineY : 0;
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-    for (const [character, delta, y] of [["T", first, 702.35], ["C", continuation, 689.7]] as const) {
+    for (const [character, delta] of [["T", first], ["C", continuation]] as const) {
       const actual = glyphs.find(g => g.unicode === character)!;
       const expected = controlGlyphs.find(g => g.unicode === character)!;
       assert.ok(actual, character);
       assert.ok(Math.abs(actual.matrix[4] - expected.matrix[4] - delta) < 1e-10);
-      assert.ok(Math.abs(actual.baselineY - (y + page * 17.65)) < 0.002);
+      assert.ok(Math.abs(actual.baselineY - (expected.baselineY + pageOffset)) < 0.002);
     }
-    assert.deepEqual(glyphs.filter(g => Math.abs(g.baselineY - (672.05 + page * 17.65)) < 0.002).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => Math.abs(g.baselineY - 672.05) < 0.002).map(g => [g.unicode, g.matrix[4]]));
+    const afterY = controlGlyphs.at(-1)!.baselineY;
+    assert.deepEqual(glyphs.filter(g => Math.abs(g.baselineY - (afterY + pageOffset)) < 0.002).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => g.baselineY === afterY).map(g => [g.unicode, g.matrix[4]]));
     assert.equal(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join(""), controlGlyphs.map(g => g.unicode).join(""));
   });
 });

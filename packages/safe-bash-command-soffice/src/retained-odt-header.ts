@@ -201,7 +201,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           const name = await styles.name(token.range), first = index;
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline});
+              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline, strike});
               index = field.end;
               break;
             }

@@ -117,7 +117,7 @@ PAGE and NUMPAGES fields reflect the resulting pagination.
 Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit
-normal overrides, nested spans, and table-cell text. Single underlining retains inherited styles, nested resets, hyperlinks, headers, footers, and live PAGE/NUMPAGES field results. Authored font sizes survive
+normal overrides, nested spans, and table-cell text. Single strikethrough retains inherited styles and explicit resets in body text, headers, footers, and live PAGE/NUMPAGES field results. Single underlining retains inherited styles, nested resets, hyperlinks, headers, footers, and live PAGE/NUMPAGES field results. Authored font sizes survive
 DOCX export, including mixed-size spans, inherited defaults, and half-point sizes. Automatic superscript (`super 58%` or `super`) and subscript (`sub 58%` or `sub`) remain editable, including inherited styles and nested baseline resets. Font families
 retain their original names through paragraph defaults, named style inheritance,
 font-face declarations, and nested inline overrides. Body total-page fields remain editable

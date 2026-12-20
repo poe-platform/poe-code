@@ -1,6 +1,7 @@
 import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
+import { emptyAudioInfo } from './empty-info.js';
 
 export type SoxLimits = MediaWasmLimits;
 export interface SoxCommandsOptions {
@@ -20,6 +21,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
   return { name: 'sox', runtimeIdentity: commandRuntimeIdentity, description: 'Run upstream sox WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
+      if (context.args[0] === '--i' || context.args[0] === '--info') {
+        const result = await emptyAudioInfo(context, context.args.slice(1), limits.maxOutputBytes);
+        if (result) return result;
+      }
       const [mode, option] = context.args;
       if ((mode === '--i' || mode === '--info') && (option === '-h' || option === '--help')) {
         context.checkBudget?.();
@@ -43,6 +48,8 @@ export function createSoxiCommand(options: SoxCommandsOptions = {}): CommandDefi
   return { name: 'soxi', runtimeIdentity: commandRuntimeIdentity, description: 'Run upstream soxi WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
+      const result = await emptyAudioInfo(context, context.args, limits.maxOutputBytes);
+      if (result) return result;
       if (context.args.length === 0 || context.args[0] === '--help' || context.args[0] === '-h') {
         context.checkBudget?.();
         const usage = new TextEncoder().encode(inspectionUsage);

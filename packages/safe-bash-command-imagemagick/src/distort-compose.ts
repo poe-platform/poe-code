@@ -1,10 +1,11 @@
 import type { RgbaImage, StoredRgbaImage } from "@poe-code/image-ast/portable";
 import type { ConvolveRequest } from "./convolve-kernel.js";
+import type { LookupInterpolation } from "./sequence-kernel.js";
 import { warpPixelSteps } from "./warp-kernel.js";
 
 type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "data16" | "evaluateSamples" | "hueSamples" | "space"> & Partial<Pick<StoredRgbaImage, "storedData16" | "storedEvaluateSamples" | "storedHueSamples">>;
 
-export function* distortCompositeSteps(base: Raster, overlay: Raster, left: number, top: number, args = "", tile = false): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* distortCompositeSteps(base: Raster, overlay: Raster, left: number, top: number, args = "", tile = false, interpolation: LookupInterpolation = "bilinear"): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const raw = [...args].filter(character => character.trim() && !"%!".includes(character)).join("");
     const parts: string[] = [];
     let start = 0;
@@ -40,7 +41,7 @@ export function* distortCompositeSteps(base: Raster, overlay: Raster, left: numb
         const map = bytes === undefined ? undefined : evaluate ? new Float64Array(bytes.slice().buffer)
             : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
         const sampler = warpPixelSteps(base, {
-            width: count, height: 1, hasAlpha: base.hasAlpha,
+            width: count, height: 1, hasAlpha: base.hasAlpha, interpolation,
             map(i) {
                 // Preserve pixels outside the destination-sized canvas at the map offset.
                 if (!map && (sx + i < 0 || sy < 0 || sx + i >= base.width || sy >= base.height)) return [x + i, y, true];

@@ -1,3 +1,5 @@
+import { magickInput, type MagickFormatContext } from "./stored-stack.js";
+import { warpPixelSteps } from "./warp-kernel.js";
 import { saliencyCompositeSteps } from "./saliency-compose.js";
 import { distortCompositeSteps } from "./distort-compose.js";
 import { blurCompositeSteps } from "./blur-compose.js";
@@ -7,7 +9,7 @@ import { rgbToCmyk } from "./colorspace-cmyk.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import { compositePixelsSteps, magickCompositeMode } from "./composite-pixels.js";
 
-type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples" | "data16" | "space" | "hueSamples"> & Partial<Pick<StoredRgbaImage, "storedEvaluateSamples" | "storedData16" | "storedHueSamples">>;
+type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples" | "data16" | "space" | "hueSamples"> & Partial<Pick<StoredRgbaImage, "storedEvaluateSamples" | "storedData16" | "storedHueSamples">> & { [magickInput]?: MagickFormatContext };
 
 // Use the shared compose formulas on bounded spans, retaining working samples and all 16 source bits.
 // Meta planes take alpha from their parent images, supplied as raster sources 2 and 3.
@@ -21,6 +23,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     left = Math.round(left);
     top = Math.round(top);
     const { name } = magickCompositeMode(mode);
+    const interpolation = base[magickInput]?.interpolation ?? "bilinear";
     // Skip displacement sampling and clearing when the map misses the canvas.
     const outsideCanvas = !tile
         && (left + overlay.width <= 0 || top + overlay.height <= 0 || left >= base.width || top >= base.height);
@@ -37,14 +40,14 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
         return;
     }
     if (name === "distort" && !outsideCanvas) {
-        yield* distortCompositeSteps(base, overlay, left, top, args, tile);
+        yield* distortCompositeSteps(base, overlay, left, top, args, tile, interpolation);
         return;
     }
     const scales = name === "displace" && args !== undefined
         ? args.toLowerCase().replaceAll(",", "x").split("x").map(value => Number.parseFloat(value)) : [];
     const scaleX = scales[0] ?? (overlay.width - 1) / 2;
     const scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
-    const displacementCache = name === "displace" && !outsideCanvas ? new Map<number, Float64Array>() : undefined;
+    const displace = name === "displace" && !outsideCanvas;
     const clippedCopy = !tile && name === "copy"
         && (left < 0 || top < 0 || left + overlay.width > base.width || top + overlay.height > base.height);
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(name);
@@ -75,7 +78,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
             const alpha = evaluate ? new Float64Array(bytes.slice().buffer) : new Uint16Array(bytes.slice().buffer);
             for (let i = 3; i < samples.length; i += 4) samples[i] = alpha[i]! / (evaluate ? 1 : 257);
         }
-        if (outside && displacementCache && x >= left && y >= top && y < top + base.height) {
+        if (outside && displace && x >= left && y >= top && y < top + base.height) {
             // Native places a destination-sized black canvas at the map offset.
             for (let i = 0; i < samples.length; i++)
                 if (x + Math.floor(i / 4) < left + base.width && (!channels || channels[i % 4]))
@@ -126,37 +129,24 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
             const src = { ...overlay, hasAlpha: alphaSources?.[1].hasAlpha ?? overlay.hasAlpha, width: count, height: 1, data: new Float64Array(count * 4) };
             for (let i = 0; i < src.data.length; i++) src.data[i] = sourceSamples[outsideX ? i % 4 : i]!;
             const result = new Float64Array(count * 4);
-            if (displacementCache) {
-                for (let i = 0; i < samples.length; i += 4) {
-                    // Q16's midpoint is 32768, so white is slightly below a full positive shift.
-                    const dx = Math.max(0, Math.min(base.width - 1, x + i / 4 + scaleX * (src.data[i]! * 257 - 32768) / 32768));
-                    const dy = Math.max(0, Math.min(base.height - 1, y + scaleY * (src.data[i + 1]! * 257 - 32768) / 32768));
-                    const ix = Math.floor(dx), iy = Math.floor(dy), fx = dx - ix, fy = dy - iy;
-                    let alpha = 0;
-                    for (let row = 0; row < 2; row++) for (let column = 0; column < 2; column++) {
-                        const weight = (column ? fx : 1 - fx) * (row ? fy : 1 - fy);
-                        if (weight === 0) continue;
-                        const position = (Math.min(base.height - 1, iy + row) * base.width + Math.min(base.width - 1, ix + column)) * 4;
-                        const page = Math.floor(position / 2048) * 2048;
-                        let pixels = displacementCache.get(page);
-                        if (!pixels) {
-                            // Always sample the original canvas, including across spans and rows.
-                            const bytes = (yield { kind: "read", highDepth: true, evaluate: baseEvaluate,
-                                position: page, length: Math.min(2048, base.width * base.height * 4 - page) })!;
-                            pixels = baseEvaluate ? new Float64Array(bytes.slice().buffer)
-                                : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
-                            if (displacementCache.size === 32) displacementCache.delete(displacementCache.keys().next().value!);
-                            displacementCache.set(page, pixels);
-                        }
-                        const offset = position - page;
-                        const opacity = base.hasAlpha ? pixels[offset + 3]! / 255 : 1;
-                        alpha += weight * opacity;
-                        for (let channel = 0; channel < 3; channel++)
-                            result[i + channel]! += pixels[offset + channel]! * weight * opacity;
-                    }
-                    for (let channel = 0; channel < 3; channel++) result[i + channel] = alpha ? result[i + channel]! / alpha : 0;
-                    result[i + 3] = alpha * (src.hasAlpha ? src.data[i + 3]! : 255);
+            if (displace) {
+                const sampler = warpPixelSteps(base, {
+                    width: count, height: 1, hasAlpha: base.hasAlpha, interpolation,
+                    map(i) {
+                        // Q16's midpoint is 32768, so white is slightly below a full positive shift.
+                        return [Math.max(0, Math.min(base.width - 1, x + i + scaleX * (src.data[i * 4]! * 257 - 32768) / 32768)),
+                            Math.max(0, Math.min(base.height - 1, y + scaleY * (src.data[i * 4 + 1]! * 257 - 32768) / 32768))];
+                    },
+                }, { r: 0, g: 0, b: 0, a: base.hasAlpha ? 0 : 255 }, "edge");
+                let input: Uint8Array | undefined;
+                for (;;) {
+                    const next = sampler.next(input);
+                    if (next.done) break;
+                    const request = next.value;
+                    if (request?.kind !== "write") { input = yield request; continue; }
+                    if (request.evaluate) result.set(new Float64Array(request.data.buffer, request.data.byteOffset, request.data.byteLength / 8));
                 }
+                if (src.hasAlpha) for (let i = 3; i < result.length; i += 4) result[i]! *= src.data[i]! / 255;
             } else if (name === "intensity" && tile && (x - sourceX + overlay.width > base.width || y - sourceY + overlay.height > base.height)) {
                 // Native Intensity falls back to source RGB and opaque alpha for clipped tiles.
                 result.set(src.data);

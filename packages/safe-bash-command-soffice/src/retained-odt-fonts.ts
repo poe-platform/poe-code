@@ -139,6 +139,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       // Writer merges a local positive type with style=none before inheritance.
       if (underlineStyle === "none" && (underlineType === "single" || underlineType === "double")
         && (underlineWidth === undefined || underlineWidth === "auto")) result.underline = underlineType === "double" ? 2 : true;
+      else if (underlineStyle === "solid" && underlineType === "none" && underlineWidth === "auto") result.underline = true;
       else if (underlineStyle === "none" || underlineType === "none") result.underline = false;
       else if (underlineStyle === "solid" || underlineStyle === undefined && (underlineType === "single" || underlineType === "double")) result.underline = underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : true;
       else if (underlineStyle === "wave") result.underline = underlineType === "double" ? 17 : underlineWidth === "bold" ? 16 : 4;

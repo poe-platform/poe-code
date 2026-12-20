@@ -4132,6 +4132,27 @@ async function applyVideoFilterChain(
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
       }
+      const aliases: Record<string, string> = { tbl: "abl", tbr: "abr", tb2l: "ab2l", tb2r: "ab2r" };
+      for (const [key, value] of Object.entries(options)) options[key] = aliases[value] ?? value;
+      if (options.in === options.out && ["sbsl", "sbsr", "sbs2l", "sbs2r", "abl", "abr",
+        "ab2l", "ab2r", "irl", "irr", "icl", "icr", "al", "ar"].includes(options.in ?? "")) {
+        for (const [index, frame] of current.entries()) {
+          if (index % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          if (["sbsl", "sbsr", "sbs2l", "sbs2r", "icl", "icr"].includes(options.in!) && frame.width % 2 !== 0) {
+            throw new Error("stereo3d: input width must be even");
+          }
+          if (["abl", "abr", "ab2l", "ab2r", "irl", "irr"].includes(options.in!) && frame.height % 2 !== 0) {
+            throw new Error("stereo3d: input height must be even");
+          }
+        }
+        // Link SAR keeps both half-resolution factors; frames and their native samples are untouched.
+        if (["ab2l", "ab2r", "sbs2l", "sbs2r"].includes(options.in!)) {
+          diagnostics.sarWidth *= 2;
+          diagnostics.sarHeight *= 2;
+        }
+        // Identity must precede temporal pairing, which would discard an odd final frame.
+        continue;
+      }
       if (["al", "ar"].includes(options.in ?? "") && ["sbsl", "sbsr", "abl", "abr"].includes(options.out ?? "")) {
         const vertical = options.out === "abl" || options.out === "abr";
         const eye = (options.in === "al") === (options.out === "sbsl" || options.out === "abl") ? 0 : 1;

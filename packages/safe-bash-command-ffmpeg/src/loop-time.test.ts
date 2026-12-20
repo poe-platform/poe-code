@@ -23,7 +23,9 @@ for (const graph of [false, true]) {
     ["setpts=PTS+4,loop=1:2:-1:500ms", [32, 52, 32, 52, 72, 92, 112, 132]],
     ["loop=1:2:-2", null],
     ["loop=1:2:-1:bad", null],
-    ["loop=1:2:-1:-1", null]
+    ["loop=1:2:-1:-1", [32, 52, 32, 52, 72, 92, 112, 132]],
+    ["loop=1:2:-1:-9223372036855", null],
+    ["loop=1:2:-1:9223372036855", null]
   ] as const) {
     it(`${filter} selects video loop start (${graph ? "complex" : "simple"})`, async () => {
       const volume = Volume.fromJSON({ "/in.y4m": input, "/o.raw": "KEEP" });

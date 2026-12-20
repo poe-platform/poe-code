@@ -7940,7 +7940,8 @@ async function applyVideoFilterChain(
         if (!text || !Number.isFinite(value)) {
           throw new Error(`loop: invalid ${key}`);
         }
-        if (value < (key === "start" || key === "loop" ? -1 : 0) || value > max) {
+        const min = key === "time" ? -(2 ** 63) / 1_000_000 : key === "start" || key === "loop" ? -1 : 0;
+        if (value < min || value > max) {
           throw new RangeError(`loop: invalid ${key}`);
         }
         values[key] = key === "time" ? value : roundToEven(value);

@@ -506,8 +506,10 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
                 continue;
             }
             if (norm === "difference") {
-                if (saByte === 0)
+                if (saByte === 0) {
+                    if (daByte === 0) out.fill(0, dIdx, dIdx + 4);
                     continue;
+                }
                 const alpha = sa + da - sa * da;
                 for (let c = 0; c < 3; c++) {
                     const source = src.data[sIdx + c]!;

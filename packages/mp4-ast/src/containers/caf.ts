@@ -86,9 +86,9 @@ function* scanCaf(size: number, options: ParseMediaOptions, metadataOnly = false
         if (flags !== 0 || bits !== 8) throw new Error("Unsupported CAF audio encoding");
         format = encoding === 0x756c6177 ? "mulaw" : "alaw";
       } else {
-        // The explicit signed-integer bit (4) does not change LPCM byte order.
+        // Signed-integer (4) and packed (8) flags preserve byte-aligned LPCM interpretation.
         format = `${flags & 1 ? "f" : "s"}${bits}${bits === 8 ? "" : flags & 2 ? "le" : "be"}`;
-        if (encoding !== 0x6c70636d || flags > 7 || !pcm.some(plugin => plugin.id === format)) {
+        if (encoding !== 0x6c70636d || flags > 15 || !pcm.some(plugin => plugin.id === format)) {
           throw new Error("Unsupported CAF audio encoding");
         }
       }

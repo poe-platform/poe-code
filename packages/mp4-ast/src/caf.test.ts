@@ -29,6 +29,26 @@ for (const flags of [0, 2]) {
   });
 }
 
+for (const flags of [0, 2, 4, 6]) {
+  it(`preserves decoded samples with the packed LPCM flag (${flags})`, () => {
+    const ast = cafAst();
+    const control = Buffer.from(native);
+    control.writeUInt32BE(flags, 32);
+    const packed = Buffer.from(control);
+    packed.writeUInt32BE(flags | 8, 32);
+    assert.deepEqual(ast.parse(packed), ast.parse(control));
+    assert.deepEqual(ast.probe(packed), ast.probe(control));
+    assert.throws(() => ast.probe(packed, { limits: { maxInputBytes: packed.length - 1 } }), /limit/i);
+    assert.throws(() => ast.probe(packed, { limits: { maxDurationSeconds: 0.001 } }), /limit/i);
+    for (const [offset, value] of [[36, 3], [40, 2], [44, 0], [48, 12]]) {
+      const invalid = Buffer.from(packed);
+      invalid.writeUInt32BE(value!, offset!);
+      assert.throws(() => ast.parse(invalid), /encoding/);
+      assert.throws(() => ast.probe(invalid), /encoding/);
+    }
+  });
+}
+
 it("requires the description first but permits unknown chunks after it", () => {
   const ast = cafAst();
   const header = native.subarray(0, 8);
@@ -71,7 +91,7 @@ it("rejects malformed CAF dimensions, chunks, encodings, and budget overruns", (
   assert.throws(() => ast.parse(native.subarray(0, 7)), /header/);
   assert.throws(() => ast.parse(native.subarray(0, 15)), /chunk header/);
   assert.throws(() => ast.parse(native.subarray(0, 51)), /bounds/);
-  for (const [offset, value] of [[28, 0], [32, 8], [36, 3], [40, 2], [44, 0], [48, 12]]) {
+  for (const [offset, value] of [[28, 0], [32, 16], [36, 3], [40, 2], [44, 0], [48, 12]]) {
     const bytes = Buffer.from(native);
     bytes.writeUInt32BE(value!, offset!);
     assert.throws(() => ast.parse(bytes), /encoding/);

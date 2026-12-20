@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createStoredZipArchive, evalSyncSoffice} from "../src/commands/soffice/index.js";
 
-for (const emphasis of ["dot above", "dot"])
+for (const emphasis of ["dot above", "dot", "above dot"])
 test(`bundled synchronous soffice preserves ODT ${emphasis} emphasis and span resets`, () => {
   const input = createStoredZipArchive({
     "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties style:text-emphasize="${emphasis}"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-emphasize="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C</text:p><text:p>D</text:p></office:text></office:body></office:document-content>`)

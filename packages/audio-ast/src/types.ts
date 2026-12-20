@@ -31,7 +31,7 @@ export interface AudioPicture {
 }
 export type AudioTags = Record<string, string>;
 export interface AudioAst {
-  format: "wav" | "aiff" | "au" | "voc" | "smp" | "mp3" | "flac" | "ogg" | "m4a";
+  format: "wav" | "aiff" | "au" | "voc" | "dvms" | "smp" | "mp3" | "flac" | "ogg" | "m4a";
   data: Uint8Array;
   nodes: AudioNode[];
   streams: AudioStream[];
@@ -69,6 +69,8 @@ export interface AudioStats {
 }
 
 export interface AudioParseOptions {
+  /** Filename hint for containers without a magic signature, such as DVMS. */
+  filename?: string;
   /** Nonseekable WAV metadata ends at the first data chunk. */
   seekable?: boolean;
   /** Maximum MP4 atom nesting depth; omitted means unlimited. */

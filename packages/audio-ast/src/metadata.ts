@@ -195,6 +195,8 @@ export function rewriteMetadata(
     }
     case "m4a":
       return writeMp4(ast, tags, pictures);
+    case "dvms":
+      throw new Error("DVMS metadata writing is unsupported");
     case "smp":
       throw new Error("SampleVision metadata writing is unsupported");
     case "aiff":

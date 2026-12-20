@@ -14,6 +14,7 @@ export * from "./types.js";
 export { decodePcm, encodeWav } from "./wav.js";
 export * from "./dsp.js";
 export type { MetadataOptions } from "./metadata.js";
+import { parseDvms } from "./dvms.js";
 import { Reader } from "./binary.js";
 import { parseSampleVision } from "./samplevision.js";
 import { parseVoc } from "./voc.js";
@@ -28,6 +29,7 @@ import { rewriteMetadata } from "./metadata.js";
 import type { MetadataOptions } from "./metadata.js";
 import type { AudioAst, AudioTags, AudioParseOptions } from "./types.js";
 export function parseAudio(data: Uint8Array, options: AudioParseOptions = {}): AudioAst {
+  if (options.filename?.toLowerCase().endsWith(".dvms")) return parseDvms(data);
   const reader = new Reader(data),
     marker = reader.text(0, 4);
   if (marker === "RIFF") return parseWav(data, options);

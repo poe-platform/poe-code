@@ -14,7 +14,7 @@ flowchart LR
 
 | API                                                                              | Use                                                                                                                          |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `parseAudio(bytes)`                                                              | WAV, AIFF/AIFC, AU, VOC, SampleVision, MP3, FLAC, Ogg Vorbis/Opus, and M4A audio AST with byte spans, metadata, pictures, and stream timing                    |
+| `parseAudio(bytes)`                                                              | WAV, AIFF/AIFC, AU, VOC, DVMS, SampleVision, MP3, FLAC, Ogg Vorbis/Opus, and M4A audio AST with byte spans, metadata, pictures, and stream timing                    |
 | `probeWavSource({ size, read }, { signal })`                                     | Strict WAV stream metadata and INFO/embedded ID3 text tags through caller-owned retained reads; skips samples and AST nodes  |
 | `probeFlacSource({ size, read }, { signal, onComment })`                         | Strict FLAC metadata validation with bounded ranges; skips frames, pictures and seek-point models                            |
 | `probeId3Source({ size, read }, { signal, onTag })`                              | ID3v2 validation with bounded reads and replayable text spans; skips picture models                                          |
@@ -53,6 +53,8 @@ const outputBytes = encodeWav(pcm, { bitsPerSample: 24 });
 ## Usage notes
 
 Inspect audio containers, edit their metadata, and process PCM samples in JavaScript without subprocesses. This private engine and its Rust/WebAssembly checksums are bundled into the safe-bash audio tools.
+
+DVMS inspection requires `{ filename: "recording.dvms" }` because its header has no magic signature. It validates the 120-byte header and exposes mono 8 kHz CVSD metadata without decoding samples. Stream samples describe decoded frames; SoX inspection separately reports its historical whole-file bit count.
 
 AIFF/AIFC and AU inspection supports integer and IEEE float PCM, A-law and mu-law. VOC inspection identifies legacy, extended and version 1.20 sound headers, including Creative ADPCM; it reports unknown duration without expanding repeat loops. SampleVision 2.1 inspection reports mono signed 16-bit PCM timing and annotations from its header and trailer. These formats validate container bounds without decoding samples; their metadata writing is unsupported.
 

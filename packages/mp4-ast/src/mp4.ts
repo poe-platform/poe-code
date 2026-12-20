@@ -2636,7 +2636,7 @@ export function buildProbeResultFromDoc(
   const packets: MediaProbePacket[] = [];
   const frames: MediaProbeFrame[] = [];
   const budget = options.budget ?? new MediaBudgetTracker();
-  const unknownIrcamDuration = doc.containerFormat === "ircam" && options.seekable === false;
+  const unknownStreamDuration = (doc.containerFormat === "ircam" || doc.containerFormat === "amr") && options.seekable === false;
   let formatStart = Infinity, formatEnd = -Infinity;
 
   for (let idx = 0; idx < doc.tracks.length; idx++) {
@@ -2690,8 +2690,8 @@ export function buildProbeResultFromDoc(
         : Math.max(0, Math.round((audioMediaStart - firstSample.pts) * (desc?.sampleRate ?? track.timescale) / track.timescale)),
       hasReorderedSamples: materialized.samples.some((sample, i, samples) => i > 0 && sample.pts < samples[i - 1]!.pts)
     }, idx, doc.containerFormat);
-    // IRCAM has no header sample count; buffered pipe bytes do not establish source size.
-    if (unknownIrcamDuration) {
+    // IRCAM and standalone AMR have no header sample count; buffering does not establish source size.
+    if (unknownStreamDuration) {
       stream = { ...stream, duration_ts: undefined, duration: undefined };
     }
     if (doc.containerFormat === "yuv4mpegpipe" && firstSample) {
@@ -2873,7 +2873,7 @@ export function buildProbeResultFromDoc(
 
   const startTime = Number.isFinite(formatStart) ? formatStart : 0;
   const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
-  const unknownDuration = unknownIrcamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
+  const unknownDuration = unknownStreamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
   // Buffered pipe bytes are not an avio_size: IRCAM and AMR use stream rates,
   // while SPHERE's declared duration leaves the container bit rate unknown.

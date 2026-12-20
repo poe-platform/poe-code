@@ -32,10 +32,22 @@ function mix(a: number, b: number, p: number): number {
 }
 
 export function createXfadeTransition(option: string, expression?: string) {
-  const transition = option === "-1" ? "custom" : transitions[Number(option)] ?? option;
-  if (transition !== "custom" && !transitions.includes(transition)) {
+  let value: number;
+  try {
+    value = parseFilterExpression(option, "xfade", {
+      ...Object.fromEntries(transitions.map((name, index) => [name, index])),
+      custom: -1, min: -1, max: transitions.length - 1, default: 0
+    });
+  } catch {
     throw new Error(`Unsupported xfade transition: ${option}`);
   }
+  if (!Number.isFinite(value) || value < -1 || value > transitions.length - 1) {
+    throw new Error(`Unsupported xfade transition: ${option}`);
+  }
+  // AVOptions checks the range before lrint rounds exact halves to even.
+  const lower = Math.floor(value);
+  const index = value - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(value);
+  const transition = index === -1 ? "custom" : transitions[index]!;
   if (transition === "custom" && !expression) throw new Error("xfade: custom transition requires expr");
   const wind = transition.endsWith("wind");
   const f = Math.fround;

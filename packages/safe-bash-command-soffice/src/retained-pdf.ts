@@ -3180,7 +3180,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
           await pdf.append("BT\n");
-          await pdf.shapedLine(line.shaped, finalLayout.left, baseline, textOriginOffset);
+          // Qualified LTR DOCX stories also retain the computed RTL glyph origin.
+          await pdf.shapedLine(line.shaped, finalLayout.left, baseline, textOriginOffset, !!textOriginOffset);
           await pdf.append("ET\n");
           top -= line.height;
           continue;

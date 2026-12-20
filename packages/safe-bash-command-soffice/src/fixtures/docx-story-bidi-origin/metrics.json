@@ -1,0 +1,3754 @@
+[
+  {
+    "name": "header-ltr-latin-9",
+    "host": "header",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 747.55
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 747.55
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-ltr-latin-18",
+    "host": "header",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 739.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 739.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-ltr-hebrew-9",
+    "host": "header",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 747.65
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.2,
+          "y": 747.65
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-ltr-hebrew-18",
+    "host": "header",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 739.3
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.25,
+          "y": 739.3
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-rtl-latin-9",
+    "host": "header",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.9970703125,
+          "y": 747.55
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.95,
+          "y": 747.55
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-rtl-latin-18",
+    "host": "header",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.994140625,
+          "y": 739.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.95,
+          "y": 739.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-rtl-hebrew-9",
+    "host": "header",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 515.98388671875,
+          "y": 747.65
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 516.05,
+          "y": 747.65
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "header-rtl-hebrew-18",
+    "host": "header",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 509.9677734375,
+          "y": 739.3
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 510.05,
+          "y": 739.3
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-ltr-latin-9",
+    "host": "footer",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 37.900000000000006
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 37.9
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-ltr-latin-18",
+    "host": "footer",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 39.800000000000004
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 39.8
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-ltr-hebrew-9",
+    "host": "footer",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 38.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.2,
+          "y": 38.15
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-ltr-hebrew-18",
+    "host": "footer",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 40.25
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.25,
+          "y": 40.25
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-rtl-latin-9",
+    "host": "footer",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.9970703125,
+          "y": 37.900000000000006
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.95,
+          "y": 37.9
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-rtl-latin-18",
+    "host": "footer",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.994140625,
+          "y": 39.800000000000004
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.95,
+          "y": 39.8
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-rtl-hebrew-9",
+    "host": "footer",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 515.98388671875,
+          "y": 38.1
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 516.05,
+          "y": 38.15
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "footer-rtl-hebrew-18",
+    "host": "footer",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 509.9677734375,
+          "y": 40.25
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 510.05,
+          "y": 40.25
+        },
+        {
+          "char": "B",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75
+        },
+        {
+          "char": "d",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 104.764,
+          "y": 708.75
+        },
+        {
+          "char": "y",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 117.43599999999999,
+          "y": 708.75
+        },
+        {
+          "char": "c",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 126.75999999999999,
+          "y": 708.75
+        },
+        {
+          "char": "n",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 133.432,
+          "y": 708.75
+        },
+        {
+          "char": "t",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 140.10399999999998,
+          "y": 708.75
+        },
+        {
+          "char": "r",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 143.428,
+          "y": 708.75
+        },
+        {
+          "char": "o",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 147.424,
+          "y": 708.75
+        },
+        {
+          "char": "l",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 154.096,
+          "y": 708.75
+        },
+        {
+          "char": ".",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 156.76,
+          "y": 708.75
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-ltr-latin-9",
+    "host": "body",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 711.55
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 90.1,
+          "y": 711.55
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-ltr-latin-18",
+    "host": "body",
+    "direction": "ltr",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 703.1
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 703.1
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-ltr-hebrew-9",
+    "host": "body",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.2,
+          "y": 711.65
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 90.2,
+          "y": 711.65
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-ltr-hebrew-18",
+    "host": "body",
+    "direction": "ltr",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.25,
+          "y": 703.3
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 90.25,
+          "y": 703.3
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-rtl-latin-9",
+    "host": "body",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.8970703125,
+          "y": 711.55
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 9,
+          "x": 515.95,
+          "y": 711.55
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-rtl-latin-18",
+    "host": "body",
+    "direction": "rtl",
+    "script": "latin",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.894140625,
+          "y": 703.1
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "A",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 509.95,
+          "y": 703.1
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-rtl-hebrew-9",
+    "host": "body",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 9,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 515.98388671875,
+          "y": 711.65
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 9,
+          "x": 516.05,
+          "y": 711.65
+        }
+      ]
+    }
+  },
+  {
+    "name": "body-rtl-hebrew-18",
+    "host": "body",
+    "direction": "rtl",
+    "script": "hebrew",
+    "size": 18,
+    "before": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 510.0177734375,
+          "y": 703.3
+        }
+      ]
+    },
+    "reference": {
+      "pages": 1,
+      "width": 612,
+      "height": 792,
+      "glyphs": [
+        {
+          "char": "א",
+          "font": "DejaVuSans",
+          "size": 18,
+          "x": 510.05,
+          "y": 703.3
+        }
+      ]
+    }
+  }
+]

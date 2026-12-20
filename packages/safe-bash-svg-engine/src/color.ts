@@ -1,6 +1,7 @@
 import parse from "css-tree/parser";
 import generate from "css-tree/generator";
 import { lexer } from "css-tree";
+import { parseColor } from "@poe-code/image-ast";
 import { namedColors } from "./named-colors.js";
 
 /** Adapt CSS colors to the shared image parser and the artwork renderer. */
@@ -41,7 +42,12 @@ export function normalizeColor(value: string): string {
       });
     }
     // SVG uses CSS alpha, while the shared image parser also accepts byte alpha.
-    if (alpha?.type === "Number") alpha.value = String(Math.max(0, Math.min(1, Number(alpha.value))));
+    if (alpha?.type === "Number") {
+      alpha.value = String(Math.max(0, Math.min(1, Number(alpha.value))));
+      // Preserve the shared parser's rounded alpha instead of resvg truncating it.
+      const { r, g, b, a } = parseColor(generate(parsed));
+      return "#" + [r, g, b, a].map(component => component.toString(16).padStart(2, "0")).join("");
+    }
   }
   return generate(parsed);
 }

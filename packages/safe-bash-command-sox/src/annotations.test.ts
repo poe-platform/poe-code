@@ -82,3 +82,36 @@ it("prints a free-form AU annotation without a normalized tag prefix", async () 
   bytes.set(comment, 24);
   expect(await run(bytes)).toEqual({ exitCode: 0, stderr: "", stdout: "First\nSecond\n" });
 });
+
+function au(annotation: string): Uint8Array {
+  const comment = Buffer.from(annotation), offset = 24 + Math.ceil((comment.length + 1) / 8) * 8;
+  const bytes = Buffer.alloc(offset + 1600);
+  bytes.write(".snd"); bytes.writeUInt32BE(offset, 4); bytes.writeUInt32BE(1600, 8);
+  bytes.writeUInt32BE(3, 12); bytes.writeUInt32BE(8000, 16); bytes.writeUInt32BE(1, 20);
+  bytes.set(comment, 24);
+  return bytes;
+}
+
+// Recorded SoX 14.4.2 output: NUL padding and a final newline are not part of the annotation.
+it.each([
+  ["  Hello world  ", "  Hello world  \n", "Comment        : '  Hello world  '\n\n"],
+  ["First\n", "First\n", "Comment        : 'First'\n\n"],
+  ["", "", "Sample Encoding: 16-bit Signed Integer PCM\n\n"]
+])("preserves AU annotation spacing in %j and its default report", async (annotation, stdout, report) => {
+  const bytes = au(annotation);
+  expect(await run(bytes)).toEqual({ exitCode: 0, stderr: "", stdout });
+  const full = await run(bytes, []);
+  expect(full.exitCode).toBe(0);
+  expect(full.stderr).toBe("");
+  expect(full.stdout.endsWith(report)).toBe(true);
+});
+
+it("counts AU trailing spaces in the annotation output limit", async () => {
+  const bytes = au("  Hello world  ");
+  expect(await run(bytes, ["-a"], { maxOutputBytes: 15 })).toEqual({
+    exitCode: 1, stdout: "", stderr: "sox: Output byte limit exceeded\n"
+  });
+  expect(await run(bytes, ["-a"], { maxOutputBytes: 16 })).toEqual({
+    exitCode: 0, stdout: "  Hello world  \n", stderr: ""
+  });
+});

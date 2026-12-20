@@ -1431,11 +1431,12 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
   return writer.toUint8Array();
 }
 
-/** Metadata-only WAV probing without payload or per-packet allocation. */
-function wavMetadata(header: WavHeader, filename = "input.wav", seekable = true): MediaProbeResult {
+/** WAV metadata and attached frames without PCM payload or per-packet allocation. */
+function wavMetadata(header: WavHeader, options: MediaSourceProbeOptions = {}): MediaProbeResult {
   if (header.channels === 0) throw new Error("Decoder requires channel layout to be set");
-  const doc = wavDocument(header, [], seekable);
-  const result = buildProbeResultFromDoc(doc, header.byteLength, filename, {
+  const doc = wavDocument(header, [], options.seekable);
+  const result = buildProbeResultFromDoc(doc, header.byteLength, options.filename ?? "input.wav", {
+    showFrames: options.showFrames ?? false,
     formatName: header.containerFormat, formatLongName: header.containerFormat === "w64" ? "Sony Wave64" : "WAV / WAVE (Waveform Audio)"
   });
   return { ...result, streams: [{ ...result.streams[0]!,
@@ -1445,7 +1446,7 @@ function wavMetadata(header: WavHeader, filename = "input.wav", seekable = true)
 }
 
 function wavRecords(header: WavHeader, options: MediaSourceProbeOptions): MediaProbeRecords {
-  let metadata = wavMetadata(header, options.filename, options.seekable);
+  let metadata = wavMetadata(header, options);
   const stream = metadata.streams[0]!;
   const bytesPerFrame = header.formatTag === 0x45 ? header.bitsPerSample / 8 : header.formatTag === 32 ? header.channels / 2 : Math.max(1, header.bitsPerSample ? header.channels * (header.bitsPerSample >>> 3) : header.blockAlign);
   const samples = header.formatTag === 17 && !options.showFrames ? 0 : wavFrames(header), rate = Math.max(1, header.sampleRate);
@@ -1493,6 +1494,8 @@ function wavRecords(header: WavHeader, options: MediaSourceProbeOptions): MediaP
         pos: String(s.pos), flags: "K__" };
     } } : undefined,
     frames: options.showFrames ? { *[Symbol.iterator]() {
+      options.signal?.throwIfAborted();
+      yield* metadata.frames ?? [];
       for (const s of spans()) yield { media_type: "audio" as const, stream_index: 0, key_frame: 1,
         pts: s.pts, pts_time: s.time, pkt_dts: s.pts, pkt_dts_time: s.time,
         best_effort_timestamp: s.pts, best_effort_timestamp_time: s.time,
@@ -1553,8 +1556,7 @@ export function wavAst(format: "wav" | "w64" = "wav"): MediaAstPlugin {
         return { ...records, packets: records.packets ? Array.from(records.packets) : undefined,
           frames: records.frames ? Array.from(records.frames) : undefined };
       }
-      const metadata = wavMetadata(header, options?.filename, options?.seekable);
-      if (!options?.showPackets && !options?.showFrames) return metadata;
+      if (!options?.showPackets && !options?.showFrames) return wavMetadata(header, options);
       const doc = parseWav(bytes, { ...options, decodeAudio: false });
       return buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.wav", {
         ...options,

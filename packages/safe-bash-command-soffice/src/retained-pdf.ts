@@ -2492,11 +2492,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
               // Round the completed layout width, including automatic scripts whose
-              // glyph paint and fit sizes stay distinct. Equivalent XML runs share a portion.
+              // glyph paint and fit sizes stay distinct. Body page fields complete a
+              // portion too; equivalent XML runs share one without rounding glyphs.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
                 && (paintedStyle.verticalAlign || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman")
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
-                && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && !paintedStyle.pageField
+                && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 const width = x + layoutLoss - portionLeft;
                 // Preserve half-twip ties after subtracting page coordinates.

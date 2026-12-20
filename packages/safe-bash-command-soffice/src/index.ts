@@ -2681,7 +2681,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
-                  && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss - portionLeft;
                   // Preserve half-twip ties after subtracting page coordinates.
@@ -2815,7 +2815,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
-                  && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss - portionLeft;
                   // Preserve half-twip ties after subtracting page coordinates.

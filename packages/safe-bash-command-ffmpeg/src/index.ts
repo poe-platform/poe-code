@@ -16480,13 +16480,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const twoChannelStereo = layouts[0] === "stereo" && (inputMask === 0xc || inputMask === 0x60000000);
                       const centerLfeExpansion = layouts[0] === "2.1" && inputMask === 0xc;
                       const centerLfeMono = layouts[0] === "mono" && inputMask === 0xc;
+                      const surroundDownmix = layouts[0] === "5.1" && inputMask === 0x70f;
                       const downmixMono = layouts[0] === "mono" && inputMask === 0x60000000;
-                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono &&
+                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono && !surroundDownmix &&
                           !(inputLayout === "mono" && layouts[0] === "stereo" || inputLayout === "stereo" && layouts[0] === "mono")) {
                         throw new Error(`${filterName}: unsupported input channel layout`);
                       }
                       if (filterName === "aformat" && !autoConversionFilters) throw new Error(audioConversionDisabled);
-                      // Integer rematrixing normalizes the contributing speakers; LFE is omitted.
+                      // Integer rematrixing normalizes the contributing speakers.
                       const assignment = ["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p"].includes(outputSampleFormat) ? "<" : "=";
                       // Native's 4.0 PCM16 mixer rounds each Q15 coefficient independently.
                       const fourChannelGains = inputMask === 0x107 && (panSampleFormat === "s16" || panSampleFormat === "s16p")
@@ -16498,6 +16499,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         ? `2.1|FL=${Math.SQRT1_2}*FC|FR=${Math.SQRT1_2}*FC|LFE=LFE`
                         : twoChannelStereo
                         ? inputMask === 0xc ? `stereo|c0=${Math.SQRT1_2}*c0|c1=${Math.SQRT1_2}*c0` : "stereo|c0=c0|c1=c1"
+                        : surroundDownmix
+                        ? `5.1|FL=FL|FR=FR|FC=FC|LFE=LFE|BL${assignment}SL+${Math.SQRT1_2}*BC|BR${assignment}SR+${Math.SQRT1_2}*BC`
                         : stereoExpansion ? `${layouts[0]}|FL=FL|FR=FR`
                         : multichannelStereo && fourChannelGains
                         ? `stereo|FL=${fourChannelGains[0]}*FL+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC|FR=${fourChannelGains[0]}*FR+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC`

@@ -2367,7 +2367,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               finishSingleUnderline();
               if (!local) { page.drawLine(options); return; }
               const left = options.x1;
-              page.drawLine({...options, x1: 0, x2: deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
+              page.drawLine({...options, x1: 0, x2: !localUnderline ? Math.trunc(Math.round(width * 120) / 12) / 10 : deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
               const content = page.getContentAst(), drawing = content.pop()!;
               content.push({kind: "graphics-group", ops: [
                 {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + textOriginOffset, baseline].map(value => cosNumber(value))}, drawing
@@ -2953,7 +2953,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     if (decorationStart) { decorationLeft = x; decorationWidth = 0; }
                     decorationWidth += advance + segmentLayoutLoss;
                   }
-                  const deviceStraightUnderline = deviceUnderline && (active?.underline === 2 || active?.underline === 3);
+                  const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 || active?.underline === 3);
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
                   if (!deviceStraightUnderline || !quantizedTracking || end === decorationEnd) {
                     for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {

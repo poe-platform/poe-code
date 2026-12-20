@@ -34,15 +34,15 @@ async function convert(body: string, route: Route) {
   } finally { await fs.destroy(); }
 }
 
-// Matbee LibreOffice WASM 2.7.2: twelve isolated cases have exact widths.
-// The other fifteen retain their existing widths; only their origins are fixed here.
+// Matbee LibreOffice WASM 2.7.2: isolated and uniform words use the same
+// font-layout span, rounded at 1/120pt before truncation to the 1/10pt device.
 const references = [
-  ["Arial", [10.656, 33.36, 69.972], [10.6, 33.3, 69.9], [0.9, 2.2], 0.4],
-  ["Times New Roman", [13.296, 30, 65.268], [13.3, 30, 65.3], [1, 2.3], 0.4],
-  ["Courier New", [28.8, 36, 50.4], [28.8, 36, 50.4], [1.4, 2.9], 0.5]
+  ["Arial", [10.6, 33.3, 69.9], [0.9, 2.2], 0.4],
+  ["Times New Roman", [13.3, 30, 65.3], [1, 2.3], 0.4],
+  ["Courier New", [28.8, 36, 50.4], [1.4, 2.9], 0.5]
 ] as const;
 for (const route of ["command", "sync"] as const)
-for (const [family, isolatedWidths, uniformWidths, offsets, thickness] of references)
+for (const [family, widths, offsets, thickness] of references)
 for (const [wordIndex, word] of ["iiii", "nnnnn", "mmmmmmm"].entries())
 for (const mode of ["uniform", "prefix", "suffix", "gap"] as const)
 it(`aligns ${family} ${word} ${mode} double underlines with text (${route})`, async () => {
@@ -52,16 +52,17 @@ it(`aligns ${family} ${word} ${mode} double underlines with text (${route})`, as
   const actual = await convert(body, route);
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), portions.map(([text]) => text).join(""));
 
-  const perGlyph = route === "sync" && mode !== "uniform";
-  assert.equal(actual.paths.length, (mode === "gap" ? 4 : 2) * (perGlyph ? word.length : 1));
+  const single = await convert(portions.map(([text, underline]) => run(text, family, underline ? "single" : "none")).join(""), route);
+  assert.deepEqual(actual.glyphs, single.glyphs, "decoration preserves every glyph record");
+  assert.equal(actual.paths.length, mode === "gap" ? 4 : 2);
   let glyphIndex = 0, pathIndex = 0;
   for (const [text, underline] of portions) {
-    if (underline) for (let part = 0; part < (perGlyph ? text.length : 1); part++) for (const offset of offsets) {
-      const glyph = actual.glyphs[glyphIndex + part]!;
+    if (underline) for (const offset of offsets) {
+      const glyph = actual.glyphs[glyphIndex]!;
       const path = actual.paths[pathIndex++]!, [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.ok(Math.abs(start.x - glyph.matrix[4]) < 1e-6, `stroke ${start.x} must start at text paint ${glyph.matrix[4]}`);
-      assert.ok(Math.abs(end.x - start.x - (mode === "uniform" ? uniformWidths : isolatedWidths)[wordIndex]! / (perGlyph ? word.length : 1)) < 1e-6, "preserve the existing span");
+      assert.ok(Math.abs(end.x - start.x - widths[wordIndex]!) < 1e-6, `layout span ${end.x - start.x} must equal ${widths[wordIndex]}`);
       assert.ok(Math.abs(glyph.baselineY - start.y - offset) < 1e-6);
       assert.equal(start.y, end.y);
       assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, glyph.baselineY]);
@@ -69,6 +70,21 @@ it(`aligns ${family} ${word} ${mode} double underlines with text (${route})`, as
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
     }
     glyphIndex += text.length;
+  }
+});
+
+// Embedded Liberation Sans hmtx at 12pt: iii = 7.998046875pt and m =
+// 9.99609375pt. Rounding the cumulative layout before device truncation
+// yields 8pt and 10pt; truncating the raw width would lose a device pixel.
+for (const route of ["command", "sync"] as const)
+for (const [word, width] of [["iii", 8], ["m", 10]] as const)
+it(`rounds the cumulative isolated ${word} layout before device conversion (${route})`, async () => {
+  const actual = await convert(run("plain ", "Arial", "none") + run(word, "Arial", "double"), route);
+  assert.equal(actual.paths.length, 2);
+  for (const path of actual.paths) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(end.x - start.x - width) < 1e-6);
   }
 });
 
@@ -87,7 +103,7 @@ it(`preserves the logical origin of common mixed-color double underlines (${rout
 
 for (const route of ["file", "async"] as const)
 it(`aligns isolated double underlines through ${route}`, async () => {
-  const body = run("iiii", "Courier New", "double") + run(" ", "Courier New", "none") + run("nnnnn", "Courier New", "double");
+  const body = run("iiii", "Arial", "double") + run(" ", "Arial", "none") + run("nnnnn", "Arial", "double");
   const actual = await convert(body, route), retained = await convert(body, "command");
   assert.deepEqual(actual.paths, retained.paths);
   assert.deepEqual(actual.glyphs, retained.glyphs);

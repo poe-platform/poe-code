@@ -80,12 +80,14 @@ it(`paints single underline outlines in ${context} (${route})`, async () => {
 const encode = (value: string) => new TextEncoder().encode(value);
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function styled(context: "body" | "footnote" | "endnote", outlined: boolean, underline = "single") {
+  // Exercise outline composition with tracked text, outside ordinary untracked
+  // device-width decoration; those spans have separate recorded controls.
   const paragraphs = [
     ["Arial", 12, "000000", ""],
     ["Times New Roman", 18, "FFFFFF", "<w:b/>"],
     ["Courier New", 24, "CC3300", "<w:i/>"]
   ].map(([family, size, color, face]) => `<w:p>
-    <w:r><w:rPr><w:rStyle w:val="Child"/><w:rFonts w:ascii="${family}"/><w:sz w:val="${Number(size) * 2}"/>${face}<w:u w:val="${underline}" w:color="${color}"/></w:rPr><w:t>HHHH HHHH HHHH HHHH HHHH HHHH</w:t></w:r>
+    <w:r><w:rPr><w:rStyle w:val="Child"/><w:rFonts w:ascii="${family}"/><w:sz w:val="${Number(size) * 2}"/><w:spacing w:val="1"/>${face}<w:u w:val="${underline}" w:color="${color}"/></w:rPr><w:t>HHHH HHHH HHHH HHHH HHHH HHHH</w:t></w:r>
     <w:r><w:rPr><w:rStyle w:val="Child"/><w:outline w:val="false"/><w:u w:val="single"/></w:rPr><w:t>ZZZZ</w:t></w:r>
     <w:r><w:t>plain</w:t></w:r></w:p>`).join("");
   const parts: Record<string, string> = {

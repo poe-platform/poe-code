@@ -1303,7 +1303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // An off portion ends Writer's underline selection. Only equivalent
       // portions within a selection use their own text paint origin.
       if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd)) await finishUnderlineSelection();
-      if (style.underline === 1 || style.underline === 2) {
+      if (bodyPaint && (style.underline === 1 || style.underline === 2)) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           selectionColorOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor}, style);
@@ -2333,7 +2333,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           else {
             if (local) await pdf.append(`1 0 0 1 ${lineLeft + textOriginOffset} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceStrike ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }

@@ -389,6 +389,8 @@ export interface MediaCodecDescription {
     readonly maxLuminance: number; readonly minLuminance: number;
   } | undefined;
   readonly mp4ContentLight?: { readonly maxContent: number; readonly maxAverage: number } | undefined;
+  /** Presence of an embedded MP4 colr/prof ICC profile; opaque profile bytes are not loaded. */
+  readonly mp4IccProfile?: boolean | undefined;
   /** MP4 st3d stereo mode: 0 mono, 1 top/bottom, 2 side-by-side. */
   readonly mp4StereoMode?: number | undefined;
   /** Matroska StereoMode layout value, retained for stream copy. */

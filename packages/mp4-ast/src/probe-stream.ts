@@ -129,6 +129,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       : track.rotation && !matrix
         ? [{ side_data_type: "Display Matrix", rotation: ((180 - track.rotation) % 360 + 360) % 360 - 180 }]
         : [];
+  if (track.type === "video" && desc?.mp4IccProfile) sideData.unshift({ side_data_type: "ICC Profile" });
   if (track.type === "video" && desc?.mp4StereoMode !== undefined)
     sideData.push({ side_data_type: "Stereo 3D", type: ["2D", "top and bottom", "side by side"][desc.mp4StereoMode]!, inverted: 0 });
 

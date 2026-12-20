@@ -74,8 +74,12 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
       if (child.payload.length >= 5 && child.payload[0] === 0 && child.payload[4]! <= 2)
         metadata.mp4StereoMode ??= child.payload[4];
     } else if (child.type === 'colr') {
-      if (child.payload.length >= 11 && new BinaryReader(child.payload).readFourCC() === 'nclx')
-        state.nclx = child.payload.subarray(0, 11);
+      if (child.payload.length >= 4) {
+        const type = new BinaryReader(child.payload).readFourCC();
+        if (type === 'prof') metadata.mp4IccProfile = true;
+        else if (type === 'nclx' && child.payload.length >= 11)
+          state.nclx = child.payload.subarray(0, 11);
+      }
     } else if (child.type === 'avcC') {
       metadata.extradataSize = child.extradataSize;
       metadata.nalLengthSize = child.nalLengthSize;

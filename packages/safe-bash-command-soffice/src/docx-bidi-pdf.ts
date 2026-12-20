@@ -36,7 +36,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0, afterSpace = 0;
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
-  let dottedEnd = -1, dottedLeft = 0, dottedWidth = 0;
+  let patternEnd = -1, patternLeft = 0, patternWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
@@ -166,39 +166,51 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font, style.strike === "bold") : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
-      const deviceDotted = style.underline === 5 && style.autoKerning && !!textOriginOffset
+      const devicePattern = (style.underline === 4 || style.underline === 5) && style.autoKerning && !!textOriginOffset
         && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
         && !style.escapementSize && !style.smallCaps && !style.emphasis && !style.border
         && !style.outline && !style.shadow && !style.emboss && !style.imprint
         && !glyph.rotation && !glyph.cluster && !glyph.bidiOriginOffset
         && glyph.unicode.length === 1 && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0");
-      if (deviceDotted && index > dottedEnd) {
-        dottedEnd = index; dottedLeft = left + paintOffset; dottedWidth = glyph.advance;
-        // A hard blank owns its own portion; ordinary spaces share the dash phase.
-        while (glyphs[dottedEnd]!.unicode !== "\u00a0" && dottedEnd + 1 < glyphs.length) {
-          const previous = glyphs[dottedEnd]!, next = glyphs[dottedEnd + 1]!;
+      if (devicePattern && index > patternEnd) {
+        patternEnd = index; patternLeft = left + paintOffset; patternWidth = glyph.advance;
+        // A hard blank owns its own portion; ordinary spaces share the pattern phase.
+        while (glyphs[patternEnd]!.unicode !== "\u00a0" && patternEnd + 1 < glyphs.length) {
+          const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
           if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || !sameDocxRunProperties(style, next.style)
             || next.font !== glyph.font || next.size !== glyph.size || next.y !== glyph.y
             || next.baselineRise !== glyph.baselineRise || next.rotation || next.cluster || next.bidiOriginOffset
             || next.index !== previous.index + previous.unicode.length
             || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
-          dottedWidth += next.advance; dottedEnd++;
+          patternWidth += next.advance; patternEnd++;
         }
       }
-      if (deviceDotted && index === dottedEnd) {
+      if (devicePattern && index === patternEnd && style.underline === 4) {
+        // Writer passes the complete portion width to drawWaveTextLine.
+        // Keep its local paint origin and round the wave extent only once.
+        const pattern = docxPatternUnderline(4, 0, patternWidth, 0, glyph.size, false, false, style.fontFamily, glyph.font);
+        const paint = style.underlineColor ?? style.color ?? "000000";
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, patternLeft, bottom].map(value => cosNumber(value))},
+          {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(paint.slice(i, i + 2), 16) / 255))},
+          {kind: "state-op", operator: "w", operands: [cosNumber(pattern.strokeWidth)]},
+          {kind: "path-op", segments: [...pattern.segments], paint: "S"}
+        ]});
+      }
+      if (devicePattern && index === patternEnd && style.underline === 5) {
         const metrics = docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font);
         const paint = style.underlineColor ?? style.color ?? "000000";
         content.push({kind: "graphics-group", ops: [
-          {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, dottedLeft, bottom].map(value => cosNumber(value))},
+          {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, patternLeft, bottom].map(value => cosNumber(value))},
           {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(paint.slice(i, i + 2), 16) / 255))},
           {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
           {kind: "state-op", operator: "d", operands: [cosArray([cosNumber(metrics.width)]), cosNumber(0)]},
           {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
           {kind: "path-op", segments: [{kind: "move", x: 0, y: -metrics.offset},
-            {kind: "line", x: Math.trunc(Math.round(dottedWidth * 120) / 12) / 10, y: -metrics.offset}], paint: "S"}
+            {kind: "line", x: Math.trunc(Math.round(patternWidth * 120) / 12) / 10, y: -metrics.offset}], paint: "S"}
         ]});
       }
-      if (!deviceUnderline && !deviceDotted && style.underline && style.underline >= 4) {
+      if (!deviceUnderline && !devicePattern && style.underline && style.underline >= 4) {
         const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         drawDocxPatternUnderline(page,
           docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});

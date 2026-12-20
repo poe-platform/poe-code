@@ -64,6 +64,9 @@ it(`preserves double underline, inheritance and nested resets (${route}, ${famil
   // genuine single/off boundaries around H and can change Arial glyph origins.
   const equivalent = await convert(document(body, styles.replaceAll(double, 'style:text-underline-style="none" style:text-underline-type="double"')), route);
   assert.deepEqual(page.glyphs.map(appearance), equivalent.getPage(0).evaluateDisplayList().glyphs.map(appearance));
+  // Keep decoration boundaries in the control: removing them changes portion advances.
+  const control = await convert(document(body, styles.replaceAll(double, 'style:text-underline-style="wave" style:text-underline-type="single"')), route);
+  assert.deepEqual(page.glyphs.map(appearance), control.getPage(0).evaluateDisplayList().glyphs.map(appearance));
 });
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves double underline source, previous output and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

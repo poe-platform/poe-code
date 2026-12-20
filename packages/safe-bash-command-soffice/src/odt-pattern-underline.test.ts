@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
+// PDF matrix restarts can differ below numeric serialization precision.
+const appearance = (glyph: PdfPlacedGlyph) => ({text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize, color: glyph.color,
+  matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6), advance: Math.round(glyph.advanceWidth * 1e6) / 1e6});
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
@@ -70,6 +73,9 @@ it(`preserves ${pattern} underline through inheritance and nested resets (${rout
   // An equivalent declaration preserves the full glyphs, including their origins.
   const equivalent = await convert(document(body, styles.replaceAll(properties, `style:text-underline-style="${pattern}"`)), route);
   assert.deepEqual(page.glyphs, equivalent.getPage(0).evaluateDisplayList().glyphs);
+  // Keep decoration boundaries in the control: removing them changes portion advances.
+  const control = await convert(document(body, styles.replaceAll(properties, 'style:text-underline-style="solid" style:text-underline-type="double"')), route);
+  assert.deepEqual(page.glyphs.map(appearance), control.getPage(0).evaluateDisplayList().glyphs.map(appearance), "pattern preserves glyphs, fonts, size, color and placement");
   assert.equal(plain.getPage(0).evaluateDisplayList().paths.length, 1, "only the explicit single underline remains");
 });
 for (const [failure, pattern] of [["input", "dotted"], ["output", "dash"], ["cancel", "wave"]] as const) it(`preserves ${pattern} underline source, previous output and cleanup on ${failure}`, async () => {

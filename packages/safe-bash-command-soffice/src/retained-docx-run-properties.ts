@@ -1,3 +1,4 @@
+import { docxNoteAnchorKind } from "./docx-note-style.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { docxShading } from "./docx-shading.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
@@ -262,6 +263,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultDoubleStrike = false, defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultBorder = 0n;
     let defaultShading: bigint | undefined;
     let defaults = implicitPdfDefaults ? 65536n : 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
+    const anchorStyles: {footnote?: RetainedXmlNode; endnote?: RetainedXmlNode} = {};
     let footnoteStyle: RetainedXmlNode | undefined, endnoteStyle: RetainedXmlNode | undefined;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
@@ -308,6 +310,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           const name = await child(definitions, style, "name");
           const value = name && await attribute(definitions, name, "val");
           const label = value && await small(definitions.text(value));
+          const anchorKind = docxNoteAnchorKind(label);
+          if (anchorKind) anchorStyles[anchorKind] = style;
           if (label === "footnote reference" || label === "Footnote Reference") footnoteStyle = style;
           if (label === "endnote reference" || label === "Endnote Reference") endnoteStyle = style;
         }
@@ -496,16 +500,16 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       footnote: await inherit(footnoteStyle, 0n),
       endnote: await inherit(endnoteStyle, 0n)
     };
-    const footnoteAnchorSize = definitions ? await size(definitions, await child(definitions, footnoteStyle, "rPr")) : undefined;
-    const endnoteAnchorSize = definitions ? await size(definitions, await child(definitions, endnoteStyle, "rPr")) : undefined;
-    const footnoteAnchorColor = definitions ? await child(definitions, await child(definitions, footnoteStyle, "rPr"), "color") : undefined;
-    const endnoteAnchorColor = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "color") : undefined;
-    const footnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, footnoteStyle, "rPr")) : undefined;
-    const endnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, endnoteStyle, "rPr")) : undefined;
-    const footnoteAnchorBold = definitions ? await child(definitions, await child(definitions, footnoteStyle, "rPr"), "b") : undefined;
-    const endnoteAnchorBold = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "b") : undefined;
-    const footnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, footnoteStyle, "rPr"), "i") : undefined;
-    const endnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "i") : undefined;
+    const footnoteAnchorSize = definitions ? await size(definitions, await child(definitions, anchorStyles.footnote, "rPr")) : undefined;
+    const endnoteAnchorSize = definitions ? await size(definitions, await child(definitions, anchorStyles.endnote, "rPr")) : undefined;
+    const footnoteAnchorColor = definitions ? await child(definitions, await child(definitions, anchorStyles.footnote, "rPr"), "color") : undefined;
+    const endnoteAnchorColor = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "color") : undefined;
+    const footnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, anchorStyles.footnote, "rPr")) : undefined;
+    const endnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, anchorStyles.endnote, "rPr")) : undefined;
+    const footnoteAnchorBold = definitions ? await child(definitions, await child(definitions, anchorStyles.footnote, "rPr"), "b") : undefined;
+    const endnoteAnchorBold = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "b") : undefined;
+    const footnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, anchorStyles.footnote, "rPr"), "i") : undefined;
+    const endnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "i") : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");

@@ -1,3 +1,4 @@
+import { docxNoteAnchorKind } from "./docx-note-style.js";
 import { docxRubyRuns } from "./docx-ruby.js";
 import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -88,6 +89,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     return result;
   };
+  const anchorStyles: {footnote?: OfficeElement; endnote?: OfficeElement} = {};
   const noteStyles: {footnote?: OfficeElement; endnote?: OfficeElement} = {};
   let defaults: Properties = {}, paragraphStyle: OfficeElement | undefined, characterStyle: OfficeElement | undefined, count = 0;
   if (styles) {
@@ -102,6 +104,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       if (pdf && await value(styles, style, "type") === "character") {
         for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
           const label = await value(styles, name, "val");
+          const anchorKind = docxNoteAnchorKind(label);
+          if (anchorKind) anchorStyles[anchorKind] = style;
           if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;
           if (label === "endnote reference" || label === "Endnote Reference") noteStyles.endnote = style;
         }
@@ -134,8 +138,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return resolved;
   };
   const anchorSelections = {
-    footnoteReference: styles && noteStyles.footnote ? (await properties(styles, noteStyles.footnote)).western : undefined,
-    endnoteReference: styles && noteStyles.endnote ? (await properties(styles, noteStyles.endnote)).western : undefined
+    footnoteReference: styles && anchorStyles.footnote ? (await properties(styles, anchorStyles.footnote)).western : undefined,
+    endnoteReference: styles && anchorStyles.endnote ? (await properties(styles, anchorStyles.endnote)).western : undefined
   };
   let noteSelection: Western | undefined;
   if (pdf) for await (const root of xml.elements(0, xml.count, ["footnotes", "endnotes"], true)) {

@@ -1,3 +1,4 @@
+import { docxNoteAnchorKind } from "./docx-note-style.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
 export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif", "Noto Sans", "Times New Roman", "Arial", "DejaVu Sans", "OpenSymbol", "Symbol", "Wingdings"] as const;
@@ -50,6 +51,7 @@ export class DocxRunFonts {
   private readonly defaults: XmlElement | undefined;
   private paragraph: XmlElement | undefined;
   private character: XmlElement | undefined;
+  private readonly anchorStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   private readonly noteStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   private readonly theme: {major?: string | undefined; minor?: string | undefined} = {};
   constructor(root?: XmlElement, theme?: XmlElement) {
@@ -64,6 +66,8 @@ export class DocxRunFonts {
       if (id) this.styles.set(id, style);
       if (attribute("type") === "character") {
         const name = style.children.find(child => child.localName === "name")?.attributes.find(attr => attr.localName === "val")?.value;
+        const anchorKind = docxNoteAnchorKind(name);
+        if (anchorKind) this.anchorStyles[anchorKind] = style;
         if (name === "footnote reference" || name === "Footnote Reference") this.noteStyles.footnote = style;
         if (name === "endnote reference" || name === "Endnote Reference") this.noteStyles.endnote = style;
       }
@@ -105,7 +109,7 @@ export class DocxRunFonts {
       ?? this.font(this.properties(properties)) ?? this.font(this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)) ?? this.font(this.properties(this.defaults)) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
   anchorFamily(kind: "footnoteReference" | "endnoteReference"): DocxFontFamily | undefined {
-    return this.font(this.properties(this.noteStyles[kind === "footnoteReference" ? "footnote" : "endnote"]), true);
+    return this.font(this.properties(this.anchorStyles[kind === "footnoteReference" ? "footnote" : "endnote"]), true);
   }
   resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement, noteKind?: "footnote" | "endnote"): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;

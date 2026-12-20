@@ -1,3 +1,4 @@
+import { docxNoteAnchorKind } from "./docx-note-style.js";
 import { docxShading } from "./docx-shading.js";
 import { docxRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight } from "./docx-highlight.js";
@@ -28,6 +29,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   const styles = bytes ? parseXml(new TextDecoder().decode(bytes)) : undefined;
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
+  const anchorStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   let footnoteStyle: XmlElement | undefined, endnoteStyle: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
     if (!word(style, "style")) continue;
@@ -35,6 +37,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     if (id) definitions.set(id, style);
     if (pdf && attribute(style, "type") === "character") {
       const name = attribute(child(style, "name"), "val");
+      const anchorKind = docxNoteAnchorKind(name);
+      if (anchorKind) anchorStyles[anchorKind] = style;
       if (name === "footnote reference" || name === "Footnote Reference") footnoteStyle = style;
       if (name === "endnote reference" || name === "Endnote Reference") endnoteStyle = style;
     }
@@ -73,23 +77,23 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   };
   const footnoteUnderline = inheritedProperty(footnoteStyle, "u"), endnoteUnderline = inheritedProperty(endnoteStyle, "u");
   const noteAnchorUnderlines = {
-    footnoteReference: child(child(footnoteStyle, "rPr"), "u"),
-    endnoteReference: child(child(endnoteStyle, "rPr"), "u")
+    footnoteReference: child(child(anchorStyles.footnote, "rPr"), "u"),
+    endnoteReference: child(child(anchorStyles.endnote, "rPr"), "u")
   };
   const noteAnchorSizes = {
-    footnoteReference: child(child(footnoteStyle, "rPr"), "sz"),
-    endnoteReference: child(child(endnoteStyle, "rPr"), "sz")
+    footnoteReference: child(child(anchorStyles.footnote, "rPr"), "sz"),
+    endnoteReference: child(child(anchorStyles.endnote, "rPr"), "sz")
   };
   const noteAnchorColors = {
-    footnoteReference: child(child(footnoteStyle, "rPr"), "color"),
-    endnoteReference: child(child(endnoteStyle, "rPr"), "color")
+    footnoteReference: child(child(anchorStyles.footnote, "rPr"), "color"),
+    endnoteReference: child(child(anchorStyles.endnote, "rPr"), "color")
   };
-  const footnoteBold = child(child(footnoteStyle, "rPr"), "b"), endnoteBold = child(child(endnoteStyle, "rPr"), "b");
+  const footnoteBold = child(child(anchorStyles.footnote, "rPr"), "b"), endnoteBold = child(child(anchorStyles.endnote, "rPr"), "b");
   const noteAnchorBolds = {
     footnoteReference: footnoteBold ? enabled(footnoteBold) : undefined,
     endnoteReference: endnoteBold ? enabled(endnoteBold) : undefined
   };
-  const footnoteItalic = child(child(footnoteStyle, "rPr"), "i"), endnoteItalic = child(child(endnoteStyle, "rPr"), "i");
+  const footnoteItalic = child(child(anchorStyles.footnote, "rPr"), "i"), endnoteItalic = child(child(anchorStyles.endnote, "rPr"), "i");
   const noteAnchorItalics = {
     footnoteReference: footnoteItalic ? enabled(footnoteItalic) : undefined,
     endnoteReference: endnoteItalic ? enabled(endnoteItalic) : undefined

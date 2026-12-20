@@ -186,6 +186,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       if (indexing) { await indexField(named, frame); continue; }
       if (update) {
         const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
+        if (inherited.ft === "Btn" && (inherited.ff & 65536) && value === "") continue;
         if (typeof value === "boolean" || inherited.ft === "Btn") {
           let chosen = typeof value === "string" ? value : value ? await onValue(field.location) : "Off";
           let selection;

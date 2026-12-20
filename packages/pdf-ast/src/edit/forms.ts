@@ -439,6 +439,7 @@ export function setDocumentFormField(
     const existingFt = existing.inheritedFt || (ftNode?.kind === "name" ? ftNode.decoded : "");
     if (typeof value === "boolean" || existingFt === "Btn") {
       const buttonValue = Array.isArray(value) ? value[0] ?? "" : value;
+      if (existingFt === "Btn" && (existing.inheritedFf & 65536) && buttonValue === "") continue;
       let state = typeof buttonValue === "string" ? buttonValue : buttonValue ? resolveCheckboxOnValue(doc, existing.dict) : "Off";
       const radio = !!(existing.inheritedFf & (1 << 15));
       let selection;

@@ -650,7 +650,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const arithmetic = documentBlocks && (!table || above) ? docxArithmeticInstruction(instruction, listSeparator, decimalSymbol, above?.range) : undefined;
+          const arithmetic = (documentBlocks || plainText && above) && (!table || above) ? docxArithmeticInstruction(instruction, listSeparator, decimalSymbol, above?.range) : undefined;
           if (arithmetic !== undefined) {
             const previous = simpleDocument;
             simpleDocument = {name: "table-formula", id: run.first, fixed: false, formula: arithmetic, ...(above ? {result: above.result} : {})};
@@ -737,7 +737,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
-        const arithmetic = type === "separate" && (!table || above) && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol, above) : undefined;
+        const arithmetic = type === "separate" && (!table || above) && (documentBlocks || plainText && above) ? fields.arithmeticFormula(listSeparator, decimalSymbol, above) : undefined;
         if (arithmetic) fields.document = arithmetic;
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
@@ -774,7 +774,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
-      const documentField = documentBlocks ? fieldEnd ?? simpleDocument ?? fields.document : undefined;
+      const activeDocument = fieldEnd ?? simpleDocument ?? fields.document;
+      const documentField = documentBlocks || activeDocument?.name === "table-formula" ? activeDocument : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
       if (documentField?.name === "variable-input") hiddenAssignment = true;
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
@@ -791,7 +792,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedReference = documentField.id;
         span = await pdfStringReferences.get(await literal(String(documentField.id)));
       }
-      else if (pdf && documentField?.name === "table-formula" && documentField.result !== undefined) {
+      else if ((pdf || plainText) && documentField?.name === "table-formula" && documentField.result !== undefined) {
         if (evaluatedFormula === documentField.id) continue;
         evaluatedFormula = documentField.id;
         span = await literal(documentField.result);
@@ -3151,8 +3152,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               } else await table.add(await escaped(await text(cell)));
               await table.add(await literal(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"));
             } else {
+              const above = plainText ? await docxTableAbove(xml, block, cell, cells) : undefined;
               if (cells++) await table.add(tab); else if (rows++) await table.add(newline);
-              await table.add(await text(cell));
+              await table.add(await text(cell, false, cell, false, true, undefined, above));
             }
           }
           if (documentBlocks) {

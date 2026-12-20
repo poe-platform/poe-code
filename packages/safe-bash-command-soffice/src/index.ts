@@ -128,7 +128,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | undefined, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
@@ -610,7 +610,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
         return row.children.filter(child => child.localName === "tc").map((cell, column) => {
-          const above = pdf ? docxTableAboveSync(element, cell, column) : undefined;
+          const above = pdf || outputFormat === "txt" ? docxTableAboveSync(element, cell, column) : undefined;
           const automaticColor = docxCellTextColor(cellFills?.[rowIndex]?.[column]);
           let text = "", paragraphCount = 0;
           const spans: NonNullable<DocBlock["styles"]> = [];
@@ -655,8 +655,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
                 }
               }
               const lineBreak = part.localName === "br" || part.localName === "cr";
-              if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
-              const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
+              if ((pdf || above) && part.localName === "instrText") { fields.addInstruction(part.text); return; }
+              const markedField = (pdf || above) && part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType"));
+              const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || markedField);
               const previousFormula = simpleFormula;
               if (above && part.localName === "fldSimple") {
                 const formula = docxArithmeticInstruction(attribute(part, "instr") ?? "", undefined, undefined, above.range);
@@ -665,7 +666,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               if (above && part.localName === "fldChar" && attribute(part, "fldCharType") === "separate")
                 fields.document ??= fields.arithmeticFormula(undefined, undefined, above);
               const activeFormula = simpleFormula ?? fields.document;
-              if (lineBreak || pageField || (part.localName === "t" || part.localName === "noBreakHyphen" || pdf && part.localName === "tab") && !fields.suppress) {
+              if (lineBreak || pageField || (part.localName === "t" || part.localName === "noBreakHyphen" || pdf && part.localName === "tab") && (!pdf || !fields.suppress)) {
                 color ??= automaticColor;
                 if (pdf) size ??= styleFonts(root, root).size ?? 11;
                 let result: string | undefined;
@@ -4737,7 +4738,7 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           let skipEmptyPages = true;

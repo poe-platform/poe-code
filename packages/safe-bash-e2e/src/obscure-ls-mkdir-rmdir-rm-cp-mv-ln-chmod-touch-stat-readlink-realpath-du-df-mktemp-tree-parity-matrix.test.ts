@@ -69,6 +69,7 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
 
   it("5. cp missing operand, missing source ENOENT, omitting directory EISDIR without -R, and -T onto directory EISDIR", async () => {
     const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
       files: { "/tmp/f.txt": "hello\n" },
       directories: ["/tmp/d"],
     });
@@ -76,10 +77,10 @@ describe("obscure ls mkdir rmdir rm cp mv ln chmod touch stat readlink realpath 
       "cp; echo RC1=$?; cp /tmp/f.txt; echo RC2=$?; cp /tmp/nope /tmp/dst; echo RC3=$?; cp /tmp/d /tmp/d2; echo RC4=$?; cp -T /tmp/f.txt /tmp/d; echo RC5=$?",
     );
     assert.equal(r.exitCode, 0);
-    assert.equal(r.stdout, "RC1=2\nRC2=2\nRC3=1\nRC4=1\nRC5=1\n");
+    assert.equal(r.stdout, "RC1=1\nRC2=1\nRC3=1\nRC4=1\nRC5=1\n");
     assert.equal(
       r.stderr,
-      "cp: missing operand\ncp: missing operand\ncp: ENOENT: no such file or directory, lookup '/tmp/nope'\ncp: EISDIR: omitting directory (use -R) '/tmp/d'\ncp: EISDIR: illegal operation on a directory '/tmp/d'\n",
+      "cp: missing file operand\nTry 'cp --help' for more information.\ncp: missing destination file operand after '/tmp/f.txt'\nTry 'cp --help' for more information.\ncp: ENOENT: no such file or directory, lookup '/tmp/nope'\ncp: EISDIR: omitting directory (use -R) '/tmp/d'\ncp: EISDIR: illegal operation on a directory '/tmp/d'\n",
     );
   });
 

@@ -25,7 +25,8 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     for await (const paragraph of owner.elements(style.open + 1, style.end, ["paragraph-properties"], true)) {
       const distance = await small(owner, paragraph, "tab-stop-distance");
       if (distance !== undefined) {
-        result.distance = odtLength(distance);
+        // Writer stores the interval as integer twips before generating stops.
+        result.distance = Math.round(odtLength(distance) * 20) / 20;
         if (result.distance <= 0) throw new Error("Invalid ODT tab distance");
       }
       for await (const tabs of owner.elements(paragraph.open + 1, paragraph.end, ["tab-stops"], true)) {
@@ -48,7 +49,9 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
       if (name) { await named.set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first}); count++; }
     }
   }
-  return {defaultDistance: defaults.distance ?? 144 / 2.54, stops: async (paragraph: OfficeElement, width?: number): Promise<DocxTabStop[]> => {
+  // ODF's unauthored Writer default is 2 cm, in the same integer-twip units.
+  const defaultDistance = defaults.distance ?? Math.round(144 / 2.54 * 20) / 20;
+  return {defaultDistance, stops: async (paragraph: OfficeElement, width?: number): Promise<DocxTabStop[]> => {
     let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -64,8 +67,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
       }
     }
     result = {...defaults, ...result};
-    // ODF's unauthored Writer default is 2 cm, independent of glyph widths.
-    const distance = result.distance ?? 144 / 2.54, stops = [...result.stops ?? []];
+    const distance = result.distance ?? defaultDistance, stops = [...result.stops ?? []];
     if (width === undefined) return stops;
     const last = Math.max(0, ...stops.map(stop => stop.position));
     for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {

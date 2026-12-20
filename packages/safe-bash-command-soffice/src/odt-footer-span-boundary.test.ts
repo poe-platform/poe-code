@@ -35,22 +35,21 @@ async function convert(input: Uint8Array) {
   } finally {await fs.destroy(); await backing.destroy();}
 }
 
-// Nine compact recorded actual WASM controls. Single underline bounds also use
-// recorded geometry; strike geometry retains its separate regression scope.
+// Nine compact recorded actual WASM controls, including decoration bounds.
 for (const sample of recorded.footers) it(`retains recorded footer span paint boundaries: ${sample.name}`, async () => {
   const split = ["Arial-split", "Arial-underline", "Arial-strike"].includes(sample.name);
   const decoration = sample.name === "Arial-underline" ? 'style:text-underline-style="solid"' : sample.name === "Arial-strike" ? 'style:text-line-through-style="solid"' : "";
   const display = await convert(document(sample.name, split ? 'FOOTER <text:span text:style-name="Boundary">marker</text:span>' : sample.text, decoration));
   if (decoration) {
-    // Recorded single underline bounds; preserve the existing strike geometry.
+    // Both ordinary decorations use the recorded portion origin and device width.
     assert.equal(display.paths.length, 1);
     const path = display.paths[0]!, y = sample.name === "Arial-underline" ? 55.6 : 60;
     assert.equal(path.strokeWidth, 0.6);
-    if (sample.name === "Arial-underline") assert.deepEqual(path.strokeMatrix?.map(value => Math.round(value * 1000) / 1000), [1, 0, 0, 1, 107.45, 56.9]);
+    assert.deepEqual(path.strokeMatrix?.map(value => Math.round(value * 1000) / 1000), [1, 0, 0, 1, 107.45, 56.9]);
     assert.deepEqual(path.segments.map(segment => Object.fromEntries(Object.entries(segment).map(([key, value]) =>
       [key, typeof value === "number" ? Math.round(value * 1000) / 1000 : value]))),
-    [{kind: "move", x: sample.name === "Arial-underline" ? 107.45 : 107.34, y},
-      {kind: "line", x: sample.name === "Arial-underline" ? 144.75 : 144.672, y}]);
+    [{kind: "move", x: 107.45, y},
+      {kind: "line", x: 144.75, y}]);
   }
   const footer = display.glyphs.filter(g => g.baselineY < 100), body = display.glyphs.filter(g => g.baselineY > 100);
   assert.equal(footer.map(g => g.unicode).join(""), sample.text);

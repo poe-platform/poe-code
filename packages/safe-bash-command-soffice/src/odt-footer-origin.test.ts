@@ -88,7 +88,23 @@ it("preserves ODT direction admission and independent decoration origins", async
     for (const mode of ["rl-tb", "tb-rl"]) {
       // These writing modes remain on their existing path until imported for layout.
       const control = await convert(document({decoration, [property]: mode}));
-      assert.deepEqual(control.paths, omitted.paths);
+      assert.equal(control.paths.length, omitted.paths.length);
+      for (const [i, path] of control.paths.entries()) {
+        const original = omitted.paths[i]!;
+        assert.deepEqual({...path, segments: [], strokeMatrix: undefined}, {...original, segments: [], strokeMatrix: undefined});
+        assert.ok(path.strokeMatrix && original.strokeMatrix);
+        for (const [component, value] of path.strokeMatrix.entries()) {
+          assert.ok(Math.abs(original.strokeMatrix[component]! - value - (component === 4 ? 0.1 : 0)) < 0.0001);
+        }
+        assert.equal(path.segments.length, original.segments.length);
+        for (const [j, segment] of path.segments.entries()) {
+          const before = original.segments[j]!;
+          assert.ok((segment.kind === "move" || segment.kind === "line") && (before.kind === "move" || before.kind === "line"));
+          assert.equal(segment.kind, before.kind);
+          assert.equal(segment.y, before.y);
+          assert.ok(Math.abs(before.x - segment.x - 0.1) < 0.0001, "ordinary decorations follow the layout draw origin");
+        }
+      }
       assert.equal(control.footer.length, omitted.footer.length);
       for (const [i, glyph] of control.footer.entries()) {
         assert.ok(Math.abs(omitted.footer[i]!.matrix[4] - glyph.matrix[4] - 0.1) < 0.0001);
@@ -101,7 +117,7 @@ it("preserves ODT direction admission and independent decoration origins", async
 
 // Metamorphic controls, not additional oracle samples: paragraph adjustment
 // must translate physical glyphs and decorations together, retaining their
-// independent widths, the glyph-only 0.1pt origin, and the unchanged body.
+// independent widths, the 0.1pt device origin, and the unchanged body.
 for (const font of ["Courier New", "Arial", "Times New Roman"])
 it(`retains ${font} footer paint and decoration widths while aligning`, async () => {
   const decoration = 'style:text-underline-style="solid" style:text-line-through-style="solid"';

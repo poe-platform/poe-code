@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/fs/quota";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
@@ -17,7 +18,7 @@ const document = (footer: string, styles: string) => createStoredZipArchive({
 });
 
 async function convert(input: Uint8Array, route: "command" | "file") {
-  const fs = createMemoryFuseFileSystem();
+  const backing = createMemoryFuseFileSystem(), fs = createQuotaFuseFileSystem(backing, {maxBytes: 16 * 1024 * 1024, maxOpenFiles: 8});
   try {
     await writeFuseFile(fs, "/input.odt", input);
     const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
@@ -30,7 +31,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     return pdf.getPage(0).evaluateDisplayList();
-  } finally {await fs.destroy();}
+  } finally {await fs.destroy(); await backing.destroy();}
 }
 
 {
@@ -45,14 +46,14 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(marked.paths.length, 1);
     const path = marked.paths[0]!, [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    // Supplied LibreOffice WASM reference: 90.6pt long, 0.6pt thick, 3.1pt above baseline.
-    assert.ok(Math.abs(end.x - start.x - 90.6) < 0.2);
+    // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten.
+    assert.ok(Math.abs(start.x - 54.1) < 0.001);
+    assert.ok(Math.abs(end.x - 144.7) < 0.001);
     assert.ok(Math.abs(start.y - footer[0]!.baselineY - 3.1) < 0.06);
     assert.equal(start.y, end.y);
     assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
-    // Glyph paint adds 0.1pt; the strike keeps its layout origin and width.
-    assert.ok(Math.abs(start.x + 0.1 - footer[0]!.matrix[4]) < 0.001);
-    assert.ok(Math.abs(end.x - start.x - measureStandard14TextWidth("FOOTER marker", "Helvetica", 12)) < 0.001);
+    assert.equal(start.x, footer[0]!.matrix[4]);
+    assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 54.1, footer[0]!.baselineY]);
   });
 
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {
@@ -68,7 +69,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       assert.deepEqual(appearance(marked), appearance(plain), "strike leaves font, color and layout unchanged");
       const glyphs = marked.glyphs.filter(g => g.baselineY < 100);
       assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFGHI");
-      assert.equal(marked.paths.length, 4);
+      // The resolved empty span splits F and G into separate authored portions.
+      assert.equal(marked.paths.length, 5);
+      const explicit = footer.replace('<text:span text:style-name="Off"/>', '<text:span text:style-name="Off"></text:span>');
+      assert.deepEqual(await convert(document(explicit, styles(strike)), "command"), marked);
       for (const glyph of marked.glyphs) {
         const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
         const strokes = marked.paths.filter(path => {
@@ -99,6 +103,54 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     }
   });
 }
+
+// Source-derived physical hmtx widths on the 720dpi device; these are not
+// additional oracle observations. At 9pt the rounded PDF advances differ.
+for (const [font, size, wholeWidth, markerWidth] of [
+  ["Arial", 9, 68, 28], ["Arial", 17, 128.4, 52.8],
+  ["Times New Roman", 12, 83.6, 33.9], ["Courier New", 12, 93.6, 43.2]
+] as const) for (const split of [false, true]) it(`uses physical footer strike bounds: ${font} ${size}pt ${split ? "span" : "whole"}`, async () => {
+  const text = split ? 'FOOTER <text:span text:style-name="On">marker</text:span>' : "FOOTER marker";
+  const input = (decoration: string) => document(`<text:p text:style-name="Footer">${text}</text:p>`,
+    style("Footer", "paragraph", `fo:font-family="${font}" fo:font-size="${size}pt" ${split ? "" : decoration}`)
+      + style("On", "text", split ? decoration : ""));
+  const plain = await convert(input(""), "command"), marked = await convert(input(strike), "command");
+  assert.deepEqual(marked.glyphs, plain.glyphs);
+  assert.equal(marked.paths.length, 1);
+  const footer = marked.glyphs.filter(glyph => glyph.baselineY < 100);
+  const [start, end] = marked.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(start.x - footer[split ? 7 : 0]!.matrix[4]) < 0.001);
+  assert.ok(Math.abs(end.x - start.x - (split ? markerWidth : wholeWidth)) < 0.001);
+  const underline = 'style:text-underline-style="solid"';
+  const underlined = await convert(input(underline), "command"), both = await convert(input(underline + " " + strike), "command");
+  assert.deepEqual(both.glyphs, underlined.glyphs);
+  assert.deepEqual(both.paths, [...underlined.paths, ...marked.paths], "strike preserves the independent underline geometry");
+});
+
+it("preserves wrapped footer glyphs and each line's strike coverage", async () => {
+  const input = (decoration: string) => document(`<text:p text:style-name="Footer">${"FOOTER marker ".repeat(12)}</text:p>`,
+    style("Footer", "paragraph", `fo:font-family="Arial" fo:font-size="12pt" ${decoration}`));
+  const plain = await convert(input(""), "command"), marked = await convert(input(strike), "command");
+  assert.equal(marked.glyphs.length, plain.glyphs.length);
+  for (const [index, glyph] of marked.glyphs.entries()) {
+    const expected = plain.glyphs[index]!;
+    assert.equal(glyph.unicode, expected.unicode);
+    assert.equal(glyph.fontName, expected.fontName);
+    assert.equal(glyph.fontSize, expected.fontSize);
+    assert.deepEqual(glyph.color, expected.color);
+    for (const [component, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - expected.matrix[component]!) < 1e-9);
+    assert.ok(Math.abs(glyph.advanceWidth - expected.advanceWidth) < 1e-9);
+    const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+    const strokes = marked.paths.filter(path => {
+      const [start, end] = path.segments;
+      return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+        && Math.abs(start.y - glyph.baselineY - 3.1) < 0.001;
+    });
+    if (glyph.unicode !== " ") assert.equal(strokes.length, Number(glyph.baselineY < 100), glyph.unicode);
+  }
+  assert.ok(new Set(marked.glyphs.filter(glyph => glyph.baselineY < 100).map(glyph => glyph.baselineY)).size > 1);
+});
 
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves struck footer source and destination on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

@@ -3631,13 +3631,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (localUnderline) await pdf.append("Q\n");
             if (run.strike) {
-              const size = run.size ?? 11, left = finalLayout.left + run.x;
+              // PDFWriterImpl::drawLayout truncates physical GetTextWidth() to
+              // integer 720dpi pixels; drawTextLine translates to the portion's
+              // draw position before drawStrikeoutLine strokes from zero.
+              const deviceStrikeWidth = odtFooterPaint && run.strike === true && !run.strikeWords
+                && !run.characterSpacing && !run.autoKerning && !run.baselineRise && !run.smallCaps
+                && !run.emphasis && !run.escapementSize && !run.border && !run.outline && !run.shadow
+                && !run.emboss && !run.imprint && !run.breakSpace
+                && [...run.text].every(character => character >= " " && character <= "~")
+                ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, paintFamily) * scale * 10 + 1e-9) / 10 : undefined;
+              const left = deviceStrikeWidth === undefined ? finalLayout.left + run.x : 0;
+              if (deviceStrikeWidth !== undefined) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
               const single = run.strike === "double" ? undefined : docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, !!run.bold, !!run.italic, run.fontFamily);
               for (const offset of metrics.offsets) {
-                const y = baseline + offset;
-                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
+                const y = (deviceStrikeWidth === undefined ? baseline : 0) + offset;
+                await pdf.append(`${rgb} RG\n${metrics.width} w\n${left} ${y} m ${left + (deviceStrikeWidth ?? advance)} ${y} l S\n`);
               }
+              if (deviceStrikeWidth !== undefined) await pdf.append("Q\n");
             }
             await pdf.append("Q\n");
           } else {

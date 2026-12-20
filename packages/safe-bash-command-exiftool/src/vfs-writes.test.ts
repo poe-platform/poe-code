@@ -40,6 +40,54 @@ test("stdin writes and -o - emit only the edited binary, with no VFS mutations",
   }
 });
 
+test("empty stdin creates the recorded EXV Artist stream without VFS mutations", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const original = fixture("old");
+  await writeFuseFile(fs, "/image.png", original);
+  const before = await readFuseDirectory(fs, "/");
+  const expected = "ff014578697632ffe100344578696600004d4d002a000000080002013b0002000000060000002602130003000000010001000000000000416c69636500ffd9";
+  const sdk = createExiftoolArguments({ files: ["-"], assignments: [{ name: "Artist", operation: "set", value: "Alice" }] }, { signal }).args;
+  for (const args of [["-Artist=Alice", "-"], sdk]) {
+    const result = await invoke(fs, args, new Uint8Array());
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(Buffer.from(result.stdout).toString("hex"), expected);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+    assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  }
+});
+
+test("empty named files and empty stdin extraction still fail without output or mutation", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/empty.png", new Uint8Array());
+  const before = await readFuseDirectory(fs, "/");
+  for (const args of [["-Artist=Alice", "empty.png"], ["-Artist", "-"]]) {
+    const result = await invoke(fs, args, new Uint8Array());
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stderr, "Error: File is empty - " + args[1] + "\n");
+    assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+    assert.equal((await readFuseFile(fs, "/empty.png")).length, 0);
+  }
+});
+
+test("empty stdin EXV creation admits the complete binary output before publication", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  let writes = 0;
+  const context = {
+    command: "exiftool", args: ["-Artist=Alice", "-"], fs, cwd: "/", env: {}, signal,
+    stdin: (async function* () {})(),
+    stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
+  };
+  await assert.rejects(async () => createExiftoolCommand({ limits: { maxOutputBytes: 62 } }).execute(context), /output budget/);
+  assert.equal(writes, 0);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 0);
+  const result = await invoke(fs, context.args, new Uint8Array(), { limits: { maxInputBytes: 0, maxOutputBytes: 63 } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.length, 63);
+  assert.equal(result.stderr, "");
+});
+
 test("typed stdin writes publish to a VFS file and report creation on stderr", async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   const args = createExiftoolArguments({ files: ["-"], destination: "edited.png", assignments: [{ name: "Title", operation: "set", value: "new" }] }, { signal }).args;

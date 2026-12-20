@@ -22,7 +22,7 @@ import { parseArguments, parseTemplate, type EchoMessage, type Invocation } from
 import { inspectPng, editPng, type MetadataTag } from "./png.js";
 import { inspectXmpFile, editXmp, xmpWriteTags } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
-import { inspectJpeg, editJpeg, jpegWriteTags } from "./jpeg.js";
+import { inspectJpeg, editJpeg, createExv, jpegWriteTags } from "./jpeg.js";
 import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
@@ -415,11 +415,12 @@ Limits:
           try {
             if (invocation.destination !== undefined && invocation.destination !== "-") publication.nextFile(file, resources);
             const { path, original, bytes } = await acquire(file);
-            if (!bytes.length) throw new Error("File is empty");
+            const exv = !bytes.length && file === "-" && (invocation.assignments.length > 0 || invocation.sources.length > 0);
+            if (!bytes.length && !exv) throw new Error("File is empty");
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
             if (writing && ["DOCX", "PPTX", "XLSX"].includes(extension)) throw new Error("Writing of " + extension + " files is not yet supported");
             const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
-            const jpeg = bytes[0] === 255 && bytes[1] === 216;
+            const jpeg = exv || bytes[0] === 255 && bytes[1] === 216;
             const png = bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
             const tiff = bytes.length >= 4 && ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42));
             const xmp = extension === "XMP";
@@ -478,7 +479,7 @@ Limits:
                 }
                 assignments.push(...invocation.assignments.slice(position));
               }
-              const edited = !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
+              const edited = exv ? createExv(assignments, resources) : !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
               resources.admit("retained", edited.length * 3);
               resources.admit("work", bytes.length);
               if (original && invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) { unchanged++; continue; }

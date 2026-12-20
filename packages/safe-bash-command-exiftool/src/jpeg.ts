@@ -238,3 +238,21 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
   result.set(input.subarray(start), cursor);
   return result;
 }
+
+export function createExv(assignments: readonly TagAssignment[], resources: Resources): Uint8Array {
+  // EXV uses JPEG metadata segments after its seven-byte Exiv2 signature.
+  // New EXIF uses big endian and the default YCbCrPositioning (Centered).
+  resources.admit("retained", 40);
+  const jpeg = editJpeg(new Uint8Array([
+    255,216,255,225,0,34,69,120,105,102,0,0,
+    77,77,0,42,0,0,0,8,0,1,
+    2,19,0,3,0,0,0,1,0,1,0,0,0,0,0,0,255,217,
+  ]), assignments, resources);
+  resources.admit("output", 5);
+  resources.admit("retained", jpeg.length + 5);
+  resources.admit("work", jpeg.length + 5);
+  const result = new Uint8Array(jpeg.length + 5);
+  result.set([255,1,69,120,105,118,50]);
+  result.set(jpeg.subarray(2), 7);
+  return result;
+}

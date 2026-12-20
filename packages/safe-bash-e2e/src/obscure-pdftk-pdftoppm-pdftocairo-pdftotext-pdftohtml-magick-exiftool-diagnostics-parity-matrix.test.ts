@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { exiftoolCommands } from "@poe-platform/safe-bash/commands/exiftool";
+import { imagemagickCommands } from "@poe-platform/safe-bash/commands/imagemagick";
 import { withE2EHarness } from "./harness.js";
 
 describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & exiftool diagnostics parity matrix", () => {
@@ -277,32 +279,64 @@ describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & ex
         1,
         "Error: Repeated stdin operands are not supported\n"
       );
-      await h.expectFail(
-        "exiftool -Artist=Alice -",
-        1,
-        "Error: Writing stdin metadata is not yet supported\n"
-      );
+      const before = await h.snapshotTree();
+      const result = await h.exec("exiftool -Artist=Alice - | od -An -v -tx1");
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout.split(/\s+/).join(""),
+        "ff014578697632ffe100344578696600004d4d002a000000080002013b0002000000060000002602130003000000010001000000000000416c69636500ffd9");
+      assert.deepEqual(await h.snapshotTree(), before);
     });
   });
 
-  it("16. exiftool -o without tag assignments, -o with multiple files, and -tagsFromFile with assignments", async () => {
-    await withE2EHarness(async (h) => {
-      await h.exec("magick -size 8x8 xc:blue /workspace/a.png && cp /workspace/a.png /workspace/b.png");
-      await h.expectFail(
-        "exiftool -o /workspace/copy.png /workspace/a.png",
-        1,
-        "Error: -o requires a single file with tag assignments in this profile\n"
-      );
-      await h.expectFail(
-        "exiftool -Artist=Alice -o /workspace/copy.png /workspace/a.png /workspace/b.png",
-        1,
-        "Error: -o requires a single file with tag assignments in this profile\n"
-      );
-      await h.expectFail(
-        "exiftool -tagsFromFile /workspace/a.png -Artist=Bob /workspace/b.png",
-        1,
-        "Error: Combining tagsFromFile with assignments is not yet supported\n"
-      );
+  it("16. exiftool -o copies, multi-file collisions, and -tagsFromFile assignments", async (t) => {
+    const options = {
+      includeExtendedCommands: false,
+      plugins: [imagemagickCommands({ replace: true }), exiftoolCommands({ replace: true })],
+    };
+
+    await t.test("copies without assignments preserve source bytes", async () => {
+      await withE2EHarness(options, async (h) => {
+        await h.expectOk("magick -size 6x6 xc:red /workspace/a.png");
+        const original = await h.readBytes("/workspace/a.png");
+        await h.expectOk(
+          "exiftool -o /workspace/copy.png /workspace/a.png",
+          "    1 image files copied\n"
+        );
+        assert.deepEqual(await h.readBytes("/workspace/copy.png"), original);
+        assert.deepEqual(await h.readBytes("/workspace/a.png"), original);
+      });
+    });
+
+    await t.test("a fresh multi-file destination retains the first write on collision", async () => {
+      await withE2EHarness(options, async (h) => {
+        await h.expectOk("magick -size 6x6 xc:red /workspace/a.png && cp /workspace/a.png /workspace/b.png");
+        const original = await h.readBytes("/workspace/a.png");
+        assert.equal(await h.exists("/workspace/multi.png"), false);
+        const result = await h.expectFail(
+          "exiftool -Artist=Alice -o /workspace/multi.png /workspace/a.png /workspace/b.png",
+          1
+        );
+        assert.equal(result.stdout, "    1 image files created\n");
+        assert.equal(result.stderr, "Error: EEXIST: file already exists, publish - /workspace/b.png\n");
+        await h.expectOk("exiftool -s3 -Artist /workspace/multi.png", "Alice\n");
+        assert.deepEqual(await h.readBytes("/workspace/a.png"), original);
+        assert.deepEqual(await h.readBytes("/workspace/b.png"), original);
+      });
+    });
+
+    await t.test("tagsFromFile accepts an explicit assignment separately from -o", async () => {
+      await withE2EHarness(options, async (h) => {
+        await h.expectOk("magick -size 6x6 xc:red /workspace/a.png && magick -size 6x6 xc:blue /workspace/b.png");
+        await h.expectOk("exiftool -overwrite_original -Artist=Alice /workspace/a.png", "    1 image files updated\n");
+        const original = await h.readBytes("/workspace/a.png");
+        await h.expectOk(
+          "exiftool -tagsFromFile /workspace/a.png -Artist=Bob /workspace/b.png",
+          "    1 image files updated\n"
+        );
+        await h.expectOk("exiftool -s3 -Artist /workspace/b.png", "Bob\n");
+        assert.deepEqual(await h.readBytes("/workspace/a.png"), original);
+      });
     });
   });
 

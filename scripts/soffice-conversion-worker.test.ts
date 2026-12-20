@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { PdfDocument, encodePng, extractDocumentImages, type PdfContentNode } from "@poe-code/pdf-ast";
+import { PdfDocument, encodePng, extractDocumentImages } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries } from "safe-bash-command-soffice";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 
@@ -164,7 +164,6 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   else if (docxInput) mode = mode.replace("docx-text-", "xlsx-");
   const textKind = mode.split("-")[0]!, csvInput = ["csv", "txt", "md"].includes(textKind);
   if (csvInput) mode = "xlsx-" + mode.slice(textKind.length + 1);
-  const calcPdf = mode.startsWith("xlsx-pdf-") && !csvInput;
   // Keep layout fixtures small: a single enormous table row cannot fit on a
   // PDF page. Padding still forces archived/RTF input through remote storage.
   const payload = "a".repeat(mode === "copy" ? inputBytes : mode.includes("pdf") ? 32 : 32768);
@@ -225,17 +224,7 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
         expect(images[0]!.bitmap.data.length).toBe(pixels!.length);
         expect(images[0]!.bitmap.data.every((byte, index) => byte === pixels![index])).toBe(true);
       }
-      const fragments: string[] = [];
-      const inspect = (nodes: PdfContentNode[]) => {
-        for (const node of nodes) {
-          if (node.kind === "graphics-group") inspect(node.ops);
-          else if (node.kind === "text-object") for (const command of node.commands) {
-            if (command.kind === "show-text" && command.token.kind === "string") fragments.push(new TextDecoder().decode(command.token.bytes));
-          }
-        }
-      };
-      if (calcPdf) expect(document.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("")).toBe(payload);
-      else { inspect(document.getPage(0).getContentAst()); expect(fragments.join("")).toBe(payload); }
+      expect(document.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("")).toBe(payload);
     } else {
     const entries = readZipArchiveEntries(archive);
     const rewrite = mode.startsWith("xlsx-rewrite-");
@@ -250,7 +239,12 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   }
   else {
     const xlsxHtml = mode.startsWith("xlsx-html-");
-    const expected = (docxInput && !docxRich || !docxInput && mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? "\uFEFF" + payload + "\n" : pptxInput && mode.startsWith("odt-txt-") ? payload + "\n\n" : xlsxHtml ? '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n' + (csvInput ? '<table>\n' : '<h1>Overview</h1>\n<ul>\n<li><a href="#sheet-1">Sheet1</a></li>\n</ul>\n<h1 id="sheet-1">Sheet 1: <em>Sheet1</em></h1>\n<table cellspacing="0">\n<colgroup>\n<col span="1" style="width:61px">\n</colgroup>\n') + '  <tr><td>' + payload + '</td></tr>\n</table>\n</body></html>\n' : mode === "copy" ? payload : (mode.startsWith("xlsx-") || mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? payload + "\n" : '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n<' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>' + payload + '</' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>\n</body></html>\n';
+    const paragraph = mode.startsWith("rtf-")
+      ? '<p style="margin-top:0pt;margin-bottom:0pt;line-height:100%;page-break-inside:auto;page-break-after:auto;widows:1;orphans:1"><span style="color:#000000;font-size:12pt;font-family:&quot;Helvetica&quot;">' + payload + '</span></p>'
+      : docxRich && !pptxInput
+        ? '<h1 style="margin-bottom:0pt;line-height:100%"><span style="font-weight:normal">' + payload + '</span></h1>'
+        : '<' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>' + payload + '</' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>';
+    const expected = (docxInput && !docxRich || !docxInput && mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? "\uFEFF" + payload + "\n" : pptxInput && mode.startsWith("odt-txt-") ? payload + "\n\n" : xlsxHtml ? '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n' + (csvInput ? '<table>\n' : '<h1>Overview</h1>\n<ul>\n<li><a href="#sheet-1">Sheet1</a></li>\n</ul>\n<h1 id="sheet-1">Sheet 1: <em>Sheet1</em></h1>\n<table cellspacing="0">\n<colgroup>\n<col span="1" style="width:61px">\n</colgroup>\n') + '  <tr><td>' + payload + '</td></tr>\n</table>\n</body></html>\n' : mode === "copy" ? payload : (mode.startsWith("xlsx-") || mode.startsWith("odt-") && !mode.startsWith("odt-html-")) ? payload + "\n" : '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>input</title></head><body>\n' + paragraph + '\n</body></html>\n';
     const bytes = new TextEncoder().encode(expected); let hash = 2166136261;
     for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
     expect(result.result?.exitCode).toBe(0); expect(result.length).toBe(bytes.length); expect(result.hash).toBe(hash);

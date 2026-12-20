@@ -14,7 +14,7 @@ import reference from "./fixtures/docx-story-nonbreaking-hyphen/reference.json" 
 // Recorded LibreOffice WASM @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. FontTools measured the painted
 // glyph IDs: all literal/element cases use these ASCII outlines and advances.
-// Only ASCII controls assert origins; hard-hyphen portion placement is separate.
+// Both ordinary and hard-hyphen positions come from the recorded PDFs.
 const source = await readFile(new URL("./fixtures/docx-story-nonbreaking-hyphen/header.docx", import.meta.url));
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -50,7 +50,7 @@ async function convert(input: Uint8Array, route: "sync" | "async" | "file" | "co
     return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally {await fs.destroy();}
 }
-function check(pdf: PdfDocument, sample: Sample, ascii = false) {
+function check(pdf: PdfDocument, sample: Sample, positions?: "ascii" | "nonbreaking") {
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
   const hyphen = glyphs.find(g => g.unicode === "-" || g.unicode === "‑")!;
@@ -62,31 +62,43 @@ function check(pdf: PdfDocument, sample: Sample, ascii = false) {
   assert.ok([...fonts.values()].some(font => {
     try {assert.deepEqual(font.embeddedTrueType?.getGlyphOutline(45), sample.outline); return true;} catch {return false;}
   }));
-  if (ascii) {
-    assert.equal(glyphs.length, sample.glyphs.length);
+  if (positions) {
+    const recorded = positions === "ascii" ? sample.glyphs : sample.nonbreakingGlyphs;
+    assert.equal(glyphs.length, recorded.length);
     for (const glyph of glyphs) {
-      const expected = sample.glyphs.find(g => g[0] === glyph.unicode && Math.abs((g[3] as number[])[0]! - glyph.matrix[4]) < 0.0001 && Math.abs(792 - (g[3] as number[])[1]! - glyph.baselineY) < 0.0001);
+      const expected = recorded.find(g => g[0] === glyph.unicode && Math.abs((g[3] as number[])[0]! - glyph.matrix[4]) < 0.0001 && Math.abs(792 - (g[3] as number[])[1]! - glyph.baselineY) < 0.0001);
       assert.ok(expected, `${glyph.unicode} at ${glyph.matrix[4]}, ${glyph.baselineY}`);
       assert.equal(glyph.fontName.split("+").at(-1), expected[1]);
+      assert.equal(glyph.fontSize, expected[2]);
     }
   }
 }
 for (const route of ["sync", "async"] as const) for (const sample of reference) for (const kind of ["literal", "element", "ascii"])
 it(`paints ${sample.story} ${sample.family} ${kind} (${route})`, async () => {
-  check(await convert(fixture(sample, kind), route), sample, kind === "ascii");
+  check(await convert(fixture(sample, kind), route), sample, kind === "ascii" ? "ascii" : "nonbreaking");
 });
 for (const route of ["file", "command"] as const) for (const story of ["header", "footer"])
 it(`paints ${story} hyphens through ${route}`, async () => {
   const sample = reference.find(r => r.story === story)!;
-  check(await convert(fixture(sample), route), sample);
+  check(await convert(fixture(sample), route), sample, "nonbreaking");
 });
-for (const route of ["sync", "async"] as const) for (const sample of reference) for (const kind of ["literal", "element"])
-it(`keeps narrow ${sample.story} ${sample.family} ${kind} together across runs (${route})`, async () => {
-  const input = fixture(sample, kind, 80, true), pdf = await convert(input, route);
-  check(pdf, sample);
+for (const route of ["sync", "async"] as const) for (const sample of reference) for (const kind of ["literal", "element"]) for (const width of [80, 432])
+it(`keeps ${width}pt ${sample.story} ${sample.family} ${kind} together across runs (${route})`, async () => {
+  const input = fixture(sample, kind, width, true), pdf = await convert(input, route);
+  check(pdf, sample, width === 432 ? "nonbreaking" : undefined);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const hyphen = glyphs.find(g => g.unicode === "-")!;
-  assert.equal(glyphs.filter(g => g.baselineY === hyphen.baselineY).map(g => g.unicode).join(""), "Alpha-Beta");
+  const line = glyphs.filter(g => g.baselineY === hyphen.baselineY);
+  assert.equal(line.map(g => g.unicode).join(""), width === 80 ? "Alpha-Beta" : "Keep Alpha-Beta");
+  if (width === 80) {
+    // Independent 12pt hmtx widths of Alpha: Arial 30.685546875,
+    // Times 29.33203125; Courier's standard advance is 36pt. The new
+    // line rounds Alpha alone, without carrying the previous Keep portion.
+    const prefix = sample.family === "Arial" ? 30.7 : sample.family === "Times New Roman" ? 29.35 : 36;
+    const dash = sample.family === "Courier New" ? 7.2 : 4;
+    assert.ok(Math.abs(hyphen.matrix[4] - line[0]!.matrix[4] - prefix) < 0.0001);
+    assert.ok(Math.abs(line[6]!.matrix[4] - hyphen.matrix[4] - dash) < 0.0001);
+  }
   const entries = readZipArchiveEntries(input);
   const stories = parseDocxStories(parseXml(decode(entries.get("word/document.xml"))), entries, 612, 792);
   const retained = stories[0]![sample.story as "header" | "footer"].filter(p => "text" in p).map(p => p.text).join("");

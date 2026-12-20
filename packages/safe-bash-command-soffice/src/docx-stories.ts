@@ -706,6 +706,20 @@ export class DocxStoryLines<Image = never> {
     this.changeBorder();
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
+    if (this.twipAlignment) this.runs = this.runs.flatMap(run => {
+      if (!("text" in run) || !run.text.includes("\u2011")) return [run];
+      // Split only after wrapping: a hard hyphen is its own Writer portion,
+      // but never a line-break opportunity. The normal twip pass below then
+      // advances the prefix, painted hyphen and suffix independently.
+      let x = run.x;
+      const {breakSpace, ...style} = run;
+      const portions = run.text.split("\u2011").flatMap((text, index) => index ? ["-", text] : [text]).filter(Boolean);
+      return portions.map((text, index) => {
+        const portion = {...style, text, x, ...(index === portions.length - 1 && breakSpace !== undefined ? {breakSpace} : {})};
+        x += this.measureText(text, run);
+        return portion;
+      });
+    });
     if (justify && this.alignment === "both" && !this.hasTab) {
       // Boundary blanks do not belong to the stretched line, including blanks
       // left in an earlier run when the next styled word is moved to a new line.

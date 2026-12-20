@@ -12,6 +12,7 @@ static heif_image_handle* handle;
 static heif_encoder* encoder;
 static std::vector<unsigned char> output;
 static int stride;
+static heif_channel pixel_channel = heif_channel_interleaved;
 static char error_message[256];
 
 static int check(heif_error error) {
@@ -42,6 +43,7 @@ void codec_close() {
 
 int codec_decode(const void* bytes, int length) {
   open_context();
+  pixel_channel = heif_channel_interleaved;
   if (!check(heif_context_read_from_memory_without_copy(context, bytes, length, nullptr)) ||
       !check(heif_context_get_primary_image_handle(context, &handle))) return 0;
   auto* options = heif_decoding_options_alloc();
@@ -65,7 +67,7 @@ int codec_decode(const void* bytes, int length) {
   }
   return 1;
 }
-int codec_depth() { return heif_image_get_bits_per_pixel_range(image, heif_channel_interleaved); }
+int codec_depth() { return heif_image_get_bits_per_pixel_range(image, pixel_channel); }
 int codec_oriented() {
   const auto id = heif_image_handle_get_item_id(handle);
   return heif_item_get_properties_of_type(context, id, heif_item_property_type_transform_rotation, nullptr, 0) ||
@@ -73,14 +75,15 @@ int codec_oriented() {
 }
 int codec_width() { return heif_image_get_primary_width(image); }
 int codec_height() { return heif_image_get_primary_height(image); }
-unsigned char* codec_pixels() { return heif_image_get_plane(image, heif_channel_interleaved, &stride); }
+unsigned char* codec_pixels() { return heif_image_get_plane(image, pixel_channel, &stride); }
 int codec_stride() { return stride; }
-int codec_create(int width, int height, int depth) {
+int codec_create(int width, int height, int depth, int monochrome) {
   open_context();
   depth = depth <= 8 ? 8 : depth <= 10 ? 10 : 12;
-  return check(heif_image_create(width, height, heif_colorspace_RGB,
-      depth > 8 ? heif_chroma_interleaved_RRGGBBAA_LE : heif_chroma_interleaved_RGBA, &image)) &&
-    check(heif_image_add_plane_safe(image, heif_channel_interleaved, width, height, depth,
+  pixel_channel = monochrome ? heif_channel_Y : heif_channel_interleaved;
+  return check(heif_image_create(width, height, monochrome ? heif_colorspace_monochrome : heif_colorspace_RGB,
+      monochrome ? heif_chroma_monochrome : depth > 8 ? heif_chroma_interleaved_RRGGBBAA_LE : heif_chroma_interleaved_RGBA, &image)) &&
+    check(heif_image_add_plane_safe(image, pixel_channel, width, height, depth,
       heif_context_get_security_limits(context)));
 }
 int codec_profile(const void* bytes, int length) {
@@ -121,12 +124,12 @@ int codec_encode(int av1, int quality, int lossless, int alpha, int orientation,
     if (!check(heif_encoder_set_parameter_integer(encoder, "speed", speed)) ||
         !check(heif_encoder_set_parameter_integer(encoder, "threads", 1))) return 0;
   }
-  if (chroma || (av1 && lossless)) {
+  if (pixel_channel != heif_channel_Y && (chroma || (av1 && lossless))) {
     const char* sampling = chroma == 420 && !(av1 && lossless) ? "420" : "444";
     if (!check(heif_encoder_set_parameter_string(encoder, "chroma", sampling))) return 0;
   }
   heif_color_profile_nclx* nclx = nullptr;
-  if (av1 && lossless) {
+  if (av1 && lossless && pixel_channel != heif_channel_Y) {
     auto error = heif_image_get_nclx_color_profile(image, &nclx);
     if (error.code == heif_error_Color_profile_does_not_exist) {
       nclx = heif_nclx_color_profile_alloc();

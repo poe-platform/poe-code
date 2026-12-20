@@ -364,7 +364,10 @@ export async function* encodeHeifFromStorage(
   signal.throwIfAborted();
   const codec = createHeifCodec(image.width, image.height);
   try {
-    checkHeifResult(codec, codec._codec_create(image.width, image.height, image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)));
+    const monochrome = image.channels === 1 && !image.hasAlpha &&
+      (options.compression ?? (options.format === "avif" ? "av1" : "hevc")) === "av1";
+    const step = monochrome ? 4 : 1;
+    checkHeifResult(codec, codec._codec_create(image.width, image.height, image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8), Number(monochrome)));
     const pixels = codec._codec_pixels(), stride = codec._codec_stride();
     const depth = codec._codec_depth(), source16 = depth > 8 ? image.storedData16 : undefined;
     const sampleBytes = depth > 8 ? 2 : 1, sourceBytes = source16 ? 2 : 1, chunkSamples = windowSize / sampleBytes;
@@ -374,12 +377,14 @@ export async function* encodeHeifFromStorage(
         const count = Math.min(chunkSamples, image.width * 4 - offset),
           bytes = await storage.read((source16?.position ?? image.position) + (row * image.width * 4 + offset) * sourceBytes, count * sourceBytes, { signal });
         if (bytes.length !== count * sourceBytes) throw new Error("Truncated HEIF pixel storage");
-        const target = pixels + row * stride + offset * sampleBytes;
+        const target = pixels + row * stride + offset / step * sampleBytes;
         if (depth > 8) {
           const source = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-            samples = new DataView(codec.HEAPU8.buffer, target, count * 2);
-          for (let sample = 0; sample < count; sample++)
-            samples.setUint16(sample * 2, (source16 ? source.getUint16(sample * 2, true) : bytes[sample]! * 257) >>> (16 - depth), true);
+            samples = new DataView(codec.HEAPU8.buffer, target, count / step * 2);
+          for (let sample = 0; sample < count; sample += step)
+            samples.setUint16(sample / step * 2, (source16 ? source.getUint16(sample * 2, true) : bytes[sample]! * 257) >>> (16 - depth), true);
+        } else if (monochrome) {
+          for (let sample = 0; sample < count; sample += 4) codec.HEAPU8[target + sample / 4] = bytes[sample]!;
         } else codec.HEAPU8.set(bytes, target);
       }
       await defaultRuntime.yieldTurn(signal);

@@ -282,16 +282,22 @@ export function encodeHeifImage(img: RgbaImage, options?: {
 }): Uint8Array {
   const codec = createHeifCodec(img.width, img.height);
   try {
-    checkHeifResult(codec, codec._codec_create(img.width, img.height, img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)));
+    const monochrome = img.channels === 1 && !img.hasAlpha &&
+      (options?.compression ?? (options?.format === "avif" ? "av1" : "hevc")) === "av1";
+    const channels = monochrome ? 1 : 4, step = monochrome ? 4 : 1;
+    checkHeifResult(codec, codec._codec_create(img.width, img.height, img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8), Number(monochrome)));
     const pixels = codec._codec_pixels(), stride = codec._codec_stride();
     const depth = codec._codec_depth();
     for (let row = 0; row < img.height; row++) {
       if (depth > 8) {
-        const samples = new DataView(codec.HEAPU8.buffer, pixels + row * stride, img.width * 8);
-        for (let sample = 0; sample < img.width * 4; sample++) {
-          const source = row * img.width * 4 + sample;
+        const samples = new DataView(codec.HEAPU8.buffer, pixels + row * stride, img.width * channels * 2);
+        for (let sample = 0; sample < img.width * channels; sample++) {
+          const source = row * img.width * 4 + sample * step;
           samples.setUint16(sample * 2, (img.data16?.[source] ?? img.data[source]! * 257) >>> (16 - depth), true);
         }
+      } else if (monochrome) {
+        for (let x = 0; x < img.width; x++)
+          codec.HEAPU8[pixels + row * stride + x] = img.data[(row * img.width + x) * 4]!;
       } else codec.HEAPU8.set(img.data.subarray(row * img.width * 4, (row + 1) * img.width * 4), pixels + row * stride);
     }
     finishHeifEncoding(codec, img, options ?? {});

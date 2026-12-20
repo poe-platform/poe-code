@@ -25,17 +25,17 @@ for (const mode of ["sync", "async", "command"] as const) {
   };
 
   for (const [properties, firstProperties, expected, pages] of [
-    ["", "", [720, 702.35, 689.7, 672.05], 1],
-    ['<w:spacing/>', "", [720, 702.35, 689.7, 672.05], 1],
-    ['<w:spacing w:before="0" w:after="0"/>', "", [720, 702.35, 689.7, 677.05], 1],
-    ['<w:spacing w:before="720"/>', "", [720, 671.35, 658.7, 641.05], 1],
-    ['<w:spacing w:after="720"/>', "", [720, 702.35, 689.7, 641.05], 1],
-    ['<w:spacing w:before="720" w:after="720"/>', "", [720, 671.35, 658.7, 610.05], 1],
-    ['<w:spacing w:before="720"/>', '<w:spacing w:after="480"/>', [720, 671.35, 658.7, 641.05], 1],
-    ['<w:spacing w:before="480"/>', '<w:spacing w:after="720"/>', [720, 671.35, 658.7, 641.05], 1],
-    ['<w:spacing w:before="101" w:after="1"/>', "", [720, 702.3, 689.65, 676.95], 1],
-    ['<w:pageBreakBefore/>', "", [720, 720, 707.35, 689.7], 2],
-    ['<w:pageBreakBefore/><w:spacing w:before="720"/>', "", [720, 684, 671.35, 653.7], 2]
+    ["", "", [709.3, 695.85, 682.4, 668.95], 1],
+    ['<w:spacing/>', "", [709.3, 695.85, 682.4, 668.95], 1],
+    ['<w:spacing w:before="0" w:after="0"/>', "", [709.3, 695.85, 682.4, 668.95], 1],
+    ['<w:spacing w:before="720"/>', "", [709.3, 659.85, 646.4, 632.95], 1],
+    ['<w:spacing w:after="720"/>', "", [709.3, 695.85, 682.4, 632.95], 1],
+    ['<w:spacing w:before="720" w:after="720"/>', "", [709.3, 659.85, 646.4, 596.95], 1],
+    ['<w:spacing w:before="720"/>', '<w:spacing w:after="480"/>', [709.3, 659.85, 646.4, 632.95], 1],
+    ['<w:spacing w:before="480"/>', '<w:spacing w:after="720"/>', [709.3, 659.85, 646.4, 632.95], 1],
+    ['<w:spacing w:before="101" w:after="1"/>', "", [709.3, 690.8, 677.35, 663.85], 1],
+    ['<w:pageBreakBefore/>', "", [709.3, 709.3, 695.85, 682.4], 2],
+    ['<w:pageBreakBefore/><w:spacing w:before="720"/>', "", [709.3, 673.3, 659.85, 646.4], 2]
   ] as const) if (mode !== "command" || properties === '<w:spacing w:before="720" w:after="720"/>') it(`preserves DOCX paragraph spacing and line positions (${mode}, ${properties}, previous=${firstProperties})`, async () => {
     const input = document(paragraph("Anchor before", firstProperties) + paragraph('Target paragraph</w:t><w:br/><w:t>Continuation line', properties) + paragraph("Anchor after"));
     const result = await convert(input);
@@ -55,17 +55,17 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(lines.map(line => line.text), ["Anchor before", "Target paragraph", "Continuation line", "Anchor after"]);
     for (const [index, line] of lines.entries()) {
       assert.ok(Math.abs(line.baselineY - expected[index]!) < 0.001, `${line.text}: ${line.baselineY} != ${expected[index]}`);
-      assert.equal(line.x, 54.1);
+      assert.equal(line.x, 72.1);
     }
   });
 
   if (mode !== "command") for (const properties of ['<w:spacing w:before="720"/>', '<w:spacing w:after="720"/>']) it(`paginates paragraph spacing without changing internal lines (${mode}, ${properties})`, async () => {
-    const result = await convert(document(paragraph("Filler").repeat(36) + paragraph('Target</w:t><w:br/><w:t>Continuation', properties) + paragraph("Last")));
+    const result = await convert(document(paragraph("Filler").repeat(50) + paragraph('Target</w:t><w:br/><w:t>Continuation', properties) + paragraph("Last")));
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.pageCount, 2);
     const text = Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join("");
-    assert.equal(text, "Filler".repeat(36) + "TargetContinuationLast");
+    assert.equal(text, "Filler".repeat(50) + "TargetContinuationLast");
   });
 
   for (const value of ["-1", "NaN", "Infinity", "1.5", "9007199254740992", ""]) it(`rejects invalid paragraph spacing atomically (${mode}, ${value})`, async () => {

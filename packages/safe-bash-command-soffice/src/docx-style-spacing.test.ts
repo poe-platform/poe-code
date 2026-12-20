@@ -40,19 +40,19 @@ for (const mode of ["sync", "async", "command"] as const) {
   };
   // Exact/minimum line boxes include their established baseline offset.
   if (mode !== "command") for (const [name, styles, properties, expected] of [
-    ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [684, 658.7, 597.4]],
-    ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [684, 671.35, 622.7]],
-    ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [720, 707.35, 670.7]],
-    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [684, 665.05, 610.1]],
-    ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [720, 707.35, 694.7]],
-    ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [720, 694.7, 645.4]],
-    ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [716.6, 698.6, 675.6]],
-    ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [702.65, 672.65, 637.65]],
-    ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [692.65, 652.65, 607.65]],
-    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 707.35, 689.7]],
-    ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [702.65, 672.65, 637.65]],
-    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 707.35, 689.7]],
-    ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 707.35, 689.7]]
+    ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [673.3, 646.4, 583.5]],
+    ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [673.3, 659.85, 610.4]],
+    ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [709.3, 695.85, 658.4]],
+    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [673.3, 653.15, 597]],
+    ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [709.3, 695.85, 682.4]],
+    ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [709.3, 682.4, 631.5]],
+    ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [705.6, 687.6, 669.6]],
+    ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [692.75, 662.75, 632.75]],
+    ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [682.75, 642.75, 602.75]],
+    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [709.3, 695.85, 682.4]],
+    ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [692.75, 662.75, 632.75]],
+    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [709.3, 695.85, 682.4]],
+    ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [709.3, 695.85, 682.4]]
   ] as const) it(`resolves DOCX ${name} geometrically (${mode})`, async () => {
     const result = await convert(document(paragraph("A</w:t><w:br/><w:t>B", properties) + paragraph("C", properties), styles));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -61,7 +61,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
     glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002, `baseline ${index}: ${g.baselineY}, expected ${expected[index]}`));
-    assert.ok(glyphs.every(g => g.matrix[4] === 54.1));
+    assert.ok(glyphs.every(g => g.matrix[4] === 72.1));
   });
 
   it(`applies the supplied default-style spacing (${mode})`, async () => {
@@ -75,7 +75,7 @@ for (const mode of ["sync", "async", "command"] as const) {
 
   if (mode !== "command") for (const pageBreak of ["", "<w:pageBreakBefore/>"]) it(`preserves spacing pagination (${mode}, ${pageBreak})`, async () => {
     const attributes = 'w:before="720" w:after="240" w:line="480"';
-    const body = (properties: string) => paragraph("Filler", '<w:pStyle w:val="Plain"/>').repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", pageBreak + properties);
+    const body = (properties: string) => paragraph("Filler", '<w:pStyle w:val="Plain"/>').repeat(48) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", pageBreak + properties);
     const inherited = await convert(document(body(""), style("Normal", attributes, "", true) + style("Plain", "")));
     const direct = await convert(document(body(`<w:spacing ${attributes}/>`), ""));
     assert.equal(inherited.exitCode, 0, inherited.stderr); assert.equal(direct.exitCode, 0, direct.stderr);

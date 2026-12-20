@@ -231,7 +231,7 @@ export function docxScript(size: number, alignment: "superscript" | "subscript" 
     script.baselineRise = (Math.round(size * ascent * 10) - Math.round(script.size * ascent * 10)) / 10
       + (originalLeading - reducedLeading) / 20;
   }
-  if (emphasis && (alignment === "subscript" ? emphasis === 4 || emphasis === 6 : emphasis !== 4 && emphasis !== 6)) {
+  if (emphasis && (alignment === "subscript" ? emphasis === 4 || emphasis === 6 || emphasis === 8 : emphasis !== 4 && emphasis !== 6 && emphasis !== 8)) {
     const {font} = metrics(bold, italic, family);
     // CalcEsc uses the PDF1 device's integer emphasis band at both sizes.
     const band = (points: number) => Math.max(1, Math.trunc((Math.round(points * 10 * font.ascent / font.unitsPerEm)
@@ -393,12 +393,13 @@ export function docxShadowOffset(size: number, bold = false, italic = false, fam
 }
 
 /** Writer reserves one quarter of the device font height for emphasis.
- * Kinds 1–4 follow DOCX; 5 encodes explicit none in retained runs, 6 is ODT circle below. */
+ * Kinds 1–4 follow DOCX; 5 encodes explicit none in retained runs; ODT uses
+ * 6 for circle below, 7 for disc above and 8 for disc below. */
 export function docxEmphasisMetrics(kind: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
   const {font} = metrics(bold, italic, family, resolved), scale = Math.round(size * 120) / font.unitsPerEm;
   const a = Math.round(font.ascent * scale), d = Math.round(-font.descent * scale);
   const extra = kind ? Math.max(1, Math.trunc((a + d) / 4)) : 0;
-  const above = kind === 4 || kind === 6 ? 0 : extra, below = kind === 4 || kind === 6 ? extra : 0;
+  const above = kind === 4 || kind === 6 || kind === 8 ? 0 : extra, below = kind === 4 || kind === 6 || kind === 8 ? extra : 0;
   const leading = Math.round(Math.round(font.lineGap * scale) / 6);
   const ascent = (Math.round((a + above) / 6) + leading) / 20;
   const height = (Math.round((a + d + above + below) / 6) + leading) / 20;
@@ -418,13 +419,13 @@ export function docxEmphasisPath(character: string, kind: number, x: number, bas
   const radius = Math.trunc(diameter / 2), border = Math.trunc(diameter * 0.15);
   let offset = dot ? Math.trunc(Math.trunc(height / 4) / 2) : 0;
   if (height - diameter >= 6) offset += 3;
-  if (kind !== 4 && kind !== 6) offset += diameter;
+  if (kind !== 4 && kind !== 6 && kind !== 8) offset += diameter;
   const glyph = shaped ? font.getGlyph(shaped.id) : font.glyphForCodePoint(character.codePointAt(0)!);
   // HarfBuzz synthetic slant transforms the glyph extents before Writer
   // centers emphasis. The same skew already paints the shaped glyph.
   const center = (glyph.bbox.minX + glyph.bbox.maxX + (shaped?.skew ?? 0) * (glyph.bbox.minY + glyph.bbox.maxY)) / 2;
   const left = x + center * size / font.unitsPerEm * horizontalScale - diameter / 20;
-  const top = baseline + (kind === 4 || kind === 6 ? -descent - offset : ascent + offset) / 10;
+  const top = baseline + (kind === 4 || kind === 6 || kind === 8 ? -descent - offset : ascent + offset) / 10;
   const point = (a: number, b: number) => ({x: left + a / 20, y: top - b / 20});
   const path: PdfPathSegment[] = [];
   if (kind === 3) {

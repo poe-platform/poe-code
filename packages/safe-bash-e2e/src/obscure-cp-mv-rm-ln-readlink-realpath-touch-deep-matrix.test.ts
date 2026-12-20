@@ -151,6 +151,7 @@ describe("obscure cp, mv, rm, ln, readlink, realpath, touch, mkdir, rmdir, and l
 
   test("5. cp validates conflicting options (-l -s, --backup -n, multiple -t, -T arity, --preserve=invalid) and relative -s in subdirectories", async () => {
     const h = await SafeBashE2EHarness.create({
+      includeExtendedCommands: false,
       files: {
         "/workspace/src.txt": "content\n",
       },
@@ -158,19 +159,24 @@ describe("obscure cp, mv, rm, ln, readlink, realpath, touch, mkdir, rmdir, and l
     await h.exec("mkdir d1 d2 sub");
 
     const rLs = await h.exec("cp -l -s src.txt dst.txt");
-    assert.equal(rLs.exitCode, 2);
+    assert.equal(rLs.exitCode, 1);
+    assert.equal(rLs.stderr, "cp: cannot make both hard and symbolic links\nTry 'cp --help' for more information.\n");
 
     const rBackupNoClobber = await h.exec("cp --backup -n src.txt dst.txt");
-    assert.equal(rBackupNoClobber.exitCode, 2);
+    assert.equal(rBackupNoClobber.exitCode, 1);
+    assert.equal(rBackupNoClobber.stderr, "cp: options --backup and --no-clobber are mutually exclusive\nTry 'cp --help' for more information.\n");
 
     const rMultiT = await h.exec("cp -t d1 -t d2 src.txt");
-    assert.equal(rMultiT.exitCode, 2);
+    assert.equal(rMultiT.exitCode, 1);
+    assert.equal(rMultiT.stderr, "cp: multiple target directories specified\nTry 'cp --help' for more information.\n");
 
     const rBadT = await h.exec("cp -T src.txt d1 d2");
-    assert.equal(rBadT.exitCode, 2);
+    assert.equal(rBadT.exitCode, 1);
+    assert.equal(rBadT.stderr, "cp: extra operand 'd2'\nTry 'cp --help' for more information.\n");
 
     const rBadPreserve = await h.exec("cp --preserve=bogus src.txt dst.txt");
-    assert.equal(rBadPreserve.exitCode, 2);
+    assert.equal(rBadPreserve.exitCode, 1);
+    assert.equal(rBadPreserve.stderr, "cp: invalid argument 'bogus' for 'preserve'\nTry 'cp --help' for more information.\n");
 
     // Relative -s into a subdirectory fails with exit 1
     const rRelSub = await h.exec("cp -s src.txt sub/link.txt");

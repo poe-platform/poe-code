@@ -2809,12 +2809,12 @@ export function buildProbeResultFromDoc(
             pkt_dts_time: dtsTime,
             best_effort_timestamp: frame.pts / probeTickDuration,
             best_effort_timestamp_time: ptsTime,
-            ...(["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "yuv4mpegpipe"].includes(doc.containerFormat)
+            ...(["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe"].includes(doc.containerFormat)
               ? { duration: frame.duration / probeTickDuration, duration_time: durTime }
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),
             pkt_size: String(frame.size),
-            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "voc", "yuv4mpegpipe", "sln", "flv", "flac"].includes(doc.containerFormat)
+            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "voc", "yuv4mpegpipe", "sln", "flv", "flac", "ircam", "nistsphere"].includes(doc.containerFormat)
               || desc?.codecName === `pcm_${doc.containerFormat}` ? { pkt_pos: String(frame.offset ?? -1) } : {}),
             width: w,
             height: h,

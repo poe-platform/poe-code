@@ -13,7 +13,10 @@ it("keeps NIST packet positions relative to a sliced file and metadata values in
   assert.deepEqual(ast.probe(bytes).format.tags, { speaker_id: "Ada" });
   assert.deepEqual(Array.from(doc.tracks[0]!.decodedAudio!.channelData[0]!),
     [-12345, 0, 32767, 157].map(value => value / 32768));
-  assert.deepEqual(ast.probe(bytes, { showPackets: true }).packets?.map(packet =>
+  const probe = ast.probe(bytes, { showFrames: true, showPackets: true });
+  assert.deepEqual(probe.frames?.map(frame =>
+    [frame.pkt_pos, frame.pts, frame.pkt_size, frame.nb_samples]), [["1024", 0, "16", 4]]);
+  assert.deepEqual(probe.packets?.map(packet =>
     [packet.pos, packet.pts, packet.size, packet.duration]), [["1024", 0, "16", 4]]);
 });
 

@@ -10,16 +10,20 @@ function fixture() {
 
 it("probes IRCAM sample rate, channels, duration and packet offsets without decoding", () => {
   const ast = ircamAst();
-  const bytes = fixture();
+  const bytes = Buffer.concat([Buffer.alloc(19), fixture()]).subarray(19);
   const doc = ast.parse(bytes, { decodeAudio: false });
   assert.equal(doc.tracks[0]!.decodedAudio, undefined);
   assert.equal(doc.tracks[0]!.samples[0]!.offset, 1024);
-  const probe = ast.probe(bytes);
+  const probe = ast.probe(bytes, { showFrames: true, showPackets: true });
   assert.equal(probe.format.format_name, "ircam");
   assert.equal(probe.streams[0]!.codec_name, "pcm_s16le");
   assert.equal(probe.streams[0]!.sample_rate, "8000");
   assert.equal(probe.streams[0]!.channels, 2);
   assert.equal(doc.durationSeconds, 16 / 8000);
+  assert.deepEqual(probe.frames?.map(frame =>
+    [frame.pkt_pos, frame.pts, frame.pkt_size, frame.nb_samples]), [["1024", 0, "64", 16]]);
+  assert.deepEqual(probe.packets?.map(packet =>
+    [packet.pos, packet.pts, packet.size, packet.duration]), [["1024", 0, "64", 16]]);
 });
 
 it("rejects truncated IRCAM headers, invalid audio parameters and unsupported encodings", () => {

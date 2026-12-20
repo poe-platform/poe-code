@@ -11535,6 +11535,7 @@ export class Runtime {
         // ownership and assignment rules as an unshadowed global.
         const globalFrame = command === "declare" && enabled.has("g") && !indexed ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
         let visibleLocal: SavedVariable | undefined;
+        let visibleAssignment: ShellValue | undefined;
         if (globalFrame) {
           visibleLocal = saveVariable(state, name);
           await this.prepareVariable(state, name, visibleLocal);
@@ -11840,7 +11841,10 @@ export class Runtime {
           status = 1;
           if (!declared) { writableVariableAttributes(state).delete(name); continue; }
         } else if (assignedText !== undefined && arrayStore(state)?.get(name)) {
-          await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
+          // Bash applies global attributes here, but scalar-form assignment to a
+          // hidden indexed array writes element zero of the visible local.
+          if (visibleLocal && !arrayStore(state)!.get(name)!.associative) visibleAssignment = assignedValue();
+          else await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
         } else if (assignedText !== undefined) {
           if ((command === "declare" || command === "local") && enabled.has("n")) {
             let value = assignedValue();
@@ -11911,6 +11915,12 @@ export class Runtime {
               if (visibleLocal.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
             }
           }
+        }
+        if (visibleAssignment !== undefined) {
+          await this.arrayAssignment({ kind: "element", name, append, index: { decimal: "0" }, value: {
+            offset: 0, parts: [{ kind: "text", value: shellValueText(visibleAssignment), quoted: true,
+              ...(typeof visibleAssignment === "string" ? {} : { byteValue: visibleAssignment }) }],
+          } }, state, context, undefined, "declaration");
         }
       }
       return status;

@@ -2539,7 +2539,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
           offset = end;
         }
-        else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft + textOriginOffset, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;

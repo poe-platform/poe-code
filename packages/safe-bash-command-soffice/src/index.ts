@@ -548,7 +548,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     if (pageSize) contentWidth = docxStoryLayout(pageSize.width, pageSize.height, stories?.[pageSize.sectionIndex ?? 0], 1, 1, 1, pageSize.margins).contentWidth;
     const list = element.localName === "p" ? listMarker?.(element) : undefined;
     const properties = element.localName === "p" || element.localName === "tbl" ? paragraphProperties(element, list?.definition) : undefined;
-    if (properties?.pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
+    if (properties?.pageBreakBefore && outputFormat !== "txt") blocks.push({kind: "pageBreakBefore"});
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
       if (pdf && ([...pptxElements(element, "oMath")].length || [...pptxElements(element, "oMathPara")].length)) throw new Error("Unsupported DOCX equation in table");
       if (outputFormat === "doc") {
@@ -1156,7 +1156,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (pdf && kind === "columnBreak" && !text && blocks.length > firstBlock && blocks.at(-1)?.kind === "columnBreak") continue;
           // Writer finishes the empty first section paragraph before a hard page break.
           flush(pdf && kind === "pageBreak" && firstInSection && blocks.length === firstBlock);
-          blocks.push({kind});
+          // TXT keeps the text split, not the layout marker. A break-only
+          // paragraph is retained by the empty-paragraph fallback below.
+          if (outputFormat !== "txt" || kind !== "pageBreak") blocks.push({kind});
         }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {

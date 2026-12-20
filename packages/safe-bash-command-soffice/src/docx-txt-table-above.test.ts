@@ -53,14 +53,13 @@ async function convert(input: Uint8Array, sync: boolean) {
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 WASM.
 // Both field encodings produce BOM + 2\n3\nAnswer: 5 End.\nBody page two.\n.
 // Literal 77/5 controls retain their digits; standalone arithmetic keeps cache 77.
-// The synchronous API retains its existing extra line for pageBreakBefore,
-// including in both literal controls. No live oracle or native reference runs here.
+// Layout-only page boundaries add no TXT paragraph. No live reference runs here.
 for (const sync of [false, true]) for (const complex of [false, true])
 for (const mode of ["field", "77", "5"])
 it(`exports the recorded table total and literal TXT controls (${sync}, ${complex}, ${mode})`, async () => {
   const input = document(table(row(cell(run("2"))) + row(cell(run("3"))) +
     row(cell(run("Answer: ") + (mode === "field" ? field(complex) : run(mode)) + run(" End.")))));
-  assert.equal(await convert(input, sync), `\ufeff2\n3\nAnswer: ${mode === "77" ? "77" : "5"} End.\n${sync ? "\n" : ""}Body page two.\n`);
+  assert.equal(await convert(input, sync), `\ufeff2\n3\nAnswer: ${mode === "77" ? "77" : "5"} End.\nBody page two.\n`);
 });
 for (const sync of [false, true]) for (const complex of [false, true])
 it(`uses the owning column/table, replaces split caches once and preserves standalone fields (${sync}, ${complex})`, async () => {
@@ -68,18 +67,18 @@ it(`uses the owning column/table, replaces split caches once and preserves stand
     row(cell(run("Literal 77")), cell(run("Answer: ") + field(complex, "= SUM(ABOVE)", run("7") + run("7")) + run(" End.")))) +
     `<w:p>${run("Between tables")}</w:p>` + table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(field(complex)))),
     run(" Standalone: ") + field(complex, "= 2 + 3") + run(" / ") + field(complex, "= (2 + 3) * 4") + run(" / ") + field(complex), true);
-  assert.equal(await convert(input, sync), `\ufeff100\t10\n200\t3\nLiteral 77\tAnswer: 13 End.\nBetween tables\n2\n3\n5\n${sync ? "\n" : ""}Body page two. Standalone: 77 / 77 / 77\n`);
+  assert.equal(await convert(input, sync), `\ufeff100\t10\n200\t3\nLiteral 77\tAnswer: 13 End.\nBetween tables\n2\n3\n5\nBody page two. Standalone: 77 / 77 / 77\n`);
 });
 for (const sync of [false, true]) it(`keeps unsupported formula and input spellings opaque (${sync})`, async () => {
   const instructions = ["= SUM(ABOVE)".padEnd(257), "= SUM(ABOVE)+1", "=SUM(LEFT)", "=SUM(A1:A2)", "=2+3"];
   const body = table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(instructions.map(instruction => field(true, instruction)).join("")))) +
     ["9007199254740992", "1.5", "1e309"].map(value => table(row(cell(run(value))) + row(cell(field(false))))).join("");
-  assert.equal(await convert(document(body), sync), `\ufeff2\n3\n7777777777\n9007199254740992\n77\n1.5\n77\n1e309\n77\n${sync ? "\n" : ""}Body page two.\n`);
+  assert.equal(await convert(document(body), sync), `\ufeff2\n3\n7777777777\n9007199254740992\n77\n1.5\n77\n1e309\n77\nBody page two.\n`);
 });
 for (const sync of [false, true]) it(`replaces a long split cache once without changing literal text (${sync})`, async () => {
   const input = document(table(row(cell(run("2"))) + row(cell(run("3"))) +
     row(cell(run("Literal 77 🚀 & < > ") + field(true, "= SUM(ABOVE)", run("x".repeat(16383) + "🚀") + run("stale")) + run(" End.")))));
-  assert.equal(await convert(input, sync), `\ufeff2\n3\nLiteral 77 🚀 & < > 5 End.\n${sync ? "\n" : ""}Body page two.\n`);
+  assert.equal(await convert(input, sync), `\ufeff2\n3\nLiteral 77 🚀 & < > 5 End.\nBody page two.\n`);
 });
 for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
 it(`keeps calculated TXT publication atomic and releases bounded scratch storage (${mode})`, async t => {
@@ -123,7 +122,7 @@ it(`keeps calculated TXT publication atomic and releases bounded scratch storage
 for (const sync of [false, true]) it(`bounds table range work without replacing unqualified caches (${sync})`, async () => {
   for (const [rows, total] of [[1023, "1023"], [1024, "77"]] as const) {
     const input = document(table(row(cell(run("1"))).repeat(rows) + row(cell(field(true)))));
-    assert.equal(await convert(input, sync), `\ufeff${"1\n".repeat(rows)}${total}\n${sync ? "\n" : ""}Body page two.\n`);
+    assert.equal(await convert(input, sync), `\ufeff${"1\n".repeat(rows)}${total}\nBody page two.\n`);
   }
   for (const rows of [
     row(cell(run("2"), '<w:vMerge w:val="restart"/>')) + row(cell(field(false))),
@@ -133,6 +132,6 @@ for (const sync of [false, true]) it(`bounds table range work without replacing 
     row(...Array.from({length: 64}, () => cell(run("1")))) + row(...Array.from({length: 64}, () => cell(field(false))))
   ]) {
     const output = await convert(document(table(rows)), sync);
-    assert.ok(output.endsWith(`77\n${sync ? "\n" : ""}Body page two.\n`));
+    assert.ok(output.endsWith(`77\nBody page two.\n`));
   }
 });

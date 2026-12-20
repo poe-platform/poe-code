@@ -1,0 +1,222 @@
+{
+  "cases": [
+    {
+      "name": "lt-true-simple",
+      "inputSHA256": "3596da284c5ec56466f3f50afc8e597e777bafd31ff60e3ce7a721140c485df7",
+      "attributes": {
+        "text:condition": "ooow:1 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "lt-true-complex",
+      "inputSHA256": "724ee88c191a1128aa87cd74c447cefa632797dfab1c2b0579e2858f65d95d2d",
+      "attributes": {
+        "text:condition": "ooow:1 < 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 < 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "lt-false-simple",
+      "inputSHA256": "afa6b9217fac2b34085ead962c63da9afaa85d7651c02e664b8287b05400593a",
+      "attributes": {
+        "text:condition": "ooow:2 < 1",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 < 1 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "lt-false-complex",
+      "inputSHA256": "4e400c1fdd3551e968d6d7dfebd449d0a2731779211d7b3ad1d789a3e8173e50",
+      "attributes": {
+        "text:condition": "ooow:2 < 1",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 < 1 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "gt-true-simple",
+      "inputSHA256": "7b21f1611bde7e64dff8f45e26f38a36170349bace68dc728aa70b7b9109a141",
+      "attributes": {
+        "text:condition": "ooow:2 > 1",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 > 1 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "gt-true-complex",
+      "inputSHA256": "69af6731a605b327388754c5efc02ff24abd6438c3365c1e24e98214fcf0298a",
+      "attributes": {
+        "text:condition": "ooow:2 > 1",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 2 > 1 \"Approved branch\" \"Rejected branch\"",
+      "layout": "true"
+    },
+    {
+      "name": "gt-false-simple",
+      "inputSHA256": "8ae132cf702156ced2cfa14db9ec33fb0f0a0abe809808b67082f76e56826dca",
+      "attributes": {
+        "text:condition": "ooow:1 > 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 > 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    },
+    {
+      "name": "gt-false-complex",
+      "inputSHA256": "80f8ae927439ce7b5ed63bb296254b82c2bb75551f6e61d7f9ef62a798de1150",
+      "attributes": {
+        "text:condition": "ooow:1 > 2",
+        "text:string-value-if-true": "Approved branch",
+        "text:string-value-if-false": "Rejected branch"
+      },
+      "cache": "Old result",
+      "instruction": "IF 1 > 2 \"Approved branch\" \"Rejected branch\"",
+      "layout": "false"
+    }
+  ],
+  "layouts": {
+    "true": [
+      {
+        "text": "Decision: Approved branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          150.792,
+          157.464,
+          164.136,
+          168.132,
+          174.804,
+          180.804,
+          187.476,
+          194.148,
+          197.472,
+          204.144,
+          208.14,
+          214.812,
+          221.484,
+          227.484,
+          234.2,
+          237.524,
+          245.516,
+          252.188,
+          258.86
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      }
+    ],
+    "false": [
+      {
+        "text": "Decision: Rejected branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          151.464,
+          158.136,
+          160.8,
+          167.472,
+          173.472,
+          176.796,
+          183.468,
+          190.14,
+          193.464,
+          200.136,
+          204.132,
+          210.804,
+          217.476,
+          223.476,
+          230.2,
+          233.524,
+          241.516,
+          248.188,
+          254.86
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12
+      }
+    ]
+  }
+}

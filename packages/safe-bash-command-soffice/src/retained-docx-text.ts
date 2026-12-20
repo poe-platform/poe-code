@@ -719,8 +719,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (evaluatedConditional === documentField.id) continue;
         evaluatedConditional = documentField.id;
         const {condition, whenTrue, whenFalse} = documentField.conditional;
-        const [left, right] = condition.split("<");
-        span = await literal(Number(left) < Number(right) ? whenTrue : whenFalse);
+        const greater = condition.includes(">");
+        const [left, right] = condition.split(greater ? ">" : "<");
+        span = await literal((greater ? Number(left) > Number(right) : Number(left) < Number(right)) ? whenTrue : whenFalse);
       }
       else if (sequenceValues && documentField?.name === "sequence" && !documentField.formulaFromCache) {
         if (evaluatedSequence === documentField.id) continue;

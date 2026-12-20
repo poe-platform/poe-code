@@ -388,11 +388,10 @@ describe("obscure pdfunite, pdfseparate, pdfdetach, pdfinfo, pdffonts, pdfimages
         "Usage: compare [-metric AE|MAE|MEPP|MSE|RMSE|Fuzz|PSNR|SSIM|PAE|NCC|DPC|PHASH] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n"
       );
 
-      await h.expectFail(
-        "compare /workspace/only_one.png",
-        2,
-        "compare: missing an image filename\n"
-      );
+      const missing = await h.exec("compare /workspace/only_one.png");
+      assert.equal(missing.exitCode, 2);
+      assert.equal(missing.stdout, help.stdout);
+      assert.equal(missing.stderr, "compare: missing required argument\n");
       await h.expectFail(
         "compare /workspace/missing_ref.png /workspace/missing_cand.png /workspace/diff.png",
         2,

@@ -23724,6 +23724,7 @@ async function readStoredCompareInput(token:string,state:MagickState,backend:Com
 }
 
 function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal,backend?:CompareFileSession): Generator<IdentifyStep, ImageMagickCliResult, void> {
+    const usage = "Usage: compare [-metric AE|MAE|MEPP|MSE|RMSE|Fuzz|PSNR|SSIM|PAE|NCC|DPC|PHASH] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n";
     const listRes = tryHandleMagickListOption(argv);
     if (listRes) return listRes;
     let cooperativeWork = 63;
@@ -23785,7 +23786,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         if (t === "--help" || t === "-help" || t === "-h") {
             return {
                 exitCode: 0,
-                stdout: "Usage: compare [-metric AE|MAE|MEPP|MSE|RMSE|Fuzz|PSNR|SSIM|PAE|NCC|DPC|PHASH] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n",
+                stdout: usage,
                 stderr: ""
             };
         }
@@ -24170,8 +24171,8 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     if (operands.length < 2) {
         return {
             exitCode: 2,
-            stdout: "",
-            stderr: "compare: missing an image filename\n"
+            stdout: usage,
+            stderr: "compare: missing required argument\n"
         };
     }
     if (groups.length) return { exitCode: 2, stdout: "", stderr: "compare: unbalanced parenthesis\n" };

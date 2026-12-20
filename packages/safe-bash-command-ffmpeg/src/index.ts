@@ -16012,7 +16012,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         : frame.durationSeconds || diagnostics.frameDuration)
                         * (encoderTimeBases.has(index) ? 1 : diagnostics.frameRateScale),
                     ptsSeconds: rawTimeBase !== undefined
-                      ? Math.round(frame.ptsSeconds / rawTimeBase) * rawTimeBase
+                      ? Math.round(frame.ptsSeconds * (1 / rawTimeBase)) * rawTimeBase
                       : frame.ptsSeconds }));
                   return {
                     ...t,
@@ -16037,6 +16037,26 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   };
                 }, context.signal)
               };
+            }
+
+            // Recording time is exclusive on the encoder clock, after synchronization.
+            const videoRecordingTime = outputDuration ?? (outputTo === undefined ? undefined : outputTo - (outputSs ?? 0));
+            if (videoCodec !== "copy" && videoRecordingTime !== undefined) {
+              workingDoc = { ...workingDoc, tracks: workingDoc.tracks.map((track, index) => {
+                if (track.type !== "video" || !track.decodedVideoFrames?.length) return track;
+                const timeBase = encoderTimeBases.get(index) ?? (track.decodedVideoFrames[0]!.durationSeconds ||
+                  (track.samples[0]?.duration ?? 1) / track.timescale);
+                let presentationOffset = 0;
+                for (const edit of track.editList ?? []) {
+                  if (edit.mediaTime < 0) presentationOffset -= edit.segmentDuration / workingDoc.timescale;
+                  else { presentationOffset += edit.mediaTime / track.timescale; break; }
+                }
+                const decodedVideoFrames = track.decodedVideoFrames.filter(frame =>
+                  Math.round((frame.ptsSeconds - presentationOffset) * (1 / timeBase)) * timeBase < videoRecordingTime);
+                if (decodedVideoFrames.length === track.decodedVideoFrames.length) return track;
+                return { ...track, decodedVideoFrames, duration: Math.round(decodedVideoFrames.reduce((end, frame) =>
+                  Math.max(end, frame.ptsSeconds + frame.durationSeconds), 0) * track.timescale) };
+              }) };
             }
 
             if (maxSubtitleFrames !== undefined) {

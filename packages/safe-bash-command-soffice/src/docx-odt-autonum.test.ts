@@ -99,15 +99,20 @@ for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM
   assert.equal(body, "Cache".repeat(instructions.length));
 });
 
-it("keeps AUTONUM caches on unrelated TXT and RTF routes", async () => {
+it("keeps AUTONUM TXT caches while RTF exports empty editable results", async () => {
   const input = document(field('AUTONUM \\* ROMAN', run("91"), false) + field("AUTONUMLGL", run("92"), true));
   for (const format of ["txt", "rtf"]) {
     const files = new Map([["/source.docx", input]]);
     const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const output = decode(files.get(`/source.${format}`));
-    assert.ok(output.includes("91") && output.includes("92"));
-    assert.ok(!output.includes("SEQ AutoNr"));
+    if (format === "txt") {
+      assert.ok(output.includes("91") && output.includes("92"));
+      assert.ok(!output.includes("SEQ AutoNr"));
+    } else {
+      assert.ok(!output.includes("91") && !output.includes("92"));
+      assert.equal(output.split("SEQ AutoNr").length - 1, 2);
+    }
   }
 });
 

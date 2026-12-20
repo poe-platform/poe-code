@@ -194,14 +194,15 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
-          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" && !run.documentField.formulaFromCache) && field === undefined) {
+          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence") && field === undefined) {
             field = run.documentField.id;
-            // Quote field operands before escaping RTF syntax; keep the original cache.
+            // Quote field operands before escaping RTF syntax.
             let instruction: string;
             if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "sequence") {
-              instruction = sequenceInstruction(run.documentField.sequence, run.documentField.numberFormat);
+              instruction = run.documentField.formulaFromCache && run.documentField.numberFormat === undefined
+                ? `SEQ ${run.documentField.sequence}` : sequenceInstruction(run.documentField.sequence, run.documentField.numberFormat);
             }
             else {
               const {condition, whenTrue, whenFalse} = run.documentField.conditional;
@@ -229,7 +230,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           closing = run.pageField === "PAGE" ? "}}}" : "}";
         }
         const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
-        if (!closing || run?.pageField !== "NUMPAGES") await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
+        // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
+        if (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache))
+          await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
         position += end - offset; offset = end;
       }
     }

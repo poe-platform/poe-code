@@ -191,6 +191,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         throw new Error("DOC paragraph left indent exceeds the Word97 signed 16-bit twip range");
       properties.push(0x5e, 0x84, twips & 255, twips >>> 8 & 255); // sprmPDxaLeft.
     }
+    const firstLine = Math.round((block.indent?.firstLine ?? 0) * 20);
+    if (!Number.isSafeInteger(firstLine) || firstLine < -32768 || firstLine > 32767)
+      throw new Error("DOC paragraph first-line indent exceeds the Word97 signed 16-bit twip range");
+    if (firstLine) properties.push(0x60, 0x84, firstLine & 255, (firstLine >> 8) & 255); // sprmPDxaLeft1.
     const previous = paragraphRuns.at(-1);
     if (!properties.length && previous?.properties.length === 0) previous.end = position;
     else paragraphRuns.push({end: position, properties});

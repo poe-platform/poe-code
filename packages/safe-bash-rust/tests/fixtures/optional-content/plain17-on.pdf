@@ -1,0 +1,67 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/OCProperties <<
+/OCGs [ 4 0 R ]
+/D <<
+/BaseState /OFF
+/ON [ 4 0 R ]
+>>
+>>
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Kids [ 3 0 R ]
+/Count 1
+>>
+endobj
+3 0 obj
+<<
+/Type /Page
+/Parent 2 0 R
+/MediaBox [ 0 0 100 60 ]
+/Resources <<
+/Properties <<
+/Layer 4 0 R
+>>
+>>
+/Contents 5 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /OCG
+/Name (Drawing layer)
+>>
+endobj
+5 0 obj
+<<
+/Length 71
+>>
+stream
+0 0 1 rg 10 10 20 20 re f
+/OC /Layer BDC 1 0 0 rg 50 10 20 20 re f EMC
+
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000139 00000 n 
+0000000198 00000 n 
+0000000334 00000 n 
+0000000388 00000 n 
+trailer
+<<
+/Size 6
+/Root 1 0 R
+>>
+startxref
+509
+%%EOF

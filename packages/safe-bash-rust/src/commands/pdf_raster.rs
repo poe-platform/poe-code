@@ -1161,7 +1161,36 @@ impl PageSource<'_> {
         let mut stack = vec![];
         let mut forms = vec![];
         let mut group_bytes = w.checked_mul(h)?.checked_mul(4)?;
+        let mut layers = std::collections::BTreeMap::new();
+        if let Some(properties) = self.catalog.get(b"OCProperties") {
+            let properties = self.objects.resolve(properties)?;
+            if let Some(config) = properties.get(b"D") {
+                let config = self.objects.resolve(config)?;
+                let base = match config.get(b"BaseState") {
+                    Some(value) => self.objects.resolve(value)?.word()? != b"/OFF",
+                    None => true,
+                };
+                if let Some(groups) = properties.get(b"OCGs") {
+                    let Value::Array(groups) = self.objects.resolve(groups)? else { return None; };
+                    self.objects.tokens.reserve(groups.len().checked_mul(64)?)?;
+                    for group in groups { layers.insert(group.reference()?, base); }
+                }
+                for (key, visible) in [(b"ON".as_slice(), true), (b"OFF", false)] {
+                    if let Some(groups) = config.get(key) {
+                        let Value::Array(groups) = self.objects.resolve(groups)? else { return None; };
+                        for group in groups {
+                            if let Some(state) = layers.get_mut(&group.reference()?) { *state = visible; }
+                        }
+                    }
+                }
+            }
+        }
+        // Marked content nests independently of q/Q and cannot cross a Form boundary.
+        self.objects.tokens.reserve(100)?;
+        let mut marked = Vec::with_capacity(100);
+        let mut marked_floor = 0;
         self.draw_page(&page, !opt.hide_annotations, !opt.hide_text, |event, objects| {
+            let visible = marked.last().copied().unwrap_or(true);
             let (op, args, ctm) = match event {
                 Draw::Pattern(id, stroke) => {
                     if stroke || fill_space > 0 { return None; }
@@ -1171,6 +1200,7 @@ impl PageSource<'_> {
                     return Some(());
                 }
                 Draw::Shading(value, [a, b, c, d, e, f]) => {
+                    if !visible { return Some(()); }
                     let shading = pdf_shading::Shading::read(objects, &value)?;
                     let [xx, yx] = axis(a, b);
                     let [xy, yy] = axis(c, d);
@@ -1241,7 +1271,10 @@ impl PageSource<'_> {
                         prior_clips,
                         mask,
                         bounds.is_some(),
+                        marked.len(),
+                        marked_floor,
                     ));
+                    marked_floor = marked.len();
                     pattern_base = [a, b, c, d, e, f];
                     if isolated.is_some() {
                         bitmap.soft_mask = None;
@@ -1253,8 +1286,9 @@ impl PageSource<'_> {
                 }
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
-                    let (group, prior_clips, mask, clipped);
-                    (pattern_base, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped) = forms.pop()?;
+                    let (group, prior_clips, mask, clipped, marked_start);
+                    (pattern_base, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
+                    marked.truncate(marked_start);
                     if let Some(group) = group {
                         if let Some(mask) = mask {
                             bitmap.end_soft_mask(group, mask, opt.limit, &mut group_bytes)?;
@@ -1267,6 +1301,7 @@ impl PageSource<'_> {
                     return Some(());
                 }
                 Draw::Image(stream, matrix, colors) => {
+                    if !visible { return Some(()); }
                     let mode = super::ImageRead::Raster;
                     if let Some(mut image) = Image::read(objects, stream, matrix, opt.limit, mode, colors)? {
                         if image.stencil && fill_space <= 0 { return None; }
@@ -1340,10 +1375,10 @@ impl PageSource<'_> {
                             }
                             bitmap.union_path(text_clip.as_mut()?, &outline, false)?;
                         }
-                        if matches!(mode, 0 | 2 | 4 | 6) {
+                        if visible && matches!(mode, 0 | 2 | 4 | 6) {
                             bitmap.paint(&outline, fill, fill_alpha, false, opt.text_aa, true)?;
                         }
-                        if matches!(mode, 1 | 2 | 5 | 6) {
+                        if visible && matches!(mode, 1 | 2 | 5 | 6) {
                             let [a, b] = axis(ctm[0], ctm[1]);
                             let [c, d] = axis(ctm[2], ctm[3]);
                             let outline = pdf_text_stroke::outline(&outline, &style, [a, b, c, d], &mut bitmap.work)?;
@@ -1356,6 +1391,14 @@ impl PageSource<'_> {
             let n = |i: usize| args.get(i)?.poppler_number();
             let pt = |x, y| point(x * ctm[0] + y * ctm[2] + ctm[4], x * ctm[1] + y * ctm[3] + ctm[5]);
             match op {
+                b"BDC" | b"BMC" => {
+                    if marked.len() >= 100 { return None; }
+                    let layer = if op == b"BDC" && args.first().and_then(Value::word) == Some(b"/OC") {
+                        args.get(1).and_then(Value::reference).and_then(|id| layers.get(&id)).copied().unwrap_or(true)
+                    } else { true };
+                    marked.push(visible && layer);
+                }
+                b"EMC" if marked.len() > marked_floor => { marked.pop(); }
                 b"BT" => {
                     if text_clip.is_some() { return None; }
                 }
@@ -1477,7 +1520,7 @@ impl PageSource<'_> {
                     if matches!(op, b"s" | b"b" | b"b*") && let Some(path) = paths.last_mut() {
                         path.push(*path.first()?);
                     }
-                    if op != b"S" && op != b"s" {
+                    if visible && op != b"S" && op != b"s" {
                         if fill_space <= 0 {
                             let [a,b] = axis(1.,0.);
                             let [c,d] = axis(0.,1.);
@@ -1487,7 +1530,7 @@ impl PageSource<'_> {
                             bitmap.paint(adjusted.as_deref().unwrap_or(&paths), fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
                         }
                     }
-                    if !matches!(op, b"f" | b"F" | b"f*") {
+                    if visible && !matches!(op, b"f" | b"F" | b"f*") {
                         if stroke_space <= 0 { return None; }
                         let [xx, yx] = axis(ctm[0], ctm[1]);
                         let [xy, yy] = axis(ctm[2], ctm[3]);

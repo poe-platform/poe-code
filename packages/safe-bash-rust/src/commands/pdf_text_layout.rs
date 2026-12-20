@@ -650,7 +650,13 @@ impl<'a> PageSource<'a> {
                     && let Some(name) = args.get(1).and_then(Value::word).and_then(|v| v.strip_prefix(b"/"))
                     && let Some(value) = scopes.iter().rev().find_map(|scope| scope.properties.get(name))
                 {
-                    args[1] = self.objects.resolve(value)?.into_owned();
+                    // OCG configurations identify groups by object reference, even
+                    // when two group dictionaries have identical names/content.
+                    args[1] = if args.first().and_then(Value::word) == Some(b"/OC") {
+                        value.clone().into_owned()
+                    } else {
+                        self.objects.resolve(value)?.into_owned()
+                    };
                 }
                 if matches!(op, b"cs" | b"CS") && args.len() == 1 {
                     let colors = scopes.iter().rev().find_map(|scope| scope.colors.as_ref());

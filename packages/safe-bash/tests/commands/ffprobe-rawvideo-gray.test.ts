@@ -8,16 +8,18 @@ import { ffmpegCommands } from "../../src/commands/ffmpeg/index.js";
 
 // Recorded FFprobe 7.0.2 results: 5x3 frames at 25 fps, bytes[i] = i % 251.
 // gray8 is an input alias; stream and frame reports use the canonical gray name.
+// NV12/NV21 use 15 luma bytes plus six interleaved chroma pairs: 27 bytes/frame.
 const formats = [
   ["gray", "gray", 15], ["gray8", "gray", 15], ["gray10le", "gray10le", 30],
   ["gray16le", "gray16le", 30], ["gray16be", "gray16be", 30],
   ["grayf32le", "grayf32le", 60], ["ya8", "ya8", 30],
   ["gbrp", "gbrp", 45], ["gbrap", "gbrap", 60],
   ["gbrpf32le", "gbrpf32le", 180], ["gbrapf32le", "gbrapf32le", 240],
+  ["nv12", "nv12", 27], ["nv21", "nv21", 27],
   ["rgb24", "rgb24", 45], ["yuv420p", "yuv420p", 27]
 ] as const;
 
-test("bundled ffprobe inspects grayscale and planar GBR rawvideo and retains partial packets", async () => {
+test("bundled ffprobe inspects rawvideo layouts and retains partial packets", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(ffprobeCommands());
   try {
@@ -44,20 +46,28 @@ test("bundled ffprobe inspects grayscale and planar GBR rawvideo and retains par
         { type: "packet", pts: 2, size: "1" }
       ]);
     }
-    const discovery = await shell.exec("ffprobe -show_pixel_formats -show_entries pixel_format=name,nb_components,bits_per_pixel -of json");
+    const discovery = await shell.exec("ffprobe -show_pixel_formats -show_entries pixel_format=name,nb_components,bits_per_pixel,log2_chroma_w,log2_chroma_h -of json");
     assert.equal(discovery.exitCode, 0, discovery.stderr);
     const rows = JSON.parse(discovery.stdout).pixel_formats;
     for (const [name, components, bits] of [
       ["gray", 1, 8], ["gray10le", 1, 10], ["gray16le", 1, 16],
       ["gray16be", 1, 16], ["grayf32le", 1, 32], ["ya8", 2, 16],
-      ["gbrp", 3, 24], ["gbrap", 4, 32], ["gbrpf32le", 3, 96], ["gbrapf32le", 4, 128]
+      ["gbrp", 3, 24], ["gbrap", 4, 32], ["gbrpf32le", 3, 96], ["gbrapf32le", 4, 128],
+      ["nv12", 3, 12], ["nv21", 3, 12]
     ] as const) {
       const row = rows.find((row: { name: string }) => row.name === name);
       assert.ok(row, name);
       assert.equal(row.nb_components, components, name);
       assert.equal(row.bits_per_pixel, bits, name);
       assert.deepEqual(row.components, Array.from({ length: components }, (_, index) =>
-        ({ index: index + 1, bit_depth: bits / components })));
+        ({ index: index + 1, bit_depth: name.startsWith("nv") ? 8 : bits / components })));
+      if (name.startsWith("nv")) {
+        assert.equal(row.log2_chroma_w, 1, name);
+        assert.equal(row.log2_chroma_h, 1, name);
+        assert.equal(row.flags.planar, 1, name);
+        assert.equal(row.flags.rgb, 0, name);
+        assert.equal(row.flags.alpha, 0, name);
+      }
       if (name.startsWith("gbr")) {
         assert.equal(row.flags.planar, 1, name);
         assert.equal(row.flags.rgb, 1, name);
@@ -70,7 +80,8 @@ test("bundled ffprobe inspects grayscale and planar GBR rawvideo and retains par
   }
 });
 
-for (const [format, canonical, frameBytes] of [["gray8", "gray", 15], ["gbrapf32le", "gbrapf32le", 240]] as const) {
+for (const [format, canonical, frameBytes] of [["gray8", "gray", 15], ["gbrapf32le", "gbrapf32le", 240],
+  ["nv12", "nv12", 27], ["nv21", "nv21", 27]] as const) {
   test(`combined ffmpeg plugin exposes ${format} ffprobe through stdin`, async () => {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());

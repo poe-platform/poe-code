@@ -57,6 +57,6 @@ it("expands an explicit CUBE into the native 512 by 512 Hald dimensions", async 
 it("reports a missing CUBE file without replacing output", async () => {
     const original = Uint8Array.of(42), files = new Map([["/out", original]]);
     expect(await runConvertCli(["xc:red", "CUBE:/missing", "-hald-clut", "rgb:/out"], files))
-        .toMatchObject({ exitCode: 1, stderr: "magick: unable to open image 'CUBE:/missing'\n" });
+        .toMatchObject({ exitCode: 1, stderr: "magick: unable to open image 'CUBE:/missing': No such file or directory\n" });
     expect(files.get("/out")).toEqual(original);
 });

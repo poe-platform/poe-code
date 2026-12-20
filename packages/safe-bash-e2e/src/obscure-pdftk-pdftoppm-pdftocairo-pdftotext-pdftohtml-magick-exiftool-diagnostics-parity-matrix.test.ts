@@ -230,8 +230,9 @@ describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & ex
       await h.expectFail(
         "magick /workspace/missing_input.png /workspace/out.png",
         1,
-        "magick: no images defined '/workspace/out.png'\n"
+        "magick: unable to open image '/workspace/missing_input.png': No such file or directory"
       );
+      assert.equal(await h.exists("/workspace/out.png"), false);
       const r = await h.exec(
         "magick -size 12x8 xc:red /workspace/red.png && identify -format '%wx%h %m' /workspace/red.png"
       );

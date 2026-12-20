@@ -15311,7 +15311,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
                     const loaded = yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis);
-                    if (!loaded) throw new Error(`unable to open image '${name}'`);
+                    if (!loaded) throw new Error(`unable to open image '${name}': No such file or directory`);
                     analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
@@ -18078,7 +18078,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
                     const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, state.extract, registers, analysis));
-                    if (!loaded) throw new Error(`unable to open image '${name}'`);
+                    if (!loaded) throw new Error(`unable to open image '${name}': No such file or directory`);
                     analysis.debug.coder("Read", name);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                     for (let image of loaded) {
@@ -22442,7 +22442,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             for (const warning of image.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                             await stack.push(captured.backgroundExplicit ? { ...image, backgroundColor: captured.background } : image);
                         } });
-                        if (!loaded) throw new Error(`unable to open image '${name}'`);
+                        if (!loaded) throw new Error(`unable to open image '${name}': No such file or directory`);
                         analysis.debug.coder("Read", name);
                         if (captured.page) syncedPages.add(captured.page);
                     }

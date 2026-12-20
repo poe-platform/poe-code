@@ -229,6 +229,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   // Writer chooses GetExpression only when a preceding SET created its master.
   // Retain identities in caller storage; editable exports keep the REF cache.
   const stringVariables = documentBlocks?.preserveTextCase ? new SpanMap(storage, signal) : undefined;
+  const pdfStringReferences = pdf ? new SpanMap(storage, signal) : undefined;
   if (documentBlocks) documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
   let blocks = 0;
   const html = markup?.format === "html";
@@ -528,6 +529,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
     let hiddenAssignment = false, variableReference = false, formText = false;
+    let evaluatedReference: number | undefined;
     let evaluatedConditional: number | undefined;
     let evaluatedSequence: number | undefined;
     let autoNumberDisplay: SofficeSnapshot | undefined;
@@ -577,8 +579,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
-          const variable = stringVariables ? docxReferenceInstruction(instruction) : undefined;
-          if (variable !== undefined && await stringVariables!.get(await literal(variable))) {
+          const variable = stringVariables || pdfStringReferences ? docxReferenceInstruction(instruction) : undefined;
+          if (variable !== undefined && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(run.first))) : await stringVariables!.get(await literal(variable)))) {
             const previous = simpleDocument;
             simpleDocument = {name: "variable-get", id: run.first, fixed: false, variable};
             const start = length;
@@ -690,8 +692,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const key = await literal(previous.variable);
           await stringVariables.set(key, key);
         }
-        const reference = type === "separate" && stringVariables ? fields.stringReference : undefined;
-        if (reference && await stringVariables!.get(await literal(reference.variable))) fields.document = reference;
+        const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
+        if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(reference.variable)))) fields.document = reference;
         const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
         if (arithmetic) fields.document = arithmetic;
         const sequence = fields.sequenceFormula;
@@ -719,6 +721,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "end" && pdf && previous?.name === "variable-get" && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
@@ -739,6 +742,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let customMark: DocxNoteLabel | undefined;
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
       if (documentField?.name === "variable-set") { span = {position: 0, size: 0}; hiddenAssignment = true; }
+      else if (pdfStringReferences && documentField?.name === "variable-get") {
+        if (evaluatedReference === documentField.id) continue;
+        evaluatedReference = documentField.id;
+        span = await pdfStringReferences.get(await literal(String(documentField.id)));
+      }
       else if (pdf && documentField?.name === "conditional-text") {
         if (evaluatedConditional === documentField.id) continue;
         evaluatedConditional = documentField.id;
@@ -1029,7 +1037,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       }
-      if (!fieldEnd) { await runs.add(span); length += span.size; }
+      if (!fieldEnd || pdf && documentField?.name === "variable-get") { await runs.add(span); length += span.size; }
     }
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
@@ -1241,6 +1249,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let numberingXml: OfficeXml | undefined, numberingStyles: OfficeXml | undefined;
   let failed = true;
   try {
+    if (pdfStringReferences) {
+      // Tables and layout probes reread body text. Bind each REF once in source
+      // order, retaining values in caller storage rather than the final assignment.
+      const variables = new SpanMap(storage, signal), fields = new DocxBodyFields();
+      for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
+        const name = await xml.name(run.name);
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        let assignment: ReturnType<typeof docxSetInstruction>, variable: string | undefined, id = run.first;
+        if (name === "fldSimple") {
+          if (fields.suppress) continue;
+          const instruction = await fieldValue(await xml.attribute(run, "instr"));
+          assignment = docxSetInstruction(instruction);
+          variable = docxReferenceInstruction(instruction);
+        } else {
+          const type = await fieldValue(await xml.attribute(run, "fldCharType"));
+          const previous = type === "end" ? fields.stringAssignment : undefined;
+          fields.marker(type, run.first);
+          if (previous && !fields.document) assignment = previous;
+          const reference = type === "separate" ? fields.stringReference : undefined;
+          if (reference) { variable = reference.variable; id = reference.id; }
+        }
+        if (assignment) await variables.set(await literal(assignment.variable), await literal(assignment.value));
+        if (variable !== undefined) {
+          const value = await variables.get(await literal(variable));
+          if (value) await pdfStringReferences.set(await literal(String(id)), value);
+        }
+      }
+    }
     if (documentBlocks && commentsPart) {
       const owner = await open(commentsPart);
       try { await comments.import(owner, xml); } finally { await owner.xml.close(); }

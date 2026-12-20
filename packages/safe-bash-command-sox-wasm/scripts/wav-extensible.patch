@@ -1,0 +1,16 @@
+--- a/src/wav.c
++++ b/src/wav.c
+@@ -614,7 +614,12 @@
+       lsx_readw(ft, &subFormatTag);
+       for (i = 0; i < 14; ++i) lsx_readb(ft, &dummyByte);
+       len -= 22;
+-      if (numberOfValidBits != wBitsPerSample)
++      /* Integer PCM valid bits are left-aligned; raw input still uses the
++       * full byte-aligned container width, including its zero padding. */
++      if (numberOfValidBits != wBitsPerSample &&
++          (subFormatTag != WAVE_FORMAT_PCM || !numberOfValidBits ||
++           numberOfValidBits > wBitsPerSample || wBitsPerSample > 32 ||
++           wBitsPerSample % 8))
+       {
+         lsx_fail_errno(ft,SOX_EHDR,"WAVE file fmt with padded samples is not supported yet");
+         return SOX_EOF;

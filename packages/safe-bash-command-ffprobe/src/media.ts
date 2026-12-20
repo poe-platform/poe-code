@@ -1606,7 +1606,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           ? registry.findByFormatName("nistsphere") : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
-        let intervalTimeBase: string | undefined;
+        let intervalVideo: { time_base: string; format_name: string } | undefined;
         let intervalPcm: { sampleRate: number; blockAlign: number } | undefined;
         let automaticAudio = findStreamInfo && !options.asts && (!explicitFormat || explicitFormat === "ogg") && !showPackets && !showFrames && !showChapters && !showPrograms && !countFrames && !countPackets;
         if (automaticAudio) { try { parseAudioArguments(args); } catch { automaticAudio = false; } }
@@ -1704,7 +1704,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (!probeResult && explicitFormat === "rawvideo") {
           const bytes = await readInput(inputTarget);
           const raw = probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget);
-          intervalTimeBase = raw.streams[0]!.time_base;
+          intervalVideo = { time_base: raw.streams[0]!.time_base, format_name: raw.format.format_name };
           probeResult = { ...raw,
             packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
         }
@@ -1744,6 +1744,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
               });
               if (plugin.id === "image2" && frameRate !== undefined) probe = applyImageFrameRate(probe, frameRate);
               const stream = probe.streams[0];
+              if (plugin.id === "y4m" && stream?.time_base)
+                intervalVideo = { time_base: stream.time_base, format_name: plugin.formatName };
               if ((!explicitFormat || explicitFormat === "bmp_pipe") && plugin.id === "image2" && stream && isImagePipe(stream.codec_name, bytes)) {
                 const name = stream.codec_name === "mjpeg" ? "jpeg" : stream.codec_name;
                 // This single-image pipe starts its packet at byte zero.
@@ -1790,7 +1792,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             ["wav", "ircam", "nistsphere"].includes(probeResult.format?.format_name ?? "") &&
             Array.isArray(streams) && streams.length === 1 && streams[0]!.codec_name?.startsWith("pcm_")
             ? interval.end : undefined;
-          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, probeResult.format?.start_time, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase, prefixPackets);
+          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, probeResult.format?.start_time, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalVideo, prefixPackets);
           probeResult = { ...probeResult, packets: selection.packets, ...(showFrames ? { frames: selection.frames } : {}), streams: { async *[Symbol.asyncIterator]() {
             for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0),
               ...(showFrames ? { nb_read_frames: String(selection.frameCounts.get(stream.index) ?? 0) } : {}) };

@@ -66,7 +66,8 @@ export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
   startTime: string | undefined, selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
-  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>, timeBase?: string, prefixPackets?: number
+  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>,
+  video?: { time_base: string; format_name: string }, prefixPackets?: number
 ): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number>; frames: AsyncIterable<MediaProbeFrame>; frameCounts: Map<number, number> }> {
   const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
@@ -205,13 +206,15 @@ export async function readPacketIntervals(
     }
     let chosen = await read(stream.first);
     let ticks: number | undefined;
-    if (timeBase) {
-      const [numerator, denominator] = timeBase.split("/").map(BigInt);
+    if (video) {
+      const [numerator, denominator] = video.time_base.split("/").map(BigInt);
       // FFprobe rescales microseconds to stream ticks with AV_ROUND_NEAR_INF
       // before selecting the preceding keyframe. Keep half ticks exact.
       const scaled = BigInt(Math.round(Math.abs(target) * 1e6)) * denominator!;
       const divisor = 1000000n * numerator!;
       ticks = Number((scaled + divisor / 2n) / divisor) * Math.sign(target);
+      // The Y4M demuxer backs up one tick for AVSEEK_FLAG_BACKWARD.
+      if (video.format_name === "yuv4mpegpipe") ticks = Math.max(0, ticks - 1);
     }
     for (let head = chosen; head; head = await read(head.next)) {
       const beforeTarget = ticks === undefined ? Number(head.packet.pts_time) <= target

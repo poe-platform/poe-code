@@ -1,3 +1,4 @@
+import { id3PictureTypes } from "../mp4-metadata.js";
 import { jpegIccSize } from "./jpeg-icc.js";
 import { pngPixelFormat } from "./png-pixel-format.js";
 import { pngSignificantBits } from "./png-significant-bits.js";
@@ -1667,14 +1668,6 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
     } } : undefined
   };
 }
-
-const id3PictureTypes = [
-  "Other", "32x32 pixels 'file icon' (PNG only)", "Other file icon", "Cover (front)",
-  "Cover (back)", "Leaflet page", "Media (e.g. label side of CD)", "Lead artist/lead performer/soloist",
-  "Artist/performer", "Conductor", "Band/Orchestra", "Composer", "Lyricist/text writer",
-  "Recording Location", "During recording", "During performance", "Movie/video screen capture",
-  "A bright coloured fish", "Illustration", "Band/artist logotype", "Publisher/Studio logotype"
-];
 
 export function mp3Ast(): MediaAstPlugin {
   return {

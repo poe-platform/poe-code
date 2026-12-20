@@ -8,3 +8,11 @@ export const mp4ProbeMetadataKeys = {
   compilation: 'compilation', copyright: 'copyright', description: 'description',
   trackNumber: 'track', discNumber: 'disc'
 } as const;
+
+export const id3PictureTypes = [
+  "Other", "32x32 pixels 'file icon' (PNG only)", "Other file icon", "Cover (front)",
+  "Cover (back)", "Leaflet page", "Media (e.g. label side of CD)", "Lead artist/lead performer/soloist",
+  "Artist/performer", "Conductor", "Band/Orchestra", "Composer", "Lyricist/text writer",
+  "Recording Location", "During recording", "During performance", "Movie/video screen capture",
+  "A bright coloured fish", "Illustration", "Band/artist logotype", "Publisher/Studio logotype"
+];

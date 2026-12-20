@@ -1,11 +1,12 @@
-import { encodeId3 } from "@poe-code/audio-ast";
-import { MediaBudgetTracker, type MediaAstPlugin, type MediaDocument, type MediaSample, type ParseMediaOptions, type SerializeMediaOptions } from "../types.js";
+import { encodeId3, parseId3, type AudioPicture } from "@poe-code/audio-ast";
+import { readImageMetadata } from "@poe-code/image-ast/portable";
+import { probePictureFormat } from "../mp4-codec-metadata.js";
+import { MediaBudgetTracker, type MediaAstPlugin, type MediaDocument, type MediaSample, type MediaTrack, type ParseMediaOptions, type SerializeMediaOptions } from "../types.js";
 import { buildProbeResultFromDoc, concatMp4, sliceMp4 } from "../mp4.js";
 import { rawAudioAsts } from "./raw-audio.js";
 import { parseImaQt } from "./aiff-ima.js";
 import { encodeImaQt } from "./aiff-ima-encoder.js";
-import { parseId3 } from "@poe-code/audio-ast";
-import { mp4ProbeMetadataKeys } from "../mp4-metadata.js";
+import { id3PictureTypes, mp4ProbeMetadataKeys } from "../mp4-metadata.js";
 
 const pcm = rawAudioAsts();
 const codecs = ["pcm_s16be", "pcm_s8", "pcm_s24be", "pcm_s32be", "pcm_s16le", "pcm_f32be", "pcm_f64be", "pcm_alaw", "pcm_mulaw", "adpcm_ima_qt"];
@@ -25,6 +26,7 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
   let channelMask: number | undefined;
   let channels = 0, frames = 0, bits = 0, sampleRate = 0;
   let sound: Uint8Array | undefined;
+  const pictures: AudioPicture[] = [];
   const metadata: { title?: string; copyright?: string; comment?: string; custom?: Record<string, string> } = {};
   for (let offset = 12; offset < end;) {
     budget.checkCpu();
@@ -73,7 +75,14 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
         ? bitmap > 0 && bitmap < 0x40000 ? bitmap : undefined
         : namedMasks[tag];
     } else if (id === "ID3 ") {
-      for (const [name, value] of Object.entries(parseId3(bytes.subarray(start, start + size)).tags)) {
+      budget.allocateMemory(size);
+      const id3 = parseId3(bytes.subarray(start, start + size));
+      budget.checkCpu();
+      for (const picture of id3.pictures) {
+        budget.checkStreams(2 + pictures.length);
+        pictures.push(picture);
+      }
+      for (const [name, value] of Object.entries(id3.tags)) {
         const key = name === "track" ? "trackNumber" : name === "disc" ? "discNumber" : name;
         const target = Object.hasOwn(mp4ProbeMetadataKeys, key) ? metadata : (metadata.custom ??= {});
         Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
@@ -110,13 +119,31 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
     185919: "7.1.4", 186111: "9.1.4"
   };
   if (channelMask !== undefined) channelLayout = layouts[channelMask] ?? `${channels} channels (${speakers.join("+")})`;
+  const covers: MediaTrack[] = pictures.map((picture, index) => {
+    budget.checkCpu();
+    budget.checkSamples(1);
+    const image = readImageMetadata(picture.data);
+    const { width, height } = image;
+    budget.recordFrame(width, height);
+    return {
+      id: index + 2, type: "video", handlerType: "vide", timescale: 90000,
+      duration: Math.round(frames / sampleRate * 90000), language: "und", enabled: true,
+      width, height, disposition: { attached_pic: 1 },
+      metadata: { title: picture.description, comment: id3PictureTypes[picture.type] ?? "Other" },
+      codecDescriptions: [{ formatFourCC: "\0\0\0\0", codecName: image.format === "jpeg" ? "mjpeg" : image.format,
+        width, height, pixFmt: probePictureFormat(image) }],
+      samples: [{ data: picture.data, size: picture.data.length,
+        offset: picture.data.buffer === bytes.buffer ? picture.data.byteOffset - bytes.byteOffset : -1,
+        dts: 0, pts: 0, cts: 0, duration: 0, isKeyframe: true, sampleDescriptionIndex: 1 }]
+    };
+  });
   if (compressedFormat === "ima4") {
     const doc = parseImaQt(sound, channels, sampleRate, frames, options, budget);
-    return { ...doc, metadata, byteLength: bytes.length, tracks: doc.tracks.map(track => ({ ...track, declaredSampleCount: frames,
+    return { ...doc, metadata, byteLength: bytes.length, tracks: [...doc.tracks.map(track => ({ ...track, declaredSampleCount: frames,
       codecDescriptions: track.codecDescriptions.map(desc => ({ ...desc, channelLayout })),
       ...(track.decodedAudio && channelMask ? { decodedAudio: { ...track.decodedAudio, channelMask } } : {}),
       samples: track.samples.map(sample => ({ ...sample, offset: sample.data.byteOffset - bytes.byteOffset }))
-    })) };
+    })), ...covers] };
   }
   bits = Math.ceil(bits / 8) * 8;
   budget.checkDuration(frames / sampleRate);
@@ -124,7 +151,7 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
   const doc = pcm.find(plugin => plugin.id === format)!.parse(sound, { ...options, budget, channels, sampleRate });
   // COMM describes duration; SSND determines the available PCM samples.
   return { ...doc, duration: frames, durationSeconds: frames / sampleRate,
-    tracks: doc.tracks.map(track => {
+    tracks: [...doc.tracks.map(track => {
       const bytesPerFrame = channels * track.codecDescriptions[0]!.bitsPerSample! / 8;
       // AIFF reads up to 4096 bytes, rounded down to complete sample frames.
       const packetFrames = Math.max(1, Math.floor(4096 / bytesPerFrame));
@@ -145,7 +172,7 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
           decodeErrors: [`Invalid PCM packet: ${sound.length % bytesPerFrame} trailing bytes cannot form a ${bytesPerFrame}-byte sample frame`]
         } : {})
       };
-    }), metadata: { ...doc.metadata, ...metadata }, containerFormat: "aiff", byteLength: bytes.length };
+    }), ...covers], metadata: { ...doc.metadata, ...metadata }, containerFormat: "aiff", byteLength: bytes.length };
 }
 
 export function serializeAiff(doc: MediaDocument, options: SerializeMediaOptions = {}): Uint8Array {
@@ -247,8 +274,8 @@ export function aiffAst(): MediaAstPlugin {
         ...options, formatName: "aiff", formatLongName: "Audio IFF"
       });
       return { ...probe, format: { ...probe.format, size: options?.seekable === false ? undefined : probe.format.size },
-        packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
-        [`${packet.pos}:${packet.size}`, doc.tracks[0]!.samples[index]!.data])) };
+        packetData: probe.packets && new Map(doc.tracks.flatMap(track => track.samples.map(sample =>
+          [`${sample.offset}:${sample.size}`, sample.data] as const))) };
     },
     concat: concatMp4, slice: sliceMp4
   };

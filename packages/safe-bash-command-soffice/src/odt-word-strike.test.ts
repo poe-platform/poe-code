@@ -71,12 +71,21 @@ it("restores word mode around nested resets, adjacent runs, explicit spaces and 
       const [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       const previous = result.at(-1);
-      if (previous && previous.y === start.y && previous.width === path.strokeWidth && Math.abs(previous.right - start.x) < 0.001) previous.right = end.x;
+      if (previous && previous.y === start.y && previous.width === path.strokeWidth && Math.abs(previous.right - start.x) < 0.051) previous.right = end.x;
       else result.push({left: start.x, right: end.x, y: start.y, width: path.strokeWidth!});
     }
     return result;
   };
-  assert.deepEqual(coverage(actual), coverage(plain));
+  const actualInk = coverage(actual), plainInk = coverage(plain);
+  assert.equal(actualInk.length, plainInk.length);
+  for (const [index, line] of actualInk.entries()) {
+    const control = plainInk[index]!;
+    // Writer rounds portion widths to twips; split strokes can differ by one.
+    assert.ok(Math.abs(line.left - control.left) < 0.051);
+    assert.ok(Math.abs(line.right - control.right) < 0.051);
+    assert.equal(line.y, control.y);
+    assert.equal(line.width, control.width);
+  }
   for (const [index, glyph] of actual.glyphs.entries()) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
     const strokes = actual.paths.filter(path => {

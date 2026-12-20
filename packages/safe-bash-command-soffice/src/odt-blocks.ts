@@ -1,3 +1,5 @@
+import { odtFontFamily } from "./retained-odt-families.js";
+import type { DocxFontFamily } from "./docx-run-font.js";
 import { odtLowercase } from "./odt-lowercase.js";
 import { odtLength } from "./odt-length.js";
 import { odtCapitalize } from "./odt-capitalize.js";
@@ -14,10 +16,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const attribute = (element: XmlElement, name: string) => element.attributes.find(item => item.localName === name)?.value;
   const styles = new Map<string, XmlElement>();
   const namedStyles = new Set<XmlElement>();
-  const collect = (element: XmlElement) => {
+  const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
+  let word = false;
+  const collect = (element: XmlElement, faces = new Map<string, XmlElement>()) => {
+    if (element.localName === "text") word = true;
+    if (element.localName === "font-face") faces.set(attribute(element, "name") ?? "", element);
+    if (element.localName === "text-properties") faceScopes.set(element, faces);
     if (element.localName === "styles") for (const child of element.children) if (child.localName === "style") namedStyles.add(child);
     if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text"].includes(attribute(element, "family") ?? "")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
-    for (const child of element.children) collect(child);
+    for (const child of element.children) collect(child, faces);
   };
   const commonStyles = resources.get("styles.xml");
   if (commonStyles) collect(parseXml(new TextDecoder().decode(commonStyles)));
@@ -35,9 +42,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {bold: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined; sizeDelta: number | undefined} => {
       const text = style?.children.find(child => child.localName === "text-properties");
+      const reference = text && attribute(text, "font-name");
+      const face = reference ? faceScopes.get(text!)?.get(reference) : undefined;
+      const selection = word ? face ?? text : undefined;
+      const family = selection && odtFontFamily(attribute(selection, "font-family"), attribute(selection, "font-family-generic"), attribute(selection, "font-pitch"));
       const weight = text && attribute(text, "font-weight");
       const fontSize = text && attribute(text, "font-size");
       const relative = text && attribute(text, "font-size-rel");
@@ -84,7 +95,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const strikeWidth = text && attribute(text, "text-line-through-width");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
-      return {bold: weight === "bold" ? true : weight === "normal" ? false : undefined, emphasis: emphasize === "dot" || emphasize === "dot above" ? 1 : emphasize === "circle above" ? 2 : emphasize === "accent above" ? 3 : emphasize === "dot below" ? 4 : emphasize === "circle below" ? 6 : emphasize === "disc above" ? 7 : emphasize === "disc below" ? 8 : emphasize === "accent below" ? 9 : emphasize === "none" ? 0 : undefined, size, sizePercent, sizeDelta, strikeWords: strikeMode === "skip-white-space" ? true : strikeMode === "continuous" ? false : undefined, turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true : undefined,
+      return {fontFamily: family === "Helvetica" ? "Arial" : family, bold: weight === "bold" ? true : weight === "normal" ? false : undefined, emphasis: emphasize === "dot" || emphasize === "dot above" ? 1 : emphasize === "circle above" ? 2 : emphasize === "accent above" ? 3 : emphasize === "dot below" ? 4 : emphasize === "circle below" ? 6 : emphasize === "disc above" ? 7 : emphasize === "disc below" ? 8 : emphasize === "accent below" ? 9 : emphasize === "none" ? 0 : undefined, size, sizePercent, sizeDelta, strikeWords: strikeMode === "skip-white-space" ? true : strikeMode === "continuous" ? false : undefined, turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true : undefined,
         overline: overlineStyle === "none" || overlineType === "none" ? false : overlineStyle === "solid" && (overlineType === undefined || overlineType === "single") && (overlineWidth === undefined || overlineWidth === "auto") ? true : undefined,
         underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
@@ -101,6 +112,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     let size: number | undefined, sizeScale = 1, sizeDelta = 0;
     let strikeWords: boolean | undefined, overline: boolean | undefined;
     let strike: boolean | "double" | "bold" | undefined, underlineColor: string | undefined;
+    let fontFamily: DocxFontFamily | undefined;
     let bold: boolean | undefined;
     let emphasis: number | undefined;
     let underlineWords: boolean | undefined;
@@ -110,6 +122,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const style = styles.get(`${family}:${name}`);
       if (!style) break;
       const resolved = properties(style);
+      fontFamily ??= resolved.fontFamily;
       bold ??= resolved.bold;
       emphasis ??= resolved.emphasis;
       if (size === undefined) {
@@ -127,7 +140,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const baseSize = inherited?.size ?? defaults?.size;
     size ??= baseSize === undefined && sizeScale === 1 && sizeDelta === 0 ? undefined : (baseSize ?? 11) * sizeScale + sizeDelta;
     if (size !== undefined && (!Number.isFinite(size) || size <= 0)) throw new Error("Invalid ODT font size");
-    return {bold: bold ?? inherited?.bold ?? defaults?.bold, emphasis: emphasis ?? inherited?.emphasis ?? defaults?.emphasis, size, overline: overline ?? inherited?.overline ?? defaults?.overline, strikeWords: strikeWords ?? inherited?.strikeWords ?? defaults?.strikeWords, turkishCase: turkishCase ?? inherited?.turkishCase ?? defaults?.turkishCase, strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, underlineWords: underlineWords ?? inherited?.underlineWords ?? defaults?.underlineWords, underlineColor: underlineColor ?? inherited?.underlineColor ?? defaults?.underlineColor, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
+    return {fontFamily: fontFamily ?? inherited?.fontFamily ?? defaults?.fontFamily, bold: bold ?? inherited?.bold ?? defaults?.bold, emphasis: emphasis ?? inherited?.emphasis ?? defaults?.emphasis, size, overline: overline ?? inherited?.overline ?? defaults?.overline, strikeWords: strikeWords ?? inherited?.strikeWords ?? defaults?.strikeWords, turkishCase: turkishCase ?? inherited?.turkishCase ?? defaults?.turkishCase, strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, underlineWords: underlineWords ?? inherited?.underlineWords ?? defaults?.underlineWords, underlineColor: underlineColor ?? inherited?.underlineColor ?? defaults?.underlineColor, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
       shadow: shadow ?? inherited?.shadow ?? defaults?.shadow, combine: combine ?? inherited?.combine ?? defaults?.combine, horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,
       autoKerning: autoKerning ?? inherited?.autoKerning ?? defaults?.autoKerning,
       rotation: rotation ?? inherited?.rotation ?? defaults?.rotation,
@@ -184,7 +197,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart, turkishCase) : undefined;
             const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(part.text, turkishCase) : part.text);
             if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
-            if (bold !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+            if (format.fontFamily !== undefined || bold !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;
           }
         }

@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties: string, parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
-function document(family: string, type: "single" | "double", lineStyle: "none" | "solid") {
+function document(family: string, type: "none" | "single" | "double", lineStyle: "none" | "solid") {
   const attributes = [`style:text-overline-style="${lineStyle}"`, `style:text-overline-type="${type}"`, 'style:text-overline-width="auto"'];
   const overline = attributes.join(" ");
   const solid = `style:text-overline-style="solid" style:text-overline-type="${type === "double" ? "double" : "single"}" style:text-overline-width="auto"`;
@@ -68,10 +68,10 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 for (const route of ["command", "sync"] as const)
 for (const family of ["Arial", "Times New Roman", "Courier New"])
-for (const [lineStyle, type] of [["none", "single"], ["none", "double"]] as const)
+for (const [lineStyle, type] of [["none", "single"], ["none", "double"], ["solid", "none"]] as const)
 it(`merges local overline style and type before inheritance (${lineStyle}/${type}, ${family}, ${route})`, async () => {
-  // Recorded LibreOffice WASM 2.7.2: explicit single/double type survives
-  // local style=none with width=auto, before inheritance.
+  // Recorded LibreOffice WASM 2.7.2: a positive local style or type survives
+  // the other component being none with width=auto, before inheritance.
   const actual = await convert(document(family, type, lineStyle), route);
   const target = await convert(document(family, type === "double" ? "double" : "single", "solid"), route);
   assert.deepEqual(actual.glyphs, target.glyphs, "preserve text, font, size, color and baselines");
@@ -87,7 +87,7 @@ it(`merges local overline style and type before inheritance (${lineStyle}/${type
   }
 });
 
-for (const [lineStyle, type] of [["none", "double"]] as const)
+for (const [lineStyle, type] of [["none", "double"], ["solid", "none"]] as const)
 it(`preserves ${lineStyle}/${type} input and previous output when the PDF exceeds its limit`, async () => {
   const input = document("Arial", type, lineStyle), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
   try {

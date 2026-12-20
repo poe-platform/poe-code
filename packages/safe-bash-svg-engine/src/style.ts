@@ -1,6 +1,7 @@
 import parse from "css-tree/parser";
 import generate from "css-tree/generator";
 import { ident } from "css-tree/utils";
+import { lexer } from "css-tree";
 import type { CssNode, Declaration } from "css-tree";
 import { length } from "./length.js";
 import type { XmlElement } from "@poe-code/xml-ast";
@@ -58,11 +59,16 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
   };
   return (node, inherited) => {
     const own = attributes(node);
+    // Invalid paint declarations never replace inherited or lower-ranked paint.
+    for (const property of ["fill", "stroke", "color"]) {
+      if (own[property] !== undefined && !lexer.matchProperty(property, own[property]).matched) delete own[property];
+    }
     const result = { ...inherited, ...own };
     const winners = new Map<string, { rank: number[]; value: string }>();
     const apply = (entries: Declaration[], specificity: number[], user = false) => {
       for (const entry of entries) {
         const property = entry.property.startsWith("--") ? entry.property : entry.property.replace(/[A-Z]/g, character => character.toLowerCase());
+        if (["fill", "stroke", "color"].includes(property) && !lexer.matchProperty(property, entry.value).matched) continue;
         // Normal author declarations win; important declarations reverse origin order.
         const rank = [Number(entry.important), Number(entry.important ? user : !user), ...specificity];
         const previous = winners.get(property);
@@ -79,6 +85,7 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
     for (const [name, value] of Object.entries(result)) if (value === "inherit") {
       if (inherited[name] === undefined) delete result[name]; else result[name] = inherited[name]!;
     }
+    if (result.fill?.trim().toLowerCase() === "initial") result.fill = "black";
     const size = result["font-size"];
     if (size) {
       const parent = length(inherited["font-size"], 16);

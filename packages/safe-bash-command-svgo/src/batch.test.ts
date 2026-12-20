@@ -233,6 +233,34 @@ test("single stdin and string inputs still write to stdout", async () => {
     expect(await run(args)).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "" });
 });
 
+// Recorded SVGO 4.0.0 result: repeated --string selects only the final literal.
+test.each([
+  ["-s", "-s"],
+  ["--string", "--string"],
+  ["-s", "--string"],
+  ["--string", "-s"],
+  ["-s", "--string="]
+])("selects the final literal without file writes: %s %s", async (first, last) => {
+  const fs = createMemoryFuseFileSystem();
+  const file = "<svg><!-- remove --><text>file</text></svg>";
+  const literal = "<svg><!-- remove --><text>literal</text></svg>";
+  await writeFuseFile(fs, "/a.svg", new TextEncoder().encode(file));
+  const write = vi.spyOn(fs, "write");
+  const result = await run(
+    [first, source, ...(last.endsWith("=") ? [last + literal] : [last, literal])],
+    {},
+    {},
+    fs
+  );
+  expect(result).toMatchObject({
+    exitCode: 0,
+    stdout: "<svg><text>literal</text></svg>",
+    stderr: ""
+  });
+  expect(await contents(fs, "/a.svg")).toBe(file);
+  expect(write).not.toHaveBeenCalled();
+});
+
 test("maps existing output directories and keeps explicit input precedence", async () => {
   const result = await run(["ignored.svg", "--input=a.svg", "--input=b.svg", "--output=out"], {
     "/a.svg": source,

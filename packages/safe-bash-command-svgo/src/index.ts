@@ -162,10 +162,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               while (i + 1 < args.length && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-")))
                 values.push(args[++i]!);
             } else if (arg === "-f" || arg === "--folder") folder = value;
-            else if (arg === "-s" || arg === "--string") {
-              if (literal !== undefined) throw new UsageError("multiple strings");
-              literal = value;
-            } else if (arg === "--config") {
+            else if (arg === "-s" || arg === "--string") literal = value;
+            else if (arg === "--config") {
               if (!value) throw new UsageError("missing value for --config");
               config = value;
             } else if (arg === "--datauri") {

@@ -22,6 +22,22 @@ export async function probeGifLoops(context: CommandContext, filename: string, b
   const start = input.start ?? 0;
   const size = Math.max(0, Math.min(Number(stat.size), input.endExclusive ?? Number(stat.size)) - start);
   context.inputBudget?.check(size); budget.checkInputBytes(size);
+  // Reject other formats before reserving a GIF replay window.
+  if (size < 13) return undefined;
+  budget.allocateMemory(12);
+  try {
+    const signature = new Uint8Array(6);
+    let filled = 0;
+    while (filled < signature.length) {
+      context.signal.throwIfAborted(); budget.checkCpu();
+      const chunk = await context.fs.read(handle.ino, handle.fh, BigInt(start + filled), signature.length - filled, { signal: context.signal });
+      context.signal.throwIfAborted();
+      if (!chunk.length || chunk.length > signature.length - filled) throw new Error("Truncated GIF header");
+      signature.set(chunk, filled); filled += chunk.length;
+    }
+    const magic = new TextDecoder().decode(signature);
+    if (magic !== "GIF87a" && magic !== "GIF89a") return undefined;
+  } finally { budget.releaseMemory(12); }
   const capacity = Math.min(65536, size);
   budget.allocateMemory(capacity * 2);
   retain(async () => { budget.releaseMemory(capacity * 2); });
@@ -43,7 +59,6 @@ export async function probeGifLoops(context: CommandContext, filename: string, b
     }
     return buffer.subarray(offset - windowStart, offset - windowStart + length);
   } };
-  if (size < 13) return undefined;
   const header = await source.read(0, 13);
   const signature = new TextDecoder().decode(header.subarray(0, 6));
   if (signature !== "GIF87a" && signature !== "GIF89a") return undefined;

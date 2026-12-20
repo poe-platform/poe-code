@@ -20,6 +20,7 @@ import { probeRawVideo } from "./rawvideo.js";
 import { probeIrcamHeader } from "./ircam-header.js";
 import { probeGifLoops } from "./gif-loop.js";
 import { probeAuHeader } from "./au-header.js";
+import { probeAmrHeader } from "./amr-header.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash.js";
 import { packetHexRows, packetSourceData } from "./packet-data.js";
@@ -1461,7 +1462,22 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
       } finally { budget.releaseMemory(reserved); }
     }
   };
-  const result = await probeSourceMetadata(context, plugins, source, filename, budget, records, onAudio, retain, detect);
+  let plugin = plugins[0];
+  if (detect) {
+    let header = await source.read(0, Math.min(12, size));
+    const prefix = id3HeaderSize(header);
+    if (prefix) header = await source.read(prefix, Math.min(12, size - prefix));
+    context.signal.throwIfAborted();
+    plugin = plugins.find(candidate => candidate.detect(header, filename));
+  }
+  if (plugin?.id === "amr" && !plugin.probeRecords && !plugin.probeMetadata) {
+    const result = await probeAmrHeader({ size, async read(offset, length) {
+      return context.fs.read(handle.ino, handle.fh, BigInt(start + offset), length, { signal: context.signal });
+    } }, budget, context.signal);
+    if (!result) throw new Error("Invalid AMR header");
+    return { result, source };
+  }
+  const result = await probeSourceMetadata(context, plugin ? [plugin] : [], source, filename, budget, records, onAudio, retain);
   context.signal.throwIfAborted();
   return { result, source };
 }
@@ -1611,9 +1627,16 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             ["stream", "program_stream", "stream_group_stream"].includes(section) && fields !== null &&
             [...fields].every(field => ["sample_rate", "channels", "codec_name", "duration_ts"].includes(field)))
           ? registry.findByFormatName("ircam") : undefined;
+        const amrHeaderPlugin = !options.asts && !inlineInput && !isStdin(inputTarget) &&
+          !showStreams && !showFormat && !showChapters && !showPrograms && !parsed.showStreamGroups &&
+          !showPackets && !showFrames && !countPackets && !countFrames && !showData && !showDataHash && !readIntervals && !selectStreams &&
+          !!entryFilter.get("stream")?.size && [...entryFilter].every(([section, fields]) =>
+            ["stream", "program_stream", "stream_group_stream"].includes(section) && fields !== null &&
+            [...fields].every(field => ["sample_rate", "channels", "codec_name"].includes(field)))
+          ? registry.findByFormatName("amr") : undefined;
         const retainedPlugins = explicitPlugin
-          ? (explicitPlugin.canDemux && (explicitPlugin === nistMetadata || explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
-          : [...automaticPlugins, ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
+          ? (explicitPlugin.canDemux && (explicitPlugin === nistMetadata || explicitPlugin === amrHeaderPlugin || explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
+          : [...automaticPlugins, ...(amrHeaderPlugin ? [amrHeaderPlugin] : []), ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
@@ -1643,7 +1666,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
           probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
-        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== nistMetadata && plugin !== ircamHeaderPlugin && plugin !== auHeaderPlugin && plugin !== aiffFieldsPlugin) : automaticPlugins;
+        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== nistMetadata && plugin !== amrHeaderPlugin && plugin !== ircamHeaderPlugin && plugin !== auHeaderPlugin && plugin !== aiffFieldsPlugin) : automaticPlugins;
         if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
           if (source) {

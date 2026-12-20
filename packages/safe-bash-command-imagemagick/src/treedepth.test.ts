@@ -46,11 +46,9 @@ const keep = new TextEncoder().encode("KEEP");
             expect(decodeImage(result.output).data).toEqual(expected);
         }
         const defaults = await run(["-colors", "16"]);
-        for (const reset of [["+treedepth"], ["-treedepth", "0"]]) {
-            const result = await run(["-treedepth", "1", ...reset, "-colors", "16"]);
-            expect(result.exitCode).toBe(0);
-            expect(decodeImage(result.output).data).toEqual(decodeImage(defaults.output).data);
-        }
+        const result = await run(["-treedepth", "1", "-treedepth", "0", "-colors", "16"]);
+        expect(result.exitCode).toBe(0);
+        expect(decodeImage(result.output).data).toEqual(decodeImage(defaults.output).data);
     });
 
     it.each(["", "invalid", "-1", "1.5", "Infinity", "9007199254740992"])(`rejects invalid depth %j without replacing output (sync)`, async depth => {

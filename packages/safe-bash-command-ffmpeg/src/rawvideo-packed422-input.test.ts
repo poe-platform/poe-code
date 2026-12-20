@@ -2,6 +2,8 @@ import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
+import { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { parseRawVideo, serializeRawVideo } from "./rawvideo.js";
 import { createFfmpegCommand } from "./index.js";
 
 async function run(input: Buffer, format: string, size = "4x2", outputArgs = ["-vf", "null", "-pix_fmt", "yuv422p"], options: Parameters<typeof createFfmpegCommand>[0] = {}) {
@@ -86,4 +88,61 @@ for (const [format, planar, oddPlanar] of [
       assert.equal(result.output.length, 0);
     });
   }
+}
+
+// Native FFmpeg 7.0.2 preserves these complete packets through same-format null passes,
+// including the unused luma byte in the final pair of every odd-width row.
+for (const [size, frames, hex] of [
+  ["5x3", 1, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758"],
+  ["5x3", 3, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f20"],
+  ["4x3", 1, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c"],
+  ["7x3", 1, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f203142536475805162738495a6b7c8d9eafc0"],
+  ["4x3", 3, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbc"],
+  ["7x3", 3, "05162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758697a8b9cadbecfe0f102132435465768798a9bacbdcedff00112233445566778899aabbccddeef00112233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2005162738495a6b7c8d9eafc0d1e2f30415263748596a7b8c9daebfd0e1f2031425364758"]
+] as const) {
+  for (const format of ["yuyv422", "uyvy422"]) {
+    it(`preserves every ${format} byte through null for ${frames} frames at ${size}`, async () => {
+      const bytes = Buffer.from(hex, "hex");
+      const result = await run(bytes, format, size, ["-vf", "null", "-pix_fmt", format]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(result.output, bytes);
+    });
+  }
+}
+
+for (const format of ["yuyv422", "uyvy422"]) {
+  for (const [filter, outputFormat] of [["hflip", format], ["null", format === "yuyv422" ? "uyvy422" : "yuyv422"]] as const) {
+    it(`converts ${format} through ${filter} to ${outputFormat} without reusing original packets`, async () => {
+      const planar = await run(input, format, "3x2");
+      assert.equal(planar.exitCode, 0, planar.stderr);
+      const args = ["-vf", filter, "-pix_fmt", outputFormat];
+      const result = await run(input, format, "3x2", args);
+      const control = await run(planar.output, "yuv422p", "3x2", args);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(control.exitCode, 0, control.stderr);
+      assert.deepEqual(result.output, control.output);
+      assert.notDeepEqual(result.output, input);
+    });
+  }
+
+  for (const limits of [{ maxSamplesPerTrack: 1 }, { maxOutputBytes: 31 }]) {
+    it(`enforces ${format} same-format limits: ${JSON.stringify(limits)}`, async () => {
+      const result = await run(Buffer.concat([input, input]), format, "3x2",
+        ["-vf", "null", "-pix_fmt", format], { limits });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes(Object.keys(limits)[0]!), result.stderr);
+      assert.equal(result.output.length, 0);
+    });
+  }
+
+  it(`checks CPU and cancellation when serializing retained ${format} packets`, async () => {
+    const track = parseRawVideo(input, "3x2", format, 25, new MediaBudgetTracker()).tracks[0]!;
+    await assert.rejects(serializeRawVideo(track, undefined, format, new MediaBudgetTracker({ maxCpuMs: -1 })),
+      { limitName: "maxCpuMs" });
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(serializeRawVideo(track, undefined, format, new MediaBudgetTracker(), controller.signal),
+      { name: "AbortError" });
+  });
 }

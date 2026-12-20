@@ -5,6 +5,8 @@ import { scaleFrame } from "./scale.js";
 
 // Only unchanged direct planar decoder frames retain alignment-1 packet storage.
 export const rawVideoPackets = new WeakMap<MediaVideoFrame, { pixels: Uint8Array; format: string }>();
+// Packed 4:2:2 rows retain the unused second luma byte of their final pair.
+const packedVideoPackets = new WeakMap<NonNullable<MediaVideoFrame["native"]>, { pixels: Uint8Array; format: string }>();
 
 // Ordered dither for full-range 16-to-10-bit grayscale conversion.
 const gray10Dither = [
@@ -185,6 +187,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       ptsSeconds: index / timescale,
       durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 };
     frames.push(frame);
+    if (packed422) packedVideoPackets.set(frame.native!, { pixels: samples[index]!.data, format: pixelFormat! });
     if (pixelFormat === "gbrp" || gray) rawVideoPackets.set(frame, { pixels: data, format: gray ? "gray" : "gbrp" });
   }
   return {
@@ -306,6 +309,14 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const chromaWidth = Math.ceil(frame.width / 2);
         const chromaSize = chromaWidth * frame.height;
         budget.checkOutputBytes(size + chromaSize * 4);
+        const native = frame.native;
+        const packet = native && packedVideoPackets.get(native);
+        if (packet?.format === format && native?.rgba === frame.data &&
+            native.width === frame.width && native.height === frame.height) {
+          signal?.throwIfAborted();
+          append(packet.pixels);
+          continue;
+        }
         const pixels = (await formatYuv(frame, "yuv422p", signal)).native!.pixels;
         const bytes = new Uint8Array(chromaSize * 4);
         const lumaOffset = format === "yuyv422" ? 0 : 1;

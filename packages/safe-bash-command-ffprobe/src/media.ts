@@ -956,8 +956,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   if (fmt === "xml" && includePrograms) yield "    </programs>\n";
   if (fmt === "xml" && includeGroups) yield "    <stream_groups>\n    </stream_groups>\n";
   if (fmt === "ini") {
-    if (includePrograms || includeStreams) yield "\n";
-    if (includeStreams) yield "\n";
+    if (includePrograms) yield "\n";
+    if (includeGroups) yield "\n";
   }
   if (fmt === "xml" && includeStreams) yield "    <streams>\n";
   if (includeStreams) yield { rows: streams, *render(row) {

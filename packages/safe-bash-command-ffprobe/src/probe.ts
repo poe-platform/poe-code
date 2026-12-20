@@ -164,8 +164,9 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
       .at(-1)?.fields?.granule;
     return typeof final === "bigint" ? Number(final) / stream.sampleRate : stream.duration;
   });
-  const formatDuration =
-    audio.duration +
+  const formatDuration = audio.format === "wav"
+    ? Math.round(audio.streams[0]!.samples * 1_000_000 / audio.streams[0]!.sampleRate) / 1_000_000
+    : audio.duration +
     Math.max(0, ...durations.map((duration, index) => duration - audio.streams[index]!.duration));
   const filter = (name: string, row: Row): Row => {
     if (!sections.has(name)) return {};

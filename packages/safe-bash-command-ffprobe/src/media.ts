@@ -738,6 +738,15 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   }
   if (!stdinAudio && probe.format?.format_name === "mp3" && Number(format.duration) > 0)
     format.bit_rate = String(Math.floor(Number(format.size) * 8 / Number(format.duration)));
+  if (!stdinAudio && format.format_name === "wav" && Array.isArray(probe.streams)) {
+    const stream = probe.streams[0];
+    if (stream?.duration_ts !== undefined) {
+      // Container time uses integer microseconds, independently of stream time.
+      const duration = Math.round(stream.duration_ts * 1_000_000 / Number(stream.sample_rate)) / 1_000_000;
+      format.duration = duration.toFixed(6);
+      format.bit_rate = String(duration ? Math.floor(Number(format.size) * 8 / duration) : 0);
+    }
+  }
   const finalFormat = includeFormat && probe.format
     ? yield* prepareTags(filterObject(format, "format", "format_tags"))
     : undefined;

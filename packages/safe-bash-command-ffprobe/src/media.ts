@@ -698,12 +698,15 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       record = { ...record, data: payload ? "\n" + [...packetHexRows(payload)].join("")
         : packetSourceData(probe.packetSource!, Number(record.pos), Number(record.size)) };
     }
-    if (section === "packet" && opts.unit && !opts.prefix) {
+    if ((section === "packet" || section === "frame") && opts.unit && !opts.prefix) {
       record = { ...record };
-      for (const key of ["pts_time", "dts_time", "duration_time", "size"]) {
+      const sizeKey = section === "packet" ? "size" : "pkt_size";
+      const timeKeys = section === "packet" ? ["pts_time", "dts_time", "duration_time"]
+        : ["pts_time", "pkt_dts_time", "best_effort_timestamp_time", "duration_time"];
+      for (const key of [...timeKeys, sizeKey]) {
         const value = record[key];
-        if (value !== undefined && value !== "N/A" && (key === "size" || !opts.sexagesimal))
-          record[key] = `${value} ${key === "size" ? "byte" : "s"}`;
+        if (value !== undefined && value !== "N/A" && (key === sizeKey || !opts.sexagesimal))
+          record[key] = `${value} ${key === sizeKey ? "byte" : "s"}`;
       }
     }
     if (section === "frame" && record.media_type === "subtitle" && record.format !== undefined) {

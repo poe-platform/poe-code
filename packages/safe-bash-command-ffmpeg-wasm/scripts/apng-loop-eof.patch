@@ -1,0 +1,11 @@
+--- a/libavformat/apngdec.c
++++ b/libavformat/apngdec.c
+@@ -388,7 +388,7 @@
+         return ret;
+     case MKTAG('I', 'E', 'N', 'D'):
+         ctx->cur_loop++;
+-        if (ctx->ignore_loop || ctx->num_play >= 1 && ctx->cur_loop == ctx->num_play) {
++        if (ctx->ignore_loop || ctx->num_play >= 1 && ctx->cur_loop >= ctx->num_play) {
+             avio_seek(pb, -8, SEEK_CUR);
+             return AVERROR_EOF;
+         }

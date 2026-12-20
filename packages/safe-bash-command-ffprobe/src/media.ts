@@ -629,10 +629,10 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     const selection = matchesStream(stream);
     if (typeof selection !== "boolean") yield selection;
     if (!(typeof selection === "boolean" ? selection : selection.matches)) return;
-    const recordCount = (probe.format?.format_name === "wav" || probe.format?.format_name === "w64") && stream.duration_ts !== undefined
+    const recordCount = (probe.format?.format_name === "wav" || probe.format?.format_name === "w64") && stream.codec_type === "audio" && stream.duration_ts !== undefined
       ? String(Math.ceil(stream.duration_ts / wavPacketFrames(Number(stream.sample_rate),
         Math.max(1, (stream.channels ?? 1) * (stream.bits_per_sample ?? 16) / 8), opts.maxSize)))
-      : stream.nb_frames ?? "0";
+      : stream.nb_frames ?? (stream.disposition?.attached_pic ? "1" : "0");
     const { nb_read_frames, nb_read_packets, codecData, ...fields } = stream;
     const metadata: Record<string, unknown> = { ...fields };
     if (opts.showPrivateData === false) {

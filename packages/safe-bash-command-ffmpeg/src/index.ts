@@ -16160,7 +16160,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let filter = expression === undefined
                     ? afFilters.filter(filter => filter.ordinal === undefined || filter.ordinal === ordinal).at(-1)
                     : { expression };
-                  if (filter?.expression.includes(";")) {
+                  if (index !== undefined && filter?.expression.includes(";")) {
                     const graph = await resolveAudioGraph(filter.expression, [{ ...workingDoc, tracks: [t] }],
                       [], new Set(), new Set(), filterAudio, graphCommands, budget, context.signal, outputAudioFormat, true);
                     filterInvalidData ||= graph.invalidData;

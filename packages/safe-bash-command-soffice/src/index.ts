@@ -1986,8 +1986,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           || block.endnoteSeparator !== undefined && !previous.markerAdvance && !previous.image && !previous.math && !previous.pageField && previous.spaceExpansion === current.spaceExpansion && sameDocxRunProperties(previous, current))) { previous.end = current.end; styles.splice(index, 1); }
         else index++;
       }
-      const comments = exportNotes ? block.comments ?? [] : [];
-      let commentIndex = 0;
+      const comments = block.comments ?? [];
+      let commentIndex = 0, commentOffset = -1;
       const portionBoundaries = block.portionBoundaries ?? [];
       let portionIndex = 0;
       const rotations = new Map(styles.filter(style => style.rotation).map(style => [style.start,
@@ -2602,6 +2602,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const emitComments = (offset: number, x: number) => {
           while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
             const comment = comments[commentIndex++]!;
+            commentOffset = comment.offset;
+            if (!exportNotes) continue;
             const top = (writerPageGeometry && bodyFit ? Math.round((y + ascent) * 20) / 20 : y + ascent) + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
             // GetCharRect uses the twip layout cursor and natural line box;
             // glyph origins and following-text portion rounding stay separate.
@@ -2997,9 +2999,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
               const portionBoundary = (bodyPaint || endnotePaint) && portionBoundaries[portionIndex] === offset;
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
-              if (paintStyleIndex !== styleIndex || portionBoundary) {
+              // Comment fields complete a portion independently of annotation visibility.
+              const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
+              if (commentBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
+                const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
@@ -3146,9 +3151,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
               const portionBoundary = (bodyPaint || endnotePaint) && portionBoundaries[portionIndex] === offset;
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
-              if (paintStyleIndex !== styleIndex || portionBoundary) {
+              // Comment fields complete a portion independently of annotation visibility.
+              const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
+              if (commentBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
+                const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
@@ -3192,7 +3200,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   continue;
                 }
               }
-              let end = Math.min(limit, portionBoundaries[portionIndex] ?? limit, active ? active.end : style?.start ?? limit);
+              let end = Math.min(limit, portionBoundaries[portionIndex] ?? limit, comments[commentIndex]?.offset ?? limit, active ? active.end : style?.start ?? limit);
               end = Math.min(end, invisibleControl + (paintHyphen ? 1 : 0));
               end = Math.min(end, hardPortionAt + (hardPortion ? 1 : 0));
               const decorationStart = offset >= decorationEnd;

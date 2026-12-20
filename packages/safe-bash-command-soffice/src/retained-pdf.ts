@@ -1832,8 +1832,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       pageNotes.push(...notes);
     }
-    const comments = exportNotes && !measuring ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
-    let comment = await comments?.next();
+    const comments = !measuring && (exportNotes || bodyPaint && !odtBodyPaint) ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let comment = await comments?.next(), commentOffset = -1;
     const bookmarks = !measuring ? text.bookmarks?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let bookmark = await bookmarks?.next();
     const portions = endnotePaint ? text.bookmarkRanges?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
@@ -2238,6 +2238,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       const emitComments = async (offset: number) => {
         while (comment && !comment.done && comment.value.offset <= offset) {
+          commentOffset = comment.value.offset;
+          if (!exportNotes) { comment = await comments!.next(); continue; }
           const paintX = x + textOriginOffset;
           const left = frameTransform ? frameTransform[0]! * paintX + frameTransform[2]! * y + frameTransform[4]! : paintX;
           const top = frameTransform ? frameTransform[1]! * paintX + frameTransform[3]! * y + frameTransform[5]! : y;
@@ -2673,8 +2675,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
             const emptyInlineBoundary = odtBodyPaint && active?.portionStart === offset;
-            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || emptyInlineBoundary) {
-              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !emptyInlineBoundary && sameDocxRunProperties(paintedStyle, active);
+            // SwPostItsPortion has zero print width, but ends the authored text
+            // portion even when PDF annotation export is disabled.
+            const commentBoundary = bodyPaint && !odtBodyPaint && commentOffset === offset;
+            if (commentBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
+            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || emptyInlineBoundary || commentBoundary) {
+              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !emptyInlineBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
               const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"

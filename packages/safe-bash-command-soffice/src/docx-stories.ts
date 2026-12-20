@@ -905,8 +905,17 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
         : docxFontHeight(size, run.bold, run.italic, family)
           - docxParagraphAscent(size, run.bold, run.italic, family)));
   }
-  for (const glyph of footer.at(-1)?.shaped?.glyphs ?? []) if (glyph.unicode.trim())
-    footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(glyph.size, false, false, undefined, glyph.font) * 20) / 20);
+  for (const glyph of footer.at(-1)?.shaped?.glyphs ?? []) if (glyph.unicode.trim()) {
+    const style = glyph.style;
+    // Ordinary shaped portions use the same line-box descent as plain runs.
+    // Keep imported, decorated and positioned portions on their existing metrics.
+    footerDescent = Math.max(footerDescent, stories.footerDescent !== undefined || stories.footerMinHeight !== undefined
+      || style?.position !== undefined || style?.escapementSize !== undefined || style?.baselineRise || style?.emphasis || style?.border
+      || glyph.baselineRise || glyph.y || glyph.rotationMetrics || glyph.rubyMetrics || glyph.combineMetrics
+      ? Math.round(docxFontDescent(glyph.size, false, false, undefined, glyph.font) * 20) / 20
+      : docxFontHeight(glyph.size, false, false, undefined, glyph.font)
+        - docxParagraphAscent(glyph.size, false, false, undefined, glyph.font));
+  }
   // DOCX proportional paragraph leading is based on the paragraph-mark font.
   // It remains below the final baseline even when its runs change font size.
   let footerLeading = 0;

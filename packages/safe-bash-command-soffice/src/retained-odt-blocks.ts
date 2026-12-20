@@ -1224,6 +1224,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   }
   if (!presentation) {
+    blocks.roundBodyFontHeight = true;
     // Writer adds one 720dpi PDF1 pixel to ordinary LTR body glyphs. Until
     // writing modes are imported for layout, leave documents declaring other
     // frame directions on their existing path (including inherited modes).

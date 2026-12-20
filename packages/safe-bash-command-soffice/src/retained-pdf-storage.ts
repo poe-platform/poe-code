@@ -303,18 +303,19 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
   }
-  async text(value: string | AsyncIterable<string>, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number, bodyPaint = false): Promise<number> {
+  async text(value: string | AsyncIterable<string>, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number, bodyPaint = false, paintSize = size): Promise<number> {
+    // Device-rounded glyph height must not change advances or script layout.
     const spacing = docxCharacterSpacing(characterSpacing, size);
     if (spacing) await this.append(`${spacing} Tc\n`);
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
     if (family && family !== "Helvetica") this.standardFonts.add(name);
-    await this.append(`/${font} ${size} Tf\n`);
+    await this.append(`/${font} ${paintSize} Tf\n`);
     let run = "", selected: ReturnType<typeof docxPdfFont> = "standard", width = 0, open = false;
     const streaming = typeof value !== "string";
     const flush = async (finish = true) => {
-      if (open && finish && !run) { await this.append(`> Tj\n/${font} ${size} Tf\n`); open = false; }
+      if (open && finish && !run) { await this.append(`> Tj\n/${font} ${paintSize} Tf\n`); open = false; }
       if (!run) return;
       let bytes: Uint8Array, resourceName = font;
       if (typeof selected !== "string") {
@@ -334,17 +335,17 @@ export class RetainedPdf {
         resourceName = "Unicode";
       } else bytes = encodeWinAnsiBytes(run);
       if (streaming) {
-        if (!open) await this.append(`/${resourceName} ${size} Tf\n<`);
+        if (!open) await this.append(`/${resourceName} ${paintSize} Tf\n<`);
         let hex = "";
         for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
         await this.append(hex);
         open = !finish;
-        if (finish) await this.append(`> Tj\n/${font} ${size} Tf\n`);
+        if (finish) await this.append(`> Tj\n/${font} ${paintSize} Tf\n`);
       } else {
-        if (resourceName !== font) await this.append(`/${resourceName} ${size} Tf\n`);
+        if (resourceName !== font) await this.append(`/${resourceName} ${paintSize} Tf\n`);
         await this.append(serializeCosNodeBytes(cosString(bytes)));
         await this.append(" Tj\n");
-        if (resourceName !== font) await this.append(`/${font} ${size} Tf\n`);
+        if (resourceName !== font) await this.append(`/${font} ${paintSize} Tf\n`);
       }
       run = "";
     };
@@ -367,14 +368,16 @@ export class RetainedPdf {
         width += layoutAdvance;
         width += spacing;
         selected = next; run += character;
-        if (layoutSize !== undefined) {
+        if (layoutSize !== undefined || paintSize !== size) {
           await flush();
-          await this.append(`[${formatPdfNumber((advance - layoutAdvance) * 1000 / size)}] TJ\n`);
+          await this.append(`[${formatPdfNumber((advance * (paintSize / size) - layoutAdvance) * 1000 / paintSize)}] TJ\n`);
         }
       }
       if (streaming) await flush(false);
     }
     await flush();
+    // The caller expresses subsequent tracking and kerning in its original size.
+    if (paintSize !== size) await this.append(`/${font} ${size} Tf\n`);
     if (spacing) await this.append("0 Tc\n");
     return width;
   }

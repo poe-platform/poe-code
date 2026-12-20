@@ -2230,9 +2230,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
           // Round the cumulative layout on the 8640dpi grid before truncating
-          // to 720dpi. A local nonuniform span is an isolated portion.
+          // to 720dpi. Isolated scripts keep their existing layout span.
           const span = active.noteLabel ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
-            : local && (deviceUnderline || !localUnderline) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
+            : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${span} ${offset} l\nS\n`);
         }
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2277,7 +2277,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!localUnderline && (active.underline === 1 || active.underline === 2) && bodyPaint && !!textOriginOffset && !hasTab
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
+          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.underline === 1) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
           while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
             isolatedStart = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2)));

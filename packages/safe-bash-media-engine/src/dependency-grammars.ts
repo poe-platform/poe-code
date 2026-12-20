@@ -109,7 +109,6 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
     accessible: async (name: string) => imageAccessible(textBytes(name)),
     exists: async (name: string) => imageExists(textBytes(name)),
   };
-  const input = byteText(content);
   try {
     if (grammar === 'text') return { references, issues, incomplete, budget };
     if (grammar === 'filter-option') {
@@ -182,6 +181,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
     } else if (grammar === 'concatf') {
       for (const { value, span } of concatfFiles(content)) add(value, { base: cwdBase, span, literal: byteText(value) === '-' });
     } else if (grammar === 'hls-key-info') {
+      const input = byteText(content);
       // hlsenc.c reads three fields with ff_get_line, not fgets or a
       // newline-only split. CR, LF (including CRLF) and NUL terminate a read.
       // Its URI/file buffers hold MAX_URL_SIZE bytes plus the terminating NUL.
@@ -200,6 +200,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
       }
       issues.push('HLS key-info application, periodic rekeying and key accesses remain native live decisions');
     } else if (grammar === 'hls') {
+      const input = byteText(content);
       let variant = false;
       const hlsReference = (uri: string, extra: Partial<AccessReference>) => {
         // Preserve variable-bearing content exactly. Substitution can depend on

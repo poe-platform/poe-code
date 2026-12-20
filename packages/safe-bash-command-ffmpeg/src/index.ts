@@ -14177,7 +14177,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 throw new Error("Filtergraph processing is disabled by consumer feature configuration");
               }
               const resolveVideoInputs = async (graph: string, filter: string, inputCount: number) => {
-                const inputs: MediaVideoFrame[][] = [];
+                const videoInputs: MediaVideoFrame[][] = [];
+                const inputTimebases: number[] = [];
                 const inputTracks: MediaTrack[] = [];
                 const branches = new Map<string, { input: string; expression: string; shared: boolean }>();
                 const sharedPixels = new WeakSet<Uint8Array>();
@@ -14228,7 +14229,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 const usedTracks = new Set<MediaTrack>();
                 const decoded = new Map<MediaTrack, MediaVideoFrame[]>();
-                const resolve = async (label: string, visiting = new Set<string>()): Promise<{ track: MediaTrack; frames: MediaVideoFrame[] }> => {
+                const resolve = async (label: string, visiting = new Set<string>()): Promise<{ track: MediaTrack; frames: MediaVideoFrame[]; timebase: number }> => {
                   const branch = branches.get(label);
                   if (branch) {
                     if (visiting.has(label)) throw new Error(`${filter}: cyclic input label ${label}`);
@@ -14238,7 +14239,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
                       sharedPixels,
                       frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
-                      timescale: source.track.timescale,
+                      timescale: 1 / source.timebase,
                       sarWidth: description?.sarWidth ?? 1,
                       sarHeight: description?.sarHeight || 1,
                       sar: (description?.sarWidth || 1) / (description?.sarHeight || 1),
@@ -14259,7 +14260,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         ...description, pixFmt: diagnostics.pixelFormat,
                         sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight
                       }))
-                    }, frames };
+                    }, frames, timebase: 1 / diagnostics.timescale };
                   }
                   const [input, selector, ordinal, ...extra] = label.split(":");
                   const numeric = selector === "v" ? [input, ordinal ?? "0"] : [input, selector ?? "0"];
@@ -14279,7 +14280,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     frames = await ensureDecodedFrames(track, doc.timescale, budget, context.signal);
                     decoded.set(track, frames);
                   }
-                  return { track, frames };
+                  // Lavfi uses the frame interval rather than its synthetic container timescale.
+                  const timebase = inputs[Number(input)]!.format === "lavfi" && frames[0]
+                    ? frames[0].durationSeconds : 1 / track.timescale;
+                  return { track, frames, timebase };
                 };
                 let pads = prefix.slice(branchStart).trim();
                 for (let i = 0; i < inputCount; i++) {
@@ -14299,12 +14303,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     }
                   }
                   if (label === undefined) throw new Error(`${filter}: unused video input is unavailable`);
-                  const { track, frames } = await resolve(label);
+                  const { track, frames, timebase } = await resolve(label);
                   inputTracks.push(track);
-                  inputs.push(frames);
+                  videoInputs.push(frames);
+                  inputTimebases.push(timebase);
                 }
                 if (pads) throw new Error(`${filter}: unsupported input labels ${pads}`);
-                return { inputs, inputTracks };
+                return { inputs: videoInputs, inputTracks, inputTimebases };
               };
               const concat = filterComplex.includes("concat=") ? parseConcatOptions(
                 parseFilterChain(filterComplex.slice(filterComplex.indexOf("concat=")).split("[", 1)[0]!.split(";", 1)[0]!)[0]!
@@ -14520,40 +14525,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       ptsSeconds: frame.ptsSeconds, durationSeconds: frame.durationSeconds };
                   }, context.signal)
                 }] };
-              } else if (filterComplex.includes("xfade") && loadedDocs.length >= 2) {
-                let pads = filterComplex.slice(0, filterComplex.indexOf("xfade")).trim();
-                const selected = [0, 1].map(defaultIndex => {
-                  let inputIndex = defaultIndex;
-                  let streamIndex = 0;
-                  if (pads.startsWith("[")) {
-                    const end = pads.indexOf("]");
-                    const label = pads.slice(1, end);
-                    const parts = label.split(":");
-                    if (end < 0 || parts.length > 3 || parts[1] !== "v" ||
-                        !parts[0] || ![...parts[0]].every(char => char >= "0" && char <= "9") ||
-                        (parts[2] !== undefined && (!parts[2] || ![...parts[2]].every(char => char >= "0" && char <= "9")))) {
-                      throw new Error(`xfade: invalid input label ${label}`);
-                    }
-                    inputIndex = Number(parts[0]);
-                    streamIndex = Number(parts[2] ?? 0);
-                    pads = pads.slice(end + 1).trim();
-                  }
-                  const doc = loadedDocs[inputIndex];
-                  const track = doc?.tracks.filter(t => t.type === "video")[streamIndex];
-                  if (!doc || !track) throw new Error(`xfade: input ${inputIndex}:v:${streamIndex} is unavailable`);
-                  return { doc, track, input: inputs[inputIndex]! };
-                });
-                if (pads) throw new Error(`xfade: unsupported input labels ${pads}`);
-                const [first, second] = [selected[0]!, selected[1]!];
-                const f0 = await ensureDecodedFrames(first.track, first.doc.timescale, budget, context.signal);
-                const f1 = await ensureDecodedFrames(second.track, second.doc.timescale, budget, context.signal);
+              } else if (filterComplex.includes("xfade")) {
+                const { inputs: frames, inputTracks, inputTimebases } = await resolveVideoInputs(filterComplex, "xfade", 2);
+                const [f0, f1] = [frames[0]!, frames[1]!];
                 if (f0[0] && f1[0]) {
                   if (f0[0].width !== f1[0].width || f0[0].height !== f1[0].height) {
                     throw new Error(`xfade input size ${f0[0].width}x${f0[0].height} does not match ${f1[0].width}x${f1[0].height}`);
                   }
-                  // Lavfi's timebase is its frame interval, not the synthetic MP4 timescale.
-                  const timebase0 = first.input.format === "lavfi" ? f0[0].durationSeconds : 1 / first.track.timescale;
-                  const timebase1 = second.input.format === "lavfi" ? f1[0].durationSeconds : 1 / second.track.timescale;
+                  const [timebase0, timebase1] = inputTimebases;
                   if (timebase0 !== timebase1) {
                     throw new Error(`xfade input timebase ${timebase0} does not match ${timebase1}`);
                   }
@@ -14625,7 +14604,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   ...loadedDocs[0]!,
                   durationSeconds: cursor,
                   tracks: loadedDocs[0]!.tracks.map((t) =>
-                    t.type === "video" ? { ...t, samples: [], decodedVideoFrames: outFrames } : t
+                    t.type === "video" ? { ...inputTracks[0]!, samples: [], decodedVideoFrames: outFrames } : t
                   )
                 };
               } else if (videoConcat || filterComplex.includes("vstack") || filterComplex.includes("hstack") || filterComplex.includes("xstack") || filterComplex.includes("framepack")) {

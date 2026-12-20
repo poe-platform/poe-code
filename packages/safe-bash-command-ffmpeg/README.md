@@ -75,7 +75,7 @@ Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including
 
 `framepack=format=frameseq` alternates left and right input frames at twice the input frame rate, preserving each view's dimensions and native samples. `sbs` and `tab` pack the views side by side or vertically, preserving matching native YUV samples without an RGB roundtrip.
 
-Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
+Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs may use named pads from earlier filter branches, for example `[0:v]crop=4:3:0:0[a];[1:v]crop=4:3:0:0[b];[a][b]xfade=duration=1:offset=0[out]` with `-map "[out]"`. Dimensions and timebases must match after those filters run.
 
 MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame`.
 

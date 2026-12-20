@@ -115,7 +115,8 @@ export async function renderQr(
     const color = (c: readonly number[]): string =>
       "#" + c.slice(0, 3).map(value => value.toString(16).padStart(2, "0")).join("");
     const opacity = (c: readonly number[]): string => Math.fround(c[3]! / 255).toFixed(6);
-    const length = (pixels / Math.fround(dpi * (100 / 2.54) / 100)).toFixed(2);
+    // qrencode evaluates both the scale and physical length in float precision.
+    const length = Math.fround(pixels / Math.fround(dpi * (100 / 2.54) / 100)).toFixed(2);
     if (!options.inline) text = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
     text += `<!-- Created with qrencode 4.1.1 (https://fukuchi.org/works/qrencode/index.html) -->\n<svg width="${length}cm" height="${length}cm" viewBox="0 0 ${width} ${width}" preserveAspectRatio="none" version="1.1" xmlns="http://www.w3.org/2000/svg">\n\t<g id="QRcode">\n`;
     text += `\t\t<rect x="0" y="0" width="${width}" height="${width}" fill="${color(bg)}"${bg[3] === 255 ? "" : ` fill-opacity="${opacity(bg)}"`}/>\n`;

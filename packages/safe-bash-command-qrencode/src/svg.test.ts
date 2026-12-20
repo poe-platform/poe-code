@@ -38,6 +38,24 @@ for (const [flags, hash] of cases) {
   });
 }
 
+// qrencode 4.1.1 physical dimensions at float32 rounding boundaries.
+for (const [args, length, width] of [
+  [["--micro", "-s", "6", "-m", "2", "-d", "72", "12345"], "3.17", 15],
+  [["-v", "1", "-s", "2", "-m", "3", "-d", "72", "TEST"], "1.90", 27],
+  [["--micro", "-s", "5", "-m", "0", "-d", "20", "12345"], "6.99", 11]
+] as const) {
+  for (const flags of [[], ["--inline", "--rle", "--svg-path"]]) {
+    test(`SVG physical size: ${[...flags, ...args].join(" ")}`, async () => {
+      const result = await run(["-t", "SVG", ...flags, ...args]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.ok(result.stdout.toString().includes(
+        `<svg width="${length}cm" height="${length}cm" viewBox="0 0 ${width} ${width}"`
+      ));
+    });
+  }
+}
+
 test("SVG controls preserve file output and output budgets", async () => {
   const args = ["-t", "SVG", "--inline", "--rle", "--svg-path", "--micro", "-s", "2", "-m", "1", "12345"];
   const result = await run(["-o", "/code.svg", ...args]);

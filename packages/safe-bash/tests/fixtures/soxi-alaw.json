@@ -1,0 +1,77 @@
+{
+  "reference": "SoX 14.4.2, LC_ALL=C; only the executable directory is normalized.",
+  "files": [
+    {
+      "name": "clip.al",
+      "hex": "0203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5",
+      "outputs": {
+        "": "\nInput File     : 'clip.al'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 256\nBit Rate       : 64.0k\nSample Encoding: 8-bit A-law\n\n",
+        "-t": "al\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "A-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.al': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.al': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.la",
+      "hex": "40c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02ab",
+      "outputs": {
+        "": "\nInput File     : 'clip.la'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 256\nBit Rate       : 64.0k\nSample Encoding: 8-bit A-law\n\n",
+        "-t": "la\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "A-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.la': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.la': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.al",
+      "hex": "0203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1316156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c3f3e5e3ee9596939d9e9b85848681830203010604051b1e1d1016156e60657040d5c2f3e5e3ee9596939d9e9b85848681830200010604051b1e1d1016156e60657040d4c2f3e5e3ee9596939d9e9b85848681830200010604051b1e1d1016156e60657041d4c2f3e5e3ee9596939d9e9b85848681830200010604051b1e1d1016156e60657041d4c2f3e5e3ee9596939d9e9b85848681830200010604051b1e1d1016156e60657041d4c2f3e5e3ee9596939d9e9b85878681830200",
+      "outputs": {
+        "": "\nInput File     : 'clip.al'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 512\nBit Rate       : 64.0k\nSample Encoding: 8-bit A-law\n\n",
+        "-t": "al\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "A-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.al': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.al': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.la",
+      "hex": "40c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b8c868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02abc3cfa7c777a969c9b979d9a1216181c140c0806020a0d878b80868a87606a60e02ab43cfa7c777a969c9b979d9a1216181c14000806020a0d878b80868a87606a60e022b43cfa7c777a969c9b979d9a1216181c14000806020a0d878b80868a87606a60e822b43cfa7c777a969c9b979d9a1216181c14000806020a0d878b80868a87606a60e822b43cfa7c777a969c9b979d9a1216181c14000806020a0d878b80868a87606a60e822b43cfa7c777a969c9b979d9a1e16181c14000",
+      "outputs": {
+        "": "\nInput File     : 'clip.la'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 512\nBit Rate       : 64.0k\nSample Encoding: 8-bit A-law\n\n",
+        "-t": "la\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "A-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.la': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.la': # channels not specified; trying mono\n"
+    }
+  ]
+}

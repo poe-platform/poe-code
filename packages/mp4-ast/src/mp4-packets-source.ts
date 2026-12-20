@@ -333,14 +333,16 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       ...(hiddenFrames ? { nb_read_frames: String(stats.count - hiddenFrames) } : {})
     };
   }
-  if (mode === 'packets') {
+  if (mode === 'packets' || mode === 'frames') {
     const { coverArt } = await probeMp4MetadataSource(source, maxDuration, work);
     if (coverArt) {
       budget.checkStreams(trackIndex + 1);
       budget.checkSamples(1);
+      if (mode === 'frames') budget.recordFrame(coverArt.width, coverArt.height);
       yield {
         sample: { pts: 0, dts: 0, duration: 0, size: coverArt.size, offset: coverArt.offset, isKeyframe: true },
-        track: { index: trackIndex, type: 'video', timescale: 90000, width: coverArt.width, height: coverArt.height, codec: undefined }
+        track: { index: trackIndex, type: 'video', timescale: 90000, width: coverArt.width, height: coverArt.height,
+          codec: { codecName: coverArt.codecName, formatFourCC: '\0\0\0\0', pixFmt: coverArt.pixFmt } }
       };
     }
   }

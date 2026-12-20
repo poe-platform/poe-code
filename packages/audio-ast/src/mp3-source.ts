@@ -1,6 +1,6 @@
 import { Reader, duration } from "./binary.js";
 import { parseId3v1 } from "./id3.js";
-import { probeId3Source, type Id3TextSpan } from "./id3-source.js";
+import { probeId3Source, type Id3PictureSpan, type Id3TextSpan } from "./id3-source.js";
 import { mpegFrame, mpegVbr, mpegStream } from "./mpeg.js";
 import type { AudioAst, AudioTags } from "./types.js";
 import type { AudioProbeSource } from "./wav-source.js";
@@ -13,7 +13,7 @@ export type Mp3Tag = Id3TextSpan | { readonly key: string; readonly value: strin
  * onTag emits ID3v2 metadata, or ID3v1 fields when ID3v2 has no metadata. It may run
  * before later validation fails; keep the caller-owned source alive and publish only on success.
  */
-export async function probeMp3Source(source: AudioProbeSource, options: { signal?: AbortSignal; checkpoint?: () => Promise<void>; onTag?: (tag: Mp3Tag) => Promise<void> } = {}): Promise<Omit<AudioAst, "data" | "pictures">> {
+export async function probeMp3Source(source: AudioProbeSource, options: { signal?: AbortSignal; checkpoint?: () => Promise<void>; onTag?: (tag: Mp3Tag) => Promise<void>; onPicture?: (span: Id3PictureSpan) => Promise<void> } = {}): Promise<Omit<AudioAst, "data" | "pictures">> {
   const read = async (offset: number, length: number) => {
     options.signal?.throwIfAborted();
     if (!Number.isSafeInteger(source.size) || source.size < 0 || offset < 0 || length < 0 || length > source.size - offset)

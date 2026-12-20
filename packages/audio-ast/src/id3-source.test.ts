@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeId3, parseId3 } from "./id3.js";
-import { probeId3Source, readId3Text, type Id3TextSpan } from "./id3-source.js";
+import { probeId3Source, readId3Text, readId3Picture, type Id3TextSpan } from "./id3-source.js";
 
 function source(bytes: Uint8Array) {
   return { size: bytes.length, async read(offset: number, length: number) { expect(length).toBeLessThanOrEqual(16384); return bytes.slice(offset, offset + length); } };
@@ -143,4 +143,24 @@ for (const version of [2, 3, 4]) it(`indexes v${version} text spans without read
   for await (const part of readId3Text(input, spans[0]!)) title += part;
   expect(title).toBe("x".repeat(32768));
   expect(overlap).toBe(32768);
+});
+
+for (const version of [2, 3, 4]) for (const unsynchronized of [false, true]) it(`replays bounded ID3v${version} pictures, unsynchronized=${unsynchronized}`, async () => {
+  const payload = [0, ...(version === 2 ? [74,80,71] : [...new TextEncoder().encode("image/jpeg"), 0]), 3, 70,114,111,110,116,0,255,216,255,217];
+  const physical = (bytes: number[]) => bytes.flatMap(byte => byte === 255 ? [255, 0] : [byte]);
+  const frames = [
+    ...frame(version, version === 2 ? "TT2" : "TIT2", [0,65]),
+    ...frame(version, version === 2 ? "PIC" : "APIC", version === 4 && unsynchronized ? physical(payload) : payload)
+  ];
+  const bytes = fixture(version, unsynchronized ? 128 : 0, unsynchronized && version < 4 ? physical(frames) : frames);
+  const pictures = [];
+  await probeId3Source(source(bytes), { onPicture: async span => {
+    const bounded = { size: bytes.length, async read(offset: number, length: number) {
+      expect(offset).toBeGreaterThanOrEqual(span.offset);
+      expect(offset + length).toBeLessThanOrEqual(span.offset + span.length);
+      return bytes.slice(offset, offset + length);
+    } };
+    pictures.push(await readId3Picture(bounded, span));
+  } });
+  expect(pictures).toEqual(parseId3(bytes).pictures);
 });

@@ -1,6 +1,6 @@
 import { Reader } from "./binary.js";
 import { id3PrivateText, id3TagName, id3TextEncoding, synchsafe } from "./id3.js";
-import type { AudioTags } from "./types.js";
+import type { AudioPicture, AudioTags } from "./types.js";
 import type { AudioProbeSource } from "./wav-source.js";
 
 /** Physical source span, decoded independently after ID3 unsynchronization. */
@@ -12,6 +12,13 @@ export interface Id3TextSpan {
   readonly encoding: number;
   /** PRIV bytes are escaped, without NUL termination or whitespace trimming. */
   readonly binary?: boolean;
+}
+/** Physical APIC/PIC payload after grouping and length prefixes. */
+export interface Id3PictureSpan {
+  readonly offset: number;
+  readonly length: number;
+  readonly unsynchronized: boolean;
+  readonly version: number;
 }
 interface SourceOptions { signal?: AbortSignal; checkpoint?: () => Promise<void>; }
 
@@ -99,10 +106,36 @@ export async function* readId3Text(source: AudioProbeSource, span: Id3TextSpan, 
   yield decoder.decode();
 }
 
+/** Read one validated picture span; callers account for its retained bytes before replay. */
+export async function readId3Picture(source: AudioProbeSource, span: Id3PictureSpan, options: SourceOptions = {}): Promise<AudioPicture> {
+  const cursor = new Cursor(source, span.offset, span.offset + span.length, span.unsynchronized, options);
+  const encoding = (await cursor.read(1))[0]!;
+  const text = async (encoding: number) => {
+    const offset = cursor.position;
+    await cursor.terminated(0, encoding);
+    let value = "";
+    for await (const part of readId3Text(source, { key: "", offset, length: cursor.position - offset,
+      encoding, unsynchronized: span.unsynchronized }, options)) value += part;
+    return value.split("\0", 1)[0]!;
+  };
+  const format = span.version === 2 ? new Reader(await cursor.read(3)).text(0, 3) : undefined;
+  const mime = format === undefined ? await text(0) : `image/${format === "JPG" ? "jpeg" : format.toLowerCase()}`;
+  const type = (await cursor.read(1))[0]!;
+  const description = await text(encoding);
+  const data = new Uint8Array(cursor.end - cursor.position);
+  let length = 0;
+  while (cursor.position < cursor.end) {
+    const chunk = await cursor.read(Math.min(16384, cursor.end - cursor.position), true);
+    data.set(chunk, length); length += chunk.length;
+  }
+  options.signal?.throwIfAborted();
+  return { type, mime, description, data: data.subarray(0, length) };
+}
+
 /** Validate ID3 through bounded ranges. onTag emits replayable spans instead of building tag or picture models.
  * Callbacks can precede a later validation error; publish only after this operation succeeds.
  */
-export async function probeId3Source(source: AudioProbeSource, options: SourceOptions & { onTag?: (span: Id3TextSpan) => Promise<void> } = {}): Promise<{ size: number; version: number; tags: AudioTags }> {
+export async function probeId3Source(source: AudioProbeSource, options: SourceOptions & { onTag?: (span: Id3TextSpan) => Promise<void>; onPicture?: (span: Id3PictureSpan) => Promise<void> } = {}): Promise<{ size: number; version: number; tags: AudioTags }> {
   const input = new Cursor(source, 0, source.size, false, options), header = new Reader(await input.read(10));
   const version = header.u8(3), flags = header.u8(5), length = synchsafe(header, 6);
   if (![2,3,4].includes(version)) throw new Error("Unsupported ID3 version");
@@ -156,12 +189,15 @@ export async function probeId3Source(source: AudioProbeSource, options: SourceOp
       encoding = (await frame.read(1, true))[0];
       await frame.terminated(3, encoding!); key = "comment";
     } else if (id === "APIC" || id === "PIC") {
+      const offset = frame.position;
       encoding = (await frame.read(1, true))[0];
       if (id === "PIC") await frame.read(3);
       else await frame.terminated(0, 0);
       await frame.skip(1, true);
       await frame.terminated(0, encoding!);
       id3TextEncoding(encoding!, new Uint8Array());
+      await options.onPicture?.({ offset, length: frame.end - offset, unsynchronized: frame.unsynchronized, version });
+      options.signal?.throwIfAborted();
     }
     if (key !== undefined) {
       id3TextEncoding(encoding!, new Uint8Array());

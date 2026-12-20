@@ -6,7 +6,7 @@ export { mpegFrame } from "./mpeg.js";
 export { probeOggStreamSource, type OggCommentSpan } from "./ogg-stream-source.js";
 export { scanOggPages, type OggPageSpan } from "./ogg-source.js";
 export { probeMp3Source, type Mp3Tag } from "./mp3-source.js";
-export { probeId3Source, readId3Text, type Id3TextSpan } from "./id3-source.js";
+export { probeId3Source, readId3Text, readId3Picture, type Id3TextSpan, type Id3PictureSpan } from "./id3-source.js";
 export { normalizeVorbisCommentKey } from "./vorbis.js";
 export { probeFlacSource, type FlacCommentSpan } from "./flac-source.js";
 export { probeWavSource, type AudioProbeSource, type WavTagSpan } from "./wav-source.js";

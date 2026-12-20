@@ -94,7 +94,7 @@ it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kin
 });
 
 for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switches and oversized caches atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM extra', 'AUTONUM \\* Arabic', 'AUTONUM \\* ROMAN', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), "AUTONUM"]) {
+  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* Arabic', 'AUTONUM \\* ROMAN', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), "AUTONUM"]) {
     const input = document(field(instruction, [instruction === "AUTONUM" ? "cache ".repeat(10000) : "91"], complex));
     const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
     const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);

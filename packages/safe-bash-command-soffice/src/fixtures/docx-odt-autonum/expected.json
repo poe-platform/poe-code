@@ -298,5 +298,105 @@
         "cache": ""
       }
     ]
+  },
+  {
+    "name": "autonum-complex-ALPHABETIC",
+    "inputSHA256": "10f52fb2b9c3886def04798aa6ffceacb9bd518d3e6bbabb0c7102d37db2dfbf",
+    "referenceSHA256": "4e1fca3d91b2c6b99b2ce6b3b99e5fe9d9a14949df72ad728e8222ebe8a030cc",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "A",
+        "cache": ""
+      }
+    ]
+  },
+  {
+    "name": "autonum-complex-alphabetic",
+    "inputSHA256": "a6239c9d91bce994582698faec3f1c6d834de00765abe43ed412b31a142e594c",
+    "referenceSHA256": "fab89929c53fadfb997e72c1290dc07fb4a4db07f3879da7dd772c24511353ca",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "a",
+        "cache": ""
+      }
+    ]
+  },
+  {
+    "name": "autonum-simple-ALPHABETIC",
+    "inputSHA256": "d22944f2a66d4add8daed1fb108211167d7899b3a37b4e4ff500f8ff7331506f",
+    "referenceSHA256": "17e7d0b59378e38f6ecf2a48c1ced337963f341e5bd9c18a45164a17b511d3bb",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "A",
+        "cache": ""
+      }
+    ]
+  },
+  {
+    "name": "autonum-simple-alphabetic",
+    "inputSHA256": "47ac57dbc0b108a8a16ccce33f9f4eadfc3434fae2a03bcc761c4ba901b08f69",
+    "referenceSHA256": "e8f231f56af0118dd1c18600c9e782cdc2f263be660afa2660aae2b5499c02f9",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "a",
+        "cache": ""
+      }
+    ]
   }
 ]

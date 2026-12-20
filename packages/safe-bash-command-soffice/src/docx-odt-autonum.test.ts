@@ -25,6 +25,8 @@ function text(node: XmlElement): string {
 // displays 7/92/93. DOCX reload restores SEQ AutoNr. No live oracle runs in CI.
 // Lowercase roman retains format i: recorded reload displays xci/xcii/xciii;
 // editing only the first formula to ooow:3+4 displays vii/xcii/xciii.
+// ALPHABETIC/alphabetic retains A/a: reload displays CM/CN/CO or cm/cn/co;
+// changing only the first formula to ooow:3+4 displays G/CN/CO or g/cn/co.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx handleAutoNum attaches all three aliases to AutoNr.
 for (const reference of references) it(`preserves editable body AUTONUM sequences: ${reference.name}`, async () => {
@@ -95,7 +97,7 @@ for (const complex of [false, true]) it(`streams split AUTONUM caches without ro
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions opaque (${complex})`, async () => {
-  const instructions = ['AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const {fields, body} = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fields.length, 0);
   assert.equal(body, "Cache".repeat(instructions.length));

@@ -93,8 +93,9 @@ export function docxSequenceInstruction(instruction: string): string | undefined
 export function docxAutoNumInstruction(instruction: string): {sequence: string; numberFormat?: string; formulaFromCache: true} | undefined {
   const words = docxFieldWords(instruction);
   if (!["AUTONUM", "AUTONUMLGL", "AUTONUMOUT"].includes(words[0]?.toUpperCase() ?? "")) return;
-  if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && (words[2] === "Arabic" || words[2] === "ROMAN" || words[2] === "roman"))) return;
-  return {sequence: "AutoNr", formulaFromCache: true, ...(words.length === 3 ? {numberFormat: words[2] === "ROMAN" ? "I" : words[2] === "roman" ? "i" : "1"} : {})};
+  const formats: Record<string, string> = {Arabic: "1", ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"};
+  if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && Object.hasOwn(formats, words[2]!))) return;
+  return {sequence: "AutoNr", formulaFromCache: true, ...(words.length === 3 ? {numberFormat: formats[words[2]!]!} : {})};
 }
 
 /** ODT retains formulas and per-occurrence formats without evaluating the cached display. */

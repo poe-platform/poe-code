@@ -126,7 +126,7 @@ for (const complex of [false, true]) it(`preserves empty and adjacent story AUTO
 });
 
 for (const complex of [false, true]) it(`rejects unsupported and oversized story AUTONUM instructions atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]) {
+  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]) {
     const input = document(field(instruction, run("91"), complex)), saved = encode("previous ODT");
     const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);

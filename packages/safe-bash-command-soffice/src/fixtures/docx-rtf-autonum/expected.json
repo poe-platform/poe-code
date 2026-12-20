@@ -118,5 +118,45 @@
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}",
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* roman }{\\fldrslt }}"
     ]
+  },
+  {
+    "name": "autonum-complex-ALPHABETIC",
+    "inputSHA256": "10f52fb2b9c3886def04798aa6ffceacb9bd518d3e6bbabb0c7102d37db2dfbf",
+    "referenceRTFSHA256": "cdee54080e3ec0bd2a9569685d95f7a0f958e4d2edaffd6377e7fc1ee7db23ed",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-complex-alphabetic",
+    "inputSHA256": "a6239c9d91bce994582698faec3f1c6d834de00765abe43ed412b31a142e594c",
+    "referenceRTFSHA256": "e03af1766caf4d75d1751d820d84ed1e61e426eeddd5f3a7eaaba6ad7a7f4baa",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-simple-ALPHABETIC",
+    "inputSHA256": "d22944f2a66d4add8daed1fb108211167d7899b3a37b4e4ff500f8ff7331506f",
+    "referenceRTFSHA256": "cdee54080e3ec0bd2a9569685d95f7a0f958e4d2edaffd6377e7fc1ee7db23ed",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-simple-alphabetic",
+    "inputSHA256": "47ac57dbc0b108a8a16ccce33f9f4eadfc3434fae2a03bcc761c4ba901b08f69",
+    "referenceRTFSHA256": "e03af1766caf4d75d1751d820d84ed1e61e426eeddd5f3a7eaaba6ad7a7f4baa",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}"
+    ]
   }
 ]

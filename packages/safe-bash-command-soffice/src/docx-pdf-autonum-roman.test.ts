@@ -8,6 +8,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import references from "./fixtures/docx-pdf-autonum-roman/expected.json" with {type: "json"};
+import alphabeticReferences from "./fixtures/docx-pdf-autonum-alphabetic.json" with {type: "json"};
 
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
@@ -31,7 +32,7 @@ async function convert(input: Uint8Array) {
 // DomainMapper_Impl.cxx:6698-6720 handleAutoNum attaches the sequence master and
 // applies the numbering type. This is not independent exact-build attestation.
 // Glyph origins were extracted from recorded PDFs; no live oracle runs in CI.
-for (const reference of references) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
+for (const reference of [...references, ...alphabeticReferences]) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
   const input = readFileSync(new URL(`./fixtures/docx-odt-autonum/${reference.name}.docx`, import.meta.url));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const pdf = await convert(input);
@@ -64,7 +65,7 @@ function document(body: string) {
 }
 
 // Derived simple/complex and split-cache controls supplement the recordings.
-for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"]] as const)
+for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"], ["ALPHABETIC", "A/CM/CN/CO/Z", "CM/1/92/93/CP"], ["alphabetic", "A/cm/cn/co/Z", "cm/1/92/93/cp"]] as const)
 for (const complex of [false, true]) it(`formats whole cached values and keeps neighboring sequences independent (${format}, ${complex})`, async () => {
   const instruction = `AUTONUM \\* ${format}`;
   const whole = await convert(document(run("A/") + field(["91"], complex, instruction) + run("/") + field(["92"], complex, instruction) + run("/") + field(["93"], complex, instruction) + run("/Z")));
@@ -82,9 +83,10 @@ for (const complex of [false, true]) it(`formats whole cached values and keeps n
   assert.equal(mixed.getPage(0).extractText().trim(), mixedExpected);
 });
 
-for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"]] as const)
+for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"], ["ALPHABETIC", "CM"], ["alphabetic", "cm"]] as const)
 for (const mode of ["storage", "cancel expansion", "cancel publication", "output limit", "expansion limit"] as const)
-it(`bounds Roman AUTONUM expansion and preserves atomic output (${format}, ${mode})`, async t => {
+if (mode !== "expansion limit" || format === "ROMAN" || format === "roman")
+it(`bounds formatted AUTONUM expansion and preserves atomic output (${format}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = document(field([mode === "expansion limit" ? "17000000" : "9", mode === "expansion limit" ? "" : "1"], true, `AUTONUM \\* ${format}`) + run("Z"));
   const saved = new TextEncoder().encode("previous PDF"), scratch = new Set<unknown>();
@@ -122,4 +124,14 @@ it(`bounds Roman AUTONUM expansion and preserves atomic output (${format}, ${mod
     assert.equal(scratch.size, 0);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await backing.destroy();}
+});
+
+// Positional letters stay small even at the largest supported authored integer.
+for (const complex of [false, true]) it(`bounds alphabetic cache parsing without rounding (${complex})`, async () => {
+  const pdf = await convert(document(field(["9007199254740991"], complex, 'AUTONUM \\* ALPHABETIC') + run("/")
+    + field(["9007199254740991"], complex, 'AUTONUM \\* alphabetic') + run("/")
+    + field(["9007199254740992"], complex, 'AUTONUM \\* ALPHABETIC') + run("/")
+    + field(["0"], complex, 'AUTONUM \\* alphabetic') + run("/")
+    + field(["stale"], complex, 'AUTONUM \\* ALPHABETIC')));
+  assert.equal(pdf.getPage(0).extractText().trim(), "BKTXHSOGHKKE/bktxhsoghkke/9007199254740992/0/stale");
 });

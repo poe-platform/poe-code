@@ -52,6 +52,8 @@ function fieldGroups(rtf: string) {
 // Actual RTF excerpts have empty results, including authored caches 91/92/93.
 // Explicit Arabic/ROMAN fields reopen as SEQ AutoNr and display 1/2/3 or I/II/III.
 // Explicit roman reopens as i/ii/iii; a first-field restart of 5 yields v/vi/vii.
+// ALPHABETIC/alphabetic reopens as A/B/C or a/b/c; first restart 5 gives
+// E/F/G or e/f/g. Recorded DOCX rereads preserve the explicit format case.
 // Unlike ODT literal formulas, these empty RTF results use the live counter.
 // Bare aliases have a reference importer limitation: reread loses the name and
 // displays empty text. Assert their exported structure, not live reread parity.
@@ -168,7 +170,7 @@ for (const complex of [false, true]) it(`scopes empty AUTONUM character properti
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions as cached RTF text (${complex})`, async () => {
-  const instructions = ['AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");

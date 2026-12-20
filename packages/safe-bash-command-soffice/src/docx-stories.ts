@@ -172,7 +172,8 @@ export class DocxStoryContent<Image = never> {
     return this.field ? docxSequenceFormulaInstruction(this.field.instruction) : undefined;
   }
   get autoNum(): ReturnType<typeof docxAutoNumInstruction> {
-    return this.field ? docxAutoNumInstruction(this.field.instruction) : undefined;
+    const field = this.field ? docxAutoNumInstruction(this.field.instruction) : undefined;
+    return field?.numberFormat === "A" || field?.numberFormat === "a" ? undefined : field;
   }
   get customProperty(): {property: string; fixed: boolean} | undefined {
     const property = this.field && docxPropertyInstruction(this.field.instruction);

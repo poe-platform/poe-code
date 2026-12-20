@@ -207,3 +207,13 @@ it("cancels input conversion between bounded blocks before allocating output", (
   expect(output).not.toHaveBeenCalled();
   expect(pcm.channels[0]![1024]).toBe(65 / 2 ** 31);
 });
+
+it("retains the first wet response at the native predelay rounding boundary", async () => {
+  const input = new Float64Array(521);
+  input[0] = .5;
+  const result = await run(["reverb", "-w", "50", "50", "0", "0", "62.5625", "0"], {}, [input]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const expected = new Float64Array(521);
+  expected[520] = 16106127 / 2 ** 31;
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels: [expected] });
+});

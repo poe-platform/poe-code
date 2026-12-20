@@ -29,7 +29,8 @@ export function reverbAudio(
   const combs = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
   const allpasses = [225, 341, 441, 556];
   const scale = pcm.sampleRate / 44100;
-  const delayFrames = Math.round((delay * pcm.sampleRate) / 1000);
+  // Preserve SoX's division-before-multiplication rounding at half-sample boundaries.
+  const delayFrames = Math.round((delay / 1000) * pcm.sampleRate);
   const lengths = (right: number) =>
     [...combs, ...allpasses].map((size, i) =>
       Math.max(

@@ -2717,7 +2717,12 @@ export function buildProbeResultFromDoc(
       totalBytes += sample.size; sampleCount++; sampleTicks += sample.duration;
       hasReorderedSamples ||= sample.pts < previousPts; previousPts = sample.pts;
     }
-    let stream = buildProbeStream({ ...track, duration }, desc, {
+    // Keep stream duration separate from the edit interval used for frames and
+    // presentation length. MOV caps the complete edit list by media duration.
+    const probeDuration = track.editList?.length ? Math.max(0, Math.min(track.duration,
+      materialized.samples.reduce((total, sample) => track.type === "subtitle"
+        ? Math.max(total, sample.pts + sample.duration) : total + sample.duration, 0) || track.duration)) : duration;
+    let stream = buildProbeStream({ ...track, duration: probeDuration }, desc, {
       frameRate: frameRate?.rate(),
       totalBytes,
       count: sampleCount,

@@ -240,10 +240,14 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     const simpleAudioPadding = !advanced && editCount === (editInfo?.start ? 2 : 1) && codec?.codecName === 'aac';
     const startPts = advanced ? editInfo?.start ?? firstPts
       : simpleAudioPadding ? Math.max(0, firstPts + timestampOffset) : firstPts + timestampOffset;
-    const probeDuration = Math.max(0, trackDuration - (advanced ? editInfo?.start ?? 0 : 0));
+    // MOV caps stream duration by the original media duration and the whole edit
+    // list, including empty edits. Presentation length remains independent.
+    const probeDuration = Math.max(0, advanced && editInfo
+      ? Math.min(duration || declaredDuration || trackDuration, trackDuration) : trackDuration);
+    const presentationDuration = Math.max(0, trackDuration - (advanced ? editInfo?.start ?? 0 : 0));
     const start = startPts / Math.max(1, timescale);
     formatStart = Math.min(formatStart, start);
-    formatEnd = Math.max(formatEnd, start + probeDuration / Math.max(1, timescale));
+    formatEnd = Math.max(formatEnd, start + presentationDuration / Math.max(1, timescale));
     if (mode === 'summary') continue;
     const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb', 'opus'].includes(codec?.codecName ?? '')
       && (advanced || simpleAudioPadding) ? editInfo?.mediaStart : undefined;

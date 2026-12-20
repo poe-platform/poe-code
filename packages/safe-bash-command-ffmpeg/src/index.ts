@@ -4768,10 +4768,11 @@ async function applyVideoFilterChain(
         }
         const planar = f.native;
         if (planar && planar.rgba === f.data && planar.width === f.width && planar.height === f.height &&
-            [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(planar.format)) {
+            [0, 4, 5, 12, 13, 14, 45, 49, 62, 68, 79].includes(planar.format)) {
           const depth = [45, 49].includes(planar.format) ? 16 : [62, 68].includes(planar.format) ? 10 : 8;
           const sampleBytes = depth > 8 ? 2 : 1;
-          const size = (pw * ph + 2 * Math.ceil(pw / hsub) * Math.ceil(ph / vsub)) * sampleBytes;
+          const alpha = planar.format === 79;
+          const size = (pw * ph * (alpha ? 2 : 1) + 2 * Math.ceil(pw / hsub) * Math.ceil(ph / vsub)) * sampleBytes;
           budget.recordFrame(pw, ph);
           budget.allocateMemory(size + pw * ph * 4);
           const pixels = new Uint8Array(size);
@@ -4786,12 +4787,14 @@ async function applyVideoFilterChain(
           const fullRange = planar.fullRange || [12, 13, 14].includes(planar.format);
           const fill = fullRange ? [luma, u + 0.5, v + 0.5]
             : [(luma * 219 + 16) / 255, (u * 224 + 128) / 255, (v * 224 + 128) / 255];
+          if (alpha) fill.push(col[3] / 255);
           let inputOffset = 0;
           let outputOffset = 0;
           let work = 0;
-          for (let plane = 0; plane < 3; plane++) {
-            const sx = plane === 0 ? 1 : hsub;
-            const sy = plane === 0 ? 1 : vsub;
+          for (let plane = 0; plane < (alpha ? 4 : 3); plane++) {
+            const chroma = plane === 1 || plane === 2;
+            const sx = chroma ? hsub : 1;
+            const sy = chroma ? vsub : 1;
             const width = Math.ceil(f.width / sx);
             const height = Math.ceil(f.height / sy);
             // The right border starts at the preceding horizontal chroma boundary.

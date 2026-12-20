@@ -34,7 +34,7 @@ import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
-import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
+import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
 import { DocxBodyFields, docxPageField } from "./docx-body-fields.js";
@@ -3169,7 +3169,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available - span.left);
             return {...paragraph, shaped, tabWidth: (offset: number) => tabWidths.get(span.start + offset), tabOffset: span.left, minimumCellHeight, continuation: index > 0,
-            inset: paragraph.margins![0] + span.left + (paragraph.alignment ? (available - span.left - (shaped?.width ?? span.width)) / (paragraph.alignment === "center" ? 2 : 1) : 0),
+            inset: paragraph.margins![0] + span.left + (paragraph.alignment ? docxCellAlignmentOffset(available - span.left, paragraph.alignment === "center", shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
             top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });

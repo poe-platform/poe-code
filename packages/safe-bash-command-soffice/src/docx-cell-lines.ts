@@ -3,7 +3,7 @@ import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
 import {docxPortionTracking, sameDocxRunProperties} from "./docx-run-size.js";
-import {docxFitWidth} from "./docx-pdf-font.js";
+import {docxEmbeddedFont, docxFitWidth} from "./docx-pdf-font.js";
 import type {DocxDocumentField} from "./docx-body-fields.js";
 import {sameRunBorder} from "./docx-run-border.js";
 import type {DocxRunBorder} from "./docx-run-border.js";
@@ -16,6 +16,12 @@ export class DocxCellLines {
   private end = 0;
   width = 0;
   private inkWidth = 0;
+  private alignmentWidth = 0;
+  private alignmentPortion = 0;
+  private inkAlignmentWidth = 0;
+  private beforeBreakAlignment = 0;
+  private wordAlignmentWidth = 0;
+  private wordAlignmentPortion = 0;
   private decimal: number | undefined;
   private number = false;
   private wordDecimal: number | undefined;
@@ -54,7 +60,7 @@ export class DocxCellLines {
     }
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
   }
-  private line(start: number, end: number, width: number, size: number, descent: number) {
+  private line(start: number, end: number, width: number, size: number, descent: number, alignmentWidth: number) {
     // A line containing only the composed tab uses the paragraph mark's
     // metrics after the authored portion underflows with the following word.
     if (this.automaticTab && start === end && this.emptyFont) {
@@ -72,6 +78,7 @@ export class DocxCellLines {
     const stop = this.tabStops.length === 1 ? this.tabStops[0] : undefined;
     if (this.defaultTabStop !== undefined && stop?.alignment === "decimal" && !this.tabbed && stop.position > left)
       left += Math.max(0, Math.min(stop.position - left - Math.min(this.decimal ?? width, width), this.maximum - left - width));
+    if (this.defaultTabStop !== undefined && stop?.alignment === "decimal") alignmentWidth = NaN;
     this.decimal = undefined; this.number = this.tabbed = this.automaticTab = false;
     this.firstLine = 0;
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
@@ -88,7 +95,7 @@ export class DocxCellLines {
     // Following paragraphs use the last text line's leading; only the row's
     // terminal occupied height uses the paragraph-font adjustment.
     this.paragraphAdvance = this.height + leadingAdjustment;
-    return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
+    return {start, end, width, alignmentWidth, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
   *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: {documentField?: DocxDocumentField | undefined; start?: number; length?: number; end?: number; autoKerning?: boolean | undefined; smallCaps?: boolean | undefined; rotation?: boolean | undefined; escapementSize?: number | undefined; horizontalScale?: number | undefined; math?: unknown; image?: unknown; pageField?: unknown}) {
     const lineBreak = character === "\n" || character === "\r";
@@ -99,6 +106,12 @@ export class DocxCellLines {
     const field = style?.documentField;
     const named = field?.name === "sequence" && !field.formulaFromCache;
     if (!sameDocxRunProperties(this.previousStyle, style)) {
+      // Alignment completes each resolved portion in twips, independently of
+      // the advances used to fit and paint the line. Equivalent XML runs do not
+      // introduce a rounding boundary.
+      this.alignmentWidth += Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion;
+      this.wordAlignmentWidth += Math.round(this.wordAlignmentPortion * 20) / 20 - this.wordAlignmentPortion;
+      this.alignmentPortion = this.wordAlignmentPortion = 0;
       if ((named || this.field?.name === "sequence" && !this.field.formulaFromCache) && Number.isFinite(this.portionFit)) {
         // Writer completes text and expanded fields in integral twips. Keep
         // glyph advances unchanged, but move the next portion by the fit width.
@@ -114,6 +127,15 @@ export class DocxCellLines {
     const fit = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !tracking && !border && !position
       && !style?.autoKerning && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
+    // Only measured layout advances qualify for the twip-grid adjustment.
+    // Specialized shaping/tracking/image portions keep their existing contract.
+    let alignmentAdvance = fit;
+    if (Number.isFinite(fit) && family === "Courier") {
+      // Courier paints through Standard 14, but Writer lays it out with the
+      // bundled metric-compatible face's unrounded hmtx advances.
+      const layout = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
+      alignmentAdvance = layout.getAdvanceWidthUnits(layout.getGlyphId(character.codePointAt(0)!)) * size / layout.unitsPerEm;
+    }
     const fieldEnd = style?.end ?? (style?.start ?? 0) + (style?.length ?? Infinity);
     if (named && this.position + length === fieldEnd && Number.isFinite(this.portionFit + fit))
       advance += Math.round((this.portionFit + fit) * 20 + 1e-9) / 20 - this.portionWidth - advance;
@@ -144,6 +166,7 @@ export class DocxCellLines {
       this.previousCharacter = "";
       this.border = undefined;
       this.wordDecimal = undefined; this.wordNumber = false;
+      this.alignmentWidth = this.alignmentPortion = this.inkAlignmentWidth = this.wordAlignmentWidth = this.wordAlignmentPortion = 0;
       this.width = this.inkWidth = this.size = this.wordSize = this.descent = this.wordDescent = 0;
       return;
     }
@@ -158,22 +181,30 @@ export class DocxCellLines {
       }
       advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, tabWidth, tabDecimal, this.defaultTabStop) - this.firstLine - this.width;
       this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
+      // Writer distributes glue around tab portions separately; a whole-line
+      // offset is not the ordinary text alignment contract.
+      alignmentAdvance = NaN;
+      this.alignmentWidth += Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion;
+      this.alignmentPortion = 0;
       this.portionStart = this.position + length;
       this.previousTracking = 0; this.previousCharacter = "";
     }
     if (this.position === this.breakEnd) this.wordTracking = leadingTracking;
     const space = character === ' ' || character === '\t';
     if (space) {
-      if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakSize = this.size; this.beforeBreakDescent = this.descent; this.wordSize = this.wordDescent = 0;}
+      if (this.end === this.position) {this.breakStart = this.position; this.beforeBreak = this.inkWidth; this.beforeBreakAlignment = this.inkAlignmentWidth; this.beforeBreakSize = this.size; this.beforeBreakDescent = this.descent; this.wordSize = this.wordDescent = 0;}
       // A wrap trims the space from the painted span, but keeps its font metrics.
       this.beforeBreakSize = Math.max(this.beforeBreakSize, ascent);
       this.beforeBreakDescent = Math.max(this.beforeBreakDescent, descent);
+      this.wordAlignmentWidth = this.wordAlignmentPortion = 0;
       this.breakEnd = this.position + length;
       this.breakWidth = this.width + advance;
     } else if ((this.end > this.start || this.breakEnd > this.start) && this.width + advance > this.maximum - this.firstLine) {
       if (this.breakEnd > this.start) {
         const carriedDecimal = this.automaticTab && this.breakStart === this.start && this.position > this.breakEnd;
-        yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
+        yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent, this.beforeBreakAlignment);
+        this.alignmentWidth = this.wordAlignmentWidth;
+        this.alignmentPortion = this.wordAlignmentPortion;
         this.start = this.breakEnd;
         if (this.portionStart < this.start) {
           this.portionFit -= this.breakPortionFit;
@@ -197,6 +228,7 @@ export class DocxCellLines {
         this.size = this.wordSize = this.descent = this.wordDescent = 0;
         this.start = this.position;
         this.width = 0;
+        this.alignmentWidth = this.alignmentPortion = this.wordAlignmentWidth = this.wordAlignmentPortion = 0;
         this.portionFit = this.portionWidth = 0; this.portionStart = this.position;
         this.wordDecimal = undefined; this.wordNumber = false;
         advance -= leadingTracking;
@@ -222,10 +254,25 @@ export class DocxCellLines {
       this.portionFit += fit;
       if (space) {this.breakPortionWidth = this.portionWidth; this.breakPortionFit = this.portionFit;}
     }
+    this.alignmentWidth += alignmentAdvance;
+    this.alignmentPortion += alignmentAdvance;
+    if (!space) {
+      this.wordAlignmentWidth += alignmentAdvance;
+      this.wordAlignmentPortion += alignmentAdvance;
+      this.inkAlignmentWidth = this.alignmentWidth + Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion;
+    }
     this.width += advance;
     if (!space) {this.end = this.position; this.inkWidth = this.width;}
   }
-  finish() {return this.line(this.start, this.end, this.inkWidth, this.size, this.descent);}
+  finish() {return this.line(this.start, this.end, this.inkWidth, this.size, this.descent, this.inkAlignmentWidth);}
+}
+
+/** Writer's ordinary line has inclusive twip bounds and integer half-glue. */
+export function docxCellAlignmentOffset(available: number, centered: boolean, paintWidth: number, layoutWidth: number): number {
+  const divisor = centered ? 2 : 1;
+  if (!Number.isFinite(layoutWidth)) return (available - paintWidth) / divisor;
+  const glue = Math.max(0, Math.round(available * 20) + 1 - Math.round(layoutWidth * 20));
+  return Math.floor(glue / divisor) / 20;
 }
 
 export function docxCellMargin(value: string | undefined, fallback: number): number {

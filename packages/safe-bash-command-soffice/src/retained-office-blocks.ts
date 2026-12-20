@@ -965,7 +965,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const [{docxCellTabWidths}, {docxDisplayUppercase}, {docxMathSize}, {docxBidiParagraph},
-            {readDocxTabStops}, {DocxCellLines}, {docxRunWidth, docxCharacterSpacing}] = await Promise.all([
+            {readDocxTabStops}, {DocxCellLines, docxCellAlignmentOffset}, {docxRunWidth, docxCharacterSpacing}] = await Promise.all([
             import("./docx-cell-tab-widths.js"), import("./docx-small-caps.js"), import("./docx-math.js"),
             import("./docx-bidi.js"), import("./retained-docx-paragraph-properties.js"),
             import("./docx-cell-lines.js"), import("./docx-run-size.js")
@@ -995,7 +995,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             return {direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
               decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
-            }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? docxCellAlignmentOffset(available - span.left, alignment === 1, shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
               top: paragraphTop + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };

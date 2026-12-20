@@ -22,7 +22,7 @@ import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, do
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
-import { docxPageNumberFormats, sameDocxPageSize } from "./docx-page-size.js";
+import { docxPageNumberFormats, sameDocxPageSize, docxPageSizeStartsPage } from "./docx-page-size.js";
 import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderPaint } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
@@ -345,7 +345,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (measuring && !hasBalance && !(alignedFrame || keepLines || keepNext || block > 0 && await text.keepNext?.(snapshot, block - 1))) continue;
     signal.throwIfAborted();
     const dimensions = await text.pageSizeAt?.(snapshot, block);
-    if (dimensions && !sameDocxPageSize(dimensions, currentSize)) {
+    if (dimensions && (measuring ? !sameDocxPageSize(dimensions, currentSize) : docxPageSizeStartsPage(currentSize, dimensions))) {
       if (!measuring && (y !== layout.top || column)) await finishPage();
       currentSize = dimensions;
       ({width, height} = dimensions);
@@ -365,7 +365,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       else if (pageBreak === "always" || y !== layout.top || column) await finishPage();
     }
     if (dimensions && (dimensions.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && dimensions.sectionType) {
+      if (!measuring && (dimensions.sectionType === "oddPage" || dimensions.sectionType === "evenPage")) {
         if (y !== layout.top || column) await finishPage();
         if (pageNumber % 2 !== (dimensions.sectionType === "evenPage" ? 0 : 1)) {
           // The parity page advances numbering even when it is omitted from the PDF.
@@ -381,7 +381,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const previousColumns = stories?.columnGap;
       if (!measuring && !atTop) { await finishColumnNotes(); await finishColumnSeparators(); }
       sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
-      currentSize = dimensions;
+      currentSize = {...dimensions, width, height};
       if (!measuring && dimensions.lineNumbering?.restart === "newSection") lineNumber = dimensions.lineNumbering.start;
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
       pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;

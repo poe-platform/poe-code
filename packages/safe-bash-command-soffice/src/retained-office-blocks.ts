@@ -824,7 +824,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
     size.sectionIndex = Number(await this.pageSizes.get(BigInt(key + 9)));
     const sectionType = await this.pageSizes.get(BigInt(key + 11));
-    if (sectionType) size.sectionType = sectionType === 2n ? "evenPage" : "oddPage";
+    if (sectionType) size.sectionType = sectionType === 3n ? "continuous" : sectionType === 2n ? "evenPage" : "oddPage";
     const orientation = await this.pageSizes.get(BigInt(key + 10));
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
     const lineNumberDistance = await this.pageSizes.get(BigInt(key + 12));
@@ -870,7 +870,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.pageSizes.set(BigInt(this.count * 16 + 9), BigInt(this.pageSize.sectionIndex ?? 0));
     if (this.pageSize.orientation)
       await this.pageSizes.set(BigInt(this.count * 16 + 10), this.pageSize.orientation === "landscape" ? 2n : 1n);
-    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 16 + 11), this.pageSize.sectionType === "evenPage" ? 2n : 1n);
+    if (this.pageSize.sectionType) await this.pageSizes.set(BigInt(this.count * 16 + 11), this.pageSize.sectionType === "continuous" ? 3n : this.pageSize.sectionType === "evenPage" ? 2n : 1n);
     if (this.pageSize.lineNumbering) {
       await this.pageSizes.set(BigInt(this.count * 16 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
       await this.pageSizes.set(BigInt(this.count * 16 + 13), BigInt(this.pageSize.lineNumbering.interval));

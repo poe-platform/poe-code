@@ -40,7 +40,7 @@ export function docxPageDimension(value: string | undefined, fallback: number): 
 
 export interface DocxPageSize {
   sectionIndex?: number;
-  sectionType?: "oddPage" | "evenPage";
+  sectionType?: "continuous" | "oddPage" | "evenPage";
   width: number;
   height: number;
   orientation?: "portrait" | "landscape";
@@ -72,6 +72,13 @@ export function sameDocxPageSize(first: DocxPageSize, second: DocxPageSize): boo
     docxMarginNames.every(name => first.margins?.[name] === second.margins?.[name]);
 }
 
+/** Continuous sections retain page geometry unless orientation or margins change. */
+export function docxPageSizeStartsPage(previous: DocxPageSize, next: DocxPageSize): boolean {
+  if ((previous.orientation ?? "portrait") !== (next.orientation ?? "portrait")) return true;
+  return !sameDocxPageSize(previous, next) && (next.sectionType !== "continuous" ||
+    docxMarginNames.some(name => previous.margins?.[name] !== next.margins?.[name]));
+}
+
 /** Section properties follow their content; walk backwards to resolve each block. */
 export function docxPageSizes(document: XmlElement) {
   const sizes = new Map<XmlElement, DocxPageSize>(), pending = [document];
@@ -96,7 +103,9 @@ export function docxPageSizes(document: XmlElement) {
       const lineNumbering = section.children.find(child => child.localName === "lnNumType");
       if (lineNumbering) size.lineNumbering = docxLineNumbering(Object.fromEntries(lineNumbering.attributes.map(entry => [entry.localName, entry.value])));
       const type = section.children.find(child => child.localName === "type")?.attributes.find(entry => entry.localName === "val")?.value;
-      if (type === "oddPage" || type === "evenPage") size.sectionType = type;
+      if (type === "continuous" || type === "oddPage" || type === "evenPage") size.sectionType = type;
+      const orientation = attribute("orient");
+      if (orientation === "portrait" || orientation === "landscape") size.orientation = orientation;
       sections.push(size);
     }
     if (block.localName === "p") sizes.set(block, size);

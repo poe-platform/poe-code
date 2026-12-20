@@ -78,7 +78,7 @@ import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotatio
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { docxPdfPageGeometry, sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
+import { docxPdfPageGeometry, sameDocxPageSize, docxPageSizeStartsPage, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import { decodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
@@ -1615,7 +1615,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       balanceHeads.set(size?.sectionIndex ?? 0, -1);
     if (measuring && block.kind !== "paragraph" && block.kind !== "heading") continue;
 
-    if (size && !sameDocxPageSize(size, currentSize)) {
+    if (size && (measuring ? !sameDocxPageSize(size, currentSize) : docxPageSizeStartsPage(currentSize, size))) {
       if (!measuring) {
         finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
         if (y === layout.top && !column) doc.removePage(doc.pageCount - 1);
@@ -1639,7 +1639,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!measuring && (block.kind === "pageBreak" || y !== layout.top || column)) { finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0; page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0; }
     }
     if (size && (size.sectionIndex ?? 0) !== sectionIndex) {
-      if (!measuring && size.sectionType) {
+      if (!measuring && (size.sectionType === "oddPage" || size.sectionType === "evenPage")) {
         if (y !== layout.top || column) {
           finishNotes(); finishColumnSeparators(); pageFootnoteCount = 0;
           page = addPage(); y = layout.top; column = 0; previousAfter = 0; previousLeading = 0;
@@ -1662,7 +1662,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const previousColumns = stories?.columnGap;
       if (!measuring && !atTop) { finishNotes(); finishColumnSeparators(); }
       sectionIndex = size.sectionIndex ?? 0; sectionStart = doc.pageCount;
-      currentSize = size;
+      currentSize = {...size, width, height};
       if (!measuring && size.lineNumbering?.restart === "newSection") lineNumber = size.lineNumbering.start;
       stories = storySections?.[sectionIndex];
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);

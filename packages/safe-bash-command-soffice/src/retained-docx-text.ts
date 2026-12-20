@@ -1192,7 +1192,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!range || range.length > 64) continue;
       let value = "";
       for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-      if (value === "oddPage" || value === "evenPage") dimensions.sectionType = value;
+      if (value === "continuous" || value === "oddPage" || value === "evenPage") dimensions.sectionType = value;
     }
     if (section) for await (const numbering of xml.elements(section.open + 1, section.end, ["lnNumType"], true)) {
       const attributes: Record<string, string> = {};

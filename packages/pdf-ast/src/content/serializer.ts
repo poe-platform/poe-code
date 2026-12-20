@@ -1,5 +1,5 @@
 import type { PdfMemoryArena } from "../memory-budget.js";
-import { formatPdfNumber, type PdfContentNode, type PdfCosNode, type PdfPathSegment, type PdfTextCommand } from "../ast.js";
+import { cosNumber, formatPdfNumber, type PdfContentNode, type PdfCosNode, type PdfPathSegment, type PdfTextCommand } from "../ast.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfContentEvent } from "./parser.js";
@@ -10,6 +10,14 @@ import { bytesToString, stringToBytes } from "../bytes.js";
 
 function fmtNum(n: number): string {
   return formatPdfNumber(Number(n.toFixed(6)));
+}
+
+// Six-decimal geometry formatting can darken RGB channels when a renderer
+// converts them back to bytes. Preserve the authored value for color operands.
+function stateOperand(node: PdfCosNode, operator: string): PdfCosNode {
+  return (operator === "rg" || operator === "RG") && node.kind === "number" && Number(node.raw) !== node.value
+    ? cosNumber(node.value, String(node.value))
+    : node;
 }
 
 function fmtNode(node: PdfCosNode, memory?: PdfMemoryArena): string {
@@ -46,7 +54,7 @@ function serializeTextCommand(cmd: PdfTextCommand, memory?: PdfMemoryArena): str
     case "show-text-array":
       return `[${cmd.items.map(item => fmtNode(item, memory)).join(" ")}] TJ`;
     case "state-op":
-      return cmd.operands.length === 0 ? cmd.operator : `${cmd.operands.map(item => fmtNode(item, memory)).join(" ")} ${cmd.operator}`;
+      return cmd.operands.length === 0 ? cmd.operator : `${cmd.operands.map(item => fmtNode(stateOperand(item, cmd.operator), memory)).join(" ")} ${cmd.operator}`;
   }
 }
 
@@ -148,7 +156,7 @@ export function serializeContentNodesToLines(
         if (node.operands.length === 0) {
           lines.push(node.operator);
         } else {
-          lines.push(`${node.operands.map(item => fmtNode(item, memory)).join(" ")} ${node.operator}`);
+          lines.push(`${node.operands.map(item => fmtNode(stateOperand(item, node.operator), memory)).join(" ")} ${node.operator}`);
         }
         break;
       }
@@ -211,7 +219,7 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
       for await (const item of command.storedItems ? readStoredItems<PdfCosNode>(command.storedItems, signal) : command.items) { if (item.kind !== "string" && item.kind !== "number") continue; if (!first) yield " "; first = false; yield* cos(item); }
       yield "] TJ";
     } else if (command.kind === "state-op") {
-      for (const operand of command.operands) { yield* cos(operand); yield " "; } yield command.operator;
+      for (const operand of command.operands) { yield* cos(stateOperand(operand, command.operator)); yield " "; } yield command.operator;
     } else yield serializeTextCommand(command);
   }
   async function* endGroup(group: "graphics-group" | "marked-content"): AsyncGenerator<string | Uint8Array> {

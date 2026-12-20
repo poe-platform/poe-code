@@ -1,0 +1,98 @@
+[
+  {
+    "name": "8000/1ch/level",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "bfcff5e8a1d5c44657f88b912670c75cc891117f7f53288dfd5ff3bdc69d42d8"
+  },
+  {
+    "name": "8000/1ch/level_out",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "83c2021734b6e23ae1ca2dd4eec7e139d434f5a19acf9b5362903fb3b7e03d99"
+  },
+  {
+    "name": "8000/1ch/diff",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "bf04a4e2dd69ca32e3b1bd1a3c64481d7f6930096b552d49d175eec8768d1c43"
+  },
+  {
+    "name": "8000/2ch/level",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "5c614c87c816d5a8352710f61bba06c3345cd4dc0f8f10b62951fdd2e382b27f"
+  },
+  {
+    "name": "8000/2ch/level_out",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "2b2206fd91d4759541b92ceac1cb80352deff8d6af34f66218393fe9f2e19ebe"
+  },
+  {
+    "name": "8000/2ch/diff",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "5b30d76f6613b7c67061f01a48a74c4f2da62e292f7cf31ffbd72b44058f42a8"
+  },
+  {
+    "name": "96000/1ch/level",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "9eae4de4349c0b14a4d44389f3ed55e125c347570a5ac585993ab2ac42521d2b"
+  },
+  {
+    "name": "96000/1ch/level_out",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "6cd265d92a4e017c88b260fd1fcf4b6ff03174e72f2c032f93c66ea5b49bf91d"
+  },
+  {
+    "name": "96000/1ch/diff",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "dcf9a7da7227ad7b51424cf7aa06089961fdba1f28a41b44381c2a10c695392a"
+  },
+  {
+    "name": "96000/2ch/level",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "e6b6f9f778b5f7097f00a9e2e6384f2db2d87b0cb1cb2095f88d2bfe31d33d4b"
+  },
+  {
+    "name": "96000/2ch/level_out",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "1a0801d266f492d16dd11fa0fef0a8a23c3edba8450a4ecfea7f284d3e9e0d59"
+  },
+  {
+    "name": "96000/2ch/diff",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "25e0ac484cc6574867eed4fdaa06547fdd99076cdbbdcd070fcbd99954e781ff"
+  }
+]

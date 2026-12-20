@@ -16239,7 +16239,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             || action === "range" && (target === "sidechaingate" || target?.startsWith("sidechaingate@"))
                             || target === "acrusher" || target?.startsWith("acrusher@")
                             || target === "asoftclip" || target?.startsWith("asoftclip@")
-                            || ["level_in", "level_out", "diff", "clip"].includes(action!) && (target === "apsyclip" || target?.startsWith("apsyclip@"))
+                            || ["level_in", "level_out", "diff", "clip", "level"].includes(action!) && (target === "apsyclip" || target?.startsWith("apsyclip@"))
                             || ["unity", "silence", "curve", "c", "nb_samples", "ns", "duration", "d", "type", "t", "start_sample", "ss", "start_time", "st", "enable"].includes(action!) && (target === "afade" || target?.startsWith("afade@"))
                             || ["original", "enhance"].includes(action!) && (target === "dialoguenhance" || target?.startsWith("dialoguenhance@"));
                           if (!Number.isFinite(time) || time < 0 || words.length !== 3 || !target || !expression) {

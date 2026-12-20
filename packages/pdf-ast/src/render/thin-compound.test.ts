@@ -121,7 +121,7 @@ it.each([1, 1.5, 2])("keeps fractional compound strokes independent of the edge 
   }
 });
 
-it.each(["none", "shape"] as const)("cancels while matching a large compound stroke in %s mode", async mode => {
+it.each(["none", "solid", "shape"] as const)("cancels while matching a large compound stroke in %s mode", async mode => {
   const page = PdfDocument.create().addPage([16, 16]);
   page.setRawContentStream(`0 G .06 w ${"0 0 16 16 re ".repeat(4096)} S`);
   const display = page.evaluateDisplayList();

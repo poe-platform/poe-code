@@ -20,11 +20,11 @@ it.each([0, 0.05, 0.1, 0.125, 0.2, 0.25, 0.5, 0.75, 0.95])("keeps fractional axi
   }
 });
 
-it("adjusts transformed strokes consistently across raster windows and preserves clipping", () => {
+it.each(["none", "solid"] as const)("adjusts transformed strokes across raster windows and clipping in %s mode", thinLineMode => {
   const page = PdfDocument.create().addPage([32, 32]);
   page.setRawContentStream("4 0 20 32 re W n 2 0 0 0.5 0 0 cm 0 G .1 w 1 47.5 m 15 47.5 l S");
   const display = page.evaluateDisplayList();
-  const work = renderDisplayListWindowSteps(display, { x: 3, y: 7, width: 23, height: 3 }, { scale: 1, thinLineMode: "none" });
+  const work = renderDisplayListWindowSteps(display, { x: 3, y: 7, width: 23, height: 3 }, { scale: 1, thinLineMode });
   let step = work.next();
   while (!step.done) step = work.next();
   const image = step.value;
@@ -62,4 +62,39 @@ it.each([
   page.setRawContentStream(`${matrix} cm 0 G .1 w ${line} S`);
   const bitmap = page.renderToBitmap({ scale: 1, thinLineMode: "shape" });
   expect(bitmap.data[(y * bitmap.width + x) * 4]).toBe(expected);
+});
+
+// Recorded Poppler 24.02.0 interior samples at 72 dpi. Include the neighboring
+// .3 pt stroke that already landed on a black pixel before solid alignment.
+it.each(["none", "solid", "shape"] as const)("matches recorded fractional interiors in %s mode", thinLineMode => {
+  const page = PdfDocument.create().addPage([128, 96]);
+  page.setRawContentStream(`0 G 0 J 0 j
+    .1 w 10.1 20.1 m 65.3 20.1 l S
+    .3 w 10.1 30.55 m 65.3 30.55 l S
+    .1 w 10.1 40.8 m 65.3 40.8 l S
+    .1 w 80.1 10.3 m 80.1 60.8 l S
+    .3 w 90.55 10.3 m 90.55 60.8 l S
+    .3 w 100.8 10.3 m 100.8 60.8 l S
+    .3 w 10 65 m 65 83 l S
+    1.2 w 110 10 m 110 70 l S`);
+  const bitmap = page.renderToBitmap({ scale: 1, thinLineMode });
+  expect([bitmap.width, bitmap.height]).toEqual([128, 96]);
+  const thin = thinLineMode === "shape" ? 230 : 0;
+  const wider = thinLineMode === "shape" ? 179 : 0;
+  const samples = [
+    { points: [[30, 74], [30, 75], [30, 76], [30, 77]], expected: [255, 255, thin, 255] },
+    { points: [[30, 64], [30, 65], [30, 66], [30, 67]], expected: [255, wider, 255, 255] },
+    { points: [[30, 53], [30, 54], [30, 55], [30, 56], [30, 57]], expected: [255, 255, thin, 255, 255] },
+    { points: [[78, 50], [79, 50], [80, 50], [81, 50], [82, 50]], expected: [255, 255, thin, 255, 255] },
+    { points: [[99, 50], [100, 50], [101, 50], [102, 50]], expected: [255, 255, wider, 255] },
+    { points: [[89, 50], [90, 50], [91, 50]], expected: [255, wider, 255] },
+  ] as const;
+  for (const { points, expected } of samples) {
+    for (const [column, [x, y]] of points.entries()) {
+      const index = (y * bitmap.width + x) * 4;
+      const gray = expected[column]!;
+      expect(Array.from(bitmap.data.subarray(index, index + 4)), `${x},${y}`)
+        .toEqual([gray, gray, gray, 255]);
+    }
+  }
 });

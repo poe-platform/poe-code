@@ -91,14 +91,22 @@ describe("stroke transforms", () => {
     expect(Array.from(pixel(thin, 20, 50))).toEqual(pixel(hairline, 20, 50));
   });
 
-  it("honors none without widening thin strokes or shrinking hairlines", () => {
+  it("aligns explicit thin modes while preserving default and zero-width coverage", () => {
     const page = pageWith(".125 w 10 20 m 90 20 l S");
-    const thin = pixel(page.renderToBitmap({ scale: 4, thinLineMode: "none" }), 50, 20);
-    const solid = pixel(page.renderToBitmap({ scale: 4, thinLineMode: "solid" }), 50, 20);
-    expect(thin[0]).toBeGreaterThan(solid[0]!);
-    expect(thin[2]).toBe(255);
+    for (const thinLineMode of ["none", "solid"] as const) {
+      const bitmap = page.renderToBitmap({ scale: 4, thinLineMode });
+      expect(pixel(bitmap, 50, 20)).toEqual([255, 255, 255, 255]);
+      expect(pixel(bitmap, 50, 19.75)).toEqual([0, 0, 255, 255]);
+    }
     const hairline = pageWith("0 w 10 20 m 90 20 l S");
-    expect(pixel(hairline.renderToBitmap({ scale: 4, thinLineMode: "none" }), 50, 20)).toEqual(solid);
+    expect(pixel(hairline.renderToBitmap({ scale: 4, thinLineMode: "none" }), 50, 20))
+      .toEqual(pixel(page.renderToBitmap({ scale: 4 }), 50, 20));
+  });
+
+  it.each([".1 w 10 10 m 90 70 l S", "1.2 w 80.1 10 m 80.1 90 l S"])("preserves solid diagonal and thick coverage: %s", content => {
+    const page = pageWith(content);
+    expect(page.renderToBitmap({ scale: 1, thinLineMode: "solid" }).data)
+      .toEqual(page.renderToBitmap({ scale: 1 }).data);
   });
 
   it("does not paint an SVG stroke under a singular transform", () => {

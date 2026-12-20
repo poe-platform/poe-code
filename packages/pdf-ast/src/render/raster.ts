@@ -1133,7 +1133,7 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
 
 /** Keep stem matching out of the scanline loop's resumable state. */
 function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWidths: readonly [number, number] | undefined,
-  thinLineShape: number | undefined, alignGlyphStems: boolean): Generator<void, Iterable<Edge | undefined>, void> {
+  thinLineShape: number | undefined, alignGlyphStems: boolean, alignSolidStrokes: boolean): Generator<void, Iterable<Edge | undefined>, void> {
   const outline = edges;
   // Unhinted embedded glyphs can have stems thinner than half a pixel.
   // Before binary text coverage, keep opposing axis-aligned stem edges at
@@ -1146,6 +1146,7 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
   function* align(value: number, horizontal: boolean): Generator<undefined, number, void> {
     const strokeWidth = thinStrokeWidths?.[horizontal ? 1 : 0] ?? 1;
     if (!alignGlyphStems && strokeWidth >= 1) return value;
+    const outlineWidth = alignSolidStrokes ? Math.max(1, strokeWidth) : strokeWidth;
     const positions = horizontal ? ys : xs;
     const cached = positions.get(value);
     if (cached !== undefined) return cached;
@@ -1164,7 +1165,7 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
         const other = horizontal ? b.y0 : b.x0;
         const separation = Math.abs(position - other);
         if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
-            (alignGlyphStems ? separation < 1e-7 || separation >= 1 : Math.abs(separation - strokeWidth) > 1e-7)) continue;
+            (alignGlyphStems ? separation < 1e-7 || separation >= 1 : Math.abs(separation - outlineWidth) > 1e-7)) continue;
         const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
         if ((end - start) * (otherEnd - otherStart) >= 0 ||
             Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
@@ -1172,7 +1173,10 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
         // edges, including the inner/outer contours of a closed border.
         const lower = Math.min(position, other), upper = Math.max(position, other);
         if (value < lower - 1e-7 || value > upper + 1e-7) continue;
-        const adjustedLower = Math.round(lower), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper));
+        // Solid outlines are already widened. Recover the original lower edge
+        // before rounding so widening does not select the neighboring pixel.
+        const inset = (outlineWidth - strokeWidth) / 2;
+        const adjustedLower = Math.round(lower + inset), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper - inset));
         // Keep round-cap vertices inside the adjusted stroke bounds too.
         aligned = thinLineShape === undefined
           ? position < other ? adjustedLower : adjustedUpper
@@ -1219,11 +1223,11 @@ function *fillEdgesScanlineSteps(
   thinLineShape?: number,
   degenerateEdges?: Iterable<Edge | undefined>,
   alignGlyphStems = false,
-  sampleColumns = 4, sampleRows = 4
+  sampleColumns = 4, sampleRows = 4, alignSolidStrokes = false
 ): Generator<void, void, void> {
   if (degenerateEdges && !Array.isArray(degenerateEdges)) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
   if (alignGlyphStems || (thinStrokeWidths && !(thinStrokeWidths[0] >= 1 && thinStrokeWidths[1] >= 1)))
-    edges = yield* alignStrokeEdgesSteps(edges, thinStrokeWidths, thinLineShape, alignGlyphStems);
+    edges = yield* alignStrokeEdgesSteps(edges, thinStrokeWidths, thinLineShape, alignGlyphStems, alignSolidStrokes);
   const resident = Array.isArray(edges) ? edges : undefined;
   let nonHorizontal = 0;
   let work = 0;
@@ -2025,7 +2029,7 @@ function *renderDisplayListLayerSteps(
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scaleY - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scaleY - offsetY] : undefined;
         (yield* fillEdgesScanlineSteps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
           glyphOutline ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
-          !glyphOutline && path.strokeWidth > 0 && strokeMode === "none"
+          !glyphOutline && path.strokeWidth > 0 && (strokeMode === "none" || strokeMode === "solid")
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
               path.strokeWidth * scaleY * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
             : undefined,
@@ -2033,7 +2037,7 @@ function *renderDisplayListLayerSteps(
           // rotation/reflection, and truncates opacity to eight bits.
           options.thinLineMode === "shape" && path.strokeWidth > 0
             ? Math.max(0, Math.min(255, Math.trunc(path.strokeWidth * scale * (path.strokeMatrix?.[0] ?? 1) * 255))) / 255
-            : undefined, undefined, false, sampleColumns, sampleRows));
+            : undefined, undefined, false, sampleColumns, sampleRows, strokeMode === "solid"));
       }
     } else if (operation.kind === "image") {
       work = yield* paintImageSteps({ data: rgba, width, height }, operation.value, displayList, scale, window,

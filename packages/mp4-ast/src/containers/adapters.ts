@@ -1,7 +1,7 @@
 import { jpegIccSize } from "./jpeg-icc.js";
 import { pngPixelFormat } from "./png-pixel-format.js";
 import { pngSignificantBits } from "./png-significant-bits.js";
-import { pngFrameTags } from "./png-text.js";
+import { pngFrameMetadata } from "./png-metadata.js";
 import { probePictureFormat } from "../mp4-codec-metadata.js";
 import { amrAst } from "./amr.js";
 import { g726Ast } from "./raw-g726.js";
@@ -2656,8 +2656,9 @@ export function image2Ast(): MediaAstPlugin {
           return { ...result, frames: result.frames.map(frame => ({ ...frame, side_data_list: sideData })) };
         }
       }
-      const tags = png && options?.showFrames ? pngFrameTags(bytes, budget) : undefined;
-      return tags ? { ...result, frames: result.frames?.map(frame => ({ ...frame, tags })) } : result;
+      if (!png || !options?.showFrames) return result;
+      const metadata = pngFrameMetadata(bytes, budget);
+      return { ...result, frames: result.frames?.map(frame => ({ ...frame, ...metadata })) };
     },
     concat(docs, options) {
       return concatMp4(docs, options);

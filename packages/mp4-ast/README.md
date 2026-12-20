@@ -56,8 +56,8 @@ payloads. VPlayer probes likewise retain encoded line separators (`|`) and origi
 packet bytes. Parsing still returns decoded captions by default; use
 `{ decodeSubtitles: false }` to read the original packet bytes.
 PNG, JPEG, TIFF, BMP, Netpbm and QOI probes read headers without decoding pixels or consuming decoded-frame quotas.
-PNG frame probes expose plain and compressed text tags without decoding pixels;
-compressed metadata uses the caller’s CPU and memory limits.
+PNG frame probes expose plain and compressed text tags and embedded ICC profile names and uncompressed sizes without decoding pixels;
+compressed metadata uses the caller’s CPU and memory limits, and profile bytes are discarded as they are counted.
 JPEG frame probes expose EXIF display matrices, including reflections, while preserving coded dimensions and pixels.
 Container support and codec decoding are separate capabilities;
 recognizing a container does not promise decoding of every stream inside it.

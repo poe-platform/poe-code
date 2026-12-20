@@ -20205,10 +20205,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           }
                           for (let c = 0; c < stretched.length; c++) {
                             const current = double ? stretched[c]![i]! : Math.fround(stretched[c]![i]!);
-                            // Disabled frames pass through but still seed the next frame's history.
+                            // Disabled frames still clip output and seed history with the original input.
                             if (!enabled) {
                               previous[c] = current;
-                              output[c]![i] = current;
+                              output[c]![i] = clip ? Math.max(-1, Math.min(1, current)) : current;
                               continue;
                             }
                             const value = double

@@ -206,7 +206,12 @@ export function docxScript(size: number, alignment: "superscript" | "subscript" 
   if (alignment === "superscript" && family !== "OpenSymbol") {
     // PDF1 measures ascent at the painted size. MSO1 measures external leading
     // at the layout size, rounding on its 8640dpi device before mapping to twips.
-    const {ascent, leading} = metrics(bold, italic, family);
+    const selected = metrics(bold, italic, family);
+    // LibreOffice's Carlito stores Writer ascent/leading in hhea; our bundled
+    // faces carry them in OS/2. Qualify the selected face, keeping generic metrics.
+    const typo = selected.font["OS/2"] as typeof selected.font["OS/2"] & {typoAscender: number; typoLineGap: number};
+    const ascent = selected.font.familyName === "Carlito" ? typo.typoAscender / selected.font.unitsPerEm : selected.ascent;
+    const leading = selected.font.familyName === "Carlito" ? typo.typoLineGap / selected.font.unitsPerEm : selected.leading;
     const originalLeading = Math.round(Math.round(Math.round(size * 120) * leading) / 6);
     const reducedLeading = Math.round(Math.round(Math.round(layoutSize * 120) * leading) / 6);
     script.baselineRise = (Math.round(size * ascent * 10) - Math.round(script.size * ascent * 10)) / 10

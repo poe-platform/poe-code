@@ -4,9 +4,10 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createStoredZipArchive, evalSyncSoffice} from "../src/commands/soffice/index.js";
 
 for (const type of ["single", "double"] as const)
-test(`bundled synchronous soffice preserves ODT ${type} wave underlines and span resets`, () => {
+for (const width of ["auto", "bold"] as const)
+test(`bundled synchronous soffice preserves ODT ${type} ${width} wave underlines and span resets`, () => {
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties style:text-underline-style="wave" style:text-underline-type="${type}" style:text-underline-width="auto"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-underline-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C</text:p><text:p>D</text:p></office:text></office:body></office:document-content>`)
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties style:text-underline-style="wave" style:text-underline-type="${type}" style:text-underline-width="${width}"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-underline-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C</text:p><text:p>D</text:p></office:text></office:body></office:document-content>`)
   });
   const original = input.slice(), files = new Map([["/input.odt", input]]);
   assert.notEqual(evalSyncSoffice(["--headless", "--convert-to", "pdf", "/input.odt"],
@@ -25,6 +26,9 @@ test(`bundled synchronous soffice preserves ODT ${type} wave underlines and span
         && points.every(point => point.y < glyph.baselineY && point.y > glyph.baselineY - 9);
     });
     assert.equal(strokes.length, "AC".includes(glyph.unicode) ? type === "double" ? 2 : 1 : 0, glyph.unicode);
-    for (const stroke of strokes) assert.ok(stroke.segments.some(segment => segment.kind === "cubic"));
+    for (const stroke of strokes) {
+      assert.ok(stroke.segments.some(segment => segment.kind === "cubic"));
+      assert.equal(stroke.strokeWidth, type === "single" && width === "bold" ? 0.15 : 0.05);
+    }
   }
 });

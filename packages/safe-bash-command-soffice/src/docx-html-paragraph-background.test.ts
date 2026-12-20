@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const shading = (fill: string) => `<w:shd w:val="clear" w:fill="${fill}"/>`;
@@ -28,6 +28,21 @@ const inputFor = (properties: string, defaults = "", run = "") => createStoredZi
 });
 
 describe("DOCX HTML resolved paragraph background", () => {
+  for (const test of cases) it(`preserves synchronous paragraph background (${test.name})`, () => {
+    const input = inputFor(test.properties + '<w:keepLines w:val="0"/>', "defaults" in test ? test.defaults : "", ("run" in test ? test.run : "") + '<w:sz w:val="24"/>');
+    const original = input.slice(), files = new Map([["/input.docx", input]]);
+    const result = runSofficeCliSync(["--headless", "--convert-to", "html", "--outdir", "/output", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(input, original);
+    assert.deepEqual([...files.keys()], ["/input.docx", "/output/input.html"]);
+    const html = new TextDecoder().decode(files.get("/output/input.html"));
+    const target = html.slice(html.indexOf("</p>") + 4, html.lastIndexOf("<p")).trim();
+    assert.ok(target.startsWith(`<p style="page-break-inside:auto${test.fill ? `;background-color:${test.fill}` : ""}">`), html);
+    assert.ok(target.includes("font-size:12pt"), html);
+    assert.ok(target.endsWith(">Target</span></p>"), html);
+    for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="background-color:transparent">${text}</p>`), html);
+  });
+
   for (const route of ["async", "file", "command"] as const) it(`preserves paragraph ownership and transparent resets (${route})`, async () => {
     for (const test of route === "async" ? cases : [cases[5]!, cases[8]!, cases[9]!, cases[10]!]) {
       const input = inputFor(test.properties, "defaults" in test ? test.defaults : "", "run" in test ? test.run : ""), original = input.slice();
@@ -52,11 +67,11 @@ describe("DOCX HTML resolved paragraph background", () => {
         assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
       }
       const html = new TextDecoder().decode(output);
-      const opening = `<p style="margin-bottom:0pt;line-height:100%${test.fill ? `;background-color:${test.fill}` : ""}">`;
+      const opening = `<p${test.fill ? ` style="background-color:${test.fill}"` : ""}>`;
       const target = html.slice(html.indexOf("</p>") + 4, html.lastIndexOf("<p"));
       assert.ok(target.trim().startsWith(opening), test.name + ": " + html);
       assert.ok(target.includes("Target"));
-      for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="margin-bottom:0pt;line-height:100%;background-color:transparent">${text}</p>`));
+      for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="background-color:transparent">${text}</p>`));
       if ("run" in test) assert.ok(target.includes('background-color:#00FFFF'), html);
 
     }

@@ -96,11 +96,12 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
         type === "nextColumn" && Number(attribute(child(section, "cols"), "num") ?? 1) === 1)) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; keepLines: boolean | undefined; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]; shading: XmlElement | undefined} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(child(child(paragraph, "pPr"), "tabs")?.children, stops);
     let enabled = property(paragraph);
     let keepLines = property(paragraph, "keepLines");
+    let shading = child(child(paragraph, "pPr"), "shd");
     let contextualSpacing = property(paragraph, "contextualSpacing");
     let rtl = property(paragraph, "bidi");
     let suppressLineNumbers = property(paragraph, "suppressLineNumbers");
@@ -119,6 +120,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       inheritTabs(child(child(style, "pPr"), "tabs")?.children, stops);
       enabled ??= property(style);
       keepLines ??= property(style, "keepLines");
+      shading ??= child(child(style, "pPr"), "shd");
       contextualSpacing ??= property(style, "contextualSpacing");
       rtl ??= property(style, "bidi");
       suppressLineNumbers ??= property(style, "suppressLineNumbers");
@@ -160,6 +162,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     for (let index = 0; index < spaces.length; index++) spaces[index] ??= defaultSpacing[index];
     return {
       direction: rtl ? "rtl" : "ltr",
+      shading: shading ?? child(child(defaultTabs, "pPr"), "shd"),
       keepLines: keepLines ?? defaultKeepLines,
       suppressLineNumbers: suppressLineNumbers ?? defaultSuppressLineNumbers ?? false,
       spacing: spaces,

@@ -84,7 +84,7 @@ fn inspection_preserves_parent_credits_and_refuses_before_stdout() {
 #[test]
 fn inspection_helpers_obey_input_output_cancellation_and_parser_limits() {
     let input = super::pdf_copy::write_objects("1.7", &[
-        b"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /StructTreeRoot << /K << /S /P >> >> /Dests << /one [3 0 R /Fit] >> >>".to_vec(),
+        b"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /StructTreeRoot << /K << /S /P /ID (para) /T () /A [<< /O /Layout /Placement /Block /BBox [1 2 3 4] >>] >> >> /Dests << /one [3 0 R /Fit] >> >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 60] /Annots [<< /A << /URI (https://example.org) >> >>] >>".to_vec(),
         b"<< /Type /Metadata /Subtype /XML /Length 4 >>\nstream\n<x/>\nendstream".to_vec(),
@@ -94,8 +94,8 @@ fn inspection_helpers_obey_input_output_cancellation_and_parser_limits() {
     run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
     for (command, option, contains) in [
         ("pdfinfo", "-meta", "<x/>\n"),
-        ("pdfinfo", "-struct", "P (block)"),
-        ("pdfinfo", "-struct-text", "P (block)"),
+        ("pdfinfo", "-struct", "P <para> \"\" (block):\n   /Placement /Block\n   /BBox [1 2 3 4]\n"),
+        ("pdfinfo", "-struct-text", "P <para> \"\" (block):\n   /Placement /Block\n   /BBox [1 2 3 4]\n"),
         ("pdfinfo", "-dests", "one"),
         ("pdfinfo", "-url", "https://example.org"),
         ("pdfinfo", "-box", "MediaBox"),

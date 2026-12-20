@@ -1,5 +1,6 @@
+use super::super::pdf_string;
 use super::{ObjectId, PageSource, Value, pdf_text_layout::Draw};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write};
 
 impl<'a> PageSource<'a> {
     pub(in crate::commands::archive) fn structure_report(
@@ -51,7 +52,11 @@ impl<'a> PageSource<'a> {
             } else {
                 node.number()
             };
-            self.objects.tokens.reserve(indent.saturating_mul(8).saturating_add(node.allocation_bytes()))?;
+            self.objects.tokens.reserve(
+                indent
+                    .saturating_mul(8)
+                    .saturating_add(node.allocation_bytes()),
+            )?;
             let pad = "  ".repeat(indent);
             let line = if let Some(mcid) = mcid {
                 if !include_text {
@@ -110,15 +115,127 @@ impl<'a> PageSource<'a> {
                 if let Some(children) = node.get(b"K") {
                     pending.push((children.clone(), page, indent + 1, depth + 1));
                 }
-                format!("{pad}{role}{category}\n")
+                let remaining = limit.checked_sub(out.len())?;
+                let mut line = format!("{pad}{role}");
+                for (key, open, close) in [(b"ID".as_slice(), " <", ">"), (b"T", " \"", "\"")] {
+                    if let Some(value) = node.get(key) {
+                        let (_, value) = self.objects.lookup_value(value)?;
+                        if let Value::String { bytes, .. } = value {
+                            self.objects.tokens.reserve(bytes.len().saturating_mul(4))?;
+                            write!(line, "{open}{}{close}", pdf_string::decode(&bytes)).ok()?;
+                        }
+                    }
+                }
+                line.push_str(category);
+                let header = line.len();
+                line.push('\n');
+                if let Some(attributes) = node.get(b"A") {
+                    let (_, attributes) = self.objects.lookup_value(attributes)?;
+                    let dictionaries = match &attributes {
+                        Value::Array(items) => items.as_slice(),
+                        _ => std::slice::from_ref(&attributes),
+                    };
+                    for dictionary in dictionaries {
+                        self.objects.tokens.consume(1)?;
+                        let (_, dictionary) = self.objects.lookup_value(dictionary)?;
+                        let Value::Dict(entries) = dictionary else {
+                            continue;
+                        };
+                        for (key, value) in entries {
+                            if key == b"O".as_slice() {
+                                continue;
+                            }
+                            let (_, value) = self.objects.lookup_value(&value)?;
+                            self.objects
+                                .tokens
+                                .reserve(pad.len().saturating_add(key.len().saturating_mul(4)))?;
+                            write!(line, "{pad}   /{} ", pdf_string::name(&key)).ok()?;
+                            self.structure_attribute(&value, &mut line, remaining, 0)?;
+                            line.push('\n');
+                        }
+                    }
+                }
+                if line.len() > header + 1 {
+                    line.insert(header, ':');
+                }
+                line
             };
             if line.len() > limit.checked_sub(out.len())? {
                 return None;
             }
             out.push_str(&line);
         }
-        if self.objects.resource_error().is_some() { return None; }
+        if self.objects.resource_error().is_some() {
+            return None;
+        }
         Some(out)
+    }
+
+    fn structure_attribute(
+        &mut self,
+        value: &Value<'_>,
+        out: &mut String,
+        limit: usize,
+        depth: usize,
+    ) -> Option<()> {
+        if depth >= 100 || out.len() > limit {
+            return None;
+        }
+        self.objects.tokens.consume(1)?;
+        match value {
+            Value::String { bytes, .. } => {
+                self.objects.tokens.reserve(bytes.len().saturating_mul(4))?;
+                write!(out, "({})", pdf_string::decode(bytes)).ok()?;
+            }
+            Value::Word(word) => {
+                self.objects.tokens.reserve(word.len().saturating_mul(4))?;
+                if let Some(name) = word.strip_prefix(b"/") {
+                    write!(out, "/{}", pdf_string::name(name)).ok()?;
+                } else {
+                    let word = std::str::from_utf8(word).ok()?;
+                    if let Ok(integer) = word.parse::<i64>() {
+                        write!(out, "{integer}").ok()?;
+                    } else if let Some(number) = value.number() {
+                        // Poppler prints real attributes with %g's six significant digits.
+                        let formatted = safe_bash_command_printf::format_float(
+                            &number.to_string(),
+                            'g',
+                            Some(6),
+                            "",
+                            0,
+                            &Default::default(),
+                        )
+                        .ok()?;
+                        out.push_str(&formatted.text);
+                    } else {
+                        out.push_str(word);
+                    }
+                }
+            }
+            Value::Ref((number, generation)) => {
+                write!(out, "{number} {generation} R").ok()?;
+            }
+            Value::Array(items) => {
+                out.push('[');
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push(' ');
+                    }
+                    self.structure_attribute(item, out, limit, depth + 1)?;
+                }
+                out.push(']');
+            }
+            Value::Dict(entries) => {
+                out.push_str("<<");
+                for (key, value) in entries {
+                    self.objects.tokens.reserve(key.len().saturating_mul(4))?;
+                    write!(out, " /{} ", pdf_string::name(key)).ok()?;
+                    self.structure_attribute(value, out, limit, depth + 1)?;
+                }
+                out.push_str(" >>");
+            }
+        }
+        (out.len() <= limit).then_some(())
     }
 
     fn structure_page_text(&mut self, id: ObjectId) -> Option<BTreeMap<usize, String>> {

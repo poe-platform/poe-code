@@ -113,10 +113,10 @@ fn structure_output_limit_never_returns_a_partial_report() {
     assert!(!result.2.is_empty());
 }
 
-fn tree_pdf(root: &str, element: &str) -> Vec<u8> {
+fn tree_pdf(root: &str, element: &str, extra: &[&str]) -> Vec<u8> {
     use std::fmt::Write;
     let content = "/P << /MCID 0 >> BDC BT /F 12 Tf (first) Tj ET EMC /P << /MCID 1 >> BDC BT /F 12 Tf (second) Tj ET EMC";
-    let objects = [
+    let mut objects = vec![
         format!("<< /Type /Catalog /Pages 2 0 R {root} >>"),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>".into(),
@@ -124,6 +124,8 @@ fn tree_pdf(root: &str, element: &str) -> Vec<u8> {
         "<< /Type /StructTreeRoot /RoleMap << /Paragraph /P >> /K 6 0 R >>".into(),
         element.into(),
     ];
+    objects.extend(extra.iter().map(|s| s.to_string()));
+    let size = objects.len() + 1;
     let mut pdf = "%PDF-1.4\n".to_string();
     let mut offsets = Vec::new();
     for (i, object) in objects.iter().enumerate() {
@@ -131,13 +133,13 @@ fn tree_pdf(root: &str, element: &str) -> Vec<u8> {
         writeln!(pdf, "{} 0 obj\n{object}\nendobj", i + 1).unwrap();
     }
     let xref = pdf.len();
-    writeln!(pdf, "xref\n0 7\n0000000000 65535 f ").unwrap();
+    writeln!(pdf, "xref\n0 {size}\n0000000000 65535 f ").unwrap();
     for offset in offsets {
         writeln!(pdf, "{offset:010} 00000 n ").unwrap();
     }
     writeln!(
         pdf,
-        "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+        "trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
     )
     .unwrap();
     pdf.into_bytes()
@@ -148,6 +150,7 @@ fn structure_walks_nested_children_in_order_and_inherits_the_page() {
     let input = tree_pdf(
         "/StructTreeRoot 5 0 R",
         "<< /S /Document /Pg 3 0 R /K [<< /S /Paragraph /K [1 << /S /Span /K 0 >>] >> << /S /P /K << /Type /MCR /MCID 0 >> >>] >>",
+        &[],
     );
     assert_eq!(report(&input, &["-struct-text"], 4096), (0,
         "Document\n  P (block)\n    \"second\"\n    Span (inline)\n      \"first\"\n  P (block)\n    \"first\"\n".into(), String::new()));
@@ -163,15 +166,116 @@ fn structure_walks_nested_children_in_order_and_inherits_the_page() {
 
 #[test]
 fn untagged_reports_are_empty_and_cyclic_structure_is_bounded() {
-    let input = tree_pdf("", "null");
+    let input = tree_pdf("", "null", &[]);
     for flag in ["-struct", "-struct-text"] {
         assert_eq!(
             report(&input, &[flag], 4096),
             (0, String::new(), String::new())
         );
     }
-    let cyclic = tree_pdf("/StructTreeRoot 5 0 R", "<< /S /P /K 6 0 R >>");
+    let cyclic = tree_pdf("/StructTreeRoot 5 0 R", "<< /S /P /K 6 0 R >>", &[]);
     let result = report(&cyclic, &["-struct"], 4096);
     assert_ne!(result.0, 0);
     assert!(result.1.is_empty());
+}
+
+#[test]
+fn structure_details_preserve_dictionary_array_and_text_order() {
+    let input = tree_pdf(
+        "/StructTreeRoot 5 0 R",
+        "<< /S /Document /ID (ID.0002) /Pg 3 0 R /K << /S /Table /ID 10 0 R /T 9 0 R /A 7 0 R /K [<< /S /THead /T () /K << /S /TR /A << /O /Layout /Placement /Block >> /K << /S /TH /A << /O /Table /Scope /Column >> /K 0 >> >> >> << /Type /OBJR /Obj 3 0 R >>] >> >>",
+        &[
+            "[8 0 R 0 << /O /Table /Summary (Table summary) >>]",
+            "<< /O /Layout /BBox [56.700000 668.650000 555.300000 735.300000] /Placement /Block >>",
+            "<FEFF005400610062006C0065002003A9>",
+            "(table-1)",
+        ],
+    );
+    // Layout follows recorded Poppler 24 table reports; Unicode titles are decoded
+    // as PDF text strings, matching the public formatter rather than raw BOM bytes.
+    let prefix = concat!(
+        "Document <ID.0002>\n",
+        "  Table <table-1> \"Table Ω\" (block):\n",
+        "     /BBox [56.7 668.65 555.3 735.3]\n",
+        "     /Placement /Block\n",
+        "     /Summary (Table summary)\n",
+        "    THead \"\"\n",
+        "      TR:\n",
+        "         /Placement /Block\n",
+        "        TH:\n",
+        "           /Scope /Column\n",
+    );
+    for flag in ["-struct", "-struct-text"] {
+        let text = if flag == "-struct-text" {
+            "          \"first\"\n"
+        } else {
+            ""
+        };
+        let expected = format!("{prefix}{text}    Object 3 0\n");
+        assert_eq!(
+            report(&input, &[flag], expected.len()),
+            (0, expected.clone(), String::new())
+        );
+        let limited = report(&input, &[flag], expected.len() - 1);
+        assert_ne!(limited.0, 0);
+        assert!(limited.1.is_empty());
+        assert!(!limited.2.is_empty());
+    }
+}
+
+#[test]
+fn structure_details_ignore_invalid_types_and_keep_empty_strings() {
+    let input = tree_pdf(
+        "/StructTreeRoot 5 0 R",
+        "<< /S /Document /K [<< /S /Span /ID () /T () /A << /O /Layout >> >> << /S /Paragraph /ID 1 /T /Invalid /A [0 null /Invalid] >>] >>",
+        &[],
+    );
+    for flag in ["-struct", "-struct-text"] {
+        assert_eq!(
+            report(&input, &[flag], 4096),
+            (
+                0,
+                "Document\n  Span <> \"\" (inline)\n  P (block)\n".into(),
+                String::new()
+            )
+        );
+    }
+}
+
+#[test]
+fn structure_attribute_values_use_pdf_text_and_six_significant_digits() {
+    let input = tree_pdf(
+        "/StructTreeRoot 5 0 R",
+        "<< /S /Table /A << /O /Layout /BBox [1.23456789 -0.00001 1000000.0 0] /Summary <FEFF03A9> /Placement 7 0 R >> >>",
+        &["/Bl#6fck"],
+    );
+    assert_eq!(
+        report(&input, &["-struct"], 4096),
+        (
+            0,
+            concat!(
+                "Table (block):\n",
+                "   /BBox [1.23457 -1e-05 1e+06 0]\n",
+                "   /Summary (Ω)\n",
+                "   /Placement /Block\n",
+            )
+            .into(),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn cyclic_attribute_references_refuse_without_partial_output() {
+    let input = tree_pdf(
+        "/StructTreeRoot 5 0 R",
+        "<< /S /Table /A 7 0 R >>",
+        &["7 0 R"],
+    );
+    for flag in ["-struct", "-struct-text"] {
+        let result = report(&input, &[flag], 4096);
+        assert_ne!(result.0, 0);
+        assert!(result.1.is_empty());
+        assert!(!result.2.is_empty());
+    }
 }

@@ -2875,9 +2875,9 @@ export function buildProbeResultFromDoc(
   const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
   const unknownDuration = unknownIrcamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
-  // Buffered pipe bytes are not an avio_size: IRCAM estimates from its streams,
+  // Buffered pipe bytes are not an avio_size: IRCAM and AMR use stream rates,
   // while SPHERE's declared duration leaves the container bit rate unknown.
-  const overallBitRate = options.seekable === false && doc.containerFormat === "ircam"
+  const overallBitRate = options.seekable === false && (doc.containerFormat === "ircam" || doc.containerFormat === "amr")
     ? String(streams.reduce((rate, stream) => rate + Number(stream.bit_rate ?? 0), 0))
     : unknownDuration || options.seekable === false && doc.containerFormat === "nistsphere"
       ? undefined

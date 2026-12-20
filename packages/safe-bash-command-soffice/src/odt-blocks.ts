@@ -56,24 +56,43 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const paragraphSpacing = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "defaultTabStop" | "tabStops"> => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
+    let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
+    let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"];
     while (true) {
       if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
       const style = styles.get(`paragraph:${name}`);
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
       const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
-      if (top !== undefined || bottom !== undefined || !name) {
+      if (!spacing && (top !== undefined || bottom !== undefined || !name)) {
         // Writer imports vertical margins as a pair. A missing half uses
         // document defaults, while styles with neither margin inherit both.
         const spaceBefore = odtLength(top ?? (defaults && attribute(defaults, "margin-top")) ?? "0pt");
         const spaceAfter = odtLength(bottom ?? (defaults && attribute(defaults, "margin-bottom")) ?? "0pt");
         if (spaceBefore < 0 || spaceBefore > 14400) throw new Error("Invalid ODT paragraph top margin");
         if (spaceAfter < 0 || spaceAfter > 14400) throw new Error("Invalid ODT paragraph bottom margin");
-        return {spaceBefore, spaceAfter};
+        spacing = {spaceBefore, spaceAfter};
       }
+      const distance = properties && attribute(properties, "tab-stop-distance");
+      if (defaultTabStop === undefined && distance !== undefined) {
+        // Writer imports the interval onto its integer-twip grid.
+        defaultTabStop = Math.round(odtLength(distance) * 20) / 20;
+        if (defaultTabStop <= 0) throw new Error("Invalid ODT tab distance");
+      }
+      const tabs = properties?.children.find(child => child.localName === "tab-stops");
+      if (tabStops === undefined && tabs) {
+        tabStops = [];
+        for (const stop of tabs.children) if (stop.localName === "tab-stop") {
+          if (tabStops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
+          const type = attribute(stop, "type");
+          tabStops.push({position: odtLength(attribute(stop, "position")),
+            alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
+        }
+      }
+      if (!name) return {...spacing, defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };
@@ -219,8 +238,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "notes") return;
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
-      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), spacing = paragraphSpacing(element);
-      let wordStart = true;
+      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
+      let wordStart = true, explicitTabs = false;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
@@ -236,8 +255,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = [];
+        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        text = ""; styles = []; explicitTabs = false;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
         const {bold, italic, strike, turkishCase, underlineWords, ...font} = format;
@@ -248,6 +267,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && element.localName === "tab") {
+          append("\t", format, true);
+          explicitTabs = true;
+          return;
+        }
         if (word && element.localName === "line-break") {
           styles.push({size: format.size, fontFamily: format.fontFamily, start: text.length, end: text.length + 1,
             bold: format.bold ?? heading, italic: format.italic ?? false, hardBreak: true});

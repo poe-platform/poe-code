@@ -181,6 +181,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   for (const {block, ending, properties} of paragraphs) {
     signal.throwIfAborted();
     position += ((block.text ?? "").replaceAll("\r\n", "\n").length + ending.length) * 2;
+    const right = Math.round((block.indent?.right ?? 0) * 20);
+    if (!Number.isSafeInteger(right) || right < -32768 || right > 32767)
+      throw new Error("DOC paragraph right indent exceeds the Word97 signed 16-bit twip range");
+    if (right) properties.push(0x5d, 0x84, right & 255, (right >> 8) & 255); // sprmPDxaRight.
     const previous = paragraphRuns.at(-1);
     if (!properties.length && previous?.properties.length === 0) previous.end = position;
     else paragraphRuns.push({end: position, properties});

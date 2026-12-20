@@ -766,7 +766,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
       const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
       const indentation = properties?.indent;
-      let indent = pdf && indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
+      let indent = (pdf || outputFormat === "doc") && indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
       const lineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
       const keepLines = properties?.keepLines;
       const tabStops: DocxTabStop[] = pdf ? properties?.tabStops ?? [] : [];

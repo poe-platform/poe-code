@@ -1,0 +1,115 @@
+{
+  "inputHex": "464f524d0000024641494646434f4d4d000000120001000000640010400bfa0000000000000049443320000001474944330300000000023d54495432000000080000004d6f726e696e674150494300000121000000696d6167652f6a706567000346726f6e7400ffd8ffdb00430006040506050406060506070706080a100a0a09090a140e0f0c1017141818171416161a1d251f1a1b231c1616202c20232627292a29191f2d302d283025282928ffdb0043010707070a080a130a0a13281a161a2828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828282828ffc00011080008001003011100021101031101ffc4001500010100000000000000000000000000000006ffc40014100100000000000000000000000000000000ffc4001501010100000000000000000000000000000007ffc40014110100000000000000000000000000000000ffda000c03010002110311003f009e5052a01fffd90053534e44000000d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "projections": [
+    {
+      "args": [
+        "-show_entries",
+        "packet=stream_index,size,flags",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "packets": [
+          {
+            "stream_index": 1,
+            "size": "270",
+            "flags": "K__"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "-show_entries",
+        "frame=stream_index,width,height",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "frames": [
+          {
+            "stream_index": 1,
+            "width": 16,
+            "height": 8
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "-count_packets",
+        "-count_frames",
+        "-show_entries",
+        "stream=index,nb_read_packets,nb_read_frames",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 1,
+            "nb_read_frames": "1",
+            "nb_read_packets": "1"
+          }
+        ],
+        "stream_groups": []
+      }
+    },
+    {
+      "args": [
+        "-show_entries",
+        "stream_tags=title,comment",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "streams": [
+          {
+            "tags": {
+              "title": "Front",
+              "comment": "Cover (front)"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "-show_entries",
+        "stream=index,codec_name,width,height",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "programs": [],
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "mjpeg",
+            "width": 16,
+            "height": 8
+          }
+        ],
+        "stream_groups": []
+      }
+    },
+    {
+      "args": [
+        "-show_entries",
+        "stream_disposition=attached_pic",
+        "-of",
+        "json"
+      ],
+      "expected": {
+        "streams": [
+          {
+            "disposition": {
+              "attached_pic": 1
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

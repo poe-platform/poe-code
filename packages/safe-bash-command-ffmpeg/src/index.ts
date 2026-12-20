@@ -16289,7 +16289,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             throw new Error("asendcmd: expected TIME [enter] TARGET COMMAND ARG");
                           }
                           // Unmatched targets and declined actions do not invalidate the schedule.
-                          return supported ? [{ time, end, leave, evaluate, active: false, target, action: action!, expression }] : [];
+                          return supported ? [{ time, end, leave, evaluate, active: false, target, action: action!, expression: expression.replaceAll("\\:", ":") }] : [];
                         });
                       });
                       budget.allocateMemory(scheduled.length * 96);
@@ -19890,12 +19890,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         const updates = commands.map(command => {
                           if (command.action === "enable") return { ...command, offsets: [] };
                           // Declined actions must not be interpreted as delay updates.
-                          const values = command.action === "delays" ? command.expression.split("|").filter(value => value !== "") : [];
+                          const broadcast = command.expression.startsWith("all:");
+                          const values = command.action === "delays"
+                            ? (broadcast ? command.expression.slice(4) : command.expression).split("|").filter(value => value !== "") : [];
                           const offsets: number[] = [];
                           // A malformed runtime delay stops this update, retaining earlier
                           // channel changes and leaving remaining channels unchanged.
-                          for (const value of values.slice(0, stretched.length)) {
+                          for (const value of values.slice(0, broadcast ? 1 : stretched.length)) {
                             try { offsets.push(parseDelay(value)); } catch { break; }
+                          }
+                          if (broadcast && offsets.length > 0) {
+                            offsets.length = stretched.length;
+                            offsets.fill(offsets[0]!);
                           }
                           return { ...command, offsets };
                         });

@@ -84,7 +84,8 @@ it("sync ODT small-page capacity changes only with the actual paragraph after ga
     const counts: number[] = [];
     for (let i = 0; i < pdf.pageCount; i++) {
       const page = pdf.getPage(i), glyphs = page.evaluateDisplayList().glyphs;
-      assert.deepEqual([page.width, page.height], [612, 240]);
+      assert.equal(page.width, 612);
+      assert.ok(Math.abs(page.height - 240.0094488188976) < 0.000001);
       assert.ok(glyphs.every(g => g.fontName.split("+").at(-1) === "LiberationSans" && g.fontSize === 12));
       const baselines = [...new Set(glyphs.map(g => page.height - g.matrix[5]))];
       assert.ok(Math.abs(baselines[0]! - 83.25) < 0.0001);

@@ -71,10 +71,11 @@ it("sync ODT uses all four margins for wrapping and page capacity without losing
     let extracted = "";
     for (let i = 0; i < pdf.pageCount; i++) {
       const page = pdf.getPage(i), glyphs = page.evaluateDisplayList().glyphs;
-      assert.deepEqual([page.width, page.height], [360, 240]);
+      assert.equal(page.width, 360);
+      assert.ok(Math.abs(page.height - 240.0094488188976) < 0.000001);
       assert.ok(glyphs.length);
-      assert.ok(glyphs.every(g => g.matrix[4] - 0.1 >= left! && g.matrix[4] - 0.1 + g.advanceWidth <= 360 - right! + 0.01 && g.matrix[5] > bottom! && g.matrix[5] <= 240 - top!));
-      assert.ok(Math.abs(240 - glyphs[0]!.matrix[5] - top! - 11.25) < 0.001);
+      assert.ok(glyphs.every(g => g.matrix[4] - 0.1 >= left! && g.matrix[4] - 0.1 + g.advanceWidth <= 360 - right! + 0.01 && g.matrix[5] > bottom! && g.matrix[5] <= page.height - top!));
+      assert.ok(Math.abs(page.height - glyphs[0]!.matrix[5] - top! - 11.25) < 0.001);
       extracted += glyphs.map(g => g.unicode).join("");
     }
     assert.equal(extracted, body);

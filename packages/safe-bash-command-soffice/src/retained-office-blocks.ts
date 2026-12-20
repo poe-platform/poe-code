@@ -119,6 +119,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly notesPageSizes: IntegerTable;
   private readonly slideBackgrounds: IntegerTable;
   pageSize: DocxPageSize = { width: 612, height: 792 };
+  odtPageDimensions?: Pick<DocxPageSize, "width" | "height">;
   pageNumberStart: number | undefined;
   pageNumberFormat: string | undefined;
   private readonly pageNumberFormats: IntegerTable;
@@ -818,7 +819,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize> {
     const key = (snapshot.firstBlock + index) * 16;
-    const size: DocxPageSize = {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20};
+    // ODT's selected layout retains MM100 precision rather than passing through twips.
+    const size: DocxPageSize = {...this.odtPageDimensions ?? {width: Number(await this.pageSizes.get(BigInt(key))) / 20, height: Number(await this.pageSizes.get(BigInt(key + 1))) / 20}};
     if (await this.pageSizes.get(BigInt(key + 2))) {
       const {docxMarginNames} = await import("./docx-page-size.js");
       size.margins = {top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0};

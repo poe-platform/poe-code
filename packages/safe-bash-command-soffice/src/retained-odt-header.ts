@@ -15,7 +15,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBackground" | "pageBorders">): Promise<DocxStories["margins"] | undefined> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "odtPageDimensions" | "stories" | "pageBackground" | "pageBorders">): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -64,7 +64,11 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   const pageLayout = await (await retainOdfPageLayouts(styles, storage, signal))(selected);
   if (!pageLayout) return;
   const {master, properties, size, layout} = pageLayout;
+  // Writer imports page dimensions as integer hundredths of a millimetre.
+  for (const dimension of ["width", "height"] as const)
+    if (size[dimension] !== undefined) size[dimension] = Math.round(size[dimension] * 2540 / 72) * 72 / 2540;
   Object.assign(blocks.pageSize, size);
+  blocks.odtPageDimensions = {width: blocks.pageSize.width, height: blocks.pageSize.height};
   if (properties) {
     const range = await styles.attribute(properties, "background-color");
     if (range && range.length <= 32) {

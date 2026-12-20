@@ -368,7 +368,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (value === undefined) continue;
         const points = odtLength(value);
         if (points <= 0 || points > 14400) throw new Error("Invalid ODT page dimension");
-        pageSize[dimension] = points;
+        // Writer imports page dimensions as integer hundredths of a millimetre.
+        pageSize[dimension] = Math.round(points * 2540 / 72) * 72 / 2540;
       }
       const all = attribute(properties, "margin");
       for (const side of ["top", "bottom", "left", "right"] as const) {

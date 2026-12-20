@@ -67,7 +67,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(pdf.pageCount, 2);
     for (let index = 0; index < pdf.pageCount; index++) {
       const page = pdf.getPage(index), display = page.evaluateDisplayList();
-      assert.equal(page.width, 600); assert.equal(page.height, 800);
+      assert.ok(Math.abs(page.width - 600.0094488188976) < 0.000001);
+      assert.ok(Math.abs(page.height - 799.9937007874016) < 0.000001);
       assert.ok(page.extractText().includes("Header"));
       assert.equal(display.images.length, index === 0 ? 0 : 2);
       if (index === 1) {

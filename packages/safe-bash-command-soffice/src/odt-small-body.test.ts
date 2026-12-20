@@ -47,8 +47,8 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
 // Recorded actual @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 WASM.
 // These four documents have separate Arial 12pt paragraphs and no stories.
-// WASM rounds the 181pt MediaBox to 180.992125984252pt; keep our authored
-// 181pt geometry and the unchanged glyph coordinates. Both control rasters
+// WASM rounds the 181pt MediaBox to 180.992125984252pt while preserving
+// the glyph coordinates. Both control rasters
 // (181/216pt) matched at 144/288/576 DPI. No reference renderer runs here.
 const origins = [[72.1, 80.092, 86.764, 90.088, 96.76, 100.756], [72.1, 80.092, 83.416, 86.74, 93.412]];
 for (const route of ["command", "sync"] as const) {
@@ -57,7 +57,7 @@ for (const route of ["command", "sync"] as const) {
     const pdf = PdfDocument.load(await convert(document(height, ["Before", "After"].slice(0, count)), route));
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
-    assert.equal(page.width, 612); assert.equal(page.height, height);
+    assert.equal(page.width, 612); near(page.height, height === 181 ? 180.992125984252 : height);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), count === 1 ? "Before" : "BeforeAfter");
     for (const [index, glyph] of glyphs.entries()) {
       const line = index < 6 ? 0 : 1;

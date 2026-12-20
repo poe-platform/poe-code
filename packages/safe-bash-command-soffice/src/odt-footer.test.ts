@@ -149,8 +149,8 @@ for (const route of ["command", "file"] as const) {
       const {result, diagnostic, output} = await convert(createStoredZipArchive(entries), route);
       assert.equal(result.exitCode, 0, diagnostic);
       const pdf = PdfDocument.load(output);
-      assert.equal(pdf.getPage(0).width, 600);
-      assert.equal(pdf.getPage(0).height, 800);
+      assert.ok(Math.abs(pdf.getPage(0).width - 600.0094488188976) < 0.000001);
+      assert.ok(Math.abs(pdf.getPage(0).height - 799.9937007874016) < 0.000001);
       pages.push(pdf.extractPages()[0]!.blocks.flatMap(block => block.lines));
     }
     for (const text of ["HEADER", "P0"]) {

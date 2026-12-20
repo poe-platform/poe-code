@@ -2437,7 +2437,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
             const local = bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
-            const device = local && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
+            const device = local && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing;
             const join = bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();

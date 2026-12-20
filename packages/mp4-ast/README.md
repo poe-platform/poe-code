@@ -46,7 +46,7 @@ ASF, MXF, NUT, AIFF, and Ogg. WAV input supports RIFF, RIFX, RF64, BW64,
 and Sony Wave64; RF64 and BW64 use `ds64` sizes for bounded retained and streaming
 reads. The raw G.726 muxer writes headerless,
 big-endian 32 kb/s mono audio at 8000 Hz, including a padded final nibble. MOV and Matroska output also support G.726 at 16–40 kb/s,
-retaining encoded packets and exact audio duration. Matroska PNG covers expose one packet with the original attachment bytes; text attachments remain metadata-only. ASF and MXF expose stream metadata and encoded
+retaining encoded packets and exact audio duration. MP3 byte and seekable-source probes expose ID3 cover art as selectable video streams with one packet and frame per picture. Matroska PNG covers expose one packet with the original attachment bytes; text attachments remain metadata-only. ASF and MXF expose stream metadata and encoded
 packets; NUT probing also accepts compressed audio and video codecs. NUT audio
 output supports linear PCM and G.711 A-law/mu-law, including lossless packet copy.
 AVI stream probes report the encoded scale/rate clock and declared tick duration, including

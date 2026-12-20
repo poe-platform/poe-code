@@ -47,7 +47,7 @@ import { decodeMp3Track, encodeMp3 } from "../mp3.js";
 import { decodeVorbisTrack } from "../vorbis.js";
 import { decodeAacTrack } from "../aac.js";
 import { wavInfoTags, isWave64Signature, wave64Guid, readWavHeader, readWavSourceHeader, readWavStreamHeader, type WavHeader } from "./wav-header.js";
-import { parseAudio, parseId3, id3HeaderSize, mpegFrame, flacFormatTags, writeAudioMetadata, encodeId3, type AudioStream } from "@poe-code/audio-ast";
+import { parseAudio, parseId3, probeId3Source, readId3Picture, id3HeaderSize, mpegFrame, flacFormatTags, writeAudioMetadata, encodeId3, type AudioPicture, type AudioStream } from "@poe-code/audio-ast";
 import { decodeH264Samples } from "../h264.js";
 import { decodeFlac, encodeFlacPackets } from "./flac.js";
 import { FlacFrameScanner, flacChapters } from "./flac-probe.js";
@@ -1616,10 +1616,21 @@ function mp3Document(byteLength: number, frames: Mp3Frame[], samples: MediaSampl
   };
 }
 
-function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeOptions): MediaProbeRecords {
+function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeOptions, pictures: readonly AudioPicture[] = []): MediaProbeRecords {
   options.signal?.throwIfAborted();
-  const doc = mp3Document(size, frames, []);
+  const audio = mp3Document(size, frames, []);
+  options.budget?.checkStreams(1 + pictures.length);
+  const doc = { ...audio, tracks: [...audio.tracks, ...pictures.map((picture, index) => {
+    options.budget?.checkCpu();
+    return {
+      ...image2Ast().parse(picture.data, { ...options, decodeFrames: false }).tracks[0]!,
+      id: index + 2,
+      disposition: { attached_pic: 1 },
+      metadata: { title: picture.description, comment: id3PictureTypes[picture.type] ?? "Other" }
+    };
+  })] };
   const metadata = buildProbeResultFromDoc(doc, size, options.filename ?? "input.mp3", {
+    ...options,
     formatName: "mp3", formatLongName: "MP2/3 (MPEG audio layer 2/3)"
   });
   const startPts = frames.reduce((sum, frame) => sum + frame.skipSamples * 14112000 / frame.sampleRate, 0);
@@ -1639,8 +1650,11 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
     }
     options.signal?.throwIfAborted();
   }
-  return { ...metadata, streams: [stream], format: { ...metadata.format, start_time: startTime },
+  return { ...metadata, streams: [stream, ...metadata.streams.slice(1)], format: { ...metadata.format, start_time: startTime },
+    packetData: new Map(pictures.map((picture, index) => [`${index + 1}:0:${picture.data.length}`, picture.data])),
     packets: options.showPackets ? { *[Symbol.iterator]() {
+      options.signal?.throwIfAborted();
+      yield* metadata.packets ?? [];
       // Demuxing reports the entire initial skip on the first packet, even
       // when decoding distributes it across multiple MPEG-2/2.5 frames.
       const initialSkip = frames.reduce((sum, frame) => sum + frame.skipSamples, 0);
@@ -1653,6 +1667,8 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
       }
     } } : undefined,
     frames: options.showFrames ? { *[Symbol.iterator]() {
+      options.signal?.throwIfAborted();
+      yield* metadata.frames ?? [];
       for (const s of spans()) {
         const samples = s.samples - s.skipSamples - s.discardPadding;
         if (!samples) continue;
@@ -1672,7 +1688,37 @@ function mp3Records(size: number, frames: Mp3Frame[], options: MediaSourceProbeO
 export function mp3Ast(): MediaAstPlugin {
   return {
     async probeMetadata(source, options = {}) {
-      return mp3Records(source.size, await readMp3SourceFrames(source, options.signal), options);
+      const frames = await readMp3SourceFrames(source, options.signal);
+      const pictures: AudioPicture[] = [];
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      const input = { size: source.size, async read(offset: number, length: number) {
+        const bytes = new Uint8Array(length);
+        let filled = 0;
+        while (filled < length) {
+          options.signal?.throwIfAborted(); budget.checkCpu();
+          const chunk = await source.read(offset + filled, length - filled);
+          if (!chunk.length || chunk.length > length - filled) throw new Error("Invalid MP3 source read");
+          bytes.set(chunk, filled); filled += chunk.length;
+        }
+        return bytes;
+      } };
+      const id3Options = { ...(options.signal ? { signal: options.signal } : {}),
+        checkpoint: async () => { budget.checkCpu(); } };
+      // The first packet can follow ID3 and an optional Xing/Info frame.
+      if (frames[0]!.offset && decodeUtf8(await input.read(0, 3)) === "ID3") {
+        await probeId3Source(input, {
+          ...id3Options,
+          onTag: async () => {},
+          onPicture: async span => {
+            // Payload, decoded text and bounded replay scratch remain charged
+            // for the lifetime of the probe records.
+            budget.allocateMemory(span.length * 4);
+            budget.checkStreams(2 + pictures.length);
+            pictures.push(await readId3Picture(input, span, id3Options));
+          }
+        });
+      }
+      return mp3Records(source.size, frames, { ...options, budget }, pictures);
     },
     async probeMetadataStream(source, options = {}) {
       const { frames, size } = await readMp3StreamFrames(source, options.signal);
@@ -1759,7 +1805,12 @@ export function mp3Ast(): MediaAstPlugin {
       return concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality), trailer]);
     },
     probe(bytes, options = {}) {
-      const result = mp3Records(bytes.length, readMp3Frames(bytes), options);
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      const prefix = id3HeaderSize(bytes);
+      if (prefix) budget.allocateMemory(prefix * 4);
+      budget.checkCpu();
+      const pictures = prefix ? parseId3(bytes).pictures : [];
+      const result = mp3Records(bytes.length, readMp3Frames(bytes), { ...options, budget }, pictures);
       return { ...result, packets: result.packets ? Array.from(result.packets) : undefined,
         frames: result.frames ? Array.from(result.frames) : undefined };
     },

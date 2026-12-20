@@ -49,7 +49,8 @@ it("skips later MPEG bodies in seekable metadata probes", async () => {
   assert.deepEqual(reads, [
     [0, 4], [4, 6], [10, 4], [14, 380],
     ...Array.from({ length: 51 }, (_, i): [number, number] => [394 + i * 384, 4]),
-    [bytes.length - 128, 4], [bytes.length - 124, 124]
+    [bytes.length - 128, 4], [bytes.length - 124, 124],
+    [0, 3], [0, 10] // Bounded ID3 picture discovery.
   ]);
 });
 it("checks later MPEG headers and frame ends before skipping bodies", async () => {

@@ -5563,8 +5563,8 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
     if (token === "-interpolative-resize") {
         const geometry = tokens[start + 1] ?? "", interpolation = state.interpolation;
         validateMagickTransformGeometry(geometry, token);
-        const background = state.background, virtualPixel = state.virtualPixel ?? "edge", seed = state.seed;
-        return { end: start + 1, plan: (image: Pick<MagickImage, "width" | "height" | "hasAlpha" | "virtualCanvas" | typeof magickInput>) => {
+        const background = state.background, seed = state.seed;
+        return { end: start + 1, plan: (image: Pick<MagickImage, "width" | "height" | "hasAlpha" | "virtualCanvas" | "virtualPixel" | typeof magickInput>) => {
             const options = magickResizeOptions(image, geometry, undefined);
             if (!options || options.width === image.width && options.height === image.height) return;
             const width = options.width!, height = options.height!;
@@ -5573,7 +5573,7 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
                 virtualCanvas: magickResizeCanvas(image, width, height),
                 map: (x, y) => [(x + 0.5) * image.width / width - 0.5, (y + 0.5) * image.height / height - 0.5]
             };
-            return { ...plan, steps: warpPixelSteps(image, plan, background, virtualPixel, undefined, undefined, seed) };
+            return { ...plan, steps: warpPixelSteps(image, plan, background, image.virtualPixel ?? "edge", undefined, undefined, seed) };
         } };
     }
     // Right angles retain the lossless pixel permutation; arbitrary rotations

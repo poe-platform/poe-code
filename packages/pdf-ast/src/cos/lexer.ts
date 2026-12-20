@@ -875,7 +875,9 @@ export class CosRangeLexer {
         if (typeof step.value === "number") {
           // Indexed values often end within a few tokens. Avoid copying a full
           // source chunk for each lookup; sustained scans use full chunks.
-          const length = Math.min(this.readAhead, this.source.chunkBytes, this.state.end - step.value);
+          // Stop at the source page boundary so read-ahead cannot evict the
+          // prefix that a bounded keyword probe is about to inspect.
+          const length = Math.min(this.readAhead, this.source.chunkBytes - step.value % this.source.chunkBytes, this.state.end - step.value);
           const release = this.source.memoryBudget?.reserve(length);
           try { bytes = await this.source.read(step.value, length, this.signal); }
           catch (error) { release?.(); throw error; }

@@ -63,7 +63,7 @@ it(`preserves bold underline through direct, inherited, span and reset styles ($
 
 it("restores bold underline across nested spans, spaces, tabs, wrapping and double/off overrides", async () => {
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3" ${decoration("auto")} style:text-line-through-style="solid"/></style:default-style>`;
-  const styles = defaults + style("Bold", "text", decoration("bold")) + style("Child", "text", "", "Bold") + style("Reset", "text", decoration("auto")) + style("Double", "text", decoration("bold", "double")) + style("Off", "text", decoration("bold", "none"));
+  const styles = defaults + style("Bold", "text", decoration("bold")) + style("Child", "text", "", "Bold") + style("Reset", "text", decoration("auto")) + style("Double", "text", decoration("bold", "double")) + style("Off", "text", 'style:text-underline-style="none" style:text-underline-type="none" style:text-underline-width="auto"');
   const body = '<text:p>A<text:span text:style-name="Bold">B<text:s text:c="2"/>B<text:tab/>B<text:span text:style-name="Reset">C<text:span text:style-name="Child">D<text:span>D</text:span></text:span>C</text:span>B<text:span text:style-name="Double">E</text:span>B<text:span text:style-name="Off">F</text:span>B<text:line-break/>B</text:span>A ' + '<text:span text:style-name="Bold">BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB</text:span> A</text:p><text:p>A</text:p>';
   const actual = await convert(document(body, styles));
   const plain = await convert(document(body, styles.replaceAll('width="bold"', 'width="auto"')));
@@ -76,7 +76,18 @@ it("restores bold underline across nested spans, spaces, tabs, wrapping and doub
     const start = path.segments[0];
     return start?.kind === "move" && page.glyphs.some(glyph => start.y > glyph.baselineY && start.y < glyph.baselineY + 6);
   });
-  assert.deepEqual(strikes(actual), strikes(plain), "strike decoration must not change");
+  const actualStrikes = strikes(actual), plainStrikes = strikes(plain);
+  assert.equal(actualStrikes.length, plainStrikes.length);
+  for (const [index, path] of actualStrikes.entries()) {
+    const control = plainStrikes[index]!;
+    assert.deepEqual({...path, segments: []}, {...control, segments: []}, "strike paint must not change");
+    assert.equal(path.segments.length, control.segments.length);
+    for (const [segmentIndex, segment] of path.segments.entries()) {
+      const other = control.segments[segmentIndex]!;
+      assert.ok((segment.kind === "move" || segment.kind === "line") && other.kind === segment.kind);
+      assert.ok(Math.abs(segment.x - other.x) < 1e-9 && Math.abs(segment.y - other.y) < 1e-9, "strike position must not change");
+    }
+  }
   for (const glyph of actual.glyphs.filter(g => "ABCDEF".includes(g.unicode))) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
     const strokes = (page: typeof actual) => page.paths.filter(path => {

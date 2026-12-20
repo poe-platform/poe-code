@@ -1,3 +1,4 @@
+import {readDocxCommentPoints} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
@@ -938,9 +939,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         const {readDocxTabStops} = await import("./retained-docx-paragraph-properties.js");
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 216) {
+        for (let offset = 0; offset < size; offset += 232) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 216), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 232), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
@@ -975,11 +976,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             import("./docx-cell-lines.js"), import("./docx-run-size.js")
           ]);
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 216, 216);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 232, 232);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           const context = spacing.getBigUint64(208);
-          const nextBytes = offset + 96 < size ? await storage.read(paragraphPosition + (offset / 96 + 1) * 216 + 208, 8) : undefined;
+          const nextBytes = offset + 96 < size ? await storage.read(paragraphPosition + (offset / 96 + 1) * 232 + 208, 8) : undefined;
           const nextContext = nextBytes ? new DataView(nextBytes.buffer, nextBytes.byteOffset, 8).getBigUint64(0) : undefined;
           const suppressBefore = context % 2n === 1n && previousContext !== undefined && previousContext / 2n === context / 2n;
           const suppressAfter = context % 2n === 1n && nextContext !== undefined && nextContext / 2n === context / 2n;
@@ -994,9 +995,21 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
-          const line = (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>) => {
+          const points = readDocxCommentPoints(storage, signal, {position: spacing.getFloat64(216), size: spacing.getFloat64(224)}, -trim, length);
+          let point = await points.next(), previousLineEnd = -1;
+          const line = (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>, last = false) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
+            const lower = previousLineEnd;
+            previousLineEnd = span.end;
+            async function* comments() {
+              while (!point.done && (last || point.value.offset <= span.end)) {
+                const comment = point.value;
+                point = await points.next();
+                if (comment.offset <= lower) continue;
+                yield {...comment, offset: Math.max(0, Math.min(span.end, comment.offset) - span.start), x: shaped?.anchor(Math.max(span.start, Math.min(span.end, comment.offset)))};
+              }
+            }
+            return {comments: comments(), direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
               decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
             }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? docxCellAlignmentOffset(available - span.left, alignment === 1, shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
@@ -1029,7 +1042,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           } finally { await tabWidths?.return(undefined); }
           previousAfter = !suppressAfter && after ? (after - 1) / 20 : 0;
           previousContext = context;
-          const last = line(lines.finish());
+          const last = line(lines.finish(), true);
           yield {...last, height: last.height + previousAfter};
           paragraphTop += lines.paragraphAdvance;
         }

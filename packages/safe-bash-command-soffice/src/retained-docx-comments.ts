@@ -79,10 +79,14 @@ export class RetainedDocxComments {
   async *read(block: number): AsyncGenerator<RetainedComment> {
     const position = Number(await this.blocks.get(BigInt(block * 4))), size = Number(await this.blocks.get(BigInt(block * 4 + 1)));
     const encodedShift = Number(await this.blocks.get(BigInt(block * 4 + 2))), shift = encodedShift % 2 ? -(encodedShift + 1) / 2 : encodedShift / 2, length = Number(await this.blocks.get(BigInt(block * 4 + 3)));
-    for (let offset = 0; offset < size; offset += 56) {
-      this.signal.throwIfAborted();
-      const bytes = await this.storage.read(position + offset, 56), view = new DataView(bytes.buffer, bytes.byteOffset, 56);
-      yield {offset: Math.max(0, Math.min(length, view.getFloat64(0) + shift)), contents: {position: view.getFloat64(8), size: view.getFloat64(16)}, author: {position: view.getFloat64(24), size: view.getFloat64(32)}, date: {position: view.getFloat64(40), size: view.getFloat64(48)}};
-    }
+    yield* readDocxCommentPoints(this.storage, this.signal, {position, size}, shift, length);
+  }
+}
+
+export async function* readDocxCommentPoints(storage: PagedStorage, signal: AbortSignal, points: SofficeSnapshot, shift: number, length: number): AsyncGenerator<RetainedComment> {
+  for (let offset = 0; offset < points.size; offset += 56) {
+    signal.throwIfAborted();
+    const bytes = await storage.read(points.position + offset, 56), view = new DataView(bytes.buffer, bytes.byteOffset, 56);
+    yield {offset: Math.max(0, Math.min(length, view.getFloat64(0) + shift)), contents: {position: view.getFloat64(8), size: view.getFloat64(16)}, author: {position: view.getFloat64(24), size: view.getFloat64(32)}, date: {position: view.getFloat64(40), size: view.getFloat64(48)}};
   }
 }

@@ -847,10 +847,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
           const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? text.bodyTextOriginOffset ?? 0 : 0;
           const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
+          const docxComments = exportNotes && "comments" in paragraph ? paragraph.comments?.[Symbol.asyncIterator]() : undefined;
+          let docxComment = await docxComments?.next();
+          const emitDocxComments = async (end: number, anchor: (offset: number, shapedX?: number) => number, size = 10, bold = false, italic = false, family?: DocxFontFamily) => {
+            while (docxComment && !docxComment.done && docxComment.value.offset <= end) {
+              const comment = docxComment.value;
+              const left = Math.round(anchor(comment.offset, comment.x) * 20) / 20;
+              const baseline = top - 16 - (paragraph.top ?? 0) - offsetY;
+              const lineTop = Math.round((baseline + docxParagraphAscent(size, bold, italic, family)) * 20) / 20;
+              await pdf.comment(comment, [left, lineTop - docxFontHeight(size, bold, italic, family), left + 0.05, lineTop]);
+              docxComment = await docxComments!.next();
+            }
+          };
           if (paragraph.shaped) {
             await pdf.append("q\n");
             if (clip) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
             await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY, textOriginOffset);
+            const glyph = paragraph.shaped.glyphs[0];
+            await emitDocxComments(Infinity, (_offset, shapedX) => x + (paragraph.inset ?? 6) + (shapedX ?? 0), glyph?.size, glyph?.style?.bold, glyph?.style?.italic, glyph?.style?.fontFamily);
             await pdf.append("Q\n");
             continue;
           }
@@ -872,6 +886,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           let paintedX: number | undefined, paintedSize = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousCharacter = "";
+          let commentFont: {size: number; bold: boolean; italic: boolean; family?: DocxFontFamily | undefined} = {size: 10, bold: false, italic: false};
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
           const emitComments = async (offset: number, size: number) => {
@@ -913,6 +928,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" | "X" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
+            commentFont = {size, bold, italic, family};
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
             const flush = async () => {
@@ -1091,6 +1107,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
+              if (docxComment && !docxComment.done && docxComment.value.offset <= characterPosition) {
+                const spacing = docxCharacterSpacing(characterSpacing, size);
+                const kerning = integerPaintWidths && !!previousStyle?.autoKerning && !smallCaps && !previousStyle?.rotation && !escapementSize && !previousStyle?.pageField;
+                const prefix = docxRunWidth(chunk, size, bold, italic, family, kerning) * scale + docxTextTracking(chunk, spacing)
+                  + (chunk && kerning ? runKerning(previousCharacter, chunk[0]!, bold, italic, family) * size * scale : 0)
+                  + (chunk && spacing < 0 && previousSpacing === characterSpacing ? docxPortionTracking(previousCharacter, chunk[0]!, spacing) : 0);
+                await emitDocxComments(characterPosition, () => transform[4]! + runX + prefix, size, bold, italic, family);
+              }
               if (comment && !comment.done && comment.value.offset <= characterPosition) {
                 await flush(); await emitComments(characterPosition, size);
               }
@@ -1233,6 +1257,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishLocalUnderline();
           await finishCellBorder();
           await emitComments(Infinity, 10);
+          await emitDocxComments(Infinity, () => transform[4]! + runX, commentFont.size, commentFont.bold, commentFont.italic, commentFont.family);
           await pdf.append("ET\nQ\n");
           }
           if (pdf.tags) await pdf.append(pdf.tags.end());

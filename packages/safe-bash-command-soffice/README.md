@@ -88,7 +88,7 @@ Labels use black 12pt Liberation Sans
 and remain right-aligned for multiple digits.
 DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.
-DOCX PDF export retains ordinary paragraph comments as Text annotations at their range endpoints, including Unicode text and author metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Images with either source dimension at most 50 pixels retain their original samples. Set `ReduceImageResolution:false` to retain the original samples.
+DOCX PDF export retains ordinary body and table-cell paragraph comments as Text annotations at their range endpoints, including Unicode text, author and date metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Images with either source dimension at most 50 pixels retain their original samples. Set `ReduceImageResolution:false` to retain the original samples.
 DOCX-to-DOCX saves validate the input and preserve its original package, including
 headers, images, tables, styles, relationships, and content types.
 Asynchronous ODT PDF export applies Writer’s 0.1pt glyph paint offset to ordinary LTR body and header/footer text,

@@ -3058,8 +3058,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let cellTextOffset = 0;
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill), above), bytes = new Uint8Array(216), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill), above), bytes = new Uint8Array(232), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
+                view.setFloat64(216, span.comments?.position ?? 0); view.setFloat64(224, span.comments?.size ?? 0);
                 view.setBigUint64(208, await paragraphProperties?.contexts.get(BigInt(paragraph.first)) ?? 0n);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,

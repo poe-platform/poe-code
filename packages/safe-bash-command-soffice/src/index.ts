@@ -657,11 +657,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             paragraphCount++;
             const first = text.length, firstStyle = spans.length;
+            const commentAnchors: NonNullable<DocBlock["comments"]> = [];
             const fields = new DocxBodyFields();
             let simpleFormula: typeof fields.document, evaluatedFormula: typeof fields.document;
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
               if (part.localName === "pPr" || part.localName === "rPr") return;
+              if (pdf && (part.localName === "commentRangeEnd" || part.localName === "commentReference")) {
+                const id = attribute(part, "id") ?? "", comment = comments.get(id);
+                if (comment && (part.localName === "commentRangeEnd" || !commentEnds.has(id)))
+                  commentAnchors.push({...comment, offset: text.length - first});
+                return;
+              }
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
                 let inheritedHighlight: string | undefined;
@@ -730,7 +737,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end - trim, comment.offset - trim))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(trim, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -3667,7 +3674,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             ? paragraphTop + paragraph.after! : undefined;
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available - span.left);
-            return {...paragraph, shaped, tabWidth: (offset: number) => tabWidths.get(span.start + offset), tabOffset: span.left, minimumCellHeight, continuation: index > 0,
+            const comments = paragraph.comments?.filter(comment => (index === 0 || comment.offset > spans[index - 1]!.end) && (index === spans.length - 1 || comment.offset <= span.end))
+              .map(comment => ({...comment, offset: Math.max(0, Math.min(span.end, comment.offset) - span.start), x: shaped?.anchor(byteOffsets[Math.max(span.start, Math.min(span.end, comment.offset))]!)}));
+            return {...paragraph, comments, shaped, tabWidth: (offset: number) => tabWidths.get(span.start + offset), tabOffset: span.left, minimumCellHeight, continuation: index > 0,
             inset: paragraph.margins![0] + span.left + (paragraph.alignment ? docxCellAlignmentOffset(available - span.left, paragraph.alignment === "center", shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
             top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
@@ -3810,6 +3819,28 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? bodyTextOriginOffset : 0;
           const cellText = paragraph.text, styles = paragraph.styles;
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
+          const cellComments = exportNotes && "comments" in paragraph ? paragraph.comments ?? [] : [];
+          let cellCommentIndex = 0;
+          const emitCellComments = (end: number, anchor: (offset: number, shapedX?: number) => number, size = 10, bold = false, italic = false, family?: DocxFontFamily) => {
+            while (cellComments[cellCommentIndex] && cellComments[cellCommentIndex]!.offset <= end) {
+              const comment = cellComments[cellCommentIndex++]!;
+              const left = Math.round(anchor(comment.offset, comment.x) * 20) / 20;
+              const baseline = rowTop - 16 - (paragraph.top ?? 0) - offsetY;
+              const top = Math.round((baseline + docxParagraphAscent(size, bold, italic, family)) * 20) / 20;
+              const rect = [left, top - docxFontHeight(size, bold, italic, family), left + 0.05, top];
+              const annotation = cosDict({Type: cosName("Annot"), Subtype: cosName("Text"), Name: cosName("Comment"), Rect: cosArray(rect.map(value => cosNumber(value)))});
+              for (const [key, value] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
+                if (!value && key === "M") continue;
+                const bytes = new Uint8Array(2 + value.length * 2), view = new DataView(bytes.buffer);
+                view.setUint16(0, 0xfeff);
+                for (let i = 0; i < value.length; i++) view.setUint16(2 + i * 2, value.charCodeAt(i));
+                dictSet(annotation, key, cosString(bytes));
+              }
+              const annotations = doc.cos.resolveArray(dictGet(page.pageDict, "Annots")) ?? cosArray([]);
+              annotations.items.push(doc.cos.allocateObject(annotation));
+              dictSet(page.pageDict, "Annots", annotations);
+            }
+          };
           const tabOrigin = x - (paragraph.tabOffset ?? 0);
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
           let hardBlankAt = cellText.indexOf("\u00a0"), hardHyphenAt = cellText.indexOf("\u2011"), portionWidth = 0, portionFit = 0;
@@ -3838,6 +3869,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           if (paragraph.shaped) {
             drawDocxBidiLine(doc, page, paragraph.shaped, x, rowTop - 16 - paragraph.top! - offsetY, 10, textOriginOffset);
+            emitCellComments(Infinity, (_offset, shapedX) => x + (shapedX ?? 0), styles[0]?.size, styles[0]?.bold, styles[0]?.italic, styles[0]?.fontFamily);
             draws++;
           }
           while (!paragraph.shaped && offset < cellText.length) {
@@ -3910,6 +3942,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const leadingPair = autoKerning ? runKerning(previousCharacter, value[0] ?? "", !!active?.bold, !!active?.italic, active?.fontFamily) * size * scale : 0;
             const leadingTracking = spacing < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, value[0] ?? "", spacing) : 0;
             const advance = docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, autoKerning, 0, bodyPaint) * scale + docxTextTracking(value, spacing) + leadingTracking + leadingPair;
+            // Annotation endpoints do not split or restart a cell's painted portion.
+            emitCellComments(end, point => {
+              const prefix = value.slice(0, Math.max(0, point - offset));
+              return x + docxRunWidth(prefix, size, !!active?.bold, !!active?.italic, active?.fontFamily, autoKerning) * scale
+                + docxTextTracking(prefix, spacing) + (prefix ? leadingTracking + leadingPair : 0);
+            }, size, active?.bold, active?.italic, active?.fontFamily);
             if (active?.highlight) {
               const portionSize = active.escapementSize ?? size;
               const {ascent, descent} = active.position ? docxPosition(active.position, portionSize, !!active.bold, !!active.italic, active.fontFamily)
@@ -4061,6 +4099,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             offset = end;
           }
           finishCellBorder();
+          emitCellComments(Infinity, () => x, previousStyle?.size, previousStyle?.bold, previousStyle?.italic, previousStyle?.fontFamily);
           if ((undersized || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);
             const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);

@@ -33,7 +33,7 @@ async function convert(input: Uint8Array) {
 }
 
 // Recorded LibreOffice WASM 2.7.2: 18pt strokes, baseline offsets and PDF dash patterns.
-for (const pattern of ["dotted", "dash"] as const) {
+for (const pattern of ["dotted", "dash", "long-dash", "dot-dash"] as const) {
 for (const [family, width, offset] of [["Arial", 1, 15.2], ["Times New Roman", 1, 15], ["Courier New", 1.3, 13.8]] as const)
 it(`retains ${pattern} overlines through direct and inherited styles (${family})`, async () => {
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3" ${decoration("solid")}/></style:default-style>`;
@@ -44,7 +44,7 @@ it(`retains ${pattern} overlines through direct and inherited styles (${family})
   const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="solid"'), automatic.replaceAll(`style="${pattern}"`, 'style="solid"')));
   assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(plain.glyphs, glyphPrecision), "decoration must not move, recolor or change glyphs");
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Abc Def".repeat(6));
-  if (pattern === "dash") assert.equal(actual.paths.filter(path => path.dashArray?.length).length, 3, "dash phase continues across words and spaces");
+  if (pattern !== "dotted") assert.equal(actual.paths.filter(path => path.dashArray?.length).length, 3, "dash phase continues across words and spaces");
   for (const [index, glyph] of actual.glyphs.entries()) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
     const strokes = actual.paths.filter(path => {
@@ -55,7 +55,7 @@ it(`retains ${pattern} overlines through direct and inherited styles (${family})
     if (!strokes.length) continue;
     assert.equal(strokes[0]!.strokeWidth, width);
     assert.deepEqual(strokes[0]!.strokeColor, glyph.color);
-    assert.deepEqual(strokes[0]!.dashArray ?? [], index >= 7 && index < 28 ? pattern === "dotted" ? [width] : [4 * width, 2 * width] : []);
+    assert.deepEqual(strokes[0]!.dashArray ?? [], index >= 7 && index < 28 ? pattern === "dotted" ? [width] : pattern === "dot-dash" ? [4 * width, 2 * width, width, 2 * width] : [pattern === "long-dash" ? 8 * width : 4 * width, 2 * width] : []);
     assert.equal(strokes[0]!.dashPhase ?? 0, 0);
   }
 });
@@ -74,7 +74,34 @@ it(`restores default ${pattern} overlines after nested absent, solid and off spa
       return start?.kind === "move" && end?.kind === "line" && start.x <= middle && end.x >= middle && Math.abs(start.y - glyph.baselineY - 15.2) < 0.01;
     });
     assert.equal(strokes.length, glyph.unicode === "C" ? 0 : 1, glyph.unicode);
-    if (strokes.length) assert.deepEqual(strokes[0]!.dashArray ?? [], glyph.unicode === "B" ? [] : pattern === "dotted" ? [1] : [4, 2], `${glyph.unicode} at ${glyph.matrix[4]} baseline ${glyph.baselineY}`);
+    if (strokes.length) assert.deepEqual(strokes[0]!.dashArray ?? [], glyph.unicode === "B" ? [] : pattern === "dotted" ? [1] : pattern === "dot-dash" ? [4, 2, 1, 2] : [pattern === "long-dash" ? 8 : 4, 2], `${glyph.unicode} at ${glyph.matrix[4]} baseline ${glyph.baselineY}`);
+  }
+});
+
+it(`confines ${pattern} overlines to the selected span and preserves neighboring text`, async () => {
+  const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>' +
+    style("Pattern", "text", decoration(pattern)) + style("Off", "text", decoration("none"));
+  const target = '<text:span text:style-name="Pattern">Abc Def</text:span>';
+  const body = `<text:p>Before${target}After</text:p>`;
+  const actual = await convert(document(body, styles));
+  const reset = await convert(document(body.replace("Abc Def", '<text:span text:style-name="Off">Abc Def</text:span>'), styles));
+  const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="none"')));
+  assert.deepEqual(reset.paths, []);
+  assert.deepEqual(plain.paths, []);
+  assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(reset.glyphs, glyphPrecision));
+  assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(plain.glyphs, glyphPrecision));
+  assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAbc DefAfter");
+  // Body glyph origins include a 0.1pt text-only offset from decoration origins.
+  const left = actual.glyphs[6]!.matrix[4] - 0.1;
+  const last = actual.glyphs[12]!;
+  const right = last.matrix[4] + last.advanceWidth - 0.1;
+  assert.ok(actual.paths.length > 0);
+  for (const path of actual.paths) {
+    assert.deepEqual(path.dashArray, pattern === "dotted" ? [1] : pattern === "dot-dash" ? [4, 2, 1, 2] : [pattern === "long-dash" ? 8 : 4, 2]);
+    for (const segment of path.segments) {
+      assert.ok(segment.kind === "move" || segment.kind === "line");
+      assert.ok(segment.x >= left - 0.01 && segment.x <= right + 0.01, `${segment.x} outside ${left}..${right}`);
+    }
   }
 });
 

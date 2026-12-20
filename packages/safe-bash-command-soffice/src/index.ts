@@ -35,7 +35,7 @@ import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines, type StoryBidiStyle } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
@@ -2920,6 +2920,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else drawUnderline({x1: x - underlineGap + (singleSpace && !localUnderline ? textOriginOffset : 0), x2: x + advance + (singleSpace && !localUnderline ? textOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05}, y + rise, active!, spaceSize, localUnderline, advance + spaceLayoutLoss);
               }
+              if (active?.overline) {
+                const overline = docxSingleOverline(spaceSize, active.bold, active.italic, active.fontFamily);
+                const lineY = y + rise + overline.offset;
+                page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: overline.width});
+              }
               if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
               if (rotation && rotationPaint) {
                 const content = rotationContent!, drawing = page.getContentAst();
@@ -3172,6 +3177,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   // Emphasis follows layout positions independently of integer PDF glyph widths.
                   if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x + layoutLoss, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
+                  if (active?.overline) {
+                    const overline = docxSingleOverline(segment.size, bold, !!italic, active.fontFamily);
+                    const lineY = y + rise + overline.offset;
+                    page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: textOptions.color, strokeWidth: overline.width});
+                  }
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
                   if (active?.shadow && (!bodyPaint || active.outline || active.rotation)) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise, segment.size, heading ? "1A2647" : "000000")]);
@@ -3292,6 +3302,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
                 const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                 if (backgroundX + physicalWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) fillBackground(backgroundX, y + portionRise - descent, physicalWidth, ascent + descent, active, portionSize);
+              }
+              if (active?.overline) {
+                const overline = docxSingleOverline(paintSize, active.bold, active.italic, active.fontFamily);
+                const lineY = y + rise + overline.offset;
+                const paint = active.color;
+                page.drawLine({x1: x, x2: x + width, y1: lineY, y2: lineY, strokeWidth: overline.width,
+                  stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
               }
               const paint = active?.underlineColor ?? active?.color;
               const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;

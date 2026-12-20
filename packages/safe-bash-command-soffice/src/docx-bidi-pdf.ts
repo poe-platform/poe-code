@@ -4,7 +4,7 @@ import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
 import {docxShadowPath} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
-import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
+import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
@@ -128,6 +128,15 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       ]}]});
     }
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});
+    if (style?.overline) {
+      const overline = docxSingleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const lineY = bottom + overline.offset;
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "RG", operands: rgb.map(value => cosNumber(value))},
+        {kind: "state-op", operator: "w", operands: [cosNumber(overline.width)]},
+        {kind: "path-op", segments: [{kind: "move", x: left, y: lineY}, {kind: "line", x: left + glyph.advance, y: lineY}], paint: "S"}
+      ]});
+    }
     // Appended wrapping separators retain glyph placement but lie beyond the line width.
     const strikeStyle = glyph.x < line.width && !(style?.strikeWords && !glyph.unicode.trim()) ? style?.strike : false;
     if (style && (style.underline || strikeStyle)) {

@@ -865,6 +865,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
           let portionWidth = 0, portionFit = 0;
+          let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousCharacter = "";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
@@ -921,13 +922,37 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               const startX = runX;
+              // Reuse Writer's device advances without moving the layout cursor.
+              // Cache this bounded chunk's origins once for both relief and ink.
+              let paintOrigins: number[] | undefined;
+              if (integerPaintWidths && characterSpacing) {
+                if (!trackedGlyphs || trackedSize !== size) {
+                  trackedGlyphs = docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings);
+                  trackedSize = size; trackedX = runX;
+                }
+                let previous = previousCharacter, priorSpacing = previousSpacing;
+                paintOrigins = [];
+                for (const character of chunk) {
+                  const tracking = docxPortionTracking(previous, character, spacing);
+                  if (tracking < 0 && priorSpacing === characterSpacing) trackedX += tracking;
+                  paintOrigins.push(trackedX + trackedGlyphs(character) * scale);
+                  trackedX += docxRunWidth(character, size, bold, italic, family, false, 0, true) * scale + Math.max(0, tracking);
+                  previous = character; priorSpacing = characterSpacing;
+                }
+              }
               const paintText = async (relief = false) => {
                 if (characterSpacing || emphasis) {
+                  let index = 0;
                   for (const character of chunk) {
                     const tracking = docxPortionTracking(previousCharacter, character, spacing);
                     if (tracking < 0 && previousSpacing === characterSpacing) {
                       await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                       runX += tracking;
+                    }
+                    const paintX = paintOrigins?.[index++];
+                    if (paintX !== undefined && paintX !== runX) {
+                      await pdf.append(`[${formatPdfNumber((runX - paintX) / size / scale * 1000)}] TJ\n`);
+                      runX = paintX;
                     }
                     if (emphasis && !relief) {
                       const segments = docxEmphasisPath(character, emphasis, runX, runY + rise, size, bold, italic, family, scale);
@@ -1026,7 +1051,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
-                portionFit = portionWidth = 0;
+                portionFit = portionWidth = 0; trackedGlyphs = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
@@ -1051,7 +1076,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }, docxImagePdfCrop(image));
                 if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin(0, undefined, cellTag)); }
                 runX += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
-                previousSpacing = 0; previousCharacter = "";
+                previousSpacing = 0; previousCharacter = ""; trackedGlyphs = undefined;
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (math) {
                 await flush();
@@ -1066,7 +1091,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const measured = await paragraph.tabWidth?.(characterPosition);
                 runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
-                portionWidth = portionFit = 0;
+                portionWidth = portionFit = 0; trackedGlyphs = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
                 const uppercase = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
@@ -1128,7 +1153,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }
-                  portionFit = portionWidth = 0;
+                  portionFit = portionWidth = 0; trackedGlyphs = undefined;
                   previousCharacter = "";
                 }
                 previousStyle = active;

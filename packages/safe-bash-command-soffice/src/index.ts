@@ -3316,6 +3316,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
           let hardBlankAt = cellText.indexOf("\u00a0"), hardHyphenAt = cellText.indexOf("\u2011"), portionWidth = 0, portionFit = 0;
           let previousCharacter = "";
+          let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousStyle: typeof styles[number] | undefined;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = () => {
@@ -3345,7 +3346,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             if (!sameDocxRunProperties(previousStyle, active)) {
               previousCharacter = "";
-              portionFit = portionWidth = 0;
+              portionFit = portionWidth = 0; trackedGlyphs = undefined;
             }
             previousStyle = active;
             if (cellText[offset] === "\t" && paragraph.defaultTabStop !== undefined) {
@@ -3353,7 +3354,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const measured = paragraph.tabWidth?.(offset);
               x = tabOrigin + nextDocxTab(paragraph.tabStops ?? [], x - tabOrigin, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop);
               previousSpacing = 0; previousCharacter = ""; offset++;
-              portionFit = portionWidth = 0;
+              portionFit = portionWidth = 0; trackedGlyphs = undefined;
               tab = cellText.indexOf("\t", offset);
               continue;
             }
@@ -3459,9 +3460,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let characterX = x;
               for (const character of value) {
                 if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
-                const textColor = paintCellText(character, characterX);
+                let paintX = characterX;
+                if (bodyTextOriginOffset && active.characterSpacing) {
+                  if (!trackedGlyphs || trackedSize !== size) {
+                    trackedGlyphs = docxTrackedGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing, undefined, blankMappings);
+                    trackedSize = size; trackedX = characterX;
+                  } else if (spacing < 0 && previousSpacing === active.characterSpacing) trackedX += docxPortionTracking(previousCharacter, character, spacing);
+                  paintX = trackedX + trackedGlyphs(character) * scale;
+                  trackedX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, true) * scale + Math.max(0, spacing);
+                }
+                const textColor = paintCellText(character, paintX);
                 if (active.emphasis) {
-                  const path = docxEmphasisPath(character, active.emphasis, characterX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale);
+                  const path = docxEmphasisPath(character, active.emphasis, paintX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale);
                   if (path.length) {page.drawPath(path, {fill: textColor, fillRule: "evenodd"}); draws++;}
                 }
                 characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, integerPaintWidths) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing ?? 0), size);

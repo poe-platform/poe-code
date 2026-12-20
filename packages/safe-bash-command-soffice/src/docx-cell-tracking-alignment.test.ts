@@ -54,9 +54,8 @@ it(`aligns ordinary tracked cell text against recorded WASM: ${tracking} ${align
     assert.equal(glyph.fontSize, i < 5 ? 8 : 12);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     assert.ok(Math.abs(glyph.baselineY - (792 - (i < 5 ? 79.5 : 104.5))) < 0.0001);
-    // Recorded PDF integer text adjustments differ by at most 0.008pt after
-    // the first glyph. Keep the alignment origin itself exact.
-    if (i < 5) assert.ok(Math.abs(glyph.matrix[4] - origins[index]! - offsets[i]!) < (i === 0 ? 0.0001 : 0.009),
+    // Both the line origin and internal device advances match the recording.
+    if (i < 5) assert.ok(Math.abs(glyph.matrix[4] - origins[index]! - offsets[i]!) < 0.0001,
       `glyph ${i}: x=${glyph.matrix[4]}, expected ${origins[index]! + offsets[i]!}`);
   }
   assert.ok(Math.abs(glyphs[5]!.matrix[4] - 90.1) < 0.0001);

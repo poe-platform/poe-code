@@ -56,7 +56,7 @@ function escape(value: string): string {
 }
 
 function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96, dpiY = 96, bounds?: { x: number; y: number; width: number; height: number }): string {
-  const attributes = node.attributes.filter(attribute => width === undefined || !["width", "height", "xmlns", ...(bounds ? ["viewBox"] : [])].includes(attribute.name))
+  const attributes = node.attributes.filter(attribute => width === undefined || !["width", "height", "xmlns", "overflow", ...(bounds ? ["viewBox"] : [])].includes(attribute.name))
     .map(attribute => {
       let value = attribute.value;
       const horizontal = ["x", "x1", "x2", "cx", "rx", "width"].includes(attribute.localName);
@@ -64,7 +64,9 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
       if ((horizontal || vertical || ["r", "font-size", "stroke-width"].includes(attribute.localName)) && ["in", "cm", "mm", "pt", "pc"].includes(value.slice(-2))) value = String(svgLength(value, 0, vertical ? dpiY : dpiX));
       return ` ${attribute.name}="${escape(value)}"`;
     }).join("");
-  const viewport = width === undefined ? (node.localName === "svg" && !node.attributes.some(attribute => attribute.name === "xmlns") ? ' xmlns="http://www.w3.org/2000/svg"' : "") : ` xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"${bounds ? ` viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}"` : ""}`;
+  // Only the document root is wrapped for page layout. Its viewport must not
+  // clip paint or multiply edge coverage; descendant viewports keep their overflow.
+  const viewport = width === undefined ? (node.localName === "svg" && !node.attributes.some(attribute => attribute.name === "xmlns") ? ' xmlns="http://www.w3.org/2000/svg"' : "") : ` xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" overflow="visible"${bounds ? ` viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}"` : ""}`;
   const content = node.content.map(child => child.kind === "element" ? serialize(child, undefined, undefined, dpiX, dpiY) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join("");
   return `<${node.name}${attributes}${viewport}>${content}</${node.name}>`;
 }

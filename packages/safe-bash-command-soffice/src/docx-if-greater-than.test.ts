@@ -7,7 +7,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, readZipArchiveEntries, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, readZipArchiveEntries, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxConditionalInstruction, DocxBodyFields} from "./docx-body-fields.js";
 import {renderDocxStory, type DocxStoryPart} from "./docx-stories.js";
 import {rtfTextSteps} from "./rtf-text.js";
@@ -29,23 +29,27 @@ function text(node: XmlElement): string {
 // export contract and recorded body glyph positions, not live rereads or story parity.
 // Scientific operands and decimal controls share these recorded glyph layouts.
 // Their recorded evidence covers direct exports only, not ODT/RTF rereads.
+// The synchronous > witnesses use the same inputs and recorded WASM glyph layouts.
 for (const [directory, cases] of [["docx-if-greater-than", references.cases], ["docx-if-scientific", scientificReferences.cases]] as const)
 for (const reference of cases) for (const format of ["odt", "rtf", "pdf"] as const)
-it(`matches recorded numeric IF ${reference.name} in ${format}`, async () => {
+for (const route of format === "pdf" && reference.name.startsWith("gt-") ? ["command", "sync"] : ["command"])
+it(`matches recorded numeric IF ${reference.name} in ${format} (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/source.docx", input);
     let diagnostic = "";
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", format, "--outdir", "/output", "/source.docx"]),
+    const args = ["--headless", "--convert-to", format, "--outdir", "/output", "/source.docx"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
-    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
     assert.equal(diagnostic, "");
-    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
-    const output = await readFuseFile(fs, `/output/source.${format}`);
+    assert.deepEqual(route === "sync" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+    const output = route === "sync" ? files.get(`/output/source.${format}`)! : await readFuseFile(fs, `/output/source.${format}`);
     if (format === "odt") {
       const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")!), {retainContent: true}))];
       const fields = nodes.filter(node => node.name === "text:conditional-text");
@@ -89,8 +93,15 @@ it(`matches recorded numeric IF ${reference.name} in ${format}`, async () => {
           assert.ok(Math.abs(glyph.matrix[4] - expected.x[at]!) < 0.001, `page ${index + 1} glyph ${at} x`);
           assert.ok(Math.abs(glyph.matrix[5] - expected.y) < 0.001, `page ${index + 1} glyph ${at} y`);
           assert.equal(glyph.fontSize, expected.fontSize);
+          assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
         }
       }
+    }
+    if (route === "sync") {
+      const txt = runSofficeCliSync(["--convert-to", "txt", "/source.docx"], files);
+      assert.equal(txt.exitCode, 0, txt.stderr);
+      assert.deepEqual(files.get("/source.txt"), encode("\ufeffDecision: Old result End.\n\nBody page two.\n"));
+      assert.deepEqual(files.get("/source.docx"), original);
     }
   } finally {await fs.destroy();}
 });

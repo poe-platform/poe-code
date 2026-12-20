@@ -1287,22 +1287,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let underlineStyle: typeof paragraphStyle, uniformUnderline = true, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     const commonUnderlines = new IntegerTable(storage);
-    let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionColorOnly = true, selectionBaselineOnly = true;
+    let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionColorOnly = true, selectionBaselineOnly = true, selectionSuperscriptOnly = true;
     const finishUnderlineSelection = async () => {
       if (selectionStyle && selectionUniform) {
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && selectionStyle.underline !== 3 && (selectionStyle.underline === 1 && selectionColorOnly || selectionBaselineOnly
+      } else if (selectionStyle && selectionStyle.underline !== 3 && (selectionStyle.underline === 1 && selectionColorOnly || (selectionBaselineOnly || selectionSuperscriptOnly && selectionStyle.underline === 1)
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
         && !selectionStyle.characterSpacing && !selectionStyle.autoKerning && !selectionStyle.verticalAlign && !selectionStyle.position
         && !selectionStyle.smallCaps && !selectionStyle.emphasis && (selectionStyle.horizontalScale ?? 100) === 100)) {
-        await commonUnderlines.set(BigInt(commonCount * 2), BigInt(selectionStyle.start));
-        await commonUnderlines.set(BigInt(commonCount * 2 + 1), BigInt(selectionEnd));
+        await commonUnderlines.set(BigInt(commonCount * 3), BigInt(selectionStyle.start));
+        await commonUnderlines.set(BigInt(commonCount * 3 + 1), BigInt(selectionEnd));
+        await commonUnderlines.set(BigInt(commonCount * 3 + 2), BigInt(selectionSuperscriptOnly && selectionStyle.underline === 1 ? 1 : 0));
         commonCount++;
       }
       selectionStyle = undefined;
-      selectionUniform = selectionColorOnly = selectionBaselineOnly = true;
+      selectionUniform = selectionColorOnly = selectionBaselineOnly = selectionSuperscriptOnly = true;
     };
     // Resolved document defaults need font measurements even without explicit run properties.
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
@@ -1318,6 +1319,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           selectionColorOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor}, style);
           selectionBaselineOnly &&= sameDocxRunProperties({...selectionStyle, baselineReset: style.baselineReset}, style);
+          selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
+            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign}, style);
         }
         selectionStyle ??= style;
         selectionEnd = style.start + style.length;
@@ -1762,7 +1765,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let portion = await portions?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
-    let commonIndex = 0, commonStart = 0, commonEnd = 0;
+    let commonIndex = 0, commonStart = 0, commonEnd = 0, commonSuperscript = false;
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
@@ -2231,7 +2234,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Writer stretches a common portion to its rounded twip width before
           // truncating to the PDF device span; glyph paint keeps its own advances.
           const common = !local && commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
-            && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
+            && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonSuperscript) && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
           // Round the cumulative layout on the 8640dpi grid before truncating
           // to 720dpi. Isolated scripts use their unrounded layout-size span.
@@ -2289,12 +2292,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
         if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
-          commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 2)));
-          commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 2 + 1)));
+          commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
+          commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 1)));
+          commonSuperscript = !!await commonUnderlines.get(BigInt(commonIndex * 3 + 2));
           commonIndex++;
         }
         const common = commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
-          && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
+          && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonSuperscript) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
@@ -2315,7 +2319,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const underlineSize = common && commonSuperscript ? runSize : paintSize;
+        const underlineRise = common && commonSuperscript ? 0 : rise;
+        const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
@@ -2343,9 +2349,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const lineLeft = (offset < 0 && !common ? underlineLeft : runLeft) + (singleSpace && !local ? decorationOriginOffset : 0);
           if (offset < 0 && active.noteLabel) lineRight = lineLeft + Math.trunc(width * 10 + 1e-9) / 10;
           if (offset < 0 && joinUnderline) {
-            if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== rise || joinedUnderline.size !== paintSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
+            if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== underlineRise || joinedUnderline.size !== underlineSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
             if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += width; }
-            else joinedUnderline = {active, left: lineLeft, right: lineRight, width, rise, size: paintSize, offset, thickness, paint: linePaint, local};
+            else joinedUnderline = {active, left: lineLeft, right: lineRight, width, rise: underlineRise, size: underlineSize, offset, thickness, paint: linePaint, local};
             continue;
           }
           await pdf.append("ET\nq\n");

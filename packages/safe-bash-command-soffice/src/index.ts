@@ -1977,27 +1977,29 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
       const isolatedUnderlines = new Set<typeof styles[number]>();
-      const commonUnderlines = new Set<typeof styles[number]>();
+      const commonUnderlines = new Map<typeof styles[number], boolean>();
       if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
           let end = first + 1, uniform = true, colorOnly = true, baselineOnly = true;
+          let superscriptOnly = selection.underline === 1 && !selection.verticalAlign;
           if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
             while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end) {
               const style = styles[end]!;
               uniform &&= sameDocxRunProperties(selection, style);
               colorOnly &&= sameDocxRunProperties({...selection, color: style.color, underlineColor: style.underlineColor}, style);
               baselineOnly &&= sameDocxRunProperties({...selection, baselineReset: style.baselineReset}, style);
+              superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign}, style);
               end++;
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
-            if (!uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || baselineOnly
+            if (!uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || (baselineOnly || superscriptOnly)
               && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
               && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100)) {
-              for (let index = first; index < end; index++) commonUnderlines.add(styles[index]!);
+              for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.underline === 1 || selection.underline === 3) && !selection.position
@@ -2566,7 +2568,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // the same geometry relative to the existing text baseline.
             // Round the complete common portion in twips before device conversion.
             const common = !local && commonUnderlines.has(style)
-              && !style.shadow && !style.characterSpacing && !style.autoKerning && !style.verticalAlign && !style.position
+              && !style.shadow && !style.characterSpacing && !style.autoKerning && (!style.verticalAlign || commonUnderlines.get(style)) && !style.position
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
             // Round the cumulative layout on the 8640dpi grid before truncating
             // to 720dpi. Isolated scripts use their unrounded layout-size span.
@@ -2583,7 +2585,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             joinedUnderline = undefined;
           };
-          const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], size: number, local: boolean, width = options.x2 - options.x1) => {
+          const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], underlineSize: number, local: boolean, width = options.x2 - options.x1) => {
+            // CheckSpecialUnderline keeps the normal portion's font and baseline
+            // across equivalent superscript portions; CalcEsc only raises glyphs.
+            if (commonUnderlines.get(style) && !wordSpacing) {
+              underlineSize = style.size ?? size;
+              const metrics = docxSingleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily);
+              baseline = y;
+              options = {...options, y1: y - metrics.offset, y2: y - metrics.offset, strokeWidth: metrics.width};
+            }
             if (style.noteLabel) options = {...options, x2: options.x1 + Math.trunc(width * 10 + 1e-9) / 10};
             local ||= isolatedUnderlines.has(style) && !wordSpacing;
             if (!bodyPaint || style.underline !== 1 && !(style.underline === 2 && (commonUnderlines.has(style) || deviceUnderline || isolatedUnderlines.has(style)) && !wordSpacing) || style.outline || style.rotation) {
@@ -2598,9 +2608,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.setContentAst(content);
               return;
             }
-            if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.style, style) || joinedUnderline.local !== local || joinedUnderline.size !== size || joinedUnderline.baseline !== baseline || joinedUnderline.options.y1 !== options.y1 || joinedUnderline.options.strokeWidth !== options.strokeWidth || Math.abs(joinedUnderline.options.x2 - options.x1) > 0.001)) finishJoinedUnderline();
+            if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.style, style) || joinedUnderline.local !== local || joinedUnderline.size !== underlineSize || joinedUnderline.baseline !== baseline || joinedUnderline.options.y1 !== options.y1 || joinedUnderline.options.strokeWidth !== options.strokeWidth || Math.abs(joinedUnderline.options.x2 - options.x1) > 0.001)) finishJoinedUnderline();
             if (joinedUnderline) { joinedUnderline.options = {...joinedUnderline.options, x2: options.x2}; joinedUnderline.width += width; }
-            else joinedUnderline = {options, baseline, width, style, size, local};
+            else joinedUnderline = {options, baseline, width, style, size: underlineSize, local};
           };
           // Paint the complete text portion before its continuous strike.
           let joinedStrike: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>; local: boolean; device: boolean} | undefined;

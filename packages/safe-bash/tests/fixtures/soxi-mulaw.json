@@ -1,0 +1,76 @@
+{
+  "files": [
+    {
+      "name": "clip.lu",
+      "hex": "14945434b4740ccc6c1cdc7c42e2b2aa86ff87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa467f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b26a467f",
+      "stdout": {
+        "": "\nInput File     : 'clip.lu'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 14-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 256\nBit Rate       : 64.0k\nSample Encoding: 8-bit u-law\n\n",
+        "-t": "lu\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "u-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.lu': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.lu': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.ul",
+      "hex": "28292a2c2d2e303336383b3e42474d5561ffe1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5562fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5662fe",
+      "stdout": {
+        "": "\nInput File     : 'clip.ul'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 14-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 256\nBit Rate       : 64.0k\nSample Encoding: 8-bit u-law\n\n",
+        "-t": "ul\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "u-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.ul': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.ul': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.lu",
+      "hex": "14945434b4740ccc6c1cdc7c42e2b2aa86ff87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa867f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b2aa467f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b26a467f87abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c42e2b26a467f07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c1cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c9cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b535559514945434b4740ccc6c9cdc7c4212b26a46bf07abb3e3437ddd1d6dcd0d75b53555951494",
+      "stdout": {
+        "": "\nInput File     : 'clip.lu'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 14-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 512\nBit Rate       : 64.0k\nSample Encoding: 8-bit u-law\n\n",
+        "-t": "lu\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "u-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.lu': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.lu': # channels not specified; trying mono\n"
+    },
+    {
+      "name": "clip.ul",
+      "hex": "28292a2c2d2e303336383b3e42474d5561ffe1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5561fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5562fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5662fee1d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42474d5662fee0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336383b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336393b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa928292a2c2d2e303336393b3e42484d5662fde0d5cdc7c2bebbb8b6b3b0aeadacaaa92829",
+      "stdout": {
+        "": "\nInput File     : 'clip.ul'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 14-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 512\nBit Rate       : 64.0k\nSample Encoding: 8-bit u-law\n\n",
+        "-t": "ul\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "8\n",
+        "-B": "64.0k\n",
+        "-e": "u-law\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.ul': sample rate not specified; trying 8kHz\nsoxi WARN raw: `clip.ul': # channels not specified; trying mono\n"
+    }
+  ]
+}

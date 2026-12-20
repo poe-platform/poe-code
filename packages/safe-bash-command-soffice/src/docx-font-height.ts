@@ -201,10 +201,13 @@ export function docxScript(size: number, alignment: "superscript" | "subscript" 
   const script = alignment === "subscript" ? rtfSubscript(size, bold, italic, family) : rtfSuperscript(size, bold, italic, family);
   const layoutSize = Math.floor(size * 20 * 58 / 100) / 20;
   if (alignment === "superscript" && family !== "OpenSymbol") {
-    // DOCX PDF painting selects the rounded font height before measuring ascent.
-    // Keep layout advances, external leading, and the RTF/ODT helper independent.
-    const {ascent} = metrics(bold, italic, family);
-    script.baselineRise += (Math.round(layoutSize * ascent * 10) - Math.round(script.size * ascent * 10)) / 10;
+    // PDF1 measures ascent at the painted size. MSO1 measures external leading
+    // at the layout size, rounding on its 8640dpi device before mapping to twips.
+    const {ascent, leading} = metrics(bold, italic, family);
+    const originalLeading = Math.round(Math.round(Math.round(size * 120) * leading) / 6);
+    const reducedLeading = Math.round(Math.round(Math.round(layoutSize * 120) * leading) / 6);
+    script.baselineRise = (Math.round(size * ascent * 10) - Math.round(script.size * ascent * 10)) / 10
+      + (originalLeading - reducedLeading) / 20;
   }
   if (emphasis && (alignment === "subscript" ? emphasis === 4 : emphasis !== 4)) {
     const {font} = metrics(bold, italic, family);

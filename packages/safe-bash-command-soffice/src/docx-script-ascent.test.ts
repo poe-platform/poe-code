@@ -4,27 +4,30 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { docxScript, rtfSuperscript } from "./docx-font-height.js";
 import cases from "./fixtures/docx-script-ascent/cases.json" with { type: "json" };
 
 // Affected geometry comes from @matbee/libreoffice-converter 2.7.2's actual WASM
-// exports. Controls retain existing geometry, including independent leading rounding.
-for (const mode of ["command", "sync"] as const) for (const sample of cases)
-it(`preserves ${sample.name} geometry with selected PDF ascent (${mode})`, async () => {
+// exports. Boundary controls cover both ascent and reference-device leading rounding.
+for (const mode of ["command", "sync", "async", "file"] as const) for (const sample of cases)
+if (mode === "command" || mode === "sync" || ["script-baseline-boundary-times-9", "script-baseline-matrix-footnote-times-10"].includes(sample.name))
+it(`preserves ${sample.name} geometry with reference-device script metrics (${mode})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-script-ascent/${sample.name}.docx`, import.meta.url)));
   const files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
   let stderr = "";
   try {
-    const result = mode === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+      : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io}) : await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
-      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
+      stdin: toByteSource(""), ...io
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    assert.deepEqual(mode === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), input);
-    const pdf = PdfDocument.load(mode === "sync" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+    assert.deepEqual((mode === "sync" || mode === "async") ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), input);
+    const pdf = PdfDocument.load((mode === "sync" || mode === "async") ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs.slice(0, sample.glyphs.length);
     assert.equal(glyphs.length, sample.glyphs.length);
     for (const [index, expected] of sample.glyphs.entries()) {
@@ -38,6 +41,7 @@ it(`preserves ${sample.name} geometry with selected PDF ascent (${mode})`, async
 });
 
 it("retains layout height and existing RTF/custom-scale helper metrics", () => {
+  assert.ok(Math.abs(rtfSuperscript(10, false, false, "Times New Roman").baselineRise - 3.85) < 0.0001);
   assert.deepEqual(rtfSuperscript(11, false, false, "Helvetica"), {size: 6.4, baselineRise: 4.45});
   for (const [size, family, painted, rise] of [
     [11.5, "Helvetica", 6.7, 4.6], [11.5, "Times New Roman", 6.7, 4.5],

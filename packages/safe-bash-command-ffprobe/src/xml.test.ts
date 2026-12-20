@@ -63,7 +63,7 @@ it("escapes streamed packet fields without losing split Unicode characters", asy
     if (typeof part === "string") output += part;
     else for await (const chunk of formatProbeText(part)) output += chunk;
   }
-  expect(output).toContain('data="&lt;&amp;&quot;&apos;😀&gt;"');
+  expect(output).toContain('data="&lt;&amp;&quot;\'😀&gt;"');
 });
 
 it("keeps delayed B-frames in decode order under the combined XML parent", async () => {

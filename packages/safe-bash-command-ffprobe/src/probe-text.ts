@@ -202,7 +202,7 @@ export function prefixRow<T extends Record<string, unknown>>(row: T, section: st
 }
 
 export function escapeXml(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
 export function* xmlSection(row: Record<string, unknown>, name: string, depth: number): Generator<ProbeOutputPart> {

@@ -4169,6 +4169,40 @@ async function applyVideoFilterChain(
         current = await mapWork(current, f => extractStereoColumns(f, firstColumn, budget, signal), signal);
         continue;
       }
+      if (options.in === "sbsl" && ["sbs2l", "sbs2r"].includes(options.out ?? "")) {
+        current = await mapWork(current, async f => {
+          if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
+          budget.checkCpu();
+          // Half-width output changes display geometry, not the number of samples.
+          if (options.out === "sbs2l") return f;
+          const source = f.native?.format === 5 && f.native.rgba === f.data &&
+            f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
+          budget.recordFrame(f.width, f.height);
+          budget.allocateMemory(f.width * f.height * (source ? 7 : 4));
+          const data = new Uint8Array(f.data.length);
+          const pixels = source ? new Uint8Array(source.pixels.length) : undefined;
+          const half = f.width / 2;
+          for (let row = 0; row < f.height; row++) {
+            if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            const start = row * f.width;
+            data.set(f.data.subarray((start + half) * 4, (start + f.width) * 4), start * 4);
+            data.set(f.data.subarray(start * 4, (start + half) * 4), (start + half) * 4);
+            if (source && pixels) {
+              for (let plane = 0; plane < 3; plane++) {
+                const offset = plane * f.width * f.height + start;
+                pixels.set(source.pixels.subarray(offset + half, offset + f.width), offset);
+                pixels.set(source.pixels.subarray(offset, offset + half), offset + half);
+              }
+            }
+          }
+          if (source && pixels) return { ...f, data, native: { ...source, pixels, rgba: data } };
+          const { native: ignoredNative, ...frame } = f;
+          return { ...frame, data };
+        }, signal);
+        diagnostics.sarHeight *= 2;
+        diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
+        continue;
+      }
       const halfWidth = options.in === "sbs2l" || options.in === "sbs2r";
       const interleavedRows = options.in === "irl" || options.in === "irr";
       const halfHeight = options.in === "ab2l" || options.in === "ab2r";

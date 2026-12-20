@@ -53,6 +53,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye (`out=abr` stacks the right eye above the left), halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=ab2l` or `out=ab2r` for left-first or right-first half-height packing with the same samples and dimensions and double the input sample aspect ratio (square pixels become SAR 2/1). Use `out=hdmi` for 720- or 1080-line eyes with 30 or 45 zero rows between them (output heights 1470 and 2205). Use `out=irl` or `out=irr` to alternate left-first or right-first eye rows with the same dimensions and sample preservation, or `out=ml` / `out=mr` to extract one eye.
 
+`stereo3d=in=sbsl:out=sbs2l` keeps side-by-side samples and halves the sample aspect ratio (square pixels become SAR 1/2). Use `out=sbs2r` to swap the horizontal eye halves. Both preserve dimensions, frame timing, and RGB24/GBRP samples without resampling.
+
 `stereo3d=in=sbs2l:out=ml` extracts the left half from half-width side-by-side input; `in=sbs2r` reverses eye order and `out=mr` selects the right eye. Samples and frame timing are preserved, and the sample aspect ratio is doubled (square pixels become 2:1) to retain the intended display width.
 
 `stereo3d=in=sbsl:out=arcc` produces red-cyan color anaglyphs from side-by-side eyes: red comes from the left eye, green and blue from the right. Use `out=agmc` for green-magenta: green comes from the left eye, red and blue from the right. Use `out=aybc` for yellow-blue: blue comes from the left eye, red and green from the right. These modes halve the width while preserving height, frame timing, sample aspect ratio, and RGB24/GBRP samples.

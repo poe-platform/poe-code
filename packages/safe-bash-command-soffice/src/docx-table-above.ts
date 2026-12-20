@@ -31,6 +31,19 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
       const parsed = Number(digits);
       if (digits && [...digits].every(char => "0123456789+-".includes(char) || percentage && char === ".") && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);
+      else if (!percentage && digits.includes(",")) {
+        const unsigned = digits.startsWith("+") || digits.startsWith("-") ? digits.slice(1) : digits;
+        const parts = unsigned.split("."), groups = parts[0]!.split(",");
+        if (parts.length > 2 || groups.some(group => !group || [...group].some(char => char < "0" || char > "9")) ||
+          parts[1] !== undefined && (!parts[1] || [...parts[1]].some(char => char < "0" || char > "9"))) return;
+        const parsed = Number(digits.replaceAll(",", ""));
+        if (Math.abs(parsed) > Number.MAX_SAFE_INTEGER) return;
+        // Range classification accepts decimal commas, but Writer's English/default
+        // numeric evaluation only contributes correctly grouped thousands.
+        if (groups[0]!.length <= 3 && groups.slice(1).every(group => group.length === 3)) numeric = parsed;
+        else if (parts.length === 1 && groups.length === 2) numeric = 0;
+        else return;
+      }
       // Do not mistake an unsupported numeric spelling for a text boundary.
       else if ([...value].some(char => char >= "0" && char <= "9")) return;
     }

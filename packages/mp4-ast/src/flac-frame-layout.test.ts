@@ -27,6 +27,7 @@ for (const { channels, bits, hex } of fixtures) {
       assert.equal(frames.length, 1);
       assert.equal(frames[0]!.channels, channels);
       assert.equal(frames[0]!.nb_samples, 37);
+      assert.equal(frames[0]!.sample_fmt, bits > 16 ? "s32" : "s16");
       assert.equal(frames[0]!.channel_layout, layouts[channels - 1]);
       assert.equal(result.streams[0]!.channel_layout, layouts[channels - 1]);
       assert.equal(result.streams[0]!.duration_ts, 37);
@@ -44,6 +45,7 @@ it("keeps attached FLAC pictures free of audio frame fields", () => {
   assert.equal(frames.length, 2);
   assert.equal(frames[0]!.channel_layout, "stereo");
   assert.equal(frames[0]!.nb_samples, 37);
+  assert.equal(frames[0]!.sample_fmt, "s16");
   assert.equal(frames[1]!.media_type, "video");
-  for (const key of ["channel_layout", "channels", "nb_samples"] as const) assert.equal(frames[1]![key], undefined);
+  for (const key of ["channel_layout", "channels", "nb_samples", "sample_fmt"] as const) assert.equal(frames[1]![key], undefined);
 });

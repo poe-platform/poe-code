@@ -1779,6 +1779,7 @@ export function mp3Ast(): MediaAstPlugin {
 function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = new Uint8Array()): MediaDocument {
   let sampleRate = 44100;
   let channels = 2;
+  let bitsPerSample = 16;
   let totalSamples = 44100;
   if (bytes.byteLength >= 42 && decodeFourCC(bytes, 0) === "fLaC") {
     // STREAMINFO block starts at byte 8 (18 bytes header)
@@ -1788,6 +1789,7 @@ function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = 
     sampleRate = ((b18 << 12) | (b19 << 4) | (b20 >>> 4)) || 44100;
     channels = (((b20 >>> 1) & 0x07) + 1) || 2;
     const b21 = bytes[21]!;
+    bitsPerSample = ((b20 & 1) << 4 | b21 >>> 4) + 1;
     const view = new DataView(bytes.buffer, bytes.byteOffset + 22, 4);
     totalSamples = (b21 & 0x0f) * 4294967296 + view.getUint32(0, false);
   }
@@ -1812,7 +1814,7 @@ function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = 
             sampleRate,
             channels,
             channelLayout: ["mono", "stereo", "3.0", "quad", "5.0(side)", "5.1(side)", "6.1", "7.1"][channels - 1],
-            bitsPerSample: 16
+            bitsPerSample
           }
         ],
         samples: [

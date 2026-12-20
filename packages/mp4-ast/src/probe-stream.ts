@@ -57,7 +57,8 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const noCodecTag = adts || containerFormat === "webvtt" || containerFormat === "matroska" && codecName === "pcm_s16le"
     || rawTag === "\0\0\0\0";
   const tagFourCC = Array.from(rawTag).map(c => c.charCodeAt(0) < 32 ? `[${c.charCodeAt(0)}]` : c).join("");
-  const sampleFormat = probeSampleFormat(track.type, codecName);
+  const sampleFormat = codecName === "flac" ? (desc?.bitsPerSample ?? 16) > 16 ? "s32" : "s16"
+    : probeSampleFormat(track.type, codecName);
   const tagHex = containerFormat === "wav"
     ? "0x" + (rawTag.charCodeAt(0) | (rawTag.charCodeAt(1) << 8)).toString(16).padStart(4, "0")
     : "0x" +

@@ -7782,6 +7782,10 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         i += 1;
     }
 
+    if let Some(unexpected) = pos_files.get(2) {
+        return err_out(&format!("qpdf: unknown argument {unexpected}\n"), 2);
+    }
+
     if let Some(counts) = &collate_group {
         if counts.len() > 1 && counts.len() != edits.selections.len() {
             return err_out("qpdf: --pages: if --collate has more than one value, it must have one value per page specification\n", 2);
@@ -13190,6 +13194,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let mut tiff_mode = false;
     let mut ccitt_mode = false;
     let mut jpeg_mode = false;
+    let mut jp2_mode = false;
     let mut jbig2_mode = false;
     let mut all_mode = false;
     let mut first_p: Option<usize> = None;
@@ -13210,7 +13215,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "-q" => quiet = true,
             "-ccitt" => ccitt_mode = true,
             "-jbig2" => jbig2_mode = true,
-            "-jp2" => {}
+            "-jp2" => jp2_mode = true,
             "-f" => {
                 let Some(raw) = args.get(i + 1) else {
                     return err_out("Missing value for '-f'\n", 99);
@@ -13376,6 +13381,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     pdf_reader::ImageRead::Extract {
                         fax: ccitt_mode || all_mode,
                         jpeg: jpeg_mode || all_mode,
+                        jp2: jp2_mode || all_mode,
                         jbig2: jbig2_mode || all_mode,
                         png: png_mode || all_mode,
                         tiff: tiff_mode || all_mode,
@@ -13414,6 +13420,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         if let Some(native) = im.native {
                             match native {
                                 pdf_reader::NativeImage::Jpeg(data) => stage("jpg", data)?,
+                                pdf_reader::NativeImage::Jp2(data) => stage("jp2", data)?,
                                 pdf_reader::NativeImage::Pbm(data) => stage("pbm", data)?,
                                 pdf_reader::NativeImage::Jbig2(data, globals) => {
                                     stage("jb2e", data)?;

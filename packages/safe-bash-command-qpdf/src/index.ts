@@ -1163,6 +1163,10 @@ function* parseQpdfArguments(input: readonly string[], limits: Partial<QpdfLimit
     }
   }
 
+  if (positional.length > 2) {
+    return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unknown argument ${positional[2]}\n` } };
+  }
+
   if (jsonOutput) {
     if (!argv.some(arg => arg.startsWith("--decode-level="))) decodeLevel = "none";
     if (!argv.some(arg => arg.startsWith("--json-stream-data="))) jsonStreamDataMode = "inline";

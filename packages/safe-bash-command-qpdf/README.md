@@ -2,7 +2,7 @@
 
 Check a PDF before handing it to another tool, or rewrite its structure for the next stage of a workflow. `qpdf` inspects objects, pages, and encryption without rendering the document, giving scripts a way to diagnose problems or prepare a usable copy.
 
-Use it to validate an incoming file, decrypt a document with its password, or select and reorganize pages while controlling the output structure.
+Use it to validate an incoming file, decrypt a document with its password, or select and reorganize pages while controlling the output structure. An ordinary rewrite accepts one input and one output filename; extra filenames are rejected before any output is written.
 
 ```mermaid
 flowchart LR

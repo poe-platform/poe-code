@@ -11520,6 +11520,7 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut encoding = "UTF-8";
     let mut xml_mode = false;
+    let mut no_round_coord = false;
     let mut convert_pdf_links = false;
     let mut include_hidden = false;
     let mut single_document = false;
@@ -11558,6 +11559,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         match a {
             "-xml" => xml_mode = true,
+            "-noroundcoord" => no_round_coord = true,
             "-s" => single_document = true,
             "-noframes" => noframes = true,
             "-c" => complex = true,
@@ -11895,7 +11897,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
             for run in layout {
                 let [x0, y0, x1, y1] = run.bounds;
-                let [left, top, right, bottom] = display_bounds(run.bounds);
+                let bounds = display_bounds(run.bounds);
+                let [left, top, right, bottom] = bounds;
                 let width = ((right - left) * zoom).round().max(1.) as i64;
                 let height = ((bottom - top) * zoom).round().max(1.) as i64;
                 let left = (left * zoom).round().max(0.) as i64;
@@ -11923,7 +11926,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let key = (run.family.to_string(), (run.size.abs() * zoom).round().max(1.) as i64, run.color);
                 let next_id = font_ids.len();
                 let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
-                markup.push(if xml_mode {
+                markup.push(if xml_mode && no_round_coord {
+                    let [left, top, right, bottom] = bounds;
+                    format!(r#"    <text top="{:.6}" left="{:.6}" width="{:.6}" height="{:.6}" font="{id}">{inner}</text>"#,
+                        top * zoom, left * zoom, (right - left) * zoom, (bottom - top) * zoom)
+                } else if xml_mode {
                     format!(r#"    <text top="{top}" left="{left}" width="{width}" height="{height}" font="{id}">{inner}</text>"#)
                 } else if positioned {
                     format!(r#"  <p style="position:absolute;top:{top}px;left:{left}px;white-space:pre;margin:0;" class="ft{}{id}">{inner}</p>"#, pno-1)

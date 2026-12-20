@@ -11292,18 +11292,22 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
     let metadata_bytes = doc.info.iter().map(|(key, value)| key.len().saturating_add(value.len())).fold(0usize, usize::saturating_add)
         .saturating_add(doc.title.len()).saturating_add(doc.author.len());
     if let Err(error) = memory.reserve(metadata_bytes.saturating_mul(24).saturating_add(2048)) { return recovery.failure(&error); }
-    let extra_meta = ["Subject", "Creator", "Producer"]
+    let metadata = ["Subject", "Keywords", "Author", "Creator", "Producer", "CreationDate", "ModDate"]
         .iter()
         .filter_map(|name| {
-            doc.info
-                .iter()
-                .find(|(key, _)| key == name)
-                .filter(|(_, value)| !value.is_empty())
-                .map(|(_, value)| {
-                    format!(
-                        "<meta name=\"{name}\" content=\"{}\"/>\n",
+            let value = if *name == "Author" {
+                Some(&doc.author)
+            } else {
+                doc.info.iter().find(|(key, _)| key == name).map(|(_, value)| value)
+            };
+            value.filter(|value| !value.is_empty())
+                .map(|value| {
+                    let escaped = if matches!(*name, "CreationDate" | "ModDate") {
+                        html_escape_str(&format_pdf_date(value, "iso"))
+                    } else {
                         html_escape_str(value)
-                    )
+                    };
+                    format!("<meta name=\"{name}\" content=\"{escaped}\"/>\n")
                 })
         })
         .collect::<String>();
@@ -11326,16 +11330,8 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
                 return err_out("PDF text output limit exceeded\n", 1);
             }
         }
-        let author_meta = if doc.author.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "<meta name=\"Author\" content=\"{}\"/>\n",
-                html_escape_str(&doc.author)
-            )
-        };
         format!(
-            "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{author_meta}{extra_meta}</head>\n<body>\n<doc>\n{pages_xml}</doc>\n</body>\n</html>\n",
+            "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{metadata}</head>\n<body>\n<doc>\n{pages_xml}</doc>\n</body>\n</html>\n",
             html_escape_str(&doc.title)
         )
     } else if tsv_mode {
@@ -11358,16 +11354,8 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
             }
         }
         if htmlmeta {
-            let author_meta = if doc.author.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<meta name=\"Author\" content=\"{}\"/>\n",
-                    html_escape_str(&doc.author)
-                )
-            };
             format!(
-                "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{author_meta}{extra_meta}</head>\n<body>\n<pre>\n{}</pre>\n</body>\n</html>\n",
+                "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{metadata}</head>\n<body>\n<pre>\n{}</pre>\n</body>\n</html>\n",
                 html_escape_str(&doc.title),
                 html_escape_str(&tsv)
             )
@@ -11444,16 +11432,8 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
             plain = plain.replace('\n', "\r");
         }
         if htmlmeta {
-            let author_meta = if doc.author.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<meta name=\"Author\" content=\"{}\"/>\n",
-                    html_escape_str(&doc.author)
-                )
-            };
             format!(
-                "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{author_meta}{extra_meta}</head>\n<body>\n<pre>\n{}</pre>\n</body>\n</html>\n",
+                "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">\n<head>\n<title>{}</title>\n{metadata}</head>\n<body>\n<pre>\n{}</pre>\n</body>\n</html>\n",
                 html_escape_str(&doc.title),
                 html_escape_str(&plain)
             )

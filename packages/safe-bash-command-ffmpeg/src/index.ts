@@ -16275,7 +16275,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             || action === "m" && (target === "extrastereo" || target?.startsWith("extrastereo@"))
                             || ["i", "c"].includes(action!) && (target === "crystalizer" || target?.startsWith("crystalizer@"))
                             || ["level_in", "level_out", "mode", "type", "enable"].includes(action!) && (target === "aemphasis" || target?.startsWith("aemphasis@"))
-                            || ["strength", "level_out"].includes(action!) && (target === "crossfeed" || target?.startsWith("crossfeed@"))
+                            || ["strength", "level_in", "level_out"].includes(action!) && (target === "crossfeed" || target?.startsWith("crossfeed@"))
                             || target === "surround" || target?.startsWith("surround@")
                             || target === "stereowiden" || target?.startsWith("stereowiden@")
                             || target === "stereotools" || target?.startsWith("stereotools@")
@@ -20691,7 +20691,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                                     if (command.action === "strength") {
                                       options.strength = value;
                                       shelf = coefficients();
-                                    } else options.level_out = value;
+                                    } else if (command.action === "level_in" || command.action === "level_out") {
+                                      options[command.action] = value;
+                                    }
                                   }
                                 } catch { /* Rejected runtime commands leave the current settings unchanged. */ }
                               }
@@ -20714,6 +20716,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           budget.allocateMemory((Math.ceil(length / size) + 1) * 24);
                           audioTimestamps = [{ start: 0, end: 0, pts: 0 }];
                           let frameIndex = 0;
+                          let previousLevelIn = options.level_in;
                           for (let start = 0; start < length; start += size) {
                             while (previous && frameIndex + 1 < previous.length && previous[frameIndex]!.end <= start) frameIndex++;
                             const frame = previous?.[frameIndex];
@@ -20727,7 +20730,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                                   if (command.action === "strength") {
                                     options.strength = value;
                                     shelf = coefficients();
-                                  } else options.level_out = value;
+                                  } else if (command.action === "level_in" || command.action === "level_out") {
+                                    options[command.action] = value;
+                                  }
                                 }
                               } catch { /* Rejected runtime commands leave the current settings unchanged. */ }
                             }
@@ -20741,7 +20746,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                                 budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted();
                               }
                               const sample = start - size + i;
-                              const side = ((stretched[0]![sample] ?? 0) - (stretched[1]![sample] ?? 0)) * options.level_in * 0.5;
+                              // Buffered samples retain the gain from when their block arrived.
+                              const levelIn = i < size ? previousLevelIn : options.level_in;
+                              const side = ((stretched[0]![sample] ?? 0) - (stretched[1]![sample] ?? 0)) * levelIn * 0.5;
                               const filtered = side * shelf.b0 + blockW1;
                               blockW1 = shelf.b1 * side + blockW2 - shelf.a1 * filtered;
                               blockW2 = shelf.b2 * side - shelf.a2 * filtered;
@@ -20763,10 +20770,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                               reverseW2 = shelf.b2 * side - shelf.a2 * filtered;
                               const sample = start - size + i;
                               if (sample < 0 || sample >= length || (i >= size && start + size < length)) continue;
-                              const mid = (stretched[0]![sample]! + stretched[1]![sample]!) * options.level_in * 0.5;
+                              const levelIn = i < size ? previousLevelIn : options.level_in;
+                              const mid = (stretched[0]![sample]! + stretched[1]![sample]!) * levelIn * 0.5;
                               output[0]![sample] = enabled ? (mid + filtered) * options.level_out : sample < start ? stretched[0]![start + i] ?? 0 : 0;
                               output[1]![sample] = enabled ? (mid - filtered) * options.level_out : sample < start ? stretched[1]![start + i] ?? 0 : 0;
                             }
+                            previousLevelIn = options.level_in;
                             audioTimestamps.push({ start, end: Math.min(length, start + size), pts });
                           }
                         }

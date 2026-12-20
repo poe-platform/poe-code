@@ -4132,16 +4132,18 @@ async function applyVideoFilterChain(
         continue;
       }
       const interleavedRows = options.in === "irl" || options.in === "irr";
+      const interleavedOutput = options.out === "irl" || options.out === "irr";
       if (interleavedRows ? !["ml", "mr"].includes(options.out ?? "") :
-          options.in !== "sbsl" || !["ml", "mr", "abl"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr or abl, and irl/irr to ml or mr");
+          options.in !== "sbsl" || !["ml", "mr", "abl", "irl", "irr"].includes(options.out ?? "")) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl or irr, and irl/irr to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows) {
           if (f.height % 2 !== 0) throw new Error("stereo3d: interleaved input height must be even");
         } else if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
         const width = interleavedRows ? f.width : f.width / 2;
-        const height = interleavedRows ? f.height / 2 : options.out === "abl" ? f.height * 2 : f.height;
+        const height = interleavedRows ? f.height / 2 :
+          options.out === "abl" || interleavedOutput ? f.height * 2 : f.height;
         const source = f.native?.format === 5 && f.native.rgba === f.data &&
           f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
         budget.recordFrame(width, height);
@@ -4150,11 +4152,13 @@ async function applyVideoFilterChain(
         const pixels = source ? new Uint8Array(width * height * 3) : undefined;
         for (let row = 0; row < height; row++) {
           if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-          // Above-below keeps the left eye first, then the right eye's rows.
-          const left = options.out === "mr" || row >= f.height ? width : 0;
+          // Row output alternates eyes; above-below keeps each eye's rows together.
+          const right = interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
+            options.out === "mr" || row >= f.height;
+          const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.
           const start = interleavedRows ? (row * 2 + Number(options.out === "mr")) * f.width :
-            (row % f.height) * f.width + left;
+            sourceRow * f.width + (right ? width : 0);
           data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
           if (source && pixels) {
             for (let plane = 0; plane < 3; plane++) {

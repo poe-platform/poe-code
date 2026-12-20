@@ -99,7 +99,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             const gravity = layout?.gravity;
             const centered = gravity === "center" || gravity === "north" || gravity === "south";
             const right = gravity === "east" || gravity === "northeast" || gravity === "southeast";
-            let x = centered ? (width - measure(content)) / 2 : right ? width - measure(content) - (layout?.wrap ? 1 : 0) : 0;
+            let x = centered ? (width - measure(content)) / 2 : right ? width - measure(content) - 1 : 0;
             let baseline = ascent;
             if (gravity === "center" || gravity === "west" || gravity === "east")
                 baseline = (height + ascent + descent - (lines.length - 1) * lineHeight) / 2;

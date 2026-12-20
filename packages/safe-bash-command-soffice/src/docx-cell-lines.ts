@@ -3,6 +3,8 @@ import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
 import {docxPortionTracking, sameDocxRunProperties} from "./docx-run-size.js";
+import {docxFitWidth} from "./docx-pdf-font.js";
+import type {DocxDocumentField} from "./docx-body-fields.js";
 import {sameRunBorder} from "./docx-run-border.js";
 import type {DocxRunBorder} from "./docx-run-border.js";
 import type {DocxFontFamily} from "./docx-run-font.js";
@@ -27,6 +29,12 @@ export class DocxCellLines {
   private previousTracking = 0;
   private previousCharacter = "";
   private previousStyle: object | undefined;
+  private portionWidth = 0;
+  private portionFit = 0;
+  private portionStart = 0;
+  private breakPortionWidth = 0;
+  private breakPortionFit = 0;
+  private field: DocxDocumentField | undefined;
   private border: DocxRunBorder | undefined;
   private wordTracking = 0;
   private size = 0;
@@ -82,12 +90,33 @@ export class DocxCellLines {
     this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: object) {
+  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: {documentField?: DocxDocumentField | undefined; start?: number; length?: number; end?: number; autoKerning?: boolean | undefined; smallCaps?: boolean | undefined; rotation?: boolean | undefined; escapementSize?: number | undefined; horizontalScale?: number | undefined; math?: unknown; image?: unknown; pageField?: unknown}) {
     const lineBreak = character === "\n" || character === "\r";
     // A break without a run size keeps the preceding run's metrics, or the
     // paragraph mark's metrics when there has not been any text.
     const emptyBreak = lineBreak && size === undefined;
     size ??= 10;
+    const field = style?.documentField;
+    const named = field?.name === "sequence" && !field.formulaFromCache;
+    if (!sameDocxRunProperties(this.previousStyle, style)) {
+      if ((named || this.field?.name === "sequence" && !this.field.formulaFromCache) && Number.isFinite(this.portionFit)) {
+        // Writer completes text and expanded fields in integral twips. Keep
+        // glyph advances unchanged, but move the next portion by the fit width.
+        const adjustment = Math.round(this.portionFit * 20 + 1e-9) / 20 - this.portionWidth;
+        this.width += adjustment;
+        if (this.end === this.position) this.inkWidth += adjustment;
+        if (this.breakEnd === this.position) this.breakWidth += adjustment;
+      }
+      this.portionStart = this.position;
+      this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
+    }
+    this.field = field;
+    const fit = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !tracking && !border && !position
+      && !style?.autoKerning && !style?.smallCaps && !style?.rotation && !style?.escapementSize
+      && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
+    const fieldEnd = style?.end ?? (style?.start ?? 0) + (style?.length ?? Infinity);
+    if (named && this.position + length === fieldEnd && Number.isFinite(this.portionFit + fit))
+      advance += Math.round((this.portionFit + fit) * 20 + 1e-9) / 20 - this.portionWidth - advance;
     const leadingTracking = tracking < 0 && tracking === this.previousTracking && sameDocxRunProperties(this.previousStyle, style) ? docxPortionTracking(this.previousCharacter, character, tracking) : 0;
     advance += Math.max(0, tracking) + leadingTracking;
     this.previousStyle = style;
@@ -109,6 +138,8 @@ export class DocxCellLines {
       yield this.finish();
       this.position += length;
       this.start = this.end = this.breakEnd = this.position;
+      this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
+      this.portionStart = this.position;
       this.previousTracking = this.wordTracking = 0;
       this.previousCharacter = "";
       this.border = undefined;
@@ -126,6 +157,8 @@ export class DocxCellLines {
         this.automaticTab = true;
       }
       advance = nextDocxTab(this.tabStops, this.firstLine + this.width, this.maximum, tabWidth, tabDecimal, this.defaultTabStop) - this.firstLine - this.width;
+      this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
+      this.portionStart = this.position + length;
       this.previousTracking = 0; this.previousCharacter = "";
     }
     if (this.position === this.breakEnd) this.wordTracking = leadingTracking;
@@ -142,6 +175,11 @@ export class DocxCellLines {
         const carriedDecimal = this.automaticTab && this.breakStart === this.start && this.position > this.breakEnd;
         yield this.line(this.start, this.breakStart, this.beforeBreak, this.beforeBreakSize, this.beforeBreakDescent);
         this.start = this.breakEnd;
+        if (this.portionStart < this.start) {
+          this.portionFit -= this.breakPortionFit;
+          this.portionWidth -= this.breakPortionWidth;
+          this.portionStart = this.start;
+        }
         this.width -= this.breakWidth;
         // A word moved from the previous line loses its leading contraction.
         if (this.position === this.breakEnd) advance -= leadingTracking;
@@ -159,6 +197,7 @@ export class DocxCellLines {
         this.size = this.wordSize = this.descent = this.wordDescent = 0;
         this.start = this.position;
         this.width = 0;
+        this.portionFit = this.portionWidth = 0; this.portionStart = this.position;
         this.wordDecimal = undefined; this.wordNumber = false;
         advance -= leadingTracking;
       }
@@ -178,6 +217,11 @@ export class DocxCellLines {
     this.size = Math.max(this.size, ascent);
     this.descent = Math.max(this.descent, descent);
     if (!space) {this.wordSize = Math.max(this.wordSize, ascent); this.wordDescent = Math.max(this.wordDescent, descent);}
+    if (character !== "\t") {
+      this.portionWidth += advance;
+      this.portionFit += fit;
+      if (space) {this.breakPortionWidth = this.portionWidth; this.breakPortionFit = this.portionFit;}
+    }
     this.width += advance;
     if (!space) {this.end = this.position; this.inkWidth = this.width;}
   }

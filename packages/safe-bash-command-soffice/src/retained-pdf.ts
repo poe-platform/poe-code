@@ -864,6 +864,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
+          let portionWidth = 0, portionFit = 0;
           let previousCharacter = "";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
@@ -968,7 +969,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await paintText();
               // Keep formatting portions and decorations on the existing layout grid.
               // Only the glyphs within each portion use the embedded paint advances.
-              const layoutX = startX + docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
+              const width = docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
+              const layoutX = startX + width;
+              portionWidth += width;
+              portionFit += !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+                ? docxFitWidth(chunk, size, bold, italic, family) : NaN;
               if (integerPaintWidths && runX !== layoutX) {
                 runX = layoutX;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
@@ -1052,6 +1057,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const measured = await paragraph.tabWidth?.(characterPosition);
                 runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
+                portionWidth = portionFit = 0;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
                 const display = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
@@ -1076,7 +1082,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;
-          let previousStyle: object | undefined;
+          let previousStyle = style && !style.done ? style.value : undefined;
           for await (const bytes of paragraph.text) {
             let offset = 0;
             while (offset < bytes.length) {
@@ -1094,7 +1100,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               if (value) {
-                if (!sameDocxRunProperties(previousStyle, active)) previousCharacter = "";
+                if (!sameDocxRunProperties(previousStyle, active)) {
+                  const before = previousStyle?.documentField, after = active?.documentField;
+                  if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.autoKerning && !previousStyle?.rotation
+                    && (before?.name === "sequence" && !before.formulaFromCache || after?.name === "sequence" && !after.formulaFromCache)) {
+                    // Match SwFieldPortion's completed layout width, not the PDF
+                    // glyph widths. Accumulate across bounded storage chunks.
+                    runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
+                    await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
+                  }
+                  portionFit = portionWidth = 0;
+                  previousCharacter = "";
+                }
                 previousStyle = active;
               }
               const color = active?.color;

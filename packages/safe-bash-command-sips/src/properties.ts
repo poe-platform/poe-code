@@ -153,6 +153,51 @@ function exif(properties: ReadonlyMap<string, string | null>, meta: ImageMetadat
   return result;
 }
 
+/** Reuse a trailing, standalone IFD and its editable values without moving pixels.
+ * Linked directories and unrecognized storage layouts keep the relocation path.
+ */
+function* tiffTail(size: number, position: number, table: Uint8Array, little: boolean): Generator<Range, Map<number, Uint8Array> | undefined, Uint8Array> {
+  if (position < 8 || size - position > limit || view(table).getUint32(table.length - 4, little)) return;
+  const tail = yield { position, length: size - position }, reclaim = new Uint8Array(tail.length);
+  reclaim.fill(1, 0, table.length);
+  const data = view(table), values = new Map<number, Uint8Array>(), spans = new Map<number, number[]>();
+  const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+  let readBytes = tail.length;
+  for (let offset = 2; offset < table.length - 4; offset += 12) {
+    const tag = data.getUint16(offset, little), type = data.getUint16(offset + 2, little), count = data.getUint32(offset + 4, little);
+    // SubIFD/EXIF/GPS pointers and old JPEG tables can reference other storage.
+    if ([330, 34665, 34853, 40965, 519, 520, 521].includes(tag) || !widths[type]) return;
+    const length = count * widths[type]!, start = length <= 4 ? position + offset + 8 : data.getUint32(offset + 8, little);
+    checkedRange(size, { position: start, length });
+    if (length > 4 && start + length > position) {
+      if (start < position + table.length || !(Object.values(textTags).includes(tag) || tag === 282 || tag === 283)) return;
+      const local = start - position;
+      values.set(tag, tail.subarray(local, local + length));
+      reclaim.fill(1, local, local + length);
+      if (length % 2 && tail[local + length] === 0) reclaim[local + length] = 1;
+    }
+    if ([273, 279, 324, 325, 513, 514].includes(tag)) {
+      if (type !== 3 && type !== 4) return;
+      if (length > 4) readBytes += length;
+      if (readBytes > limit) return;
+      const bytes = length <= 4 ? table.subarray(offset + 8, offset + 8 + length) : yield { position: start, length };
+      const source = view(bytes), numbers: number[] = [];
+      for (let index = 0; index < count; index++) numbers.push(type === 3 ? source.getUint16(index * 2, little) : source.getUint32(index * 4, little));
+      spans.set(tag, numbers);
+    }
+  }
+  for (const [offsets, lengths] of [[273, 279], [324, 325], [513, 514]] as const) {
+    const starts = spans.get(offsets), counts = spans.get(lengths);
+    if (!starts && !counts) continue;
+    if (!starts || !counts || starts.length !== counts.length) return;
+    for (let index = 0; index < starts.length; index++) {
+      checkedRange(size, { position: starts[index]!, length: counts[index]! });
+      if (starts[index]! + counts[index]! > position) return;
+    }
+  }
+  if (reclaim.every(byte => byte === 1)) return values;
+}
+
 function chunk(type: string, bytes: Uint8Array, png: boolean): Uint8Array {
   const result = new Uint8Array(bytes.length + (png ? 12 : 8 + bytes.length % 2));
   const data = view(result);
@@ -171,10 +216,12 @@ function* edits(size: number, format: ImageFormat, properties: ReadonlyMap<strin
     if (data.getUint16(2, little) !== 42) throw new Error("sips metadata editing does not support BigTIFF");
     const position = data.getUint32(4, little), count = view(yield { position, length: 2 }).getUint16(0, little), length = 2 + count * 12 + 4;
     if (length > limit) throw new Error("sips metadata byte limit exceeded");
-    const table = yield { position, length }, at = size + size % 2, replacement = directory(header, table, at, properties, meta, new Map()), pointer = new Uint8Array(4);
+    const table = yield { position, length }, values = yield* tiffTail(size, position, table, little);
+    const retained = values ? position : size, at = retained + retained % 2;
+    const replacement = directory(header, table, at, properties, meta, values ?? new Map()), pointer = new Uint8Array(4);
     view(pointer).setUint32(0, at, little);
-    const tail = new Uint8Array(size % 2 + replacement.length); tail.set(replacement, size % 2);
-    return [{ start: 4, end: 8, bytes: pointer }, { start: size, end: size, bytes: tail }];
+    const tail = new Uint8Array(retained % 2 + replacement.length); tail.set(replacement, retained % 2);
+    return [{ start: 4, end: 8, bytes: pointer }, { start: retained, end: size, bytes: tail }];
   }
   if (format === "gif") {
     if ([...properties.keys()].some(key => key !== "description")) throw new Error("sips GIF metadata supports description only");

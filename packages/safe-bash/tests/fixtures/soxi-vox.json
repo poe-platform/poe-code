@@ -1,0 +1,38 @@
+{
+  "files": [
+    {
+      "hex": "fffa100010111021122232423334342423fffc080000001000101101211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc00800000100010",
+      "stdout": {
+        "": "\nInput File     : 'clip.vox'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 12-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 128\nBit Rate       : 32.0k\nSample Encoding: 4-bit OKI ADPCM\n\n",
+        "-t": "vox\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "4\n",
+        "-B": "32.0k\n",
+        "-e": "OKI ADPCM\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.vox': sample rate not specified; trying 8kHz\n"
+    },
+    {
+      "hex": "fffa100010111021122232423334342423fffc080000001000101101211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342fffc008000001000101011211222323433fffd080000000001001101112122223342ff",
+      "stdout": {
+        "": "\nInput File     : 'clip.vox'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 12-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 256\nBit Rate       : 32.0k\nSample Encoding: 4-bit OKI ADPCM\n\n",
+        "-t": "vox\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "4\n",
+        "-B": "32.0k\n",
+        "-e": "OKI ADPCM\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.vox': sample rate not specified; trying 8kHz\n"
+    }
+  ]
+}

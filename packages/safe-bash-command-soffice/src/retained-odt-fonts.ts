@@ -110,6 +110,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const emphasize = await value(owner, properties, "text-emphasize");
       if (emphasize === "none") result.emphasis = 0;
       else if (emphasize === "dot above") result.emphasis = 1;
+      else if (emphasize === "dot below") result.emphasis = 4;
       const overlineStyle = await value(owner, properties, "text-overline-style");
       const overlineType = await value(owner, properties, "text-overline-type");
       const overlineWidth = await value(owner, properties, "text-overline-width");

@@ -85,3 +85,18 @@ it("distinguishes absent emphasis from none alongside combined text", () => {
     {start: 0, end: 1, emphasis: 1, combine: true}, {start: 1, end: 2, emphasis: 0, combine: true}, {start: 2, end: 3, emphasis: 1, combine: true}
   ]);
 });
+
+it("preserves dot below across synchronous style inheritance, overrides and nested resets", () => {
+  const entries = document('<text:p text:style-name="Child">A<text:span text:style-name="Off">B</text:span>C</text:p>',
+    style("Above", "paragraph", 'style:text-emphasize="dot above"') +
+    style("Below", "paragraph", 'style:text-emphasize="dot below"', "Above") + style("Child", "paragraph", "", "Below") +
+    style("Off", "text", 'style:text-emphasize="none"'));
+  assert.deepEqual(odtPdfBlocks(entries["content.xml"], new Map(Object.entries(entries)))[0]!.styles!.map(({emphasis}) => emphasis), [4, 0, 4]);
+  const actual = convert(entries);
+  assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABC");
+  assert.equal(actual.paths.length, 2);
+  for (const path of actual.paths) {
+    assert.equal(path.segments.filter(segment => segment.kind === "close").length, 1);
+    assert.ok(path.segments.every(segment => !("y" in segment) || segment.y < actual.glyphs[0]!.baselineY));
+  }
+});

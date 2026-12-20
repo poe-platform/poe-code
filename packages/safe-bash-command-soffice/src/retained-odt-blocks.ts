@@ -611,9 +611,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(50, characterSpacing ?? NaN);
             view.setUint16(58, horizontalScale ?? 0);
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
-            bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0) | (emphasis === undefined ? 128 : emphasis ? 64 : 0);
+            bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0);
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
-            bytes[63] = overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double");
+            bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
             bytes[49] = underline === undefined ? 255 : Number(underline);
             stack = storage.allocate(64); await storage.write(stack, bytes);
             ({size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
@@ -627,8 +627,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         rotation = (bytes[62]! & 3) === 3 ? 270 : bytes[62]! & 2 ? undefined : !!(bytes[62]! & 1);
         combine = bytes[62]! & 8 ? undefined : !!(bytes[62]! & 4);
         strikeWords = bytes[61]! & 2 ? undefined : !!(bytes[61]! & 1);
-        emphasis = bytes[61]! & 128 ? undefined : bytes[61]! & 64 ? 1 : 0;
-        overline = bytes[63] === 8 ? "double-wave" : bytes[63] === 7 ? "dot-dot-dash" : bytes[63] === 6 ? "dot-dash" : bytes[63] === 5 ? "long-dash" : bytes[63] === 4 ? "dash" : bytes[63] === 3 ? "dotted" : bytes[63] === 2 ? "wave" : bytes[63] ? "double" : (bytes[61]! & 48) === 48 ? "bold" : bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
+        emphasis = (bytes[63]! >> 4) === 15 ? undefined : bytes[63]! >> 4;
+        const savedOverline = bytes[63]! & 15;
+        overline = savedOverline === 8 ? "double-wave" : savedOverline === 7 ? "dot-dot-dash" : savedOverline === 6 ? "dot-dash" : savedOverline === 5 ? "long-dash" : savedOverline === 4 ? "dash" : savedOverline === 3 ? "dotted" : savedOverline === 2 ? "wave" : savedOverline ? "double" : (bytes[61]! & 48) === 48 ? "bold" : bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
         autoKerning = bytes[61]! & 8 ? undefined : !!(bytes[61]! & 4);
         underlineWords = bytes[60]! & 128 ? undefined : !!(bytes[60]! & 64);
         smallCaps = (bytes[60]! & 3) === 2 ? undefined : !!(bytes[60]! & 1);

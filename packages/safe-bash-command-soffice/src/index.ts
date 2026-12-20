@@ -2428,12 +2428,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, a + ascentOffset);
           descent = Math.max(descent, Math.round(height * 20) / 20 - a);
         }
-        if (!natural && lastLine && (line === "" || singleSpace) && block.paragraphFont) {
-          const font = block.paragraphFont;
+        // Writer seeks before the paragraph end for a terminal ODT break's
+        // empty line; ordinary empty paragraphs still use their paragraph font.
+        const emptyFont = odtFonts && line === "" ? hardBreakStyles.get(lineIndex - 1) ?? block.paragraphFont : block.paragraphFont;
+        if (!natural && lastLine && (line === "" || singleSpace) && emptyFont) {
+          const font = emptyFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
           ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
-          // An empty ODT paragraph reserves its full font box at a page edge.
-          if (odtFonts && !text) descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
+          // Empty ODT lines reserve their full font box at a page edge.
+          if (odtFonts && line === "") descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
         }
         if (!natural) {
           natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily);

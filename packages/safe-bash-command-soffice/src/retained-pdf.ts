@@ -1956,9 +1956,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(portionWidth * 20) / 20;
         await portions?.return?.();
       }
-      // An empty body paragraph has no run metrics, but retains its resolved mark size.
-      if (singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
+      // Writer seeks before the paragraph end for the empty line after an ODT
+      // break, retaining that character's font even after its span closes.
+      const terminalFont = odtBodyPaint && first === count && previousSourceCharacter === "\n" ? previousStyle : undefined;
+      if (terminalFont) {
+        natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily);
+        ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily) + ascentOffset;
+        descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
+      } else if (singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
         || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
+        // An empty body paragraph has no run metrics, but retains its resolved mark size.
         if (paragraphFont) {
           const family = docxRunFont(paragraphFont.sourceFontFamily);
           natural = docxFontHeight(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family);

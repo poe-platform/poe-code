@@ -115,6 +115,51 @@ it(`preserves header and footer word underlines through ${route}`, async () => {
 
 const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix.map(value => Math.round(value * 1e6) / 1e6), Math.round(g.advanceWidth * 1e6) / 1e6];
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0: Arial 12, "HH  HH",
+// zero tracking, red glyphs and blue single/double strokes. Both double
+// strokes end at 131.4, independently of the raw 41.328 font advance.
+function uniformStory(kind: "header" | "footer", underline: "single" | "double") {
+  const tag = kind === "header" ? "hdr" : "ftr";
+  return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`,
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/></Relationships>`,
+    [`word/${kind}.xml`]: `<w:${tag} xmlns:w="${w}"><w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="FF0000"/><w:u w:val="${underline}" w:color="0000FF"/></w:rPr><w:t xml:space="preserve">HH  HH</w:t></w:r></w:p></w:${tag}>`
+  }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+}
+for (const route of ["sync", "command"] as const)
+for (const kind of ["header", "footer"] as const)
+for (const underline of ["single", "double"] as const)
+it(`uses recorded uniform ${kind} ${underline} device widths (${route})`, async () => {
+  const pdf = await convert(uniformStory(kind, underline), route), page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(page.width, 612); assert.equal(page.height, 792);
+  const baseline = kind === "header" ? 47.25 : 741.4;
+  const glyphs = display.glyphs.filter(glyph => glyph.unicode === "H");
+  assert.equal(glyphs.length, 4);
+  for (const [index, glyph] of glyphs.entries()) {
+    close(glyph.matrix[4], [90.1, 98.764, 114.076, 122.74][index]!, 0.0001);
+    close(page.height - glyph.baselineY, baseline, 0.0001);
+    assert.equal(glyph.fontName, "LiberationSans"); assert.equal(glyph.fontSize, 12);
+    assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
+  }
+  const offsets = underline === "double" ? [0.9, 2.2] : [1.3];
+  assert.equal(display.paths.length, offsets.length);
+  for (const [index, path] of display.paths.entries()) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    close(start.x, 90.1, 0.0001); close(end.x, 131.4, 0.0001);
+    close(page.height - start.y, baseline + offsets[index]!, 0.0001); close(start.y, end.y, 0.0001);
+    close(path.strokeWidth, underline === "double" ? 0.4 : 0.6, 0.0001);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+  }
+  if (underline === "double") {
+    const single = (await convert(uniformStory(kind, "single"), route)).getPage(0).evaluateDisplayList();
+    assert.deepEqual(display.glyphs.map(geometry), single.glyphs.map(geometry), "decoration leaves all glyphs unchanged");
+  }
+});
+
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {
   const run = (text: string, decoration: string | undefined, properties = "") => `<w:r><w:rPr>${properties}${decoration === undefined ? "" : `<w:u w:val="${decoration}"/>`}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const paragraphs = [["Arial", 8, ""], ["Times New Roman", 12, "<w:b/>"], ["Courier New", 24, "<w:i/>"]].map(([family, size, face]) => {
@@ -156,11 +201,11 @@ it(`preserves styled story underlines in ${kind}, wrapped=${wrapped} (${route})`
   });
 });
 
-for (const decoration of ["double", "words", "common", "spaces"] as const)
+for (const decoration of ["double", "words", "common", "spaces", "uniform double"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
 it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-width/story-common-width-rounded-header-arial-single.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const input = decoration === "uniform double" ? uniformStory("header", "double") : decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-width/story-common-width-rounded-header-arial-single.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);

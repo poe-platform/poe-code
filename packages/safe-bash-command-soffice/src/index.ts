@@ -4046,7 +4046,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Untracked, single-portion story underlines use the font layout's
             // integer 720dpi device span, independently of glyph and layout advances.
             const deviceUnderlineWidth = textOriginOffset && line.runs.length === 1
-              && (run.underline === 1 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
+              && (run.underline === 1 || run.underline === 2 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
               && !run.baselineRise && !run.smallCaps && !run.emphasis && !run.escapementSize && !run.border
               && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace
               && [...run.text].every(character => character >= " " && character <= "~")

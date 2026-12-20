@@ -2417,9 +2417,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
           descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
         }
-        // Explicit ODT breaks own a font box even when their line has no glyphs.
+        // Writer SwLineLayout::CalcLine lets an ordinary break contribute
+        // height only when it is the sole portion on the line (porlay.cxx).
         const hardBreak = hardBreakStyles.get(lineIndex);
-        if (hardBreak) {
+        if (hardBreak && !line) {
           const runSize = hardBreak.size ?? size;
           const a = docxParagraphAscent(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);
           const height = docxFontHeight(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);

@@ -37,11 +37,32 @@ it(`sync ODT matches recorded ${name} explicit line-break origins`, () => {
   }
 });
 
+// Recorded with the same actual WASM build: a nested 24pt break does not
+// enlarge a populated 12pt line, but still owns a leading blank line's metrics.
+for (const [name, before, origins] of [
+  ["middle", "Before", [[0, 83.25], [6, 97.05]]],
+  ["leading", "", [[0, 110.85]]]
+] as const) it(`sync ODT matches recorded styled ${name} break origins`, () => {
+  const pdf = convert(document(`<text:span text:style-name="Text">${before}<text:span text:style-name="Break"><text:line-break/></text:span>After</text:span>`, {
+    styles: '<style:style style:name="Text" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt"/></style:style><style:style style:name="Break" style:family="text"><style:text-properties fo:font-size="24pt"/></style:style>'
+  }));
+  assert.equal(pdf.pageCount, 1);
+  const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), before + "After");
+  assert.ok(glyphs.every(g => g.fontName.split("+").at(-1) === "LiberationSans" && g.fontSize === 12));
+  for (const [index, y] of origins) {
+    assert.ok(Math.abs(glyphs[index]!.matrix[4] - 72.1) < 0.0001);
+    assert.ok(Math.abs(page.height - glyphs[index]!.matrix[5] - y) < 0.0001, `${page.height - glyphs[index]!.matrix[5]} != ${y}`);
+  }
+});
+
 // Edge controls use the recorded 13.8pt Arial line advance; they are layout
 // regressions, not additional claims of independently recorded WASM samples.
 for (const [name, body, visibleY, nextY] of [
   ["leading", "<text:line-break/>After", 97.05, 110.85],
+  ["two leading", "<text:line-break/><text:line-break/>After", 110.85, 124.65],
   ["trailing", "Before<text:line-break/>", 83.25, 110.85],
+  ["two trailing", "Before<text:line-break/><text:line-break/>", 83.25, 124.65],
   ["break only", "<text:line-break/>", undefined, 110.85],
   ["two breaks only", "<text:line-break/><text:line-break/>", undefined, 124.65]
 ] as const) it(`sync ODT preserves ${name} line boxes and paragraph metrics`, () => {
@@ -68,7 +89,8 @@ it("sync ODT keeps scoped break metrics, continuation styles and paragraph gaps"
   assert.deepEqual(after.color, {r: 0, g: 0, b: 1});
   assert.equal(end.fontSize, 12);
   assert.equal(end.fontName.split("+").at(-1), "LiberationSans");
-  assert.ok(Math.abs(before.matrix[5] - after.matrix[5] - 55.2) < 0.0001);
+  // 12pt text line + 24pt blank line + the 12pt-to-24pt ascent difference.
+  assert.ok(Math.abs(before.matrix[5] - after.matrix[5] - (13.8 + 27.6 + 11.3)) < 0.0001);
   assert.ok(Math.abs(after.matrix[5] - next.matrix[5] - 34.3) < 0.0001, `${[before, after, end, next].map(g => page.height - g.matrix[5])}`);
 });
 
@@ -94,6 +116,18 @@ for (const body of ["Before<text:s text:c=\"3\"/><text:line-break/>After", "Befo
   const after = glyphs.find(g => g.unicode === "A")!;
   assert.ok(Math.abs(page.height - after.matrix[5] - 97.05) < 0.0001);
   assert.ok(Math.abs(after.matrix[4] - (body.startsWith("Before<text:s") ? 72.1 : 82.072)) < 0.0001);
+});
+
+it("sync ODT uses counted-space line metrics before a larger styled break", () => {
+  const pdf = convert(document('Before<text:line-break/><text:s text:c="3"/><text:span text:style-name="Break"><text:line-break/></text:span>After', {
+    styles: '<style:style style:name="Break" style:family="text"><style:text-properties fo:font-size="24pt"/></style:style>'
+  }));
+  const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before   After");
+  for (const [index, y] of [[0, 83.25], [6, 97.05], [9, 110.85]]) {
+    assert.ok(Math.abs(page.height - glyphs[index!]!.matrix[5] - y!) < 0.0001);
+  }
 });
 
 it("sync ODT rejects an oversized break font before replacing output", () => {

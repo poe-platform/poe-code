@@ -64,7 +64,7 @@ it(`preserves bold strikethrough through direct, inherited, span and reset style
 for (const shaped of [false, true])
 it(`restores bold strikethrough across nested spans, spaces, tabs, wrapping and double/off overrides (shaped=${shaped})`, async () => {
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3" ${decoration("auto")} style:text-underline-style="solid" style:text-underline-color="#D02030"/></style:default-style>`;
-  const styles = defaults + style("Bold", "text", decoration("bold")) + style("Child", "text", "", "Bold") + style("Reset", "text", decoration("auto")) + style("Double", "text", decoration("bold", "double")) + style("Off", "text", decoration("bold", "none"));
+  const styles = defaults + style("Bold", "text", decoration("bold")) + style("Child", "text", "", "Bold") + style("Reset", "text", decoration("auto")) + style("Double", "text", decoration("bold", "double")) + style("Off", "text", 'style:text-line-through-style="none" style:text-line-through-type="none"');
   const body = '<text:p>A<text:span text:style-name="Bold">B<text:s text:c="2"/>B<text:tab/>B<text:span text:style-name="Reset">C<text:span text:style-name="Child">D<text:span>D</text:span></text:span>C</text:span>B<text:span text:style-name="Double">E</text:span>B<text:span text:style-name="Off">F</text:span>B<text:line-break/>B</text:span>A ' + '<text:span text:style-name="Bold">BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB BBBB</text:span> A</text:p><text:p>A</text:p>';
   const content = shaped ? body.replaceAll("<text:p>", "<text:p>&#x200e;") : body;
   const actual = await convert(document(content, styles));

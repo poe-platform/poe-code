@@ -93,7 +93,7 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
   });
 }
 // Recorded LibreOffice WASM 2.7.2: generated single-strike starts at the label's
-// glyph paint origin. This does not assert the independently measured widths.
+// glyph paint origin, with its length truncated in integer device units.
 function labelStrikeOrigin(display: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>) {
   const glyph = display.glyphs[5]!;
   const strokes = display.paths.filter(path => {
@@ -108,21 +108,21 @@ function labelStrikeOrigin(display: ReturnType<ReturnType<PdfDocument["getPage"]
   assert.ok(Math.abs(start.x - glyph.matrix[4]) < 0.00001, `strike ${start.x}, glyph ${glyph.matrix[4]}`);
   return strokes[0]!;
 }
-// Existing label widths and single-strike vertical metrics, in points. Keep
-// these independent of the origin correction (width uses a font-em fraction).
+// Recorded LibreOffice WASM 2.7.2 label spans and vertical metrics, in points.
+// Include unchanged-width controls and the Arial 18pt endnote 3.996 -> 4 boundary.
 for (const kind of ["footnote", "endnote"] as const) for (const route of ["command", "sync"] as const)
-  for (const [family, footnoteWidth, endnoteWidth, metrics] of [
-    ["Arial", 0.556, 0.222, [[10, 2.6, 0.5], [11, 2.9, 0.6], [12, 3.1, 0.6], [18, 4.7, 1]]],
-    ["Times New Roman", 0.5, 0.278, [[10, 2.6, 0.6], [11, 2.8, 0.6], [12, 3.1, 0.7], [18, 4.7, 1]]],
-    ["Courier New", 0.6, 0.6, [[10, 2.3, 0.7], [11, 2.5, 0.8], [12, 2.8, 0.8], [18, 4.2, 1.3]]]
-  ] as const) for (const [size, offset, thickness] of metrics)
-    it(`${kind} label strike follows glyph origin at ${size}pt ${family} (${route})`, async () => {
+  for (const [family, metrics] of [
+    ["Arial", [[10, 5.5, 2.2, 2.6, 0.5], [11, 6.1, 2.4, 2.9, 0.6], [12, 6.6, 2.6, 3.1, 0.6], [18, 10, 4, 4.7, 1]]],
+    ["Times New Roman", [[10, 5, 2.7, 2.6, 0.6], [11, 5.5, 3, 2.8, 0.6], [12, 6, 3.3, 3.1, 0.7], [18, 9, 5, 4.7, 1]]],
+    ["Courier New", [[10, 6, 6, 2.3, 0.7], [11, 6.6, 6.6, 2.5, 0.8], [12, 7.2, 7.2, 2.8, 0.8], [18, 10.8, 10.8, 4.2, 1.3]]]
+  ] as const) for (const [size, footnoteWidth, endnoteWidth, offset, thickness] of metrics)
+    it(`${kind} label strike uses device width at glyph origin at ${size}pt ${family} (${route})`, async () => {
       const definitions = style("Dedicated", `${kind} reference`, on);
       const input = fixture(kind, definitions, '<w:rStyle w:val="Dedicated"/>', "", false, family, size);
       const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
       const stroke = labelStrikeOrigin(display), [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(end.x - start.x - size * (kind === "footnote" ? footnoteWidth : endnoteWidth)) < 0.00001);
+      assert.ok(Math.abs(end.x - start.x - (kind === "footnote" ? footnoteWidth : endnoteWidth)) < 0.00001);
       assert.ok(Math.abs(start.y - display.glyphs[5]!.baselineY - offset) < 0.00001);
       assert.equal(stroke.strokeWidth, thickness);
       const control = (await convert(fixture(kind, "", "", "", false, family, size), route)).getPage(0).evaluateDisplayList();
@@ -132,7 +132,9 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
 for (const kind of ["footnote", "endnote"] as const) for (const route of ["async", "file"] as const) it(`${kind} generated note-label strike API parity (${route})`, async () => {
   const input = fixture(kind, style("Dedicated", `${kind} reference`, on), off);
   const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
-  labelStrikeOrigin(display);
+  const [start, end] = labelStrikeOrigin(display).segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(end.x - start.x - (kind === "footnote" ? 6.1 : 2.4)) < 0.00001);
   assert.equal(strikeCoverage(display)[5], 1);
   assert.ok(strikeCoverage(display).slice(6).every(count => count === 0));
 });

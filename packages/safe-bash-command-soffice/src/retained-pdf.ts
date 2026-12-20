@@ -261,7 +261,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (local) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
           for (const [start, end] of ranges) for (const offset of metrics.offsets) {
             const x = local ? 0 : left + run.x, y = (local ? 0 : baseline) + offset;
-            await pdf.append(`${rgb} RG\n${metrics.width} w\n${x + start!} ${y} m ${x + end!} ${y} l S\n`);
+            await pdf.append(`${rgb} RG\n${metrics.width} w\n${x + start!} ${y} m ${x + (local ? start! + Math.trunc(Math.round((end! - start!) * 120) / 12) / 10 : end!)} ${y} l S\n`);
           }
           if (local) await pdf.append("Q\n");
         }
@@ -2320,8 +2320,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             : active.noteLabel && active.strike === true || bodyPaint && !!decorationOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
           // The supplied width includes layout loss; glyph paint advances stay unchanged.
-          const deviceStrike = offset > 0 && local && bodyPaint && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
-            && !active.smallCaps && !active.emphasis && !wordSpacing;
+          const deviceStrike = offset > 0 && local && (active.noteLabel && active.strike === true || bodyPaint && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
+            && !active.smallCaps && !active.emphasis && !wordSpacing);
           const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;

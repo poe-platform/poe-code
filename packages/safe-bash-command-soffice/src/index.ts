@@ -1573,7 +1573,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const local = "noteLabel" in run && run.noteLabel && !!single;
           for (const offset of metrics.offsets) {
             const left = local ? 0 : x, y = (local ? 0 : baseline) + offset;
-            page.drawLine({x1: left, x2: left + width, y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+            page.drawLine({x1: left, x2: left + (local ? Math.trunc(Math.round(width * 120) / 12) / 10 : width), y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
             if (local) {
               const content = page.getContentAst(), drawing = content.pop()!;
               content.push({kind: "graphics-group", ops: [
@@ -2448,7 +2448,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
             const local = style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
-            const device = local && bodyPaint && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing;
+            const device = local && (style.noteLabel && style.strike === true || bodyPaint && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
             const join = bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();

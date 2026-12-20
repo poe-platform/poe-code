@@ -753,7 +753,7 @@ export function createCheckCache({
       try {
         writeTo(key, value, writableDirectory);
       } catch (error) {
-        if ((error.code === "EACCES" || error.code === "EPERM") && fallbackDirectory && fallbackDirectory !== writableDirectory) {
+        if ((error.code === "EACCES" || error.code === "EPERM" || error.code === "EROFS") && fallbackDirectory && fallbackDirectory !== writableDirectory) {
           writableDirectory = fallbackDirectory;
           writeTo(key, value, writableDirectory);
           return;

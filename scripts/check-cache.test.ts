@@ -431,25 +431,30 @@ describe("content-addressed check cache", () => {
     expect(key()).not.toBe(before);
   });
 
-  it("reads through from a read-only primary cache and writes new entries to the shared fallback directory", () => {
+  it.each(["EACCES", "EPERM", "EROFS"].flatMap(code =>
+    ["mkdirSync", "writeFileSync", "renameSync"].map(operation => ({ code, operation }))
+  ))("reads primary entries and reuses fallback writes after $code from $operation", ({ code, operation }) => {
     const state = fixture();
     const primaryCache = createCheckCache({ directory: "/cache", fileSystem: state.fileSystem });
     primaryCache.write("a".repeat(64), { success: true, durationMs: 12 });
-    const readOnlyFs = {
-      ...state.fileSystem,
-      mkdirSync(target: string, ...args: unknown[]) {
-        if (String(target).startsWith("/cache")) throw Object.assign(new Error("read-only cache"), { code: "EPERM" });
-        return state.fileSystem.mkdirSync(target, ...(args as [any]));
-      },
-      writeFileSync(target: string, ...args: unknown[]) {
-        if (String(target).startsWith("/cache")) throw Object.assign(new Error("read-only cache"), { code: "EPERM" });
-        return state.fileSystem.writeFileSync(target, ...(args as [any, any]));
-      }
-    } as typeof state.fileSystem;
-    const sharedCache = createCheckCache({ directory: "/cache", fallbackDirectory: "/tmp/shared-cache", fileSystem: readOnlyFs });
+    const original = state.fileSystem[operation].bind(state.fileSystem);
+    const blocked = vi.spyOn(state.fileSystem, operation).mockImplementation((target, ...args) => {
+      if (String(target).startsWith("/cache")) throw Object.assign(new Error("read-only cache"), { code });
+      return original(target, ...args);
+    });
+    const options = { directory: "/cache", fallbackDirectory: "/fallback", fileSystem: state.fileSystem };
+    const sharedCache = createCheckCache(options);
     expect(sharedCache.read("a".repeat(64))).toEqual({ success: true, durationMs: 12 });
     sharedCache.write("b".repeat(64), { success: true, durationMs: 34 });
     expect(sharedCache.read("b".repeat(64))).toEqual({ success: true, durationMs: 34 });
+    blocked.mockClear();
+    sharedCache.write("c".repeat(64), { success: true, durationMs: 56 });
+    expect(blocked.mock.calls.every(([target]) => String(target).startsWith("/fallback"))).toBe(true);
+    expect(state.fileSystem.readdirSync("/cache")).toEqual(["a".repeat(64) + ".json.gz"]);
+    const reopened = createCheckCache(options);
+    expect(reopened.read("a".repeat(64))).toEqual({ success: true, durationMs: 12 });
+    expect(reopened.read("b".repeat(64))).toEqual({ success: true, durationMs: 34 });
+    expect(reopened.read("c".repeat(64))).toEqual({ success: true, durationMs: 56 });
   });
 
   it("keeps workspace fingerprints stable across root package.json exports/files changes while invalidating on dependency changes", () => {

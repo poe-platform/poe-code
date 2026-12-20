@@ -2028,7 +2028,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length || block.defaultTabStop !== undefined && text.includes("\t") ? block.tabStops ?? [] : undefined;
-      const columns = stories?.columnGap !== undefined, sized = !!bidi || !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.preserveSpace || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!bidi || !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.preserveSpace || style.hardBreak || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(contentWidth() * unitScale) : Math.max(1, Math.floor(contentWidth() * (heading ? 48 : 84) / 504));
       // Scan only the following tab-delimited span; do not buffer it or cross a hard break.
       const measureTab = (start: number, styleIndex: number) => {
@@ -2062,6 +2062,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineWidths: number[] = [];
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
+      const hardBreakStyles = new Map<number, typeof styles[number]>();
       const discretionaryBreaks = new Set<number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0);
@@ -2110,7 +2111,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
           }
-          const keepGap = !!line || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
+          const breakEnd = hardBreakStyles.get(lineIndex - 1)?.end;
+          const keepGap = !!line || breakEnd !== undefined && text[breakEnd] === " " && styles.some(style => style.start === breakEnd && style.preserveSpace) || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
           paintAdjustment += (keepGap ? gapPaintAdjustment : 0) + wordPaintAdjustment;
           units += (keepGap ? gapUnits : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
@@ -2128,6 +2130,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
+          if (active?.hardBreak) {
+            yield* finishWord();
+            if (whitespace && previousStyle?.preserveSpace) {
+              line += gap; units += space; paintAdjustment += gapPaintAdjustment;
+            }
+            // Keep the existing forced-glyph overflow rule for explicit breaks.
+            if (bodyPaint && Math.round(units / unitScale * 20) / 20 > lineMaximum(lineIndex === 0) / unitScale && [...line].length === 1) {
+              lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
+            }
+            hardBreakStyles.set(lineIndex, active);
+            manualBreaks.add(lineIndex);
+            lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale;
+            yield line;
+            line = ""; units = 0; paintAdjustment = 0;
+            space = 0; gap = ""; gapPaintAdjustment = 0; whitespace = false;
+            previousStyle = undefined;
+            offset += char.length;
+            continue;
+          }
           const rotation = active?.rotation ? rotations.get(active.start) : undefined;
           const measuredBorder = bidi ? undefined : active?.border;
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
@@ -2276,7 +2297,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
-        const start = text.indexOf(line.split(" ")[0] ?? "", offset);
+        const start = text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
@@ -2396,6 +2417,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
           descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
         }
+        // Explicit ODT breaks own a font box even when their line has no glyphs.
+        const hardBreak = hardBreakStyles.get(lineIndex);
+        if (hardBreak) {
+          const runSize = hardBreak.size ?? size;
+          const a = docxParagraphAscent(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);
+          const height = docxFontHeight(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);
+          natural = Math.max(natural, height);
+          ascent = Math.max(ascent, a + ascentOffset);
+          descent = Math.max(descent, Math.round(height * 20) / 20 - a);
+        }
         if (!natural && lastLine && (line === "" || singleSpace) && block.paragraphFont) {
           const font = block.paragraphFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
@@ -2438,6 +2469,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
         const {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        if (hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         // Measure at most two following lines: pairs may split 2+2, but a
         // three-line paragraph cannot split without a widow or an orphan.

@@ -49,15 +49,15 @@ for (const breaks of [1, 2]) it(`preserves ${breaks} leading, trailing and break
   const trailing = await convert(`<text:p>A${separator}  </text:p><text:p>B</text:p>`);
   const blank = await convert(`<text:p>${separator}</text:p><text:p>B</text:p>`);
   assert.ok(Math.abs(control[0]!.baselineY - leading[0]!.baselineY - breaks * 12.65) < 0.002);
-  assert.ok(Math.abs(control[1]!.baselineY - trailing[1]!.baselineY - breaks * 12.65) < 0.002);
+  assert.ok(Math.abs(control[1]!.baselineY - trailing.at(-1)!.baselineY - breaks * 12.65) < 0.002);
   assert.ok(Math.abs(control[1]!.baselineY - blank[0]!.baselineY - breaks * 12.65) < 0.002);
 });
 
 it("preserves multibyte style offsets around a break inside a span", async () => {
   const glyphs = await convert('<text:p>  é<text:span text:style-name="Strong">A<text:line-break/>B</text:span>C  </text:p>');
-  assert.equal(glyphs.map(g => g.unicode).join(""), "éABC");
-  assert.deepEqual(glyphs.map(g => g.fontName), ["Helvetica", "Helvetica-Bold", "Helvetica-Bold", "Helvetica"]);
-  assert.deepEqual(glyphs.map(g => g.fontSize), [11, 14, 14, 11]);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "éABC ");
+  assert.deepEqual(glyphs.map(g => g.fontName), ["Helvetica", "Helvetica-Bold", "Helvetica-Bold", "Helvetica", "Helvetica"]);
+  assert.deepEqual(glyphs.map(g => g.fontSize), [11, 14, 14, 11, 11]);
   assert.ok(glyphs.slice(1, 3).every(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
   assert.equal(glyphs[0]!.baselineY, glyphs[1]!.baselineY);
   assert.equal(glyphs[2]!.baselineY, glyphs[3]!.baselineY);

@@ -224,7 +224,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
       const flush = () => {
-        const preserved = styles.filter(style => style.preserveSpace);
+        const preserved = styles.filter(style => style.preserveSpace || style.hardBreak);
         const trim = Math.min(text.length - text.trimStart().length, preserved[0]?.start ?? text.length);
         let end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
         // Writer keeps the first ordinary terminal space, after leading/raw
@@ -235,7 +235,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
         text = ""; styles = [];
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
@@ -247,6 +247,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && element.localName === "line-break") {
+          styles.push({size: format.size, fontFamily: format.fontFamily, start: text.length, end: text.length + 1,
+            bold: format.bold ?? heading, italic: format.italic ?? false, hardBreak: true});
+          text += "\n";
+          wordStart = true;
+          return;
+        }
         if (word && element.localName === "s") {
           const count = Number(attribute(element, "c") ?? 1);
           if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");

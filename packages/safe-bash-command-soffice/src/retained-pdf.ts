@@ -2198,7 +2198,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
-      let portionLeft = x, scriptWordLayout = 0;
+      let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
@@ -2624,7 +2624,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
+          x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2686,6 +2686,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (commentBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || emptyInlineBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !emptyInlineBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
+              const courierComment = commentBoundary && paintedStyle?.fontFamily === "Courier";
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
               const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"
@@ -2707,15 +2708,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // ODT's authored Arial uses Helvetica layout metrics and real Arial
               // glyph paint; complete that layout portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
-                && (paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
+                && (courierComment || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 const width = x + layoutLoss - portionLeft;
-                // Preserve half-twip ties after subtracting page coordinates.
-                const rounding = Math.round(width * 20 + 1e-9) / 20 - width;
+                // Comment portions use physical Courier advances; glyph paint
+                // and the independent annotation cursor keep their own widths.
+                const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                const rounding = Math.round((width + physicalLoss) * 20 + 1e-9) / 20 - width;
                 layoutLoss += rounding;
+                if (courierComment) commentLayoutLoss -= rounding;
                 // Keep other decorations on their existing cursor. Eligible single
                 // underlines resolve the completed portion origin when painted.
                 if (odtUnderlineBoundary && paintFamily !== active?.fontFamily) odtDecorationLoss -= rounding;
@@ -2731,7 +2735,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
-              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; scriptWordLayout = 0; }
+              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);
@@ -2992,7 +2996,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;
                       x = portionLeft + Math.round(width * 20) / 20;
-                      portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
+                      portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                       paintedCharacter = ""; kernEnabled = false;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       if (part === "\u00ad" && hyphen && lastWord && index === parts.length - 2 && drawEnd === limit)
@@ -3015,7 +3019,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (hardPortion) {
                   // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }
@@ -3168,7 +3172,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 if (hardPortion) {
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }

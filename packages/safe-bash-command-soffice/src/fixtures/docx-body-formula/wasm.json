@@ -42,5 +42,27 @@
     "size": "12pt",
     "txt": "Answer: 77 End.\nBody page two.\n",
     "rereadInstruction": "=(2 + 3) * 4"
+  },
+  {
+    "name": "abs-simple",
+    "inputSHA256": "1cda6484476f60c1d304be501fbae4be43c187f6b27c665b4f407af67d8d7489",
+    "formula": "ooow: ABS(-2)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=ABS(-2)"
+  },
+  {
+    "name": "abs-complex",
+    "inputSHA256": "50535cdff089b634de3e6f758ce4153d46152f86bcceb9fde13132577d600392",
+    "formula": "ooow: ABS(-2)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=ABS(-2)"
   }
 ]

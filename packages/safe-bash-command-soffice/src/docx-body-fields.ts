@@ -42,7 +42,7 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
   return {variable, value};
 }
 
-/** Retain bounded standalone arithmetic verbatim; never evaluate its presentation. */
+/** Retain bounded arithmetic and single-argument function operands verbatim; never evaluate the cache. */
 export function docxArithmeticInstruction(instruction: string): string | undefined {
   if (instruction.length > 256) return;
   const command = instruction.trim();
@@ -55,6 +55,17 @@ export function docxArithmeticInstruction(instruction: string): string | undefin
     if (operand) {
       if (char === "+" || char === "-") continue;
       if (char === "(") { depth++; continue; }
+      if (char >= "A" && char <= "Z" || char >= "a" && char <= "z") {
+        while (offset < formula.length) {
+          const letter = formula[offset]!;
+          if (!(letter >= "A" && letter <= "Z" || letter >= "a" && letter <= "z")) break;
+          offset++;
+        }
+        while (offset < formula.length && !formula[offset]!.trim()) offset++;
+        if (formula[offset++] !== "(") return;
+        depth++;
+        continue;
+      }
       let digits = 0, point = false;
       offset--;
       while (offset < formula.length) {

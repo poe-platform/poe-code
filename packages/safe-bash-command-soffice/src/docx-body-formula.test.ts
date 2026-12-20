@@ -29,7 +29,7 @@ function inspect(output: Uint8Array) {
 // Standalone fields keep cache 77 in ODT/PDF/TXT. Actual ODT-to-DOCX rereads
 // restore the recorded instructions. Text assertions do not establish PDF pixel parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
-// DomainMapper_Impl::handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
+// DomainMapper_Impl::convertFieldFormula/handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
 // No live oracle runs in these tests.
 for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-formula/${reference.name}.docx`, import.meta.url)));
@@ -82,10 +82,11 @@ async function convert(body: string) {
   assert.equal(result.exitCode, 0, result.stderr);
   return inspect(files.get("/source.odt")!);
 }
-for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${complex})`, async () => {
+for (const formula of [" (2 + 3) * 4", " ABS(-2)"])
+for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${formula}, ${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>  tail";
-  const {nodes, fields, body} = await convert(run("Before ") + field("= (2 + 3) * 4", run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("= 2 + 3", run("77"), complex) + run(" After"));
-  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node), node.children.length]), [["ooow: (2 + 3) * 4", cache, 0], ["ooow: 2 + 3", "77", 0]]);
+  const {nodes, fields, body} = await convert(run("Before ") + field(`=${formula}`, run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("= 2 + 3", run("77"), complex) + run(" After"));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node), node.children.length]), [[`ooow:${formula}`, cache, 0], ["ooow: 2 + 3", "77", 0]]);
   assert.equal(body, `Before ${cache}77 After`);
   const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
   const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
@@ -94,16 +95,23 @@ for (const complex of [false, true]) it(`preserves split caches, closure style a
   assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
   assert.equal(attr(properties, "fo:color"), complex ? "#224466" : "#663399");
 });
-for (const complex of [false, true]) it(`bounds instructions and leaves unsupported formulas opaque (${complex})`, async () => {
-  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", "= 2 < 3", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4"];
-  const {fields, body} = await convert(field("= (2 + 3) * 4".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
-  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"]]);
-  assert.equal(body, "77" + "Cache".repeat(unsupported.length));
+for (const complex of [false, true]) it(`retains function operands and operator-only syntax verbatim (${complex})`, async () => {
+  const formulas = [" ABS(-2)", " abs ( -2 )", " -2 + ABS(.5 * -4)", " ABS(-ABS(2))", " +.5 / -2^3", " 2 * ((3 + 4) - 5)", " " + "ABS(".repeat(50) + "-2" + ")".repeat(50)];
+  const {fields, body} = await convert(formulas.map(formula => field(`=${formula}`, run("77"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), formulas.map(formula => [`ooow:${formula}`, "77"]));
+  assert.equal(body, "77".repeat(formulas.length));
 });
+for (const complex of [false, true]) it(`bounds instructions and leaves unsupported formulas opaque (${complex})`, async () => {
+  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", "= 2 < 3", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4", "= ABS(-2)".padEnd(257), "= ABS", "= ABS -2", "= ABS()", "= ABS(-2", "= ABS(-2))", "= ABS(2+)", "= ABS(2)3", "= ABS(2)(3)"];
+  const {fields, body} = await convert(field("= (2 + 3) * 4".padEnd(256), run("77"), complex) + field("= ABS(-2)".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"], ["ooow: ABS(-2)", "77"]]);
+  assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
+});
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps formula output atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("= (2 + 3) * 4", run("77"), true));
+  const input = document(field(formula, run("77"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -141,10 +149,10 @@ it(`keeps formula output atomic and releases scratch storage (${mode})`, async t
 });
 
 for (const complex of [false, true]) it(`keeps empty formulas and existing numbered field types independent (${complex})`, async () => {
-  const {fields, nodes, body} = await convert(field("= (2 + 3) * 4", run(""), complex) +
+  const {fields, nodes, body} = await convert(field("= ABS(-2)", run(""), complex) + field("= (2 + 3) * 4", run(""), complex) +
     ["ROMAN", "alphabetic", "ARABIC"].map(format => field(`SEQ Figure \\* ${format}`, run("77"), complex)).join("") +
     field("TITLE", run("Title cache"), complex) + field("= 2 + 3", run(""), complex));
-  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", ""], ["ooow: 2 + 3", ""]]);
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: ABS(-2)", ""], ["ooow: (2 + 3) * 4", ""], ["ooow: 2 + 3", ""]]);
   assert.deepEqual(nodes.filter(node => node.name === "text:sequence").map(node => [attr(node, "style:num-format"), text(node)]), [["I", "77"], ["a", "77"], ["1", "77"]]);
   assert.equal(text(nodes.find(node => node.name === "text:title")!), "Title cache");
   assert.equal(body, "777777Title cache");

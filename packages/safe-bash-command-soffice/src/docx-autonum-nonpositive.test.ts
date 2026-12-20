@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {decodePngImage} from "@poe-code/image-ast";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
@@ -11,6 +12,7 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 import {rtfTextSteps} from "./rtf-text.js";
 import references from "./fixtures/docx-autonum-nonpositive/expected.json" with {type: "json"};
 import arabicReferences from "./fixtures/docx-autonum-nonpositive/negative-arabic.json" with {type: "json"};
+import alphabeticReferences from "./fixtures/docx-autonum-nonpositive/alphabetic.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -34,7 +36,7 @@ function rtfText(bytes: Uint8Array) {
 
 // Actual @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
-// Direct PDF leaves authored Roman caches 0/-1 blank and formats 1 as I/i.
+// Direct PDF leaves authored Roman/alphabetic caches 0/-1 blank and formats 1 as I/i/A/a.
 // Bare/default and explicit Arabic caches -1/-12/-99 display 0/0/0.
 // Editable ODT formulas retain their signs; RTF results and TXT values are empty.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
@@ -42,7 +44,7 @@ function rtfText(bytes: Uint8Array) {
 // expfld.cxx:894 SetValue formats the number; defaultnumberingprovider.cxx:697
 // rejects nonpositive formatted values. This is not exact-build attestation.
 // Expectations come from recorded exports, never a live oracle.
-for (const reference of [...references, ...arabicReferences]) for (const format of ["pdf", "odt", "rtf", "txt"])
+for (const reference of [...references, ...arabicReferences, ...alphabeticReferences]) for (const format of ["pdf", "odt", "rtf", "txt"])
 it(`matches recorded nonpositive body AUTONUM: ${reference.name} (${format})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-autonum-nonpositive/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
@@ -65,6 +67,9 @@ it(`matches recorded nonpositive body AUTONUM: ${reference.name} (${format})`, a
         const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
         assert.equal(page.width, 612); assert.equal(page.height, 792);
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text);
+        if ("pixels144DpiSHA256" in expected && "pixels288DpiSHA256" in expected)
+          for (const [scale, hash] of [[2, expected.pixels144DpiSHA256], [4, expected.pixels288DpiSHA256]] as const)
+            assert.equal(createHash("sha256").update(decodePngImage(page.renderToPng({scale})).data).digest("hex"), hash, `page ${index + 1}, ${scale * 72} DPI`);
         for (const [at, glyph] of glyphs.entries()) {
           const [x, y] = expected.origins[at]!;
           assert.ok(Math.abs(glyph.matrix[4] - x!) < 0.0002, `glyph ${at}: x=${glyph.matrix[4]}, expected ${x}`);
@@ -108,11 +113,11 @@ async function convert(body: string) {
 }
 
 // Derived controls exercise split signs, blank portions, and bounded reads.
-for (const format of ["ROMAN", "roman"]) for (const complex of [false, true])
-it(`keeps blank Roman fields and neighboring formatting across split caches (${format}, ${complex})`, async () => {
+for (const format of ["ROMAN", "roman", "ALPHABETIC", "alphabetic"]) for (const complex of [false, true])
+it(`keeps blank formatted fields and neighboring formatting across split caches (${format}, ${complex})`, async () => {
   const whole = await convert(run("L[ ") + field(["0"], complex, format) + field(["-1"], complex, format) + run(" ]R ") + field(["1"], complex, format) + run(" End"));
   const split = await convert(run("L[ ") + field(["0".repeat(16385)], complex, format) + field(["-", "0", "1"], complex, format) + run(" ]R ") + field(["0", "1"], complex, format) + run(" End"));
-  assert.equal(split.map(glyph => glyph.unicode).join(""), `L[  ]R ${format === "ROMAN" ? "I" : "i"} End`);
+  assert.equal(split.map(glyph => glyph.unicode).join(""), `L[  ]R ${{ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"}[format]} End`);
   for (const [index, glyph] of split.entries()) {
     assert.deepEqual(glyph.matrix, whole[index]!.matrix);
     assert.equal(glyph.fontName, "LiberationSans-Bold");
@@ -123,7 +128,7 @@ it(`keeps blank Roman fields and neighboring formatting across split caches (${f
   assert.equal(invalid.map(glyph => glyph.unicode).join(""), "-/--1/1-/-stale/9007199254740992");
 });
 
-for (const format of ["ROMAN", "", "Arabic"])
+for (const format of ["ROMAN", "ALPHABETIC", "", "Arabic"])
 for (const mode of ["storage", "cancel retention", "cancel publication", "output limit"] as const)
 it(`bounds nonpositive cache retention and preserves atomic output (${format || "bare"}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

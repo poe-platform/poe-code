@@ -479,15 +479,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const decimal = field.numberFormat === undefined || field.numberFormat === "1";
     if (!decimal && field.numberFormat !== "I" && field.numberFormat !== "i" && field.numberFormat !== "A" && field.numberFormat !== "a") return;
     // Format the complete authored cache, never the AutoNr sequence counter.
-    // Read signed Roman/decimal caches incrementally across run/chunk boundaries.
-    const roman = field.numberFormat === "I" || field.numberFormat === "i";
+    // Read signed caches incrementally across run/chunk boundaries.
     let value = 0, negative = false, digits = false;
     for await (const run of xml.elements(first, end, ["t", "fldChar", "fldSimple", "tab", "br", "cr", "sym", "noBreakHyphen", "softHyphen"], true)) {
       const name = await xml.name(run.name);
       if (name === "fldChar" && await fieldValue(await xml.attribute(run, "fldCharType")) === "end") break;
       if (name !== "t") return;
       for await (const bytes of read(await runText(xml, run))) for (const byte of bytes) {
-        if ((roman || decimal) && byte === 45 && !negative && !digits) { negative = true; continue; }
+        if (byte === 45 && !negative && !digits) { negative = true; continue; }
         if (byte < 48 || byte > 57) return;
         digits = true;
         value = value * 10 + (byte - 48);
@@ -495,7 +494,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
     }
     if (decimal) return negative && digits ? literal("0") : undefined;
-    if (roman && digits && (negative || value === 0)) return literal("");
+    if (digits && (negative || value === 0)) return literal("");
     if (value > 0) return literal(formatCounter(value, field.numberFormat === "I" ? "upperRoman" : field.numberFormat === "i" ? "lowerRoman" : field.numberFormat === "A" ? "upperLetter" : "lowerLetter"));
   };
   const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<Extract<import("./docx-body-fields.js").DocxDocumentField, {name: "user-defined"}> | undefined> => {

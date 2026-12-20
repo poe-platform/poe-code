@@ -144,5 +144,5 @@ for (const complex of [false, true]) it(`bounds alphabetic cache parsing without
     + field(["9007199254740992"], complex, 'AUTONUM \\* ALPHABETIC') + run("/")
     + field(["0"], complex, 'AUTONUM \\* alphabetic') + run("/")
     + field(["stale"], complex, 'AUTONUM \\* ALPHABETIC')));
-  assert.equal(pdf.getPage(0).extractText().trim(), "BKTXHSOGHKKE/bktxhsoghkke/9007199254740992/0/stale");
+  assert.equal(pdf.getPage(0).extractText().trim(), "BKTXHSOGHKKE/bktxhsoghkke/9007199254740992//stale");
 });

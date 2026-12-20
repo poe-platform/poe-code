@@ -3705,6 +3705,7 @@ async function applyVideoFilterChain(
         wSpec = parts[0]!;
         hSpec = parts[1]!;
       }
+      const inputSarWidth = diagnostics.sarWidth, inputSarHeight = diagnostics.sarHeight;
       let inputWidth = 0, inputHeight = 0, targetW = 0, targetH = 0;
       current = await mapWork(current, async (f, n) => {
         // Init expressions run on configuration; frame expressions see each input frame.
@@ -3750,6 +3751,14 @@ async function applyVideoFilterChain(
             targetH = round(targetH / divisor) * divisor;
             if (targetW <= 0 || targetH <= 0) throw new Error("scale: constrained dimensions must be positive");
           }
+          // Preserve display aspect after the final dimension rounding.
+          const numerator = inputSarWidth * iw * targetH;
+          const denominator = inputSarHeight * ih * targetW;
+          let commonFactor = numerator, rest = denominator;
+          while (rest) [commonFactor, rest] = [rest, commonFactor % rest];
+          diagnostics.sarWidth = numerator / commonFactor;
+          diagnostics.sarHeight = denominator / commonFactor;
+          diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight || 1;
         }
         budget.recordFrame(targetW, targetH);
         // Retain native samples when scaling leaves the frame dimensions unchanged.

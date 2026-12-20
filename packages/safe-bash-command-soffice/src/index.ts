@@ -3365,7 +3365,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (cellText[offset] === "\t" && paragraph.defaultTabStop !== undefined) {
               finishCellBorder();
               const measured = paragraph.tabWidth?.(offset);
-              x = tabOrigin + nextDocxTab(paragraph.tabStops ?? [], x - tabOrigin, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop);
+              // Complete the layout position so paint rounding cannot reuse the previous stop.
+              x = tabOrigin + nextDocxTab(paragraph.tabStops ?? [], Math.round((x - tabOrigin) * 20) / 20, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop);
               previousSpacing = 0; previousCharacter = ""; offset++;
               portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
               tab = cellText.indexOf("\t", offset);

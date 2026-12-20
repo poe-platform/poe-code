@@ -95,7 +95,7 @@ for (const alignment of ["right", "center", "decimal"] as const) {
         return alignment === "center" ? (glyphs[first]!.matrix[4] + end) / 2 : end;
       };
       assert.ok(Math.abs(anchor(1, 2) - origin - 72) < 0.02);
-      assert.ok(Math.abs(anchor(3) - origin - 144) < 0.02);
+      assert.ok(Math.abs(anchor(3) - origin - 144) < 0.02, `second tab anchor ${anchor(3) - origin}`);
       // Two painted glyph advances may each lose one 0.012pt PDF text unit.
       assert.ok(Math.abs(anchor(5, 6) - origin - 72) < 0.03);
       assert.equal(glyphs[4]!.matrix[4], origin);

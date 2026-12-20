@@ -74,8 +74,9 @@ for (const route of ["command", "sync"] as const) {
     const paragraphs = `<w:p>${run("EUR1")}${run("2", '<w:b/><w:sz w:val="32"/>')}${run(".3\n1234\n1")}${run(".23", "<w:i/>")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>${run("12.3")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/><w:tabs>${tab(2160, "clear")}${tab(1800)}</w:tabs></w:pPr>${run("12.3")}</w:p><w:p><w:pPr><w:tabs>${tab(1440, "clear")}</w:tabs></w:pPr>${run("12.3")}</w:p>`;
     const glyphs = await convert(document(paragraphs, styles), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "EUR12.312341.2312.312.312.3Neighbor");
+    // A formatting boundary completes its layout portion to the nearest twip.
     for (const [index, anchor] of [[5, 167.1], [12, 167.1], [17, 203.1], [21, 185.1]])
-      assert.ok(Math.abs(glyphs[index!]!.matrix[4] - anchor!) < 0.02, `anchor ${index}`);
+      assert.ok(Math.abs(glyphs[index!]!.matrix[4] - anchor!) <= 0.025 + 1e-6, `anchor ${index}: ${glyphs[index!]!.matrix[4]} vs ${anchor}`);
     const lastInteger = glyphs[10]!;
     assert.ok(Math.abs(lastInteger.matrix[4] + lastInteger.advanceWidth - 167.1) < 0.02);
     assert.equal(glyphs[23]!.matrix[4], 95.1, "clearing the sole stop restores the cell origin");

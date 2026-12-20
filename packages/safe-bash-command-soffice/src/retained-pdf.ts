@@ -1099,7 +1099,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await finishCellBorder();
                 const origin = paragraph.tabOffset ?? 0;
                 const measured = await paragraph.tabWidth?.(characterPosition);
-                runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
+                // Complete the layout position so paint rounding cannot reuse the previous stop.
+                runX = nextDocxTab(paragraph.tabStops ?? [], Math.round((origin + runX) * 20) / 20, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
                 portionWidth = portionFit = 0; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);

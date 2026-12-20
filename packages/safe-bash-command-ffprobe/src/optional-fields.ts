@@ -1,10 +1,10 @@
 export function parseOptionalFields(value: string): "auto" | "always" | "never" {
   const mode = value.toLowerCase();
   if (mode === "auto" || mode === "always" || mode === "never") return mode;
-  if (["1", "true", "yes", "on"].includes(value)) return "always";
-  if (["0", "false", "no", "off"].includes(value)) return "never";
+  if (value === "1") return "always";
+  if (value === "0") return "never";
   if (value === "-1") return "auto";
-  throw new Error(`Invalid show_optional_fields value: ${value}`);
+  throw new Error(`Expected number for show_optional_fields but found: ${value}`);
 }
 
 // Only known optional metadata receives a fallback; arbitrary selected fields

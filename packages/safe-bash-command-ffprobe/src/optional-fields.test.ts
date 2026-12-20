@@ -53,5 +53,5 @@ it("rejects invalid optional-field modes before reading input", async () => {
     stderr: { async write(chunk) { error += new TextDecoder().decode(chunk); } }
   });
   expect(result.exitCode).toBe(1);
-  expect(error).toContain("Invalid show_optional_fields value");
+  expect(error).toContain("Expected number for show_optional_fields");
 });

@@ -1,3 +1,4 @@
+import { mp4SphericalSteps } from './mp4-spherical.js';
 import { opusPacketDuration } from "./opus.js";
 import { mkvBlockAdditionSideData } from "./mkv-block-additions.js";
 import { encodeG726Track } from "./g726.js";
@@ -163,6 +164,12 @@ function parseStsdBox(payload: Uint8Array): MediaCodecDescription[] {
           else if (child.type === 'av1C') { av1C = parseAv1C(child.payload); applyCodecMetadata(state, { ...av1C, type: 'av1C' }); }
           else if (child.type === 'vpcC') { vpcC = parseVpcC(child.payload); applyCodecMetadata(state, { ...vpcC, type: 'vpcC' }); }
           else if (child.type === 'colr' || child.type === 'st3d') applyCodecMetadata(state, { type: child.type, payload: child.payload });
+          else if (child.type === 'sv3d') {
+            const steps = mp4SphericalSteps(child.payload.length);
+            let next = steps.next();
+            while (!next.done) next = steps.next(child.payload.subarray(next.value.offset, next.value.offset + next.value.length));
+            state.metadata.mp4Spherical = next.value;
+          }
           else if (child.type === 'esds') esds = parseEsds(child.payload);
           else if (child.type === 'pasp' && child.payload.length >= 8) {
             const aspect = new BinaryReader(child.payload);

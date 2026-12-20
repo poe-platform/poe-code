@@ -373,6 +373,13 @@ export interface MediaCodecDescription {
   readonly esds?: Mp4AudioSpecificConfig | undefined;
   readonly dOps?: Mp4OpusConfig | undefined;
   readonly extraData?: Uint8Array | undefined;
+  /** MP4 sv3d pose in signed 16.16 degrees and projection bounds in unsigned 0.32 units. */
+  readonly mp4Spherical?: {
+    readonly yaw: number; readonly pitch: number; readonly roll: number;
+  } & ({ readonly projection: 'cubemap'; readonly padding: number } | {
+    readonly projection: 'equirectangular';
+    readonly bounds: { readonly top: number; readonly bottom: number; readonly left: number; readonly right: number };
+  }) | undefined;
   /** MP4 st3d stereo mode: 0 mono, 1 top/bottom, 2 side-by-side. */
   readonly mp4StereoMode?: number | undefined;
   /** Matroska StereoMode layout value, retained for stream copy. */

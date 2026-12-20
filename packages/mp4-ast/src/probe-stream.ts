@@ -132,6 +132,29 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   if (track.type === "video" && desc?.mp4StereoMode !== undefined)
     sideData.push({ side_data_type: "Stereo 3D", type: ["2D", "top and bottom", "side by side"][desc.mp4StereoMode]!, inverted: 0 });
 
+  const spherical = track.type === 'video' ? desc?.mp4Spherical : undefined;
+  if (spherical) {
+    const mapping: Record<string, string | number> = { side_data_type: 'Spherical Mapping', projection: spherical.projection };
+    if (spherical.projection === 'cubemap') mapping.padding = spherical.padding;
+    else {
+      const { top, bottom, left, right } = spherical.bounds, max = 0xffffffff;
+      if (top || bottom || left || right) {
+        const width = w ?? 0, height = h ?? 0;
+        const fullWidth = Math.floor(width * max / (max - left - right));
+        const fullHeight = Math.floor(height * max / (max - top - bottom));
+        mapping.projection = 'tiled equirectangular';
+        mapping.bound_left = Math.ceil(fullWidth * left / max);
+        mapping.bound_top = Math.ceil(fullHeight * top / max);
+        mapping.bound_right = fullWidth - width - mapping.bound_left;
+        mapping.bound_bottom = fullHeight - height - mapping.bound_top;
+      }
+    }
+    mapping.yaw = Math.trunc(spherical.yaw / 65536) || 0;
+    mapping.pitch = Math.trunc(spherical.pitch / 65536) || 0;
+    mapping.roll = Math.trunc(spherical.roll / 65536) || 0;
+    sideData.push(mapping);
+  }
+
   return {
     index: idx,
     id: adts || matroska || containerFormat === "webvtt" || containerFormat === "sln" || codecName === `pcm_${containerFormat}` ? undefined : `0x${track.id.toString(16)}`,

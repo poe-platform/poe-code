@@ -1,0 +1,210 @@
+[
+  {
+    "name": "nonuniform-cube",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "cubemap",
+              "padding": 1,
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "nonuniform-tile",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "tiled equirectangular",
+              "bound_left": 0,
+              "bound_top": 0,
+              "bound_right": 10,
+              "bound_bottom": 0,
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "nonuniform-equi",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "equirectangular",
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "nonuniform-pair",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Stereo 3D",
+              "type": "side by side",
+              "inverted": 0
+            },
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "equirectangular",
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "movie-rotation-cube",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Display Matrix",
+              "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+              "rotation": 90
+            },
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "cubemap",
+              "padding": 1,
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "movie-rotation-tile",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Display Matrix",
+              "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+              "rotation": 90
+            },
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "tiled equirectangular",
+              "bound_left": 0,
+              "bound_top": 0,
+              "bound_right": 10,
+              "bound_bottom": 0,
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "movie-rotation-equi",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Display Matrix",
+              "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+              "rotation": 90
+            },
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "equirectangular",
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  },
+  {
+    "name": "movie-rotation-pair",
+    "expected": {
+      "programs": [],
+      "streams": [
+        {
+          "index": 0,
+          "side_data_list": [
+            {
+              "side_data_type": "Display Matrix",
+              "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+              "rotation": 90
+            },
+            {
+              "side_data_type": "Stereo 3D",
+              "type": "side by side",
+              "inverted": 0
+            },
+            {
+              "side_data_type": "Spherical Mapping",
+              "projection": "equirectangular",
+              "yaw": 30,
+              "pitch": -15,
+              "roll": 5
+            }
+          ]
+        }
+      ],
+      "stream_groups": []
+    }
+  }
+]

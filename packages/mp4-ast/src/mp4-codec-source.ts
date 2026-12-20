@@ -1,3 +1,4 @@
+import { mp4SphericalSteps } from './mp4-spherical.js';
 import { BinaryReader } from './binary.js';
 import { parseAv1C, parseHvcC, parseVpcC, parseDOps } from './codecs.js';
 import { probeEsdsSource } from './esds-source.js';
@@ -45,6 +46,20 @@ export async function* scanMp4CodecDescriptions(source: MediaProbeSource, range:
           else if (child.type === 'vpcC') applyCodecMetadata(state, { ...parseVpcC(await prefix(12)), type: 'vpcC' });
           else if (child.type === 'st3d') applyCodecMetadata(state, { type: 'st3d', payload: await prefix(5) });
           else if (child.type === 'colr') applyCodecMetadata(state, { type: 'colr', payload: await prefix(11) });
+          else if (child.type === 'sv3d') {
+            const steps = mp4SphericalSteps(child.payloadSize);
+            try {
+              // A suspended header reader and the next read coexist (24 + 12 bytes).
+              options.budget?.allocateMemory(36);
+              let next = steps.next();
+              while (!next.done) {
+                options.budget?.checkCpu();
+                const { offset, length } = next.value;
+                next = steps.next(await read(child.payloadOffset + offset, length));
+              }
+              state.metadata.mp4Spherical = next.value;
+            } finally { options.budget?.releaseMemory(36); }
+          }
           else if (child.type === 'pasp' && child.payloadSize >= 8) {
             const aspect = new BinaryReader(await prefix(8)); applyCodecMetadata(state, { type: 'pasp', sarWidth: aspect.readU32BE(), sarHeight: aspect.readU32BE() });
           }

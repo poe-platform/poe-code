@@ -2620,10 +2620,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && !paintedStyle.revision && !active?.revision
                 && (paintedStyle.horizontalScale ?? 100) === 100
                 && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
-              // Effective posture changes complete a layout portion; equivalent
-              // declarations keep using the current portion's glyph advances.
+              // Effective weight or posture changes complete a layout portion;
+              // equivalent declarations keep the current portion's glyph advances.
               const odtPortionBoundary = paintedStyle && (paintedStyle.color !== active?.color
-                || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary);
+                || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary);
               const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
                 && !odtPortionBoundary;
               // Round the completed layout width, including automatic scripts whose

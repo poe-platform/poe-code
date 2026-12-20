@@ -183,8 +183,9 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       if (position) {
         // Literal-space tokens are significant; Writer imports only the first two.
         const parts = position.split(" ", 2);
+        // Writer stops at the first %, including before referenced tabs/newlines.
         let offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
-          : parts[0]?.endsWith("%") && !parts[0].startsWith("+") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
+          : parts[0]?.includes("%") && !parts[0].startsWith("+") ? Number(parts[0].slice(0, parts[0].indexOf("%"))) : parts[0] === "0" ? 0 : NaN;
         // Writer imports integer percentages, rounding ties away from zero.
         offset = Math.sign(offset) * Math.round(Math.abs(offset));
         const scale = parts[1] === "" ? 0 : parts[1]?.endsWith("%") && !parts[1].startsWith("+") ? Math.round(Number(parts[1].slice(0, -1))) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;

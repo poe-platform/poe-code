@@ -82,8 +82,10 @@ A provider may define an optional `spawn(context, options)` conversation functio
 
 ### Isolated checkout dependencies
 
-- For stress audits and Git worktrees, use `npm run install:isolated -- --ignore-scripts` (omit `--ignore-scripts` when lifecycle hooks are required). This detaches a root `node_modules` symlink before running `npm ci`, leaving the shared target and checkout artifacts intact.
-- Never run `npm install` or `npm ci` through a `node_modules` symlink to another checkout. Install dependencies independently in each checkout. npm lifecycle hooks run too late to prevent workspace link mutations.
+- For full-workspace stress audits and Git worktrees, use `npm run install:isolated -- --ignore-scripts` (omit `--ignore-scripts` when lifecycle hooks are required). This detaches a root `node_modules` symlink before running `npm ci`, leaving the shared target and checkout artifacts intact.
+- For isolated package checks, read the owning workflow's installation steps first. In the disposable checkout, follow `prepare package → workflow-selected installer → shared-runtime normalization → focused checks`. For packages using [.github/workflows/package-github.yml](.github/workflows/package-github.yml), run `node scripts/isolated-package.mjs prepare <package>` and follow that workflow's applicable installation and runtime-normalization steps. The full-workspace `install:isolated` route does not replace these steps.
+- Soffice's workflow uses `bun install --ignore-scripts --backend=copyfile`, followed by its `normalizeSharedRuntimes` step. Use that route from the start: npm can spin at full CPU repeatedly replacing the same SafeFS dependency. Changing npm versions, deleting the lockfile, or changing overrides did not resolve the observed loop.
+- Never run an installer through a `node_modules` symlink to another checkout. Detach the symlink without removing its target and install dependencies independently in each checkout. npm lifecycle hooks run too late to prevent workspace link mutations.
 
 ### Manual pre-push checks
 

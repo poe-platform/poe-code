@@ -153,6 +153,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       let first = 0;
       while (target[first] === "/") first++;
       const rawTarget = target.slice(first);
+      if (outputFormat === "doc" && attribute("TargetMode") === "External" && attribute("Type")?.endsWith("/image"))
+        throw new Error("DOC export requires embedded inline PNG pictures");
       relTargets.set(id, rawTarget.startsWith("../") ? rawTarget.slice(3) : rawTarget.startsWith("word/") ? rawTarget : `word/${rawTarget}`);
       if (pdf && attribute("Type")?.endsWith("/theme")) {
         if (attribute("TargetMode") === "External" || fontTheme) throw new Error("Unsupported DOCX run font theme relationship");
@@ -1016,6 +1018,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;
           const blip = [...pptxElements(run, "blip")][0];
           const id = blip && attribute(blip, "embed");
+          if (outputFormat === "doc") {
+            if (!id || [...pptxElements(run, "inline")].length !== 1 || [...pptxElements(run, "anchor")].length)
+              throw new Error("DOC export requires embedded inline PNG pictures");
+            const transforms = [...pptxElements(run, "xfrm")];
+            if (transforms.length > 1 || transforms.some(transform => docxImageRotation(attribute(transform, "rot")) ||
+              docxImageFlip(attribute(transform, "flipH")) || docxImageFlip(attribute(transform, "flipV"))) ||
+              [...pptxElements(run, "srcRect"), ...pptxElements(run, "fillRect")].some(rectangle =>
+                docxImageCropEdges(["l", "t", "r", "b"].map(name => attribute(rectangle, name))).some(edge => edge !== 0)) ||
+              [...pptxElements(run, "tile")].length)
+              throw new Error("DOC export does not support transformed pictures");
+          }
           if (!id) continue;
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
           if (!imageBytes) throw new Error("Missing referenced DOCX image");
@@ -1053,7 +1066,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           }
           const properties = [...pptxElements(run, "docPr")][0];
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
-          if (inline && mixedPictures && !rotation && !flipHorizontal && !flipVertical) {
+          if (outputFormat === "doc" || inline && mixedPictures && !rotation && !flipHorizontal && !flipVertical) {
             styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily, characterSpacing,
               image: {bytes: imageBytes, width, height, margins: imageMargins, crop}});
             text += "\ufffc";

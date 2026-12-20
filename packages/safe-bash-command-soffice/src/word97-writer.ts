@@ -1,6 +1,7 @@
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
+import {word97Picture} from "./word97-picture.js";
 
 /** MS-DOC Word97: Unicode body, one CLX piece, scoped paragraph and character formatting. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, height = 792, pageWidthTwips = 12240): Uint8Array {
@@ -25,9 +26,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const bottomTwips = bottomMargin === undefined ? undefined : Math.round(bottomMargin * 20);
   if (bottomTwips !== undefined && (!Number.isSafeInteger(bottomTwips) || bottomTwips < 0 || bottomTwips > 0x7fff))
     throw new Error("DOC bottom page margin exceeds the Word97 signed 16-bit twip range");
-  const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
-  const start = 2048, end = start + text.length * 2;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number}[] = [];
+  let text = "", pictureSize = 0;
+  const pictures: Uint8Array[] = [];
+  const start = 2048;
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
   for (const block of blocks) {
@@ -40,6 +42,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (source[i] === "\r" && source[i + 1] === "\n") continue;
       while (styles[styleIndex] && styles[styleIndex]!.end <= i) styleIndex++;
       const style = styles[styleIndex];
+      let picture: number | undefined;
+      if (i < source.length && style?.start === i && style.image) {
+        if (style.end !== i + 1 || source[i] !== "\ufffc") throw new Error("Invalid Word97 inline picture run");
+        const bytes = word97Picture(style.image, pictures.length + 1, defaultSsconvertLimits.outputBytes - pictureSize, signal);
+        picture = pictureSize; pictureSize += bytes.length; pictures.push(bytes);
+      }
+      text += i === source.length ? "\r" : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i];
       const bold = i < source.length && style !== undefined && style.start <= i && style.bold;
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
@@ -52,11 +61,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       fonts.set(name, font);
       position += 2;
       const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font) previous.end = position;
-      else runs.push({end: position, bold, italic, underline, strike, color, size, font});
+      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === picture) previous.end = position;
+      else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture});
     }
   }
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0});
+  if (!text) text = "\r";
+  const end = start + text.length * 2;
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
   // forward. Share only properties used on that page, including arbitrary RGB.
   const pages: {bytes: Uint8Array; end: number}[] = [];
@@ -90,6 +101,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (run.font) {
         // sprmCRgFtc0 / sprmCRgFtc2 select ASCII and high ANSI SttbfFfn entries.
         property.push(0x4f, 0x4a, run.font & 255, run.font >>> 8, 0x51, 0x4a, run.font & 255, run.font >>> 8);
+      }
+      if (run.picture !== undefined) {
+        property.push(0x55, 0x08, 1); // sprmCFSpec.
+        property.push(0x03, 0x6a, run.picture & 255, run.picture >>> 8 & 255, run.picture >>> 16 & 255, run.picture >>> 24); // sprmCPicLocation, Data offset.
       }
       property[0] = property.length - 1;
       const key = property.join(","), existing = property.length === 1 ? 0 : properties.get(key);
@@ -235,7 +250,14 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (fontTable.length) pair(15, fontTable);
   // DOPBASE with ordinary facing-independent page settings.
   pair(31, new Uint8Array(84));
-  return writeCfb(new Map([["WordDocument", word], ["1Table", table.subarray(0, offset)]]), {
+  const streams = new Map([["WordDocument", word], ["1Table", table.subarray(0, offset)]]);
+  if (pictureSize) {
+    const data = new Uint8Array(pictureSize);
+    let at = 0;
+    for (const picture of pictures) {signal.throwIfAborted(); data.set(picture, at); at += picture.length;}
+    streams.set("Data", data);
+  }
+  return writeCfb(streams, {
     signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {}
   });
 }

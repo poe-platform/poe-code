@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxRunFont} from "./docx-run-font.js";
-import reference from "./fixtures/docx-liberation-serif/wasm-metrics.json" with {type: "json"};
+import reference from "./fixtures/docx-liberation-fonts/wasm-metrics.json" with {type: "json"};
 
 const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
 const styles = ["regular", "bold", "italic", "bolditalic"] as const;
@@ -34,14 +34,14 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
 // Hash every outline segment relative to its glyph origin at 0.00001pt precision;
 // this checks the embedded shapes independently of font/subset names.
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const family of route === "command" || route === "sync" ? ["Liberation Serif", "Times New Roman", "Liberation Mono", "Courier New"] : ["Liberation Serif"])
+for (const family of route === "command" || route === "sync" ? ["Liberation Serif", "Times New Roman", "Liberation Sans", "Arial", "Liberation Mono", "Courier New"] : ["Liberation Serif", "Liberation Sans"])
 for (const style of styles) test(`${family} ${style} matches WASM glyphs and geometry (${route})`, async () => {
   const pdf = await convert(document(family, style), route);
   assert.equal(pdf.pageCount, 1);
   const text = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text))).join("\n");
   assert.equal(text.trim(), "HiMm0123");
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  const expected = reference[`${family === "Liberation Mono" || family === "Courier New" ? "mono" : "serif"}-${style}`];
+  const expected = reference[`${family === "Liberation Mono" || family === "Courier New" ? "mono" : family === "Liberation Sans" || family === "Arial" ? "sans" : "serif"}-${style}`];
   assert.equal(glyphs.length, expected.length);
   for (const [index, glyph] of glyphs.entries()) {
     const sample = expected[index]!;
@@ -57,10 +57,11 @@ for (const style of styles) test(`${family} ${style} matches WASM glyphs and geo
   }
 });
 
-for (const route of ["command", "sync"] as const) test(`Liberation Serif preserves colored, resized multiline styles (${route})`, async () => {
+for (const [family, alias] of [["Liberation Serif", "Times New Roman"], ["Liberation Sans", "Arial"]] as const)
+for (const route of ["command", "sync"] as const) test(`${family} preserves colored, resized multiline styles (${route})`, async () => {
   for (const style of styles) {
-    const actual = await convert(document("Liberation Serif", style, 18, "CC0000", 2), route);
-    const control = await convert(document("Times New Roman", style, 18, "CC0000", 2), route);
+    const actual = await convert(document(family, style, 18, "CC0000", 2), route);
+    const control = await convert(document(alias, style, 18, "CC0000", 2), route);
     const glyphs = actual.getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs, control.getPage(0).evaluateDisplayList().glyphs);
     assert.equal(glyphs.length, 16);
@@ -72,9 +73,10 @@ for (const route of ["command", "sync"] as const) test(`Liberation Serif preserv
   }
 });
 
-for (const failure of ["output limit", "cancel publication"] as const) test(`Liberation Serif output stays atomic on ${failure}`, async () => {
-  const input = document("Liberation Serif", "bolditalic"), fs = createMemoryFuseFileSystem(), previous = new TextEncoder().encode("previous PDF");
-  const controller = new AbortController(), cancelled = new Error("cancel serif publication"), scratch = new Set<unknown>();
+for (const family of ["Liberation Serif", "Liberation Sans"])
+for (const failure of ["output limit", "cancel publication"] as const) test(`${family} output stays atomic on ${failure}`, async () => {
+  const input = document(family, "bolditalic"), fs = createMemoryFuseFileSystem(), previous = new TextEncoder().encode("previous PDF");
+  const controller = new AbortController(), cancelled = new Error("cancel font publication"), scratch = new Set<unknown>();
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
     const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);
@@ -94,7 +96,9 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`Lib
   } finally {await fs.destroy();}
 });
 
-test("Liberation Serif aliases preserve intentional Base14 selectors", () => {
+test("Liberation aliases preserve intentional Base14 selectors", () => {
   assert.equal(docxRunFont(" LIBERATION SERIF ", "Times New Roman"), "Times New Roman");
+  assert.equal(docxRunFont(" LIBERATION SANS ", "Arial"), "Arial");
+  assert.equal(docxRunFont("Helvetica", "Helvetica"), "Helvetica");
   assert.equal(docxRunFont("Times", "Times-Roman"), "Times-Roman");
 });

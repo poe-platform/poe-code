@@ -78,5 +78,45 @@
     {"text": "1", "x": 144.10000000000002, "y": 700, "size": 24, "outline": "04665042ac59dde15b93727845415fbc0818ac1d79f963345373cea7833642bd"},
     {"text": "2", "x": 158.50000000000003, "y": 700, "size": 24, "outline": "7d12de76d9a86195fd1e7a17c901a3d4d91f7e8afc408ea86ab5d431d2728a15"},
     {"text": "3", "x": 172.90000000000003, "y": 700, "size": 24, "outline": "e763a7df07b4deca8f2a17b7227f613096d338d1b8be48c0d3cfa5813c5ea37a"}
+  ],
+  "sans-regular": [
+    {"text": "H", "x": 72.1, "y": 697.45, "size": 24, "outline": "cd109ef906169212e0966526cfd6162eb91c3f21e1197183097a32b764b90a73"},
+    {"text": "i", "x": 89.428, "y": 697.45, "size": 24, "outline": "6e7c5c127872faed3b8a89dd716d9b4f539b58510350e4d0df68226018cb69c9"},
+    {"text": "M", "x": 94.756, "y": 697.45, "size": 24, "outline": "f8b992c322ac5d7dd2b588d3ba4c06d1ac4e4cc0318518e55a66d59da86879e0"},
+    {"text": "m", "x": 114.748, "y": 697.45, "size": 24, "outline": "0daef7a193efb0d4a5739ed761c926530b08ab2943d6acc950456b02f0e71813"},
+    {"text": "0", "x": 134.74, "y": 697.45, "size": 24, "outline": "7b73873dc5faf6fdf23077a9bd33edacc7ccd8f9c07cd3617811f9dca13c9ac6"},
+    {"text": "1", "x": 148.084, "y": 697.45, "size": 24, "outline": "eeb0d57ff1e47b29313b42a0e435922474126fd100139735e429ca8c26621122"},
+    {"text": "2", "x": 161.428, "y": 697.45, "size": 24, "outline": "d41b00873f2fa02cd8a7266dfceb46c71457ea1eb7d0078e99e82125156853aa"},
+    {"text": "3", "x": 174.772, "y": 697.45, "size": 24, "outline": "c054c7f0ec31f999c970375209d4689102a8c8fbdc7d2354cd679e7d3f877973"}
+  ],
+  "sans-bold": [
+    {"text": "H", "x": 72.1, "y": 697.45, "size": 24, "outline": "0c76e42e26604b60891aac8d1b0d3fc67f05c009dcd1d86eb606221987979551"},
+    {"text": "i", "x": 89.428, "y": 697.45, "size": 24, "outline": "daa22d870b3d2debc3d63440cdda7838d906daf85b30896d8ebb331083bfe1b3"},
+    {"text": "M", "x": 96.076, "y": 697.45, "size": 24, "outline": "84e3191fc78bb2ab36ee8dc02de84f634fa0488d089696ed625102aefab2ec68"},
+    {"text": "m", "x": 116.068, "y": 697.45, "size": 24, "outline": "a31d1a6570678ecdff1280cd57b70e0acac7dc8d2d0a7184c520b535f19db3a8"},
+    {"text": "0", "x": 137.404, "y": 697.45, "size": 24, "outline": "0dd2b0ffdf58e020bf5bce0c1c27f7be411468bcda5ee182066a41bf20cf1d26"},
+    {"text": "1", "x": 150.748, "y": 697.45, "size": 24, "outline": "e27ebc72e050be9990a5fa29595ecce1a547785dc50e09b23f5886d31514e9a6"},
+    {"text": "2", "x": 164.09199999999998, "y": 697.45, "size": 24, "outline": "4934d04173843ccf8120ef16b6c96791a50992c2f516b800ed2169d2f22ccfe3"},
+    {"text": "3", "x": 177.43599999999998, "y": 697.45, "size": 24, "outline": "0a1bb0b93df7ce849eed2aa14babc276ef64dae1346f6f50daf99f7fe2eaa004"}
+  ],
+  "sans-italic": [
+    {"text": "H", "x": 72.1, "y": 697.45, "size": 24, "outline": "b677365b2f0ab71f68f4d1743890d95edfaee08f53c9b37140aac1829ba74e6c"},
+    {"text": "i", "x": 89.428, "y": 697.45, "size": 24, "outline": "688ab3a52959bf2b760a89389ae4fbbd4331ef95f0271c559cca1c8bdab6b041"},
+    {"text": "M", "x": 94.756, "y": 697.45, "size": 24, "outline": "ef625a1099f74e61e782797297a233c3e24ad3f7abc7c827ef43c308018dd387"},
+    {"text": "m", "x": 114.748, "y": 697.45, "size": 24, "outline": "4cd3a48acb53c5139daf1f66a3f94869180d4d7b3df790b05d3042e9b457584c"},
+    {"text": "0", "x": 134.74, "y": 697.45, "size": 24, "outline": "949763aca681f4a5ae7c4e4329bca2e66ce6323c0cf8c3dfa8e2ea544a72ce44"},
+    {"text": "1", "x": 148.084, "y": 697.45, "size": 24, "outline": "b2dcfe805f12e18a71fccf2f16b96efcfb677ffae69b12697de2592a91134ae3"},
+    {"text": "2", "x": 161.428, "y": 697.45, "size": 24, "outline": "ecfbe14056033ac75523ba6dd8f1c0d000f829271a09fc7a8c44f2687712b64c"},
+    {"text": "3", "x": 174.772, "y": 697.45, "size": 24, "outline": "9445c4f3e14305522be9f5acbe510b4f63af4fda5ef83d70d3adf523b12d06bc"}
+  ],
+  "sans-bolditalic": [
+    {"text": "H", "x": 72.1, "y": 697.45, "size": 24, "outline": "bd5043335335706f8d854eebc64305daa4bd9c13990f1f2222f32e3f021c1b8a"},
+    {"text": "i", "x": 89.428, "y": 697.45, "size": 24, "outline": "f5188670d84b997aa0283bb1ad3439b5e152b980c12b27c3a45703a92456c238"},
+    {"text": "M", "x": 96.076, "y": 697.45, "size": 24, "outline": "7b6e5ae38834d75d394c5fbd51501bf5c42c4de47f7678c501d3e8524def8e6b"},
+    {"text": "m", "x": 116.068, "y": 697.45, "size": 24, "outline": "c2440ed75c8f89a9039cde95b0c0cba6d05118796dc788b12170bf6477cb048a"},
+    {"text": "0", "x": 137.404, "y": 697.45, "size": 24, "outline": "d17fff74d74bd619e52e50a8e2e93ec61b38be34ae4caf6a823b7f2dc1c3c290"},
+    {"text": "1", "x": 150.748, "y": 697.45, "size": 24, "outline": "438a6406778233ef965de75a30b525a449a4ad8063bbd480d0a7fdbdc069bfad"},
+    {"text": "2", "x": 164.09199999999998, "y": 697.45, "size": 24, "outline": "401c0c6c54e5892c92172ab75a1937dcf47472bf04dcc54aa26e330dcb79cfc8"},
+    {"text": "3", "x": 177.43599999999998, "y": 697.45, "size": 24, "outline": "306d0d00d3dc4a976589a4720e2e39c23d88a6ae0b72e2744a89732b512af6e2"}
   ]
 }

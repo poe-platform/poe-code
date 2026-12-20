@@ -20,9 +20,9 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
       case "symbol": return "Symbol";
       case "wingdings": return "Wingdings";
       case "noto sans": return "Noto Sans";
-      case "arial": return "Arial";
+      case "arial": case "liberation sans": return "Arial";
       case "dejavu sans": return "DejaVu Sans";
-      case "helvetica": case "liberation sans": return "Helvetica";
+      case "helvetica": return "Helvetica";
       case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";

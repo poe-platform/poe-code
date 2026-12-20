@@ -762,7 +762,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "paragraph") : undefined;
       const spaceBefore = docxParagraphSpacing(outputFormat === "doc" ? properties?.spacing[0] : spacing?.[0]);
-      const spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? (pdf && kind === "paragraph" ? 0 : undefined);
+      const spaceAfter = docxParagraphSpacing(outputFormat === "doc" ? properties?.spacing[1] : spacing?.[1]) ?? (pdf && kind === "paragraph" ? 0 : undefined);
       const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
       const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
       const indentation = properties?.indent;
@@ -847,10 +847,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
       let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       const flush = (empty = false) => {
-        const value = text.split("\n").map(line => line.trim()).join("\n");
+        const value = outputFormat === "doc" ? text : text.split("\n").map(line => line.trim()).join("\n");
         if (empty || value || pdf && text === " ") {
           const trimmedStyles: NonNullable<DocBlock["styles"]> = [];
-          if (!pdf && styles.length) {
+          if (!pdf && outputFormat !== "doc" && styles.length) {
             let sourceOffset = 0, outputOffset = 0;
             for (const line of text.split("\n")) {
               const trimmed = line.trim(), start = sourceOffset + line.indexOf(trimmed);
@@ -861,7 +861,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = []; fixedStyle = undefined;

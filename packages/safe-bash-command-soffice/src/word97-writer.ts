@@ -19,6 +19,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (!Number.isSafeInteger(before) || before < 0 || before > 0xffff)
         throw new Error("DOC paragraph before-spacing exceeds the Word97 unsigned 16-bit twip range");
       if (before) properties.push(0x13, 0xa4, before & 255, before >>> 8); // sprmPDyaBefore.
+    const after = Math.round((block.spaceAfter ?? 0) * 20);
+    if (!Number.isSafeInteger(after) || after < 0 || after > 0xffff)
+      throw new Error("DOC paragraph after-spacing exceeds the Word97 unsigned 16-bit twip range");
+    if (after) properties.push(0x14, 0xa4, after & 255, after >>> 8); // sprmPDyaAfter.
       paragraphs.push({block, ending: "\r", properties});
       continue;
     }
@@ -193,7 +197,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       // PAPX stores Normal istd and grpprl. A leading zero selects the
       // even-byte length form; the one-byte form counts its own size byte.
       const property = [0, 0, ...run.properties];
-      if (!run.properties.length) property.unshift(1); // Preserve the default-only record.
+      if (paragraphRuns.length === 1 && !run.properties.length) property.unshift(1); // Keep existing plain DOC bytes.
       else if (property.length % 2) property.unshift((property.length + 1) / 2);
       else property.unshift(0, property.length / 2);
       const key = property.join(","), existing = properties.get(key);

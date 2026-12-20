@@ -66,8 +66,8 @@ export async function probeImageSequence(
     const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
     if (count === 0) startPts = pts;
     const time = (tsFromFile ? Number(pts) / ticksPerSecond : count / fps).toFixed(6);
-    const durationTicks = tsFromFile === 2 ? undefined : 1;
-    const duration = tsFromFile === 2 ? undefined : (tsFromFile === 1 ? 1 : 1 / fps).toFixed(6);
+    const durationTicks = tsFromFile === 2 ? Math.round(ticksPerSecond / fps) : 1;
+    const duration = (tsFromFile ? durationTicks / ticksPerSecond : 1 / fps).toFixed(6);
     for (const packet of probe.packets ?? []) packets.push({ ...packet, ...(exportPathMetadata ? imagePathMetadata(filename) : {}), pts, pts_time: time, dts: pts, dts_time: time, duration: durationTicks, duration_time: duration });
     for (const frame of probe.frames ?? []) frames.push({ ...frame, pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
       best_effort_timestamp: pts, best_effort_timestamp_time: time, duration: durationTicks, duration_time: duration });

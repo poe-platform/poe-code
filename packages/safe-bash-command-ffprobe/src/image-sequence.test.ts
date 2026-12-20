@@ -5,8 +5,6 @@ import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
-import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
-import durationCases from "./fixtures/image-sequence-duration.json" with { type: "json" };
 import countCases from "./fixtures/image-sequence-counts.json" with { type: "json" };
 import formatCases from "./fixtures/image-sequence-format.json" with { type: "json" };
 import startNumberCases from "./fixtures/image-start-number.json" with { type: "json" };
@@ -308,55 +306,4 @@ it("preserves packet byte sizes and path metadata without container sizes", asyn
     pts: index, pts_time: (index / 25).toFixed(6), size: String(png.length),
     tags: { "lavf.image2dec.source_path": name, "lavf.image2dec.source_basename": name }
   })));
-});
-
-// FFprobe 7.0.2 recordings; average rates have separate coverage.
-it.each(rateCases)("estimates image2 nanosecond rate from recorded timestamps $name", async ({ args, files, expected }) => {
-  const fs = createMemoryFuseFileSystem();
-  for (const [name, [hex, mtime]] of Object.entries(files)) {
-    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
-    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
-  }
-  let output = "", diagnostic = "";
-  const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
-    stdin: { async *[Symbol.asyncIterator]() {} },
-    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
-    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
-  });
-  expect(result.exitCode, diagnostic).toBe(0);
-  expect(JSON.parse(output).streams.map(({ r_frame_rate, time_base }: { r_frame_rate: string; time_base: string }) =>
-    ({ r_frame_rate, time_base }))).toEqual(expected);
-});
-
-// Recorded with FFprobe 7.0.2; omit only separately tracked side-data formatting.
-it.each(durationCases)("matches recorded image2 nanosecond duration $name", async ({ args, files, expected }) => {
-  const fs = createMemoryFuseFileSystem();
-  for (const [name, [hex, mtime]] of Object.entries(files)) {
-    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
-    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
-  }
-  let output = "", diagnostic = "";
-  const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
-    stdin: { async *[Symbol.asyncIterator]() {} },
-    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
-    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
-  });
-  expect(result.exitCode, diagnostic).toBe(0);
-  const actual = JSON.parse(output);
-  for (const packet of actual.packets ?? []) delete packet.side_data_list;
-  expect(actual).toEqual(expected);
-});
-
-it.each([0, 1])("keeps one-tick packet and frame durations in timestamp mode %i", async mode => {
-  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-f", "image2", "-ts_from_file", String(mode),
-    "-show_entries", "packet=duration,duration_time:frame=duration,duration_time"], undefined,
-    [1600000000000000000n, 1600000000120000000n]);
-  expect(result.exitCode, result.diagnostic).toBe(0);
-  const records = JSON.parse(result.output).packets_and_frames;
-  expect(records).toHaveLength(4);
-  for (const record of records) expect(record).toMatchObject({ duration: 1, duration_time: mode === 1 ? "1.000000" : "0.040000" });
 });

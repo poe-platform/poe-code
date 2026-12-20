@@ -1,0 +1,62 @@
+[
+  {
+    "name": "prompt-body-simple",
+    "inputSHA256": "a7eea2ae326b831eaa643268017ed829beda0bbe7203afca93619813d2f6d2e9",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "pages": [
+      "Answer: Grace Hopper End.",
+      "Body page two."
+    ],
+    "txt": "﻿Answer: Grace Hopper End.\nBody page two.\n",
+    "pdfFieldOrigin": 136.8,
+    "pdfFollowingOrigin": 212.15
+  },
+  {
+    "name": "prompt-body-complex",
+    "inputSHA256": "aca80b64d5f401c6d736150871170be46fc20518b79335b906ce3830e74ebbf5",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "pages": [
+      "Answer: Grace Hopper End.",
+      "Body page two."
+    ],
+    "txt": "﻿Answer: Grace Hopper End.\nBody page two.\n",
+    "pdfFieldOrigin": 136.8,
+    "pdfFollowingOrigin": 212.15
+  },
+  {
+    "name": "default-body-simple",
+    "inputSHA256": "1ac0e544efec7462aa21704eac57658a22402687fa5d4441ceca6bc0f6ef225b",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "pages": [
+      "Answer: Grace Hopper End.",
+      "Body page two."
+    ],
+    "txt": "﻿Answer: Grace Hopper End.\nBody page two.\n",
+    "pdfFieldOrigin": 136.8,
+    "pdfFollowingOrigin": 212.15
+  },
+  {
+    "name": "default-body-complex",
+    "inputSHA256": "c47f7a864cef53f27adcd425ccbb60f21ce41c8040f82b234b43330d8402a10e",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "pages": [
+      "Answer: Grace Hopper End.",
+      "Body page two."
+    ],
+    "txt": "﻿Answer: Grace Hopper End.\nBody page two.\n",
+    "pdfFieldOrigin": 136.8,
+    "pdfFollowingOrigin": 212.15
+  }
+]

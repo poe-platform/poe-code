@@ -10,6 +10,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "variable-set"; variable: string; value: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
+  {name: "text-input"; description: string} |
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
@@ -216,6 +217,18 @@ export function docxMergefieldInstruction(instruction: string): string | undefin
   return column;
 }
 
+/** Writer uses the first quoted FILLIN prompt; switches do not replace its current answer. */
+export function docxFillinInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256) return;
+  const source = instruction.trim();
+  if (source.slice(0, 6).toUpperCase() !== "FILLIN" || !source[6] || source[6]!.trim()) return;
+  const prompt = source.slice(6).trimStart();
+  if (!prompt.startsWith('"')) return;
+  const end = prompt.indexOf('"', 1);
+  if (end < 0) return;
+  return prompt.slice(1, end);
+}
+
 /** Custom-property lookup is case-sensitive and precedes built-in aliases. */
 export function docxPropertyInstruction(instruction: string): string | undefined {
   if (instruction.length > 256) return;
@@ -238,9 +251,10 @@ export function docxPropertyInstruction(instruction: string): string | undefined
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "SEQ" | "MERGEFIELD" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
   if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
+  if (docxFillinInstruction(instruction) !== undefined) return "FILLIN";
   if (docxConditionalInstruction(instruction)) return "IF";
   if (docxSequenceInstruction(instruction)) return "SEQ";
   const words = docxFieldWords(instruction);
@@ -305,6 +319,7 @@ export class DocxBodyFields {
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
       const field = docxBodyField(this.instruction);
+      if (field === "FILLIN") { this.document = {name: "text-input", id: this.id, fixed: false, description: docxFillinInstruction(this.instruction)!}; return false; }
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
       if (field === "SEQ") { this.document = {name: "sequence", id: this.id, fixed: false, sequence: docxSequenceInstruction(this.instruction)!}; return false; }
       if (field === "IF") { this.document = {name: "conditional-text", id: this.id, fixed: false, conditional: docxConditionalInstruction(this.instruction)!}; return false; }

@@ -4,9 +4,11 @@ import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-story-formula/wasm.json" with {type: "json"};
+import pdfReference from "./fixtures/docx-story-formula/wasm-pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -28,19 +30,23 @@ function inspect(output: Uint8Array, kind: string) {
 // Actual ODT-to-DOCX rereads restore rereadInstruction in the same story.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl::handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
-// No live oracle or arithmetic evaluation runs in these tests.
-for (const reference of references) it(`retains arithmetic story identity and cache: ${reference.name}`, async () => {
+// SwTextFormatter::NewFieldPortion and SwFieldPortion::Format retain natural field
+// boundaries. PDF geometry below comes from the four actual WASM PDFs,
+// not flattened literal-text controls. No live oracle or evaluation runs here.
+for (const reference of references) it(`retains arithmetic story identity, cache and PDF field layout: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-formula/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/source.docx", input);
     let diagnostic = "";
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "odt", "--outdir", "/output", "/source.docx"]),
-      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
-      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
-    assert.equal(result.exitCode, 0, diagnostic);
+    for (const format of ["odt", "pdf"]) {
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(["--headless", "--convert-to", format, "--outdir", "/output", "/source.docx"]),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+        stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+      assert.equal(result.exitCode, 0, diagnostic);
+    }
     assert.equal(diagnostic, "");
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     const {nodes, story, fields, content} = inspect(await readFuseFile(fs, "/output/source.odt"), reference.story);
@@ -63,6 +69,27 @@ for (const reference of references) it(`retains arithmetic story identity and ca
     const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
     assert.equal(txt.exitCode, 0, txt.stderr);
     assert.equal(decode(files.get("/source.txt")), reference.txt);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/source.pdf"));
+    assert.equal(pdf.pageCount, pdfReference.body.length);
+    for (const [index, body] of pdfReference.body.entries()) {
+      const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
+      assert.equal(page.width, pdfReference.width); assert.equal(page.height, pdfReference.height);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), pdfReference.story.text + body.text);
+      const expected = [
+        ...pdfReference.story.x.map(x => ({x, font: pdfReference.story.font, size: pdfReference.story.size,
+          baselineY: reference.story === "header" ? pdfReference.story.baselineY.header : pdfReference.story.baselineY.footer})),
+        ...body.x.map(x => ({x, font: body.font, size: body.size, baselineY: body.baselineY}))
+      ];
+      assert.equal(glyphs.length, expected.length);
+      for (const [at, glyph] of glyphs.entries()) {
+        const recorded = expected[at]!;
+        assert.equal(glyph.fontName.split("+").at(-1), recorded.font);
+        assert.equal(glyph.fontSize, recorded.size);
+        assert.ok(Math.abs(glyph.baselineY - recorded.baselineY) < 0.0001, `page ${index + 1}, glyph ${at}: baseline`);
+        assert.ok(Math.abs(glyph.matrix[4] - recorded.x) < 0.0001,
+          `page ${index + 1}, glyph ${at}: x ${glyph.matrix[4]} vs WASM ${recorded.x}`);
+      }
+    }
   } finally {await fs.destroy();}
 });
 
@@ -114,20 +141,21 @@ for (const complex of [false, true]) it(`preserves empty and whitespace-sensitiv
   }
 });
 
+for (const format of ["odt", "pdf"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps arithmetic story export atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps arithmetic story export atomic and releases scratch storage (${format}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
   const {readFuseDirectory} = await import("@poe-code/safe-fs/core");
   const {runSofficeFileCli} = await import("./index.js");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = source(true);
-  const saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const saved = encode("previous output"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("<text:table-formula")) {
+    if (decode(bytes).includes(format === "odt" ? "<text:table-formula" : '"formula":" (2 + 3) * 4"')) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -141,8 +169,8 @@ it(`keeps arithmetic story export atomic and releases scratch storage (${mode})`
   };
   try {
     await writeFuseFile(backing, "/source.docx", input);
-    await writeFuseFile(backing, "/source.odt", saved);
-    const pending = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem: fs, signal: controller.signal,
+    await writeFuseFile(backing, `/source.${format}`, saved);
+    const pending = runSofficeFileCli(["--convert-to", format, "/source.docx"], {filesystem: fs, signal: controller.signal,
       ...(mode === "output limit" ? {limits: {maxOutputBytes: 100}} : {}),
       stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
     if (mode === "storage failure") {
@@ -151,9 +179,9 @@ it(`keeps arithmetic story export atomic and releases scratch storage (${mode})`
     } else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
     assert.ok(reached);
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
-    assert.deepEqual(await readFuseFile(backing, "/source.odt"), saved);
+    assert.deepEqual(await readFuseFile(backing, `/source.${format}`), saved);
     assert.equal(scratch.size, 0);
-    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", `source.${format}`]);
   } finally {await backing.destroy();}
 });
 
@@ -169,11 +197,11 @@ for (const complex of [false, true]) it(`rejects unsupported and oversized arith
   }
 });
 
-it("bounds arithmetic story caches during collection", async () => {
+for (const format of ["odt", "pdf"]) it(`bounds arithmetic story caches during collection (${format})`, async () => {
   const input = source(true, undefined, "cache ".repeat(10000));
   const files = new Map([["/source.docx", input]]);
-  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("header/footer does not fit on the page"), result.stderr);
-  assert.equal(files.has("/source.odt"), false);
+  assert.equal(files.has(`/source.${format}`), false);
 });

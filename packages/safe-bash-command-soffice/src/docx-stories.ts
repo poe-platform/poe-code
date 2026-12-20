@@ -307,7 +307,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     else if ("text" in part) {
       // A completed field keeps its own layout advance even when the
       // following literal has identical formatting. Glyph widths stay intact.
-      const add = part.mergefield || part.custom || part.formulaFromCache || part.sequenceValue !== undefined ? lines.addField.bind(lines) : lines.add.bind(lines);
+      const add = part.mergefield || part.custom || part.formula || part.formulaFromCache || part.sequenceValue !== undefined ? lines.addField.bind(lines) : lines.add.bind(lines);
       let start = 0;
       for (let tab = part.text.indexOf("\t"); tab !== -1; tab = part.text.indexOf("\t", start)) {
         add(part.text.slice(start, tab), part);

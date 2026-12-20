@@ -1,0 +1,82 @@
+{
+  "sourcePDFSHA256": {
+    "sum-header-simple": "6c8de3a03e472ce0cd6e7791461b311ab2bf1a2514741788e4e367cb1f018140",
+    "sum-footer-complex": "0e5e0f3aed3dd7e2e6bf5361749448c56ef8f21b8c8f85088c0497d4e700b8a7",
+    "precedence-header-simple": "6930a0f6ba6abdc29b3d7dfd481538141b88affefa86e222414ad8f6936e153d",
+    "precedence-footer-complex": "0e372d1c6f4cef7601c1634204ba6242fc77710532ac4461574afb8c2f1fab94"
+  },
+  "width": 612,
+  "height": 792,
+  "story": {
+    "text": "Answer: 77 End.",
+    "font": "LiberationSans",
+    "size": 12,
+    "baselineY": {
+      "header": 744.75,
+      "footer": 50.6
+    },
+    "x": [
+      90.1,
+      98.092,
+      104.764,
+      110.764,
+      119.428,
+      126.1,
+      130.096,
+      133.42,
+      136.8,
+      143.472,
+      150.15,
+      153.474,
+      161.466,
+      168.138,
+      174.81
+    ]
+  },
+  "body": [
+    {
+      "text": "Body page one.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        111.436,
+        117.436,
+        120.76,
+        127.432,
+        134.104,
+        140.776,
+        147.448,
+        150.772,
+        157.444,
+        164.116,
+        170.788
+      ]
+    },
+    {
+      "text": "Body page two.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        111.436,
+        117.436,
+        120.76,
+        127.432,
+        134.104,
+        140.776,
+        147.448,
+        150.772,
+        154.096,
+        162.76,
+        169.432
+      ]
+    }
+  ]
+}

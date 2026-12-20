@@ -22,7 +22,11 @@ function text(node: XmlElement): string {
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
 // ODT retains literal 91/92/93 formulas and empty presentations. Actual reference
 // ODT reload repeats those values on both pages; changing only the first formula
-// to ooow:3+4 repeats 7/92/93 on both pages. DOCX reload restores SEQ AutoNr. No live oracle runs in CI.
+// to ooow:3+4 repeats 7/92/93 on both pages. Alphabetic references retain A/a.
+// Uppercase header/footer ODT rereads show CM/CN/CO on both pages; editing
+// only the first formula to 3+4 shows G/CN/CO, so neither caches nor counters
+// may replace these literal formulas. DOCX reload restores SEQ AutoNr.
+// No live oracle runs in CI.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx handleAutoNum attaches all three aliases to AutoNr.
 for (const reference of references) it(`preserves editable story AUTONUM sequences: ${reference.name}`, async () => {
@@ -126,7 +130,7 @@ for (const complex of [false, true]) it(`preserves empty and adjacent story AUTO
 });
 
 for (const complex of [false, true]) it(`rejects unsupported and oversized story AUTONUM instructions atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]) {
+  for (const instruction of ['AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* alphabetic'.padEnd(257), 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]) {
     const input = document(field(instruction, run("91"), complex)), saved = encode("previous ODT");
     const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -137,8 +141,8 @@ for (const complex of [false, true]) it(`rejects unsupported and oversized story
   }
 });
 
-it("bounds story AUTONUM caches before publication", async () => {
-  const input = document(field("AUTONUM", run("cache ".repeat(10000)), true)), saved = encode("previous ODT");
+it("bounds alphabetic story AUTONUM caches before publication", async () => {
+  const input = document(field("AUTONUM \\* alphabetic", run("cache ".repeat(10000)), true)), saved = encode("previous ODT");
   const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 1);
@@ -147,8 +151,9 @@ it("bounds story AUTONUM caches before publication", async () => {
   assert.deepEqual(files.get("/source.odt"), saved);
 });
 
-it("keeps story AUTONUM omitted from TXT", async () => {
-  const input = document(field("AUTONUM", run("91"), false));
+for (const instruction of ["AUTONUM", "AUTONUM \\* ALPHABETIC", "AUTONUM \\* alphabetic"])
+it(`keeps story AUTONUM omitted from TXT (${instruction})`, async () => {
+  const input = document(field(instruction, run("91"), false));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -158,7 +163,7 @@ it("keeps story AUTONUM omitted from TXT", async () => {
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps story AUTONUM formula export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("AUTONUM \\* ROMAN", run("91"), true), "footer");
+  const input = document(field("AUTONUM \\* ALPHABETIC", run("91"), true), "footer");
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

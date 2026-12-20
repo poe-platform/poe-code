@@ -49,7 +49,10 @@ function groups(rtf: string, control: string) {
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
 // All three aliases export SEQ AutoNr with empty results in their original story.
-// Bare-reference reread loses the field name: only initial structure is asserted.
+// Explicit ALPHABETIC/alphabetic retains its case-sensitive switch. Actual
+// uppercase header/footer RTF rereads show A/B/C on both pages; restarting
+// the first field at 5 shows E/F/G. Empty live results and outer field fonts
+// must survive export. Bare-reference reread loses the field name.
 // Explicit Arabic/ROMAN body controls retain their format/name on actual reread;
 // synthetic story controls below extend that grammar, not the recorded evidence.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
@@ -162,7 +165,7 @@ it(`scopes empty ${kind} AUTONUM fields, explicit formats and outer styles (${co
 
 for (const complex of [false, true]) it(`bounds story AUTONUM instructions and caches atomically (${complex})`, async () => {
   for (const [instruction, cache, diagnostic] of [
-    ...['AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]
+    ...['AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* alphabetic'.padEnd(257), 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]
       .map(instruction => [instruction, "91", "field instruction"]),
     ["AUTONUM", "cache ".repeat(10000), "header/footer does not fit on the page"]
   ]) {
@@ -180,7 +183,7 @@ for (const complex of [false, true]) it(`bounds story AUTONUM instructions and c
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF story AUTONUM export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-autonum/autonum-footer-complex.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-autonum/footer-complex-alphabetic.docx", import.meta.url)));
   const saved = encode("previous RTF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const files = new Map([["/source.docx", input]]);

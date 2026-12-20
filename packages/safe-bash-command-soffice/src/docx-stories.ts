@@ -174,8 +174,7 @@ export class DocxStoryContent<Image = never> {
   get autoNum(): ReturnType<typeof docxAutoNumInstruction> {
     const format = this.field && docxFieldWords(this.field.instruction)[2];
     if (format === "ARABIC" || format === "arabic" || format === "MERGEFORMAT") return;
-    const field = this.field ? docxAutoNumInstruction(this.field.instruction) : undefined;
-    return field?.numberFormat === "A" || field?.numberFormat === "a" ? undefined : field;
+    return this.field ? docxAutoNumInstruction(this.field.instruction) : undefined;
   }
   get customProperty(): {property: string; fixed: boolean} | undefined {
     const property = this.field && docxPropertyInstruction(this.field.instruction);

@@ -64,5 +64,49 @@
       "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
       "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
     ]
+  },
+  {
+    "name": "footer-complex-ALPHABETIC",
+    "inputSHA256": "3e67d4108ed62ca4125303fa71c6dafd085ff1e5ec26c7ecdb4b79d7021de8ec",
+    "referenceRTFSHA256": "9e772a1d5cbc44cc018496535782529087c171353098b63b98820a150b60ae14",
+    "story": "footer",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "footer-complex-alphabetic",
+    "inputSHA256": "075f5ce589599ec8bff13a214ceef7003665337d122058906f92ec4c2e7baba3",
+    "referenceRTFSHA256": "6992f1900bfcf597e5d64a231eb0c3340824daef5d5613260c6f436f884deb6e",
+    "story": "footer",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "header-simple-ALPHABETIC",
+    "inputSHA256": "a3fa0833c6de1653273edfc17fcb6828dc9ba3065d7884a6e9219c875a7a2735",
+    "referenceRTFSHA256": "1e1467e80865a0f45c213c904a4fd1ffcac8a815d7bcefb5eab51ee9a8a81a3d",
+    "story": "header",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* ALPHABETIC }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "header-simple-alphabetic",
+    "inputSHA256": "df1f955ab101db7e6a255a344c5ca7a7bf1945836a5887a2fffcd395d7a60c1c",
+    "referenceRTFSHA256": "ae8b85d68eb8b3ffa72495eb4e0828ddb1fb81e786af46f45b619fd8a91dc299",
+    "story": "header",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}"
+    ]
   }
 ]

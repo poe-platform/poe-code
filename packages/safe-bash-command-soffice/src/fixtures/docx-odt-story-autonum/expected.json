@@ -154,5 +154,109 @@
       }
     ],
     "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "footer-complex-ALPHABETIC",
+    "story": "footer",
+    "inputSHA256": "3e67d4108ed62ca4125303fa71c6dafd085ff1e5ec26c7ecdb4b79d7021de8ec",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "A",
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "footer-complex-alphabetic",
+    "story": "footer",
+    "inputSHA256": "075f5ce589599ec8bff13a214ceef7003665337d122058906f92ec4c2e7baba3",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "a",
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "header-simple-ALPHABETIC",
+    "story": "header",
+    "inputSHA256": "a3fa0833c6de1653273edfc17fcb6828dc9ba3065d7884a6e9219c875a7a2735",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "A",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "A",
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "header-simple-alphabetic",
+    "story": "header",
+    "inputSHA256": "df1f955ab101db7e6a255a344c5ca7a7bf1945836a5887a2fffcd395d7a60c1c",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": "a",
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": "a",
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
   }
 ]

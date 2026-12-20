@@ -19428,6 +19428,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             });
                             discard = Math.floor(discard * targetRate / origRate);
                             origRate = targetRate;
+                            audioTimeBase = 1 / targetRate;
                           }
                         }
                         if (layout !== undefined) {

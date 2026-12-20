@@ -5,19 +5,23 @@ import { rawAudioAsts } from "./raw-audio.js";
 const encodings = new Map([["s16le", 2], ["mulaw", 0x20001], ["alaw", 0x10001]]);
 const raw = rawAudioAsts();
 
-function littleEndianHeader(bytes: Uint8Array): boolean | undefined {
+const headerByteOrders = new Map([
+  [0x0001a364, true], [0x64a30100, false],
+  [0x64a30200, true], [0x64a30400, true], [0x0003a364, true],
+  [0x64a30300, false], [0x0002a364, false]
+]);
+
+export function ircamLittleEndianHeader(bytes: Uint8Array): boolean | undefined {
   if (bytes.length < 4) return undefined;
   const signature = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, true);
-  if (signature === 0x0001a364) return true;
-  if (signature === 0x64a30100) return false;
-  return undefined;
+  return headerByteOrders.get(signature);
 }
 
 function parseIrcam(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(bytes.length);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const littleEndian = littleEndianHeader(bytes);
+  const littleEndian = ircamLittleEndianHeader(bytes);
   if (bytes.length < 1024 || littleEndian === undefined) {
     throw new Error("Invalid IRCAM header");
   }
@@ -44,7 +48,9 @@ export function ircamAst(): MediaAstPlugin {
     extensions: ["sf", "ircam"], mimeTypes: [],
     canDemux: true, canMux: true, supportedVideoCodecs: [],
     supportedAudioCodecs: [...encodings.keys()].map(format => `pcm_${format}`),
-    detect: bytes => littleEndianHeader(bytes) !== undefined,
+    detect: (bytes, filename) => ircamLittleEndianHeader(bytes) !== undefined &&
+      // FFmpeg's probe excludes 0x64a30400 unless the extension selects IRCAM.
+      (bytes[1] !== 4 || filename?.toLowerCase().endsWith(".sf") === true || filename?.toLowerCase().endsWith(".ircam") === true),
     parse: parseIrcam,
     probe(bytes, options = {}) {
       return buildProbeResultFromDoc(parseIrcam(bytes, { ...options, decodeAudio: false }), bytes.length, options.filename,

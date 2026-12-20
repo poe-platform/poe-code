@@ -82,8 +82,40 @@ test("accepts pretty and an attached input value", async () => {
   expect(await contents(result.fs, "/a.svg")).toBe("<svg>\n  <text>Hello</text>\n</svg>\n");
 });
 
+// Recorded SVGO 4.0.0 results for attached precision, input, and string values.
+test.each([
+  { option: "-p", value: "2", operands: ["a.svg"], stdout: "", file: "<svg><text>file</text></svg>" },
+  { option: "-i", value: "a.svg", operands: [], stdout: "", file: "<svg><text>file</text></svg>" },
+  {
+    option: "-s", value: "<svg><!-- remove --><text>literal</text></svg>", operands: [],
+    stdout: "<svg><text>literal</text></svg>", file: "<svg><!-- remove --><text>file</text></svg>"
+  }
+])("accepts attached and spaced $option values", async ({ option, value, operands, stdout, file }) => {
+  for (const args of [[option + value, ...operands], [option, value, ...operands]]) {
+    const result = await run(["-q", ...args], {
+      "/a.svg": "<svg><!-- remove --><text>file</text></svg>"
+    });
+    expect(result).toMatchObject({ exitCode: 0, stdout, stderr: "" });
+    expect(await contents(result.fs, "/a.svg")).toBe(file);
+  }
+});
+
+test("accepts attached folder and variadic output values", async () => {
+  const result = await run(["-fassets", "-oout/"], { "/assets/a.svg": source });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/out/a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/assets/a.svg")).toBe(source);
+});
+
+test.each(["-i", "-f", "-s", "-o", "-p"])("rejects a missing value for %s", async (arg) => {
+  const result = await run([arg], { "/a.svg": source });
+  expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `svgo: missing value for ${arg}\n` });
+  expect(await contents(result.fs, "/a.svg")).toBe(source);
+});
+
 test.each([
   ["--input=a.svg", "b.svg", "--output=out/"],
+  ["-ia.svg", "b.svg", "-oout/a.svg", "out/b.svg"],
   ["a.svg", "b.svg", "-o", "out/a.svg", "out/b.svg"],
   ["-i", "a.svg", "b.svg", "-o", "out/"],
   ["-i", "a.svg", "-i", "b.svg", "-o", "out/a.svg", "-o", "out/b.svg"]
@@ -143,16 +175,34 @@ test("folder mode is shallow by default and defaults to in-place writes", async 
   expect(await contents(result.fs, "/assets/sub/nested.svg")).toBe(source);
 });
 
-test("empty selections and invalid exclusions fail without changing files", async () => {
-  for (const args of [
-    ["-f", "assets", "--exclude", ".*"],
-    ["-f", "assets", "--exclude", "["]
-  ]) {
-    const result = await run(args, { "/assets/a.svg": source });
-    expect(result).toMatchObject({ exitCode: 1, stdout: "" });
-    expect(result.stderr).toContain("svgo:");
-    expect(await contents(result.fs, "/assets/a.svg")).toBe(source);
-  }
+test.each([
+  { pattern: ".*", diagnostic: "No SVG files have been found in 'assets' directory." },
+  { pattern: "[", diagnostic: "unterminated bracket expression" }
+])("folder exclusion $pattern fails without changing files", async ({ pattern, diagnostic }) => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/assets");
+  await writeFuseFile(fs, "/assets/a.svg", new TextEncoder().encode(source));
+  const write = vi.spyOn(fs, "write");
+  const result = await run(
+    ["-f", "assets", "--exclude", pattern],
+    {},
+    { limits: { maxEntries: 10 } },
+    fs
+  );
+  expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `svgo: ${diagnostic}\n` });
+  expect(await contents(fs, "/assets/a.svg")).toBe(source);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("folder exclusion keeps a selectable file with sufficient entry allowance", async () => {
+  const result = await run(
+    ["-f", "assets", "--exclude", "^skip"],
+    { "/assets/a.svg": source, "/assets/skip.svg": source },
+    { limits: { maxEntries: 10 } }
+  );
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/assets/a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/assets/skip.svg")).toBe(source);
 });
 
 test("input and output byte limits apply across a batch", async () => {
@@ -274,10 +324,10 @@ test("maps existing output directories and keeps explicit input precedence", asy
 });
 
 test("ends option parsing for multiple dash-prefixed operands", async () => {
-  const result = await run(["--", "-a.svg", "-b.svg"], { "/-a.svg": source, "/-b.svg": source });
+  const result = await run(["--", "-ia.svg", "-p2"], { "/-ia.svg": source, "/-p2": source });
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-  expect(await contents(result.fs, "/-a.svg")).toBe(optimized);
-  expect(await contents(result.fs, "/-b.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/-ia.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/-p2")).toBe(optimized);
 });
 
 test("bounds directory entries before creating any output", async () => {

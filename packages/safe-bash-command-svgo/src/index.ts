@@ -128,6 +128,9 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               const equals = arg.indexOf("=");
               attached = arg.slice(equals + 1);
               arg = arg.slice(0, equals);
+            } else if (arg.length > 2 && ["-i", "-f", "-s", "-o", "-p"].includes(arg.slice(0, 2))) {
+              attached = arg.slice(2);
+              arg = arg.slice(0, 2);
             }
             if (
               ![

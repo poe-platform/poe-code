@@ -6,6 +6,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import absoluteOrigin from "./fixtures/docx-untracked-glyphs/absolute-origin.json" with {type: "json"};
 import reference from "./fixtures/docx-untracked-glyphs/reference.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM glyph origins.
@@ -103,4 +104,33 @@ it(`keeps untracked ${family} paragraph storage bounded while wrapping`, async t
   assert.ok(glyphs.every(glyph => glyph.matrix[4] >= 90 && glyph.matrix[4] + glyph.advanceWidth <= 522.1));
   assert.ok(largestRead <= 16384, `read ${largestRead}`);
   assert.ok(largestWrite <= 16384, `write ${largestWrite}`);
+});
+
+// Recorded actual Matbee 2.7.2 WASM: the same Arial 10 text at 0 and ±36pt.
+// E→S layout positions are 13471 and 14272 in 1/120pt units. Subtracting
+// (900 + position/12) gives 66.74999999999977 PDF1 units: the signed
+// adjustment truncates to 0 at x90pt, but stays -1 at x126pt and x54pt.
+for (const route of ["sync", "command"] as const)
+for (const split of [false, true])
+it(`retains absolute ordinary glyph positions across equivalent runs (${route}, split=${split})`, async () => {
+  let input: Uint8Array = new Uint8Array(await readFile(new URL("./fixtures/docx-untracked-glyphs/absolute-origin.docx", import.meta.url)));
+  if (split) {
+    const entries = readZipArchiveEntries(input);
+    const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" /><w:sz w:val="20" /></w:rPr>';
+    const xml = new TextDecoder().decode(entries.get("word/document.xml")).replaceAll(
+      "NUMPAGES", `NUMPAGE</w:t></w:r><w:r>${properties}<w:t>S`);
+    entries.set("word/document.xml", new TextEncoder().encode(xml));
+    input = createStoredZipArchive(Object.fromEntries(entries));
+  }
+  const glyphs = await convert(input, route);
+  const expected = absoluteOrigin.flatMap(row => [...row.text].map((character, index) => ({character, origin: row.origins[index]!})));
+  assert.equal(glyphs.length, expected.length);
+  for (const [index, glyph] of glyphs.entries()) {
+    const {character, origin} = expected[index]!;
+    assert.equal(glyph.unicode, character);
+    assert.equal(glyph.fontSize, 10);
+    assert.equal(glyph.fontName, "LiberationSans");
+    assert.ok(Math.abs(glyph.matrix[4] - origin[0]!) < 0.0001, `glyph ${index}: ${glyph.matrix[4]}, expected ${origin[0]}`);
+    assert.ok(Math.abs(792 - glyph.baselineY - origin[1]!) < 0.0001);
+  }
 });

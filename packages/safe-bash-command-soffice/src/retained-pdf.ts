@@ -2568,7 +2568,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
-                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings);
+                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
@@ -2707,7 +2707,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     continuousShadow = bodyPaint && retainGaps && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
                       && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
                       && !active.pageField && !active.highlight && !active.emphasis;
-                    const advances = quantizedTracking ? docxTrackedGlyphs(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, 0) : undefined;
+                    const advances = quantizedTracking ? docxTrackedGlyphs(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, 0, undefined, undefined, x) : undefined;
                     if (continuousShadow) for await (const bytes of text.streamBlock(snapshot, block, {start: sourceStart, length: sourceEnd - sourceStart})) {
                       // Retain explicit glyph adjustments and control/fallback portions.
                       if (bytes.some(byte => byte < 32 || byte >= 127 || (advances?.(String.fromCharCode(byte)) ?? 0) !== 0)) { continuousShadow = false; break; }
@@ -2794,7 +2794,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;

@@ -3,7 +3,7 @@ import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
-export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>()): (character: string, kerning?: number) => number {
+export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>(), origin?: number): (character: string, kerning?: number) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
   // Only the four Courier faces enter this document-scoped map. Layout and
   // rounding remain local to the portion; PDF blank identity survives it.
@@ -21,7 +21,12 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       offset -= kerning;
       painted += previousPaintWidth + docxPortionTracking(previous, character, paintedSpacing);
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
-      const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 12
+      // Ordinary glyphs subtract absolute PDF1 positions as doubles. Moving
+      // the portion can change a half-unit tie; subtracting grid integers first
+      // loses that distinction. Keep explicit tracking/script arithmetic intact.
+      const advance = (origin === undefined
+        ? (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 12
+        : (origin * 10 + Math.round(layout * 120) / 12) - (origin * 10 + Math.round(previousLayout * 120) / 12))
         + docxPortionTracking(previous, character, spacing) * 10;
       // PDFWriter subtracts in font units before converting to a signed integer.
       // Converting the difference instead loses half-unit ties (Caladea 8pt italic).

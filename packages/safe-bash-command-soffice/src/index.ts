@@ -2767,7 +2767,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings);
+              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
               const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
@@ -2971,7 +2971,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {
@@ -2981,7 +2981,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       continuousShadow = bodyPaint && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
                         && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
                         && !active.pageField && !active.highlight && !active.emphasis;
-                      const advances = quantizedTracking ? docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, 0) : undefined;
+                      const advances = quantizedTracking ? docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, 0, undefined, undefined, x) : undefined;
                       for (let at = offset; continuousShadow && at < sourceEnd; at++)
                         if (text.charCodeAt(at) < 32 || text.charCodeAt(at) >= 127 || (advances?.(text[at]!) ?? 0) !== 0) continuousShadow = false;
                     }

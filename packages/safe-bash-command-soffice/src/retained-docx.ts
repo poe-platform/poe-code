@@ -14,17 +14,18 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       yield encoder.encode(!(await text.isHeading(snapshot, block)) ? "<w:p>" : '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>');
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
-      let hasBold = false;
+      let hasStyle = false;
       if (text.styles && !(await text.table?.(snapshot, block))) for await (const run of text.styles(snapshot, block)) {
-        if (run.bold) { hasBold = true; break; }
+        if (run.bold || run.italic) { hasStyle = true; break; }
       }
-      let bold: boolean | undefined;
-      if (hasBold) for await (const run of text.styles!(snapshot, block)) {
+      let bold: boolean | undefined, italic: boolean | undefined;
+      if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
-        if (bold !== run.bold) {
+        if (bold !== run.bold || italic !== run.italic) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
-          yield encoder.encode(`<w:r>${run.bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`);
+          yield encoder.encode(`<w:r>${run.bold || run.italic ? `<w:rPr>${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           bold = run.bold;
+          italic = run.italic;
         }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
       }

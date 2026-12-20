@@ -4590,13 +4590,14 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.bold)) {
-        let bold: boolean | undefined;
+      if (rtf && b.styles?.some(style => style.bold || style.italic)) {
+        let bold: boolean | undefined, italic: boolean | undefined;
         for (const style of b.styles) {
-          if (bold !== style.bold) {
+          if (bold !== style.bold || italic !== style.italic) {
             if (bold !== undefined) runs += "</w:t></w:r>";
-            runs += `<w:r>${style.bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`;
+            runs += `<w:r>${style.bold || style.italic ? `<w:rPr>${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
             bold = style.bold;
+            italic = style.italic;
           }
           runs += esc(text.slice(style.start, style.end));
         }

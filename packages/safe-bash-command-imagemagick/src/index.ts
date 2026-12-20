@@ -119,6 +119,7 @@ import { adaptiveResizePixelSteps, morphPixelSteps, pointResizePixelSteps, resiz
 import { formatTrimBoundsSteps, trimMagickSteps, trimStoredMagick } from "./trim.js";
 import { sketchPixelSteps } from "./sketch-kernel.js";
 import { gifDitherSteps } from "./gif-dither.js";
+import { applyGifPaletteAlpha, gifTransparentPaletteColor } from "./gif-palette-alpha.js";
 import { quantizeImageListSteps, quantizePixelSteps } from "./quantize.js";
 import { colorOrder, UniqueColors, uniqueColorsSteps, uniqueColorsStored } from "./unique-colors.js";
 import { magickResizeCanvas } from "./resize-canvas.js";
@@ -13797,9 +13798,11 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         const duration = format === "webp" && delay >= 0 && delay < 10 ? 100 : delay;
         if (format === "webp" && (!Number.isInteger(duration) || duration < 0 || duration > 0xffffff)) throw new RangeError("Invalid WebP frame duration");
         if (format === "webp") combined.fill(0, pages * size, (pages + 1) * size);
+        const transparent = format === "gif" ? gifTransparentPaletteColor(outputFrame) : undefined;
         for (let y = 0; y < outputFrame.height; y++) {
             if (++cooperativeWork % 64 === 0) yield;
             combined.set(outputFrame.data.subarray(y * outputFrame.width * 4, (y + 1) * outputFrame.width * 4), pages * size + y * fw * 4);
+            if (transparent !== undefined) applyGifPaletteAlpha(combined.subarray(pages * size + y * fw * 4, pages * size + y * fw * 4 + outputFrame.width * 4), transparent);
         }
         let duplicate = format === "webp" && pages > 0 && delays[pages - 1]! + duration <= 0xffffff;
         for (let offset = 0; duplicate && offset < size; offset++) {
@@ -13865,10 +13868,15 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
             frame = { ...frame, width, height, position: displayed.position, hasAlpha: displayed.hasAlpha };
             hasAlpha ||= displayed.hasAlpha;
         }
+        const transparent = format === "gif" ? gifTransparentPaletteColor(frame) : undefined;
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 4096) {
             await yieldTurn(signal);
             const count = Math.min(4096, width - x), bytes = new Uint8Array(count * 4);
-            if (y < frame.height && x < frame.width) bytes.set(await backend.storage.read(frame.position + (y * frame.width + x) * 4, Math.min(count, frame.width - x) * 4));
+            if (y < frame.height && x < frame.width) {
+                const length = Math.min(count, frame.width - x) * 4;
+                bytes.set(await backend.storage.read(frame.position + (y * frame.width + x) * 4, length));
+                if (transparent !== undefined) applyGifPaletteAlpha(bytes.subarray(0, length), transparent);
+            }
             const offset = (y * width + x) * 4;
             if (duplicate) {
                 const previous = await backend.storage.read(position + (pages - 1) * size + offset, bytes.length);

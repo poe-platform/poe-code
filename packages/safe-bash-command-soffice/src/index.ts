@@ -1005,12 +1005,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             // A cached arithmetic field is one completed portion. Its final run
             // supplies formatting, including the complex field's closing marker.
             if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
-          const retainedField = word97Field ?? word97Complex.at(-1)?.field;
-          if (retainedField) retainedField.end = text.length;
             else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
           }
           else if (fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
           text += value;
+          const retainedField = word97Field ?? word97Complex.at(-1)?.field;
+          if (retainedField) retainedField.end = text.length;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
           let customMark: DocxNoteLabel | undefined;

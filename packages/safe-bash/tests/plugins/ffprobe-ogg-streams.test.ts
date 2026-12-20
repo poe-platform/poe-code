@@ -5,7 +5,7 @@ import { Shell } from "../../src/shell/index.js";
 import { ffprobeCommands } from "../../src/commands/ffprobe/index.js";
 import { fixture } from "../commands/helpers.js";
 
-test("bundled ffprobe preserves explicit Ogg streams and selects the second stream from stdin", async t => {
+test("bundled ffprobe preserves Ogg audio stream selectors and original indexes", async t => {
   // Two simultaneous Opus serials, each with one tiny audio packet and a title.
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/probe-ogg/simultaneous.opus", import.meta.url)));
   const shell = new Shell({ fs: await fixture({ "input.ogg": bytes }), cwd: "/work" }).use(ffprobeCommands());
@@ -17,6 +17,9 @@ test("bundled ffprobe preserves explicit Ogg streams and selects the second stre
   ];
   for (const [command, streams] of [
     [`ffprobe ${args} input.ogg`, inventory],
+    [`ffprobe ${args} -select_streams a input.ogg`, inventory],
+    [`ffprobe ${args} -select_streams a:0 input.ogg`, [inventory[0]]],
+    [`ffprobe ${args} -select_streams a:1 input.ogg`, [inventory[1]]],
     [`ffprobe -f ogg ${args} input.ogg`, inventory],
     [`ffprobe -f ogg ${args} -select_streams a:1 - < input.ogg`, [inventory[1]]]
   ] as const) {

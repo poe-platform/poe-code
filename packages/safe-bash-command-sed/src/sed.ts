@@ -406,7 +406,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     } else if (!"pdDPhHgGxnN=lzF".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}'`);
     if (debug && !instruction.display) {
       if (instruction.file !== undefined) instruction.display = `${kind}${kind === "r" || kind === "R" ? " " : ""}${byteString(instruction.file)}`;
-      else if (kind === "a" || kind === "i" || kind === "c") instruction.display = `${kind}\\${instruction.text}`;
+      else if (kind === "a" || kind === "i" || kind === "c") instruction.display = `${kind}\\${instruction.text ? instruction.text.slice(0, -1) + "\n" : ""}`;
       else if (kind === "e") instruction.display = `e ${instruction.text}${instruction.text ? "\n" : ""}`;
       else if (kind === ":") instruction.display = `:${instruction.text}`;
       else if (kind === "b" || kind === "t" || kind === "T") instruction.display = kind + (instruction.text ? ` ${instruction.text}` : "");

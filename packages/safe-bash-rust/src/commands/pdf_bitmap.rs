@@ -91,6 +91,7 @@ pub(in crate::commands::archive) struct Image {
     fax: bool,
     bits: usize,
     indexed: bool,
+    separation: bool,
     rgb48: Option<[(f64, f64); 3]>,
     pub native: Option<NativeImage>,
     pub width: usize,
@@ -225,12 +226,29 @@ impl Image {
             ).ok()?);
             color = Some(Value::Word(b"/DeviceRGB".as_slice().into()));
         }
+        let separation = matches!(&color, Some(Value::Array(entries))
+            if entries.first().and_then(Value::word) == Some(b"/Separation"));
         let mut palette = None;
         let components = match color.as_ref().and_then(Value::word) {
             _ if stencil => 1,
             Some(b"/DeviceRGB") => 3,
             Some(b"/DeviceGray") => 1,
             Some(b"/DeviceCMYK") => 4,
+            _ if separation && mode == ImageRead::List => {
+                let Value::Array(entries) = color? else { return None; };
+                if entries.len() != 4
+                    || !objects.filter_value(entries[1].clone())?.word()?.starts_with(b"/")
+                { return None; }
+                let alternate = color_space(objects, entries[2].clone(), colors)?;
+                let tint = objects.filter_value(entries[3].clone())?;
+                if !matches!(alternate, Value::Word(_) | Value::Array(_))
+                    || !matches!(tint, Value::Dict(_))
+                    || tint.get(b"FunctionType").is_none()
+                { return None; }
+                // Separation has one tint sample. Listing needs the declaration,
+                // not the tint transform or decoded JPEG pixels.
+                1
+            }
             _ if rendering || matches!(&color, Some(Value::Array(entries))
                 if matches!(entries.first().and_then(Value::word), Some(b"/Indexed" | b"/I"))) => {
                 let Value::Array(entries) = color? else { return None; };
@@ -266,6 +284,7 @@ impl Image {
                 palette = Some(entries);
                 1
             }
+            _ if mode == ImageRead::List => return None,
             _ => return Some(None),
         };
         let format = mode.format(components);
@@ -279,7 +298,7 @@ impl Image {
             || jpeg && bits != 8
             || jbig2 && (bits != 1 || components != 1)
         {
-            return Some(None);
+            return if mode == ImageRead::List { None } else { Some(None) };
         }
         let mono_extract =
             bits == 1 && components == 1 && palette.is_none() && matches!(mode, ImageRead::Extract { .. });
@@ -765,6 +784,7 @@ impl Image {
             fax,
             bits,
             indexed,
+            separation,
             rgb48,
             jpeg,
             jbig2,
@@ -803,6 +823,7 @@ impl Image {
         let color = match components {
             _ if self.stencil => "-",
             _ if self.indexed => "index",
+            _ if self.separation => "sep",
             1 => "gray",
             4 => "cmyk",
             _ => "rgb",

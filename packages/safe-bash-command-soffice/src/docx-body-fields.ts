@@ -90,12 +90,10 @@ export function docxSequenceInstruction(instruction: string): string | undefined
 }
 
 /** Word's automatic-number aliases share AutoNr; ODT uses the result as formula. */
-export function docxAutoNumInstruction(instruction: string, pdf = false): {sequence: string; numberFormat?: string; formulaFromCache: true} | undefined {
+export function docxAutoNumInstruction(instruction: string): {sequence: string; numberFormat?: string; formulaFromCache: true} | undefined {
   const words = docxFieldWords(instruction);
   if (!["AUTONUM", "AUTONUMLGL", "AUTONUMOUT"].includes(words[0]?.toUpperCase() ?? "")) return;
   const formats: Record<string, string> = {Arabic: "1", ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"};
-  // MERGEFORMAT keeps its original cached PDF runs and advances.
-  if (pdf && words[2] === "MERGEFORMAT") return;
   if (!(words.length === 1 || words.length === 3 && words[1] === "\\*" && (Object.hasOwn(formats, words[2]!) || words[2] === "ARABIC" || words[2] === "arabic" || words[2] === "MERGEFORMAT"))) return;
   return {sequence: "AutoNr", formulaFromCache: true, ...(words.length === 3 && Object.hasOwn(formats, words[2]!) ? {numberFormat: formats[words[2]!]!} : {})};
 }
@@ -218,8 +216,8 @@ export class DocxBodyFields {
     return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
   }
 
-  autoNumber(pdf = false): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
-    const sequence = this.depth === 1 && this.result ? docxAutoNumInstruction(this.instruction, pdf) : undefined;
+  autoNumber(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {
+    const sequence = this.depth === 1 && this.result ? docxAutoNumInstruction(this.instruction) : undefined;
     return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
   }
 

@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {decodePngImage} from "@poe-code/image-ast";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import references from "./fixtures/docx-pdf-autonum-roman/expected.json" with {type: "json"};
 import alphabeticReferences from "./fixtures/docx-pdf-autonum-alphabetic.json" with {type: "json"};
 import arabicReferences from "./fixtures/docx-pdf-autonum-arabic.json" with {type: "json"};
+import mergeformatReferences from "./fixtures/docx-pdf-autonum-mergeformat.json" with {type: "json"};
 
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
@@ -32,8 +34,9 @@ async function convert(input: Uint8Array) {
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1,
 // DomainMapper_Impl.cxx:6698-6720 handleAutoNum attaches the sequence master and
 // applies the numbering type. This is not independent exact-build attestation.
-// Glyph origins were extracted from recorded PDFs; no live oracle runs in CI.
-for (const reference of [...references, ...alphabeticReferences, ...arabicReferences]) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
+// Glyph origins and 144-DPI RGBA hashes come from the recorded PDFs,
+// rendered with the pinned pdf-ast version; no live oracle runs in CI.
+for (const reference of [...references, ...alphabeticReferences, ...arabicReferences, ...mergeformatReferences]) it(`formats recorded body AUTONUM PDF caches: ${reference.name}`, async () => {
   const input = readFileSync(new URL(`./fixtures/docx-odt-autonum/${reference.name}.docx`, import.meta.url));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const pdf = await convert(input);
@@ -42,6 +45,8 @@ for (const reference of [...references, ...alphabeticReferences, ...arabicRefere
     const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
     assert.equal(page.width, 612); assert.equal(page.height, 792);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text);
+    if ("pixels144DpiSHA256" in expected)
+      assert.equal(createHash("sha256").update(decodePngImage(page.renderToPng({scale: 2})).data).digest("hex"), expected.pixels144DpiSHA256);
     for (const [at, glyph] of glyphs.entries()) {
       const [x, y] = expected.origins[at]!;
       assert.ok(Math.abs(glyph.matrix[4] - x!) < 0.0002, `glyph ${at}: x=${glyph.matrix[4]}, expected ${x}`);
@@ -50,21 +55,6 @@ for (const reference of [...references, ...alphabeticReferences, ...arabicRefere
       assert.equal(glyph.fontSize, 12);
     }
   }
-});
-
-// MERGEFORMAT retains its original direct PDF runs and authored values.
-for (const spelling of ["MERGEFORMAT"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-autonum/autonum-simple-${spelling}.docx`, import.meta.url)));
-  const files = new Map([["/source.docx", input]]);
-  const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/source.docx"], files);
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(files.get("/source.docx"), input);
-  const output = files.get("/source.pdf")!;
-  assert.equal(createHash("sha256").update(output).digest("hex"), "8d688ede9a93aefcccf4cbf1744992a5c7e059cb6b2a5fd175e7172c1594f074");
-  const pdf = PdfDocument.load(output);
-  assert.equal(pdf.pageCount, 2);
-  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()),
-    ["Decision: 91 End.\nDecision: 92 End.\nDecision: 93 End.", "Body page two."]);
 });
 
 const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/><w:b/><w:color w:val="663399"/></w:rPr>';
@@ -81,12 +71,12 @@ function document(body: string) {
 }
 
 // Derived simple/complex and split-cache controls supplement the recordings.
-for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"], ["ALPHABETIC", "A/CM/CN/CO/Z", "CM/1/92/93/CP"], ["alphabetic", "A/cm/cn/co/Z", "cm/1/92/93/cp"], ["ARABIC", "A/91/92/93/Z", "91/1/92/93/94"], ["arabic", "A/91/92/93/Z", "91/1/92/93/94"]] as const)
+for (const [format, expected, mixedExpected] of [["ROMAN", "A/XCI/XCII/XCIII/Z", "XCI/1/92/93/XCIV"], ["roman", "A/xci/xcii/xciii/Z", "xci/1/92/93/xciv"], ["ALPHABETIC", "A/CM/CN/CO/Z", "CM/1/92/93/CP"], ["alphabetic", "A/cm/cn/co/Z", "cm/1/92/93/cp"], ["ARABIC", "A/91/92/93/Z", "91/1/92/93/94"], ["arabic", "A/91/92/93/Z", "91/1/92/93/94"], ["MERGEFORMAT", "A/91/92/93/Z", "91/1/92/93/94"]] as const)
 for (const complex of [false, true]) it(`formats whole cached values and keeps neighboring sequences independent (${format}, ${complex})`, async () => {
   const instruction = `AUTONUM \\* ${format}`;
   const whole = await convert(document(run("A/") + field(["91"], complex, instruction) + run("/") + field(["92"], complex, instruction) + run("/") + field(["93"], complex, instruction) + run("/Z")));
   const split = await convert(document(run("A/") + field(["9", "1"], complex, instruction) + run("/") + field(["9", "2"], complex, instruction) + run("/") + field(["9", "3"], complex, instruction) + run("/Z")));
-  if (format === "ARABIC" || format === "arabic") {
+  if (format === "ARABIC" || format === "arabic" || format === "MERGEFORMAT") {
     const explicit = await convert(document(run("A/") + field(["91"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["92"], complex, 'AUTONUM \\* Arabic') + run("/") + field(["93"], complex, 'AUTONUM \\* Arabic') + run("/Z")));
     assert.deepEqual(split.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.matrix), explicit.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.matrix));
   }
@@ -103,7 +93,7 @@ for (const complex of [false, true]) it(`formats whole cached values and keeps n
   assert.equal(mixed.getPage(0).extractText().trim(), mixedExpected);
 });
 
-for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"], ["ALPHABETIC", "CM"], ["alphabetic", "cm"], ["ARABIC", "91"], ["arabic", "91"]] as const)
+for (const [format, display] of [["ROMAN", "XCI"], ["roman", "xci"], ["ALPHABETIC", "CM"], ["alphabetic", "cm"], ["ARABIC", "91"], ["arabic", "91"], ["MERGEFORMAT", "91"]] as const)
 for (const mode of ["storage", "cancel storage", "cancel publication", "output limit", "expansion limit"] as const)
 if (mode !== "expansion limit" || format === "ROMAN" || format === "roman")
 it(`bounds AUTONUM storage and preserves atomic output (${format}, ${mode})`, async t => {
@@ -115,7 +105,7 @@ it(`bounds AUTONUM storage and preserves atomic output (${format}, ${mode})`, as
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     const text = new TextDecoder().decode(bytes);
-    if (format === "ARABIC" || format === "arabic" ? text.includes('"formulaFromCache":true') : text === display) {
+    if (format === "ARABIC" || format === "arabic" || format === "MERGEFORMAT" ? text.includes('"formulaFromCache":true') : text === display) {
       reached = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

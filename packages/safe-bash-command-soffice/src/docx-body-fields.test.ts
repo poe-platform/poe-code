@@ -9,7 +9,6 @@ import {docxAutoNumInstruction, DocxBodyFields} from "./docx-body-fields.js";
 
 it("retains the default AUTONUM identity for one MERGEFORMAT switch within the instruction bound", () => {
   assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* MERGEFORMAT".padEnd(256)), {sequence: "AutoNr", formulaFromCache: true});
-  assert.equal(docxAutoNumInstruction("AUTONUM \\* MERGEFORMAT", true), undefined);
   assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* Arabic"), {sequence: "AutoNr", formulaFromCache: true, numberFormat: "1"});
   for (const instruction of ["AUTONUM \\* MERGEFORMAT".padEnd(257), "AUTONUM \\* MERGEFORMAT \\* ROMAN", "AUTONUM \\* ROMAN \\* MERGEFORMAT", "AUTONUM \\* MERGEFORMAT extra"])
     assert.equal(docxAutoNumInstruction(instruction), undefined);
@@ -177,8 +176,8 @@ for (const spelling of ["ARABIC", "Arabic", "arabic"]) it(`recognizes bounded SE
   }
 });
 
-it("retains default AUTONUM Arabic case aliases without an explicit number format", () => {
-  for (const spelling of ["ARABIC", "arabic"]) {
+it("retains default AUTONUM Arabic aliases and MERGEFORMAT without an explicit number format", () => {
+  for (const spelling of ["ARABIC", "arabic", "MERGEFORMAT"]) {
     const instruction = `AUTONUM \\* ${spelling}`.padEnd(256);
     const expected = {sequence: "AutoNr", formulaFromCache: true};
     assert.deepEqual(docxAutoNumInstruction(instruction), expected);
@@ -187,7 +186,6 @@ it("retains default AUTONUM Arabic case aliases without an explicit number forma
     for (const character of instruction) fields.addInstruction(character);
     fields.marker("separate");
     assert.deepEqual(fields.autoNumber(), {name: "sequence", id: 7, fixed: false, ...expected});
-    assert.deepEqual(fields.autoNumber(true), {name: "sequence", id: 7, fixed: false, ...expected});
     fields.marker("end");
     assert.equal(fields.autoNumber(), undefined);
     for (const invalid of [instruction + " ", `AUTONUM \\* ${spelling} extra`, `AUTONUM \\* ${spelling} \\* MERGEFORMAT`, "AUTONUM \\* ArAbIc"]) {

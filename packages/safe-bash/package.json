@@ -3332,7 +3332,7 @@
           "portable": true
         },
         "safe-bash-command-sox-wasm": {
-          "version": "0.0.14",
+          "version": "0.0.15",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
             "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17"
@@ -3358,7 +3358,7 @@
           "portable": true
         },
         "safe-bash-command-poppler-wasm": {
-          "version": "0.0.7",
+          "version": "0.0.8",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
             "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.14"
@@ -4964,9 +4964,9 @@
     "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17",
     "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.24",
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.7",
-    "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.14",
+    "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.15",
     "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.6",
-    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.7"
+    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.8"
   },
   "main": "./dist/index.js",
   "imports": {

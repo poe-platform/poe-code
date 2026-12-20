@@ -262,7 +262,7 @@ export class RetainedPdf {
           await this.append("\nQ\nBT\n");
         }
       }
-      if (style?.overline) {
+      if (style?.overline && !(style.overlineWords && !glyph.unicode.trim())) {
         const overline = docxSingleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font, style.overline === "bold");
         const lineY = bottom + overline.offset;
         const paint = style.overlineColor ? [0, 2, 4].map(i => parseInt(style.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;

@@ -2289,6 +2289,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         return false;
       };
+      const paintOverline = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, paintSize: number, rise: number, paint: string) => {
+        const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.overline === "bold");
+        const double = active.overline === "double" ? docxDoubleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+        for (const offset of double?.offsets ?? [overline.offset]) {
+          const lineY = y + rise + offset;
+          await pdf.append(`ET\nq\n${color} RG\n${double?.width ?? overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+        }
+      };
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
         if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
@@ -2302,12 +2311,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
-        if (active.overline) {
-          const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.overline === "bold");
-          const lineY = y + rise + overline.offset;
-          const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-          await pdf.append(`ET\nq\n${color} RG\n${overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-        }
+        if (active.overline && !active.overlineWords) await paintOverline(active, runLeft, runRight, paintSize, rise, paint);
         const isolated = await isolatedUnderline(active);
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
           const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
@@ -2910,9 +2914,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox && part.text) runBox.right = x + layoutLoss - Math.max(0, tracking);
-                  if (active?.strike && active.strikeWords) {
-                    for (const [left, right] of wordUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint) * scale + value.length * tracking))
-                      await decorate({...active, size: part.size, underline: 0}, patternLeft + left, patternLeft + right, rise, paint);
+                  if (active?.strike && active.strikeWords || active?.overline && active.overlineWords) {
+                    for (const [left, right] of wordUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint) * scale + value.length * tracking)) {
+                      if (active.overline && active.overlineWords) await paintOverline(active, patternLeft + left, patternLeft + right, part.size, rise, paint);
+                      if (active.strike && active.strikeWords) await decorate({...active, size: part.size, underline: 0}, patternLeft + left, patternLeft + right, rise, paint);
+                    }
                   }
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);

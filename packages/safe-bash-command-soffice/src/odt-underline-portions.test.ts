@@ -28,7 +28,7 @@ function fixture(reverse: boolean, mode: string, properties = 'fo:font-weight="n
 // keep type=single alongside style=none, so their effective underline stays on.
 // Recorded style-only off declarations complete both portions too. Complete
 // off is an equivalent effective state; none+single remains a continuous control.
-// Stroke endpoints below preserve command geometry, not oracle parity.
+// Glyph traces and single-line endpoints use the same recorded WASM controls.
 for (const sample of reference) it(`completes ODT single-underline portions: ${sample.reverse ? sample.reset ?? "false-off" : "forward"} ${sample.mode}`, async () => {
   const input = fixture(sample.reverse, sample.mode, undefined, false, sample.reset), fs = createMemoryFuseFileSystem();
   try {
@@ -54,15 +54,12 @@ for (const sample of reference) it(`completes ODT single-underline portions: ${s
     const outlines = display.glyphs.map(g => g.outline?.segments.map(s => Object.fromEntries(Object.entries(s).map(([key, value]) =>
       [key, typeof value === "number" ? Number(((value - (key.startsWith("x") ? g.matrix[4] : g.baselineY)) / g.fontSize).toFixed(6)) : value]))));
     assert.equal(createHash("sha256").update(JSON.stringify(outlines)).digest("hex"), sample.outlineSha256);
-    // The recorded false-off cases have the same effective type as the whole
-    // underlined control. Their former two-stroke expectation encoded lost type.
-    const commandLines = sample.reverse && !sample.reset ? reference.find(item => item.reverse && item.mode === "whole")!.commandLines : sample.commandLines;
-    assert.equal(display.paths.length, commandLines.length);
+    assert.equal(display.paths.length, sample.lines.length);
     display.paths.forEach((path, index) => {
-      const expected = commandLines[index]!, [start, end] = path.segments;
+      const expected = sample.lines[index]!, [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       [start.x, page.height - start.y, end.x, page.height - end.y].forEach((value, axis) =>
-        assert.ok(Math.abs(value - expected.rect[axis]!) < 0.0001, "existing stroke endpoint"));
+        assert.ok(Math.abs(value - expected.rect[axis]!) < 0.0001, `recorded stroke endpoint: ${value}, expected ${expected.rect[axis]}`));
       assert.ok(Math.abs(path.strokeWidth - expected.width) < 0.0001);
       const [r, g, b] = expected.color;
       assert.deepEqual(path.strokeColor, {r, g, b});
@@ -109,6 +106,22 @@ for (const properties of [
     } finally {await fs.destroy();}
   }
   const [whole, split] = displays;
+  if (!properties) {
+    assert.equal(split!.paths.length, whole!.paths.length, "equivalent runs join one stroke per selection");
+    for (const [index, path] of split!.paths.entries()) {
+      const wanted = whole!.paths[index]!;
+      assert.equal(path.strokeWidth, wanted.strokeWidth);
+      assert.deepEqual(path.strokeColor, wanted.strokeColor);
+      assert.equal(path.segments.length, wanted.segments.length);
+      for (const [i, segment] of path.segments.entries()) {
+        const expected = wanted.segments[i]!;
+        assert.ok((segment.kind === "move" || segment.kind === "line") && (expected.kind === "move" || expected.kind === "line"));
+        assert.equal(segment.kind, expected.kind);
+        assert.ok(Math.abs(segment.x - expected.x) < 1e-9);
+        assert.equal(segment.y, expected.y);
+      }
+    }
+  }
   assert.equal(whole!.glyphs.map(g => g.unicode).join(""), "BeforeInnerAfter");
   assert.equal(split!.glyphs.length, whole!.glyphs.length);
   for (const [index, glyph] of split!.glyphs.entries()) {

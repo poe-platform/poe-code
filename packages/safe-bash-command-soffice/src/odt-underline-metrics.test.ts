@@ -49,12 +49,13 @@ function check(page: Awaited<ReturnType<typeof convert>>, sample: typeof metrics
   assert.ok(Math.abs(path.strokeWidth - sample.width) < 0.001, `stroke ${path.strokeWidth}, expected ${sample.width}`);
   assert.ok(Math.abs(page.glyphs[0]!.baselineY - start.y - sample.offset) < 0.001, `offset ${page.glyphs[0]!.baselineY - start.y}, expected ${sample.offset}`);
   assert.equal(start.y, end.y);
-  for (const [index, x] of [start.x, end.x].entries()) assert.ok(Math.abs(x - sample.endpoints[index]!) < 0.001, "line endpoints stay unchanged");
+  for (const [index, x] of [start.x, end.x].entries()) assert.ok(Math.abs(x - sample.endpoints[index]!) < 0.001, "recorded line endpoints");
   assert.deepEqual(path.strokeColor, page.glyphs[0]!.color);
 }
 
 // Compact recorded LibreOffice WASM 2.7.2 line metrics; endpoints record the
-// previous command output. Glyph origins and whole-page raster parity are separate.
+// previous command output except regular Arial, which uses recorded WASM endpoints.
+// Glyph origins and whole-page raster parity are separate.
 for (const sample of metrics) it(`uses selected font underline metrics: ${sample.font} ${sample.size}pt ${sample.face}`, async () => {
   const actual = await convert(document(sample)), plain = await convert(document(sample, "paragraph", false));
   check(actual, sample);

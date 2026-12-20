@@ -2326,7 +2326,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         joinedStrike = undefined;
       };
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
-        if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint && !!decorationOriginOffset
+        if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
+          && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1 && active.fontFamily === "Helvetica"
+            && active.sourceFontFamily?.toLowerCase() === "arial" && !(active.bold ?? heading) && !active.italic
+            && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
@@ -2424,7 +2427,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (offset < 0 && joinUnderline) {
             if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== underlineRise || joinedUnderline.size !== underlineSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
             if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += width; }
-            else joinedUnderline = {active, left: lineLeft, right: lineRight, width, rise: underlineRise, size: underlineSize, offset, thickness, paint: linePaint, local};
+            else {
+              // Writer moves completed ODT portions on the twip grid, then paints
+              // the single underline from the device origin. Keep the continuous
+              // layout endpoint for joining; glyphs and other decorations stay put.
+              const left = local && odtBodyPaint
+                ? Math.round((lineLeft - odtDecorationLoss) * 20 + 1e-9) / 20 + textOriginOffset
+                : lineLeft;
+              joinedUnderline = {active, left, right: lineRight, width, rise: underlineRise, size: underlineSize, offset, thickness, paint: linePaint, local};
+            }
             continue;
           }
           await pdf.append("ET\nq\n");
@@ -2626,8 +2637,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // Preserve half-twip ties after subtracting page coordinates.
                 const rounding = Math.round(width * 20 + 1e-9) / 20 - width;
                 layoutLoss += rounding;
-                // Keep the existing ODT stroke cursor independent of glyph portion
-                // completion; horizontal underline endpoints are a separate concern.
+                // Keep other decorations on their existing cursor. Eligible single
+                // underlines resolve the completed portion origin when painted.
                 if (odtUnderlineBoundary && paintFamily !== active?.fontFamily) odtDecorationLoss -= rounding;
               }
               const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);

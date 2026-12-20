@@ -248,7 +248,7 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
   } else yield {text, style};
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false, repeated = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false, repeated = false, odtFooter = false): DocxStoryLine<Image>[] {
   // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
   if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined || repeated && part.repeatedReference !== undefined))) parts = parts.map(part => {
     if (!("text" in part)) return part;
@@ -265,7 +265,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   const result: DocxStoryLine<Image>[] = [];
   // Keep U+2011 through wrapping, but fit the glyph Writer will paint.
   const fit: typeof measure = docxPageStory ? (text, ...args) => measure(text.replaceAll("\u2011", "-"), ...args) : measure;
-  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth), usedHeight = 0;
+  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth, odtFooter), usedHeight = 0;
   const appendLines = () => {
     // Only the completed PDF runs change; authored stories and table cells do not.
     if (docxPageStory) for (const line of lines.lines) for (const run of line.runs)
@@ -363,7 +363,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       result.push(...row);
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth);
+      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth, odtFooter);
       paragraphStart = 0; before = 0; after = 0;
     }
   }
@@ -413,7 +413,7 @@ export class DocxStoryLines<Image = never> {
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
   private border: DocxRunBorder | undefined;
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth, private readonly twipAlignment = false) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth, private readonly twipAlignment = false, private readonly odtFooter = false) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -774,16 +774,18 @@ export class DocxStoryLines<Image = never> {
       }
     }
     let offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
-    if (this.twipAlignment && !this.hasTab && (this.alignment === "center" || this.alignment === "right")) {
+    if ((this.twipAlignment || this.odtFooter) && !this.hasTab && (this.alignment === "center" || this.alignment === "right")) {
       // Recover hmtx layout advances without losing kerning, tracking, borders
       // or image widths already accumulated by the line builder. Painting and
       // wrapping retain their existing advances, including across style runs.
-      const width = this.runs.reduce((width, run) => {
+      const width = this.twipAlignment ? this.runs.reduce((width, run) => {
         if (!("text" in run) || run.rotation) return width;
         const size = run.layoutSize ?? run.size ?? 11;
         return width + (docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily)
           - this.measure(run.text, size, !!run.bold, !!run.italic, run.fontFamily)) * (run.horizontalScale ?? 100) / 100;
-      }, this.width);
+      }, this.width) : this.width;
+      // ODT footers keep their standard-font layout widths; physical glyph
+      // advances and decoration widths are independent of paragraph alignment.
       // Writer's line interval includes its right endpoint. Right alignment
       // consumes all integer glue; center alignment consumes integer half.
       const glue = Math.max(0, Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20));
@@ -912,11 +914,11 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated, stories.footerMinHeight !== undefined);
   // Reserve the widest page number before placing body content.
   const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, stories.headerFontMetrics, repeated, stories.footerMinHeight !== undefined).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;

@@ -59,16 +59,25 @@ for (const sample of [
   }
 });
 
-// Layout controls extrapolate the recorded monospace origin; they are not
-// additional recorded oracle samples. Neither margins nor alignment gain 0.1pt.
-for (const alignment of ["left", "center", "right"]) it(`keeps the ODT footer paint shift independent of ${alignment} alignment and margins`, async () => {
-  for (const [left, right, bottom] of [[54, 54, 54], [90, 36, 108]] as const) {
-    const {footer, body} = await convert(document({left, right, bottom, alignment}));
-    const x = left + (612 - left - right - 13 * 7.2) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0) + 0.1;
-    assert.ok(Math.abs(footer[0]!.matrix[4] - x) < 0.0001);
-    assert.ok(Math.abs(footer[0]!.baselineY - (bottom + 4.15)) < 0.0001);
-    assert.ok(Math.abs(body[0]!.matrix[4] - left - 0.1) < 0.0001);
+// Recorded with the same WASM build above: two print widths distinguish
+// inclusive right alignment from integer half-glue centering. The authored
+// 72.02pt margin imports as 1441 twips (72.05pt), independently of paint.
+for (const [left, origins] of [[54, [54.1, 259.3, 464.55]], [72.02, [72.15, 268.35, 464.55]]] as const)
+for (const [index, alignment] of ["left", "center", "right"].entries())
+it(`matches recorded Courier footer ${alignment} at left margin ${left}`, async () => {
+  const {footer, body} = await convert(document({left, alignment}));
+  assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
+  for (const [i, glyph] of footer.entries()) {
+    assert.equal(glyph.fontName, "LiberationMono");
+    assert.equal(glyph.fontSize, 12);
+    assert.ok(Math.abs(glyph.matrix[4] - origins[index]! - i * 7.2) < 0.0001,
+      `glyph ${i}: ${glyph.matrix[4]}, expected ${origins[index]! + i * 7.2}`);
+    assert.ok(Math.abs(glyph.advanceWidth - 7.2) < 0.0001);
+    assert.ok(Math.abs(glyph.baselineY - 58.15) < 0.0001);
   }
+  assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
+  assert.ok(Math.abs(body[0]!.matrix[4] - origins[0]) < 0.0001);
+  assert.ok(body.every(g => Math.abs(792 - g.baselineY - 64.3) < 0.0001));
 });
 
 it("preserves ODT direction admission and independent decoration origins", async () => {
@@ -85,6 +94,46 @@ it("preserves ODT direction admission and independent decoration origins", async
         assert.ok(Math.abs(omitted.footer[i]!.matrix[4] - glyph.matrix[4] - 0.1) < 0.0001);
         assert.equal(omitted.footer[i]!.baselineY, glyph.baselineY);
         assert.ok(Math.abs(omitted.footer[i]!.advanceWidth - glyph.advanceWidth) < 0.0001);
+      }
+    }
+  }
+});
+
+// Metamorphic controls, not additional oracle samples: paragraph adjustment
+// must translate physical glyphs and decorations together, retaining their
+// independent widths, the glyph-only 0.1pt origin, and the unchanged body.
+for (const font of ["Courier New", "Arial", "Times New Roman"])
+it(`retains ${font} footer paint and decoration widths while aligning`, async () => {
+  const decoration = 'style:text-underline-style="solid" style:text-line-through-style="solid"';
+  const left = await convert(document({font, decoration, text: "iiii WWWW AVATAR"}));
+  assert.equal(left.paths.length, 2);
+  for (const alignment of ["center", "right"]) {
+    const aligned = await convert(document({font, decoration, text: "iiii WWWW AVATAR", alignment}));
+    assert.deepEqual(aligned.body, left.body);
+    const shift = aligned.footer[0]!.matrix[4] - left.footer[0]!.matrix[4];
+    assert.ok(shift > 0);
+    assert.equal(aligned.footer.length, left.footer.length);
+    for (const [i, glyph] of aligned.footer.entries()) {
+      const original = left.footer[i]!;
+      assert.equal(glyph.unicode, original.unicode);
+      assert.equal(glyph.fontName, original.fontName);
+      assert.equal(glyph.fontSize, original.fontSize);
+      assert.equal(glyph.baselineY, original.baselineY);
+      assert.ok(Math.abs(glyph.advanceWidth - original.advanceWidth) < 0.000001);
+      assert.ok(Math.abs(glyph.matrix[4] - original.matrix[4] - shift) < 0.000001);
+    }
+    assert.equal(aligned.paths.length, left.paths.length);
+    for (const [i, path] of aligned.paths.entries()) {
+      const original = left.paths[i]!;
+      assert.equal(path.strokeWidth, original.strokeWidth);
+      assert.deepEqual(path.strokeColor, original.strokeColor);
+      assert.equal(path.segments.length, original.segments.length);
+      for (const [j, segment] of path.segments.entries()) {
+        const before = original.segments[j]!;
+        assert.ok((segment.kind === "move" || segment.kind === "line") && (before.kind === "move" || before.kind === "line"));
+        assert.equal(segment.kind, before.kind);
+        assert.equal(segment.y, before.y);
+        assert.ok(Math.abs(segment.x - before.x - shift) < 0.000001);
       }
     }
   }

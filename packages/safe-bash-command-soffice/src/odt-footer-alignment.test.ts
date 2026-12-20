@@ -42,7 +42,8 @@ for (const left of [54, 90]) it(`aligns inherited footer paragraphs and wrapped 
       texts.push(text);
       const width = line.reduce((sum, glyph) => sum + measureStandard14TextWidth(glyph.unicode, glyph.fontName === "LiberationSans-Bold" ? "Helvetica-Bold" : "Helvetica", 12), 0);
       const alignment = ["left", "center", "right", "center"][paragraph];
-      const expected = left + 0.1 + (612 - left - 54 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
+      const glue = (612 - left - 54) * 20 + 1 - Math.round(width * 20);
+      const expected = left + 0.1 + (alignment === "center" ? Math.trunc(glue / 2) : alignment === "right" ? glue : 0) / 20;
       assert.ok(Math.abs(line[0]!.bbox[0] - expected) < 0.01, `${alignment}: ${line[0]!.bbox[0]} != ${expected} (${text})`);
       if (text.includes("bold")) assert.equal(line.find(glyph => glyph.unicode === "b")!.fontName, "LiberationSans-Bold");
       if (text === "Last") paragraph++;
@@ -52,7 +53,9 @@ for (const left of [54, 90]) it(`aligns inherited footer paragraphs and wrapped 
   } finally {await fs.destroy();}
 });
 
-for (const [name, alignment] of [["arial12", "left"], ["center", "center"], ["right", "right"]] as const) it(`aligns the supplied ${alignment} footer fixture`, async () => {
+// Recorded Matbee 2.7.2 WASM / LibreOfficeDev 24.8.8.0.0 origins.
+// Arial's proportional width is independent of the Courier rounding controls.
+for (const [name, alignment, expected] of [["arial12", "left", 54.1], ["center", "center", 260.8], ["right", "right", 467.5]] as const) it(`aligns the supplied ${alignment} footer fixture`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-alignment/odt-footer-${name}.odt`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
@@ -65,8 +68,7 @@ for (const [name, alignment] of [["arial12", "left"], ["center", "center"], ["ri
     const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY < 72);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "FOOTER marker");
     assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans"));
-    const width = measureStandard14TextWidth("FOOTER marker", "Helvetica", 12);
-    const expected = 54.1 + (504 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
-    assert.ok(Math.abs(glyphs[0]!.bbox[0] - expected) < 0.01);
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected) < 0.0001);
+    assert.ok(glyphs.every(glyph => glyph.fontSize === 12 && Math.abs(glyph.baselineY - 56.9) < 0.0001));
   } finally {await fs.destroy();}
 });

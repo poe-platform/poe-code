@@ -713,6 +713,12 @@ impl<'a> Fill<'_, 'a> {
                     Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
                     Input::Text(s) => s,
                 };
+                if a.kind == "Btn" && a.flags & 65536 != 0 && state.is_empty() {
+                    if let Some(r) = id {
+                        active.remove(&r);
+                    }
+                    return Ok(true);
+                }
                 let selection = if a.flags & (1 << 15) != 0 {
                     self.radio_selection(
                         &d,

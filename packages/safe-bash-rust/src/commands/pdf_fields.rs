@@ -285,7 +285,9 @@ impl Report {
             vec![v.as_ref().and_then(text).unwrap_or_default()]
         };
         if let Some(fdf) = &mut self.fdf_values {
-            let value = if button && export_value.is_none() {
+            let value = if button && field.flags as u32 & 65536 != 0 {
+                "/".into()
+            } else if button && export_value.is_none() {
                 format!("/{}", String::from_utf8(encode_name(&values[0])).unwrap())
             } else if values.len() == 1 {
                 fdf_string(&values[0])

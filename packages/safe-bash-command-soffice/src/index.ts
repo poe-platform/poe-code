@@ -888,12 +888,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let fieldId = 0;
-      const runs = [...element.children].reverse().map(run => ({run, word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
         const {ruby} = current;
-        let {word97Field} = current;
+        let {word97Field, word97Insertion} = current;
+        if (outputFormat === "doc" && run.localName === "ins") {
+          const author = attribute(run, "author") ?? "", date = new Date(attribute(run, "date") ?? "");
+          if (author.length > 0xfffe) throw new Error("DOC insertion author exceeds the Word97 string limit");
+          if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 1900 || date.getUTCFullYear() > 2411)
+            throw new Error("Invalid Word97 insertion date");
+          word97Insertion = {author, date: (date.getUTCMinutes() | date.getUTCHours() << 6 | date.getUTCDate() << 11
+            | (date.getUTCMonth() + 1) << 16 | (date.getUTCFullYear() - 1900) << 20 | date.getUTCDay() << 29) >>> 0};
+        }
         if (word97Annotation) {
           if (run === word97Annotation.start) {
             word97Comment = {start: text.length, end: -1, reference: -1, text: word97Annotation.text,
@@ -1065,7 +1073,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
             else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
           }
-          else if (fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
+          else if (word97Insertion || fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({word97Insertion, start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
           text += value;
           const retainedField = word97Field ?? word97Complex.at(-1)?.field;
           if (retainedField) retainedField.end = text.length;
@@ -1188,7 +1196,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf && paragraphFont.size !== undefined ? {paragraphFont} : {})});

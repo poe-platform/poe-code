@@ -185,8 +185,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
   const paragraphEnds: number[] = [];
   const start = 2048;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean}[] = [];
+  const runs: {insertion?: NonNullable<DocBlock["styles"]>[number]["word97Insertion"]; end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
+  const revisionAuthors = new Map<string, number>();
+  let authorBytes = 0;
   let position = start;
   for (const {block, ending, footnote, endnote, annotation} of paragraphs) {
     signal.throwIfAborted();
@@ -233,6 +235,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (source[i] === "\r" && source[i + 1] === "\n") continue;
       while (styles[styleIndex] && styles[styleIndex]!.end <= i) styleIndex++;
       const style = styles[styleIndex];
+      const insertion = i < source.length && style && style.start <= i ? style.word97Insertion : undefined;
+      if (insertion && !revisionAuthors.has(insertion.author)) {
+        authorBytes += 2 + insertion.author.length * 2;
+        if (insertion.author.length > 0xfffe || revisionAuthors.size >= 0x7fff || authorBytes > defaultSsconvertLimits.outputBytes - 6)
+          throw new Error("DOC revision authors exceed Word97 limits");
+        revisionAuthors.set(insertion.author, revisionAuthors.size);
+      }
       let picture: number | undefined;
       if (i < source.length && style?.start === i && style.image) {
         if (style.end !== i + 1 || source[i] !== "\ufffc") throw new Error("Invalid Word97 inline picture run");
@@ -291,9 +300,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         text += characters[index];
         position += 2;
         if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
+        const revision = index < inserted.length ? undefined : insertion;
         const previous = runs.at(-1);
-        if (previous?.special === special && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === data && previous.fieldData === fieldData) previous.end = position;
-        else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture: data, fieldData, special});
+        if (previous?.special === special && previous.insertion === revision && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === data && previous.fieldData === fieldData) previous.end = position;
+        else runs.push({insertion: revision, end: position, bold, italic, underline, strike, color, size, font, picture: data, fieldData, special});
       }
     }
     paragraphEnds.push(position);
@@ -320,6 +330,12 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     view.setUint32(0, first ? runs[first - 1]!.end : start, true);
     while (first + offsets.length < runs.length) {
       const run = runs[first + offsets.length]!, property = [0];
+      if (run.insertion) {
+        const author = revisionAuthors.get(run.insertion.author)!, date = run.insertion.date;
+        // CFRMarkIns, CIbstRMark, CDttmRMark: editable insertion, author and UTC DTTM.
+        property.push(0x01, 0x08, 1, 0x04, 0x48, author & 255, author >>> 8,
+          0x05, 0x68, date & 255, date >>> 8 & 255, date >>> 16 & 255, date >>> 24);
+      }
       if (run.bold) property.push(0x35, 0x08, 1); // sprmCFBold.
       if (run.italic) property.push(0x36, 0x08, 1); // sprmCFItalic.
       if (run.underline) property.push(0x3e, 0x2a, 1); // sprmCKul.
@@ -478,7 +494,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   }
   const bookmarkNameBytes = bookmarks.length ? 6 + bookmarks.reduce((size, bookmark) => size + 2 + bookmark.name.length * 2, 0) : 0;
   const bookmarkBytes = bookmarkNameBytes + (bookmarks.length ? bookmarks.length * 12 + 8 : 0);
-  const table = new Uint8Array(256 + (comment ? 108 + comment.author.length * 2 : 0) + bookmarkBytes + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
+  const table = new Uint8Array(256 + (revisionAuthors.size ? 6 + authorBytes : 0) + (comment ? 108 + comment.author.length * 2 : 0) + bookmarkBytes + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -567,6 +583,18 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   clx[0] = 2; piece.setUint32(1, 16, true); piece.setUint32(9, text.length, true); piece.setUint32(15, start, true);
   pair(33, clx);
   if (fontTable.length) pair(15, fontTable);
+  if (revisionAuthors.size) {
+    // SttbfRMark: Unicode author strings shared by insertion and deletion records.
+    const authors = new Uint8Array(6 + authorBytes), view = new DataView(authors.buffer);
+    view.setUint16(0, 0xffff, true); view.setUint16(2, revisionAuthors.size, true);
+    let at = 6;
+    for (const author of revisionAuthors.keys()) {
+      signal.throwIfAborted();
+      view.setUint16(at, author.length, true); at += 2;
+      for (let i = 0; i < author.length; i++, at += 2) view.setUint16(at, author.charCodeAt(i), true);
+    }
+    pair(51, authors);
+  }
   if (bookmarks.length) {
     bookmarks.sort((a, b) => a.start - b.start);
     const ends = [...bookmarks].sort((a, b) => a.end - b.end);

@@ -107,7 +107,7 @@ import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core"
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheet } from "./spreadsheet.js";
 import { starCalcCsvOptions, starCalcCsvEncoder } from "./starcalc-csv.js";
-import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, dictGet, dictSet, cosName, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
 export * from "./command.js";
 import { resolveLimits } from "./command.js";
@@ -146,7 +146,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       throw new Error("Invalid Word package: invalid word/document.xml");
   }
   const relTargets = new Map<string, string>(), hyperlinks = new Map<string, string>();
-  let fontTheme: Uint8Array | undefined;
+  let fontTheme: Uint8Array | undefined, commentsPart: Uint8Array | undefined;
   const relBytes = entries.get("word/_rels/document.xml.rels");
   if (relBytes) {
     const relXml = new TextDecoder().decode(relBytes);
@@ -162,6 +162,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       if (outputFormat === "doc" && attribute("TargetMode") === "External" && attribute("Type")?.endsWith("/image"))
         throw new Error("DOC export requires embedded inline PNG pictures");
       relTargets.set(id, rawTarget.startsWith("../") ? rawTarget.slice(3) : rawTarget.startsWith("word/") ? rawTarget : `word/${rawTarget}`);
+      if (pdf && attribute("Type")?.endsWith("/comments") && attribute("TargetMode") !== "External")
+        commentsPart = entries.get(docxStoryTarget("comments", attribute("Type"), target, attribute("TargetMode"))!);
       if (pdf && attribute("Type")?.endsWith("/theme")) {
         if (attribute("TargetMode") === "External" || fontTheme) throw new Error("Unsupported DOCX run font theme relationship");
         fontTheme = entries.get(relTargets.get(id)!);
@@ -199,6 +201,29 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
+  const comments = new Map<string, Omit<NonNullable<DocBlock["comments"]>[number], "offset">>();
+  const commentEnds = new Set<string>();
+  if (commentsPart) {
+    for (const end of pptxElements(root, "commentRangeEnd")) commentEnds.add(attribute(end, "id") ?? "");
+    for (const comment of pptxElements(parseXml(new TextDecoder().decode(commentsPart)), "comment")) {
+      const paragraphs: string[] = [];
+      for (const paragraph of pptxElements(comment, "p")) {
+        let text = "";
+        for (const part of pptxElements(paragraph, "t", "tab", "br", "cr"))
+          text += part.localName === "t" ? part.text : part.localName === "tab" ? "\t" : "\n";
+        paragraphs.push(text);
+      }
+      let date = attribute(comment, "date") ?? "";
+      if (date.length && date.length <= 64) {
+        const value = new Date(date);
+        if (Number.isFinite(value.getTime())) {
+          const iso = value.toISOString();
+          date = `D:${iso.slice(0, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z`;
+        }
+      }
+      comments.set(attribute(comment, "id") ?? "", {contents: paragraphs.join("\n"), author: attribute(comment, "author") ?? "", date});
+    }
+  }
   // Normalize legacy horizontal groups only in the PDF view, never in package bytes.
   if (pdf) for (const row of pptxElements(root, "tr")) {
     let first: XmlElement | undefined, span = 0;
@@ -890,9 +915,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       let word97Bookmarks: NonNullable<DocBlock["word97Bookmarks"]> = [];
       const bookmarkStarts = new Map<string, {name: string; start: number}>();
       let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
+      let commentAnchors: NonNullable<DocBlock["comments"]> = [];
       const flush = (empty = false) => {
         const value = outputFormat === "doc" ? text : text.split("\n").map(line => line.trim()).join("\n");
-        if (empty || value || word97Fields.length || pdf && text === " ") {
+        if (empty || value || word97Fields.length || commentAnchors.length || pdf && text === " ") {
           const trimmedStyles: NonNullable<DocBlock["styles"]> = [];
           if (!pdf && outputFormat !== "doc" && styles.length) {
             let sourceOffset = 0, outputOffset = 0;
@@ -905,10 +931,21 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          const preserveText = outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t"));
+          const anchors = preserveText ? commentAnchors : commentAnchors.map(comment => {
+            let sourceOffset = 0, outputOffset = 0;
+            for (const line of text.split("\n")) {
+              const trimmed = line.trim(), start = line.indexOf(trimmed);
+              if (comment.offset <= sourceOffset + line.length)
+                return {...comment, offset: outputOffset + Math.max(0, Math.min(trimmed.length, comment.offset - sourceOffset - start))};
+              sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
+            }
+            return {...comment, offset: value.length};
+          });
+          blocks.push({...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -928,6 +965,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             throw new Error("Invalid Word97 insertion date");
           word97Insertion = {author, date: (date.getUTCMinutes() | date.getUTCHours() << 6 | date.getUTCDate() << 11
             | (date.getUTCMonth() + 1) << 16 | (date.getUTCFullYear() - 1900) << 20 | date.getUTCDay() << 29) >>> 0};
+        }
+        if (pdf && (run.localName === "commentRangeEnd" || run.localName === "commentReference")) {
+          const id = attribute(run, "id") ?? "", comment = comments.get(id);
+          if (comment && (run.localName === "commentRangeEnd" || !commentEnds.has(id)))
+            commentAnchors.push({...comment, offset: text.length});
+          continue;
         }
         if (word97Annotation) {
           if (run === word97Annotation.start) {
@@ -1409,11 +1452,11 @@ function wrapTextLines(text: string, maxChars: number): string[] {
   return lines;
 }
 
-function* pptxElements(root: XmlElement, name: string): Generator<XmlElement> {
+function* pptxElements(root: XmlElement, name: string, ...names: string[]): Generator<XmlElement> {
   const pending = [root];
   while (pending.length) {
     const element = pending.pop()!;
-    if (element.localName === name) yield element;
+    if (element.localName === name || names.includes(element.localName)) yield element;
     for (let index = element.children.length - 1; index >= 0; index--) pending.push(element.children[index]!);
   }
 }
@@ -1545,7 +1588,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -1943,6 +1986,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           || block.endnoteSeparator !== undefined && !previous.markerAdvance && !previous.image && !previous.math && !previous.pageField && previous.spaceExpansion === current.spaceExpansion && sameDocxRunProperties(previous, current))) { previous.end = current.end; styles.splice(index, 1); }
         else index++;
       }
+      const comments = exportNotes ? block.comments ?? [] : [];
+      let commentIndex = 0;
       const portionBoundaries = block.portionBoundaries ?? [];
       let portionIndex = 0;
       const rotations = new Map(styles.filter(style => style.rotation).map(style => [style.start,
@@ -2553,6 +2598,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
+        const emitComments = (offset: number, x: number) => {
+          while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
+            const comment = comments[commentIndex++]!;
+            const top = y + ascent + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
+            const annotation = cosDict({Type: cosName("Annot"), Subtype: cosName("Text"), Name: cosName("Comment"),
+              Rect: cosArray([x, top - 16, x + 16, top].map(value => cosNumber(value)))});
+            for (const [key, value] of [["Contents", comment.contents], ["T", comment.author], ["M", comment.date]] as const) {
+              if (!value && key === "M") continue;
+              const bytes = new Uint8Array(2 + value.length * 2), view = new DataView(bytes.buffer);
+              view.setUint16(0, 0xfeff);
+              for (let i = 0; i < value.length; i++) view.setUint16(2 + i * 2, value.charCodeAt(i));
+              dictSet(annotation, key, cosString(bytes));
+            }
+            const annotations = doc.cos.resolveArray(dictGet(page.pageDict, "Annots")) ?? cosArray([]);
+            annotations.items.push(doc.cos.allocateObject(annotation));
+            dictSet(page.pageDict, "Annots", annotations);
+          }
+        };
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {
@@ -2602,11 +2665,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
+          while (comments[commentIndex] && comments[commentIndex]!.offset <= end) {
+            const offset = comments[commentIndex]!.offset;
+            emitComments(offset, lineLeft + shaped.anchor(byteOffsets[offset]!) + textOriginOffset);
+          }
           offset = end;
         }
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
+          emitComments(start, x + textOriginOffset);
           let rotationPaint: {start: number; x: number; advance: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
@@ -3044,6 +3112,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
+              emitComments(offset, x + textOriginOffset);
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
@@ -3353,6 +3422,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active && end === active.end) x += active.markerAdvance ?? 0;
               if (link) link.right = x + (rotation ? 0 : textOriginOffset);
               offset = end;
+              emitComments(offset, x + textOriginOffset);
             }
           }
           // Soft-wrap spaces retain their decoration without participating in
@@ -3441,6 +3511,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               offset++;
             }
           }
+          emitComments(end, x + textOriginOffset);
           finishRunBorder();
           finishStrike();
           finishJoinedUnderline();
@@ -4061,11 +4132,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -4074,7 +4145,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   for (const page of glyphPages.keys()) page.setContentAst(page.getContentAst());
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
@@ -4927,9 +4998,12 @@ function* runSofficeSteps(
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
-          let skipEmptyPages = true;
+          let skipEmptyPages = true, exportNotes = true;
           try {
-            const option = JSON.parse(filterOpts ?? "{}").IsSkipEmptyPages;
+            const options = JSON.parse(filterOpts ?? "{}");
+            const notes = options.ExportNotes?.value ?? options.ExportNotes;
+            exportNotes = notes !== false && notes !== "false";
+            const option = options.IsSkipEmptyPages;
             const value = option?.value ?? option;
             skipEmptyPages = value !== false && value !== "false";
           } catch { /* Malformed filters retain the default PDF export settings. */ }
@@ -4937,7 +5011,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
             ...(margins ? {stories: [{header: [], footer: [], margins}]} : {}),
             ...(lowerIn.endsWith(".odt") ? {addParaTableSpacing: true} : {}),
-            writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
+            writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "doc") {

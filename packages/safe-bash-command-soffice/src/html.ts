@@ -28,6 +28,7 @@ import { formatCounter } from "./retained-docx-numbering.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  comments?: {offset: number; contents: string; author: string; date: string}[];
   word97Deletions?: {start: number; end: number; author: string; date: number}[];
   word97Comment?: {start: number; end: number; reference: number; text: string; author: string; initials: string; date: number};
   word97Endnotes?: {offset: number; blocks: DocBlock[]}[];

@@ -1,0 +1,238 @@
+{
+  "reference": "SoX 14.4.2; mono 8000 Hz signed 16-bit input converted with sox -D -t s16 -L -c 1 -r 8000 - NAME.dvms",
+  "files": {
+    "dvms-1-64.dvms": "64766d732d312d36342e64766d00000000007b82236b0000000010000000a00000000000000050726f63657373656420627920536f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e40b11047e55555555555545e05d55555555",
+    "dvms-1-256.dvms": "64766d732d312d3235362e647600000000007b82236b0000000040000000a00000000000000050726f63657373656420627920536f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000da0b11047e55555555555545e05d55555555551506be55555555559522e0b7aaaaaaaacc54047e55555555555545e057555555555555047e55555555555545e05b55",
+    "dvms-1-1024.dvms": "64766d732d312d313032342e6400000000007b82236b0000000000010000a00000000000000050726f63657373656420627920536f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004f0b11047e55555555555545e05d55555555551506be55555555559522e0b7aaaaaaaacc54047e55555555555545e057555555555555047e55555555555545e05b55555555555504be55555555555545e05b55555555555504be55555555555551e05b55555555551505be55555555559522e0b7aaaaaacacc54047e55555555555545e05755555555555504be55555555555545e05b55555555555504be55555555555545e05b55555555551505be55555555555551e05b555555555529027eabaaaa2a334b45e057555555555555047e55555555555545e05b55555555555504be55555555555545e05b55555555555504be55555555555551e05b555555555515"
+  },
+  "reports": [
+    {
+      "args": [
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "\nInput File     : 'dvms-1-64.dvms'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.14 = 1088 samples ~ 10.2 CDDA sectors\nFile Size      : 136\nBit Rate       : 8.00k\nSample Encoding: 1-bit CVSD\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "dvms\n"
+    },
+    {
+      "args": [
+        "-r",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "8000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "1088\n"
+    },
+    {
+      "args": [
+        "-D",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "0.136000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "00:00:00.14\n"
+    },
+    {
+      "args": [
+        "-b",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-B",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "8.00k\n"
+    },
+    {
+      "args": [
+        "-e",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": "CVSD\n"
+    },
+    {
+      "args": [
+        "-a",
+        "dvms-1-64.dvms"
+      ],
+      "stdout": ""
+    },
+    {
+      "args": [
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "\nInput File     : 'dvms-1-256.dvms'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.18 = 1472 samples ~ 13.8 CDDA sectors\nFile Size      : 184\nBit Rate       : 8.00k\nSample Encoding: 1-bit CVSD\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "dvms\n"
+    },
+    {
+      "args": [
+        "-r",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "8000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "1472\n"
+    },
+    {
+      "args": [
+        "-D",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "0.184000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "00:00:00.18\n"
+    },
+    {
+      "args": [
+        "-b",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-B",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "8.00k\n"
+    },
+    {
+      "args": [
+        "-e",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": "CVSD\n"
+    },
+    {
+      "args": [
+        "-a",
+        "dvms-1-256.dvms"
+      ],
+      "stdout": ""
+    },
+    {
+      "args": [
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "\nInput File     : 'dvms-1-1024.dvms'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.38 = 3008 samples ~ 28.2 CDDA sectors\nFile Size      : 376\nBit Rate       : 8.00k\nSample Encoding: 1-bit CVSD\n\n"
+    },
+    {
+      "args": [
+        "-t",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "dvms\n"
+    },
+    {
+      "args": [
+        "-r",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "8000\n"
+    },
+    {
+      "args": [
+        "-c",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-s",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "3008\n"
+    },
+    {
+      "args": [
+        "-D",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "0.376000\n"
+    },
+    {
+      "args": [
+        "-d",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "00:00:00.38\n"
+    },
+    {
+      "args": [
+        "-b",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "1\n"
+    },
+    {
+      "args": [
+        "-B",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "8.00k\n"
+    },
+    {
+      "args": [
+        "-e",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": "CVSD\n"
+    },
+    {
+      "args": [
+        "-a",
+        "dvms-1-1024.dvms"
+      ],
+      "stdout": ""
+    }
+  ]
+}

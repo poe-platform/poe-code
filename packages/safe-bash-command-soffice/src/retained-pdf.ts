@@ -108,8 +108,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const initialSize = snapshot.count && text.pageSizeAt ? await text.pageSizeAt(snapshot, 0) : text.pageSize ?? {width: 612, height: 792};
   let currentSize = initialSize;
   let {width, height} = initialSize;
-  let pageBlock = 0;
+  let pageBlock = 0, bodyBlock = -1, bodyRow = -1;
   const pageBlocks = new IntegerTable(storage);
+  const bodyPageEnds = text.resolveFooterSequences ? new IntegerTable(storage) : undefined;
   const initialPageNumber = (snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) : text.pageNumberStart) ?? 1;
   const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage), pageNumberFormats = new IntegerTable(storage);
   const initialPageNumberFormat = (snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) : text.pageNumberFormat) ?? "decimal";
@@ -291,6 +292,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n0 J\n[${line.dashArray.join(" ")}] 0 d\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
     }
+    if (bodyPageEnds && bodyBlock >= 0) {
+      await bodyPageEnds.set(BigInt(page * 2), BigInt(bodyBlock + 1));
+      await bodyPageEnds.set(BigInt(page * 2 + 1), BigInt(bodyRow + 1));
+    }
+    bodyBlock = -1; bodyRow = -1;
     await pageNumbers.set(BigInt(page), BigInt(pageNumber));
     await pageNumberFormats.set(BigInt(page), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));
     await pageBlocks.set(BigInt(page), BigInt(pageBlock));
@@ -580,6 +586,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
       }
+      if (!image.pagePosition) { bodyBlock = block; bodyRow = -1; }
       // Recover the line-box top from the default text baseline, then place
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
@@ -749,6 +756,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let taggedPage = 0, tableTag = 0;
       const borderOrigins: number[] = [];
       const drawRow = async (row: number, first: boolean, last: boolean) => {
+        if (!frame) { bodyBlock = block; bodyRow = row; }
         if (pdf.tags && taggedPage !== page) { tableTag = await pdf.tags.structure("Table"); taggedPage = page; }
         const rowTag = await pdf.tags?.structure("TR", tableTag);
         signal.throwIfAborted();
@@ -1901,6 +1909,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           continue;
         }
       }
+      if (!frame) { bodyBlock = block; bodyRow = -1; }
       if (frame && firstLine) y -= size;
       const boxTop = y + baselineInset, boxBottom = boxTop - topInset - advance - bottomInset;
       if (firstLine && endnoteSeparator) {
@@ -3014,6 +3023,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (after.top < before.top || after.bottom > before.bottom)
       return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
   }
+  // Use only final placement, after keep/widow, column and page-field passes.
+  // The block being attempted at a natural break belongs to the next page;
+  // retain the last body content actually placed on this page separately.
+  async function* bodyPages() {
+    if (!bodyPageEnds) return;
+    for (let page = 1; page <= pdf.pageCount; page++) {
+      signal.throwIfAborted();
+      const body = await bodyPageEnds.get(BigInt(page * 2));
+      if (!body) continue;
+      const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
+      yield {block: Number(body) - 1, row: Number(await bodyPageEnds.get(BigInt(page * 2 + 1))) - 1,
+        section: size?.sectionIndex ?? 0, sectionPage: Number(await sectionPages.get(BigInt(page))), page};
+    }
+  }
+  const resolved = await text.resolveFooterSequences?.(bodyPages());
+  if (resolved) return retainTextPdf(storage, resolved.text, resolved.snapshot, title, context, filterOptions, pdf.pageCount, fieldValues, footnotePass);
   let imageSection: number | undefined;
   if (stories || text.pageBackground || text.pageBackgroundAt) await pdf.decoratePages(async (page, total) => {
     if (!await sectionPages.get(BigInt(page))) return;

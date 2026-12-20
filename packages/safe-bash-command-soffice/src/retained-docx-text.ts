@@ -66,7 +66,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false, footerOrder?: {anchors: SpanMap; count: number; pass: number}): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal), linkFrames = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -1143,6 +1143,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       try { await comments.import(owner, xml); } finally { await owner.xml.close(); }
       documentBlocks.comments = (snapshot, index) => comments.read(snapshot.firstBlock + index);
     }
+    let bodyEnds: IntegerTable | undefined, rowEnds: IntegerTable | undefined;
+    let hasFooterSequences = false;
     let sequenceEnd = 0;
     const sequenceFields = new DocxBodyFields();
     const evaluateBodySequences = async (end: number) => {
@@ -1178,7 +1180,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       sequenceEnd = end;
     };
-    const evaluateStorySequences = async (parts: DocxStories<SofficeSnapshot>["header"], path: string) => {
+    const evaluateStorySequences = async (parts: DocxStories<SofficeSnapshot>["header"], path: string, reuseOnly = false) => {
       const counters = sequenceCounters!, occurrences = storySequenceValues ??= new SpanMap(storage, signal);
       let sequenceIndex = 0;
       const evaluate = async (parts: DocxStories<SofficeSnapshot>["header"]): Promise<void> => {
@@ -1194,6 +1196,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               part.sequenceValue = Number(new TextDecoder().decode(await storage.read(assigned.position, assigned.size)));
               continue;
             }
+            if (reuseOnly) continue;
             const key = await literal(part.sequence), previous = await counters.get(key);
             const current = previous ? Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) : 0;
             part.sequenceValue = part.formula === part.sequence ? current : part.formula === undefined || part.formula === `${part.sequence}+1` ? current + 1 : Number(part.formula);
@@ -1298,18 +1301,32 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           break;
         }
         let storyIndex = 0, sectionStart = 0;
-        const footerPaths = pdf ? new SpanMap(storage, signal) : undefined;
+        const storyPaths = new SpanMap(storage, signal);
+        const paths: Partial<Record<`${"header" | "footer"}:${"default" | "first" | "even"}`, SofficeSnapshot>> = {};
+        // Link events at source paragraph ends in caller storage. Headers precede
+        // footers at equal anchors; each queue retains authored reference order.
+        const eventHeads = new IntegerTable(storage), events = new IntegerTable(storage);
+        let eventCount = 0;
+        const schedule = async (anchor: number, kind: "header" | "footer", variant: string, path: SofficeSnapshot) => {
+          const key = BigInt(anchor * 4 + (kind === "footer" ? 2 : 0)), event = BigInt(++eventCount * 5);
+          const tail = await eventHeads.get(key + 1n);
+          if (tail) await events.set(tail, event); else await eventHeads.set(key, event);
+          await eventHeads.set(key + 1n, event);
+          await events.set(event + 1n, BigInt(storyIndex));
+          await events.set(event + 2n, BigInt(["default", "first", "even"].indexOf(variant)));
+          await events.set(event + 3n, BigInt(path.position));
+          await events.set(event + 4n, BigInt(path.size));
+        };
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
+          let headerAnchor = xml.count;
           if (pdf) {
             // Writer GetBodyTextNode anchors a header at the end of its first
             // body text node; SetGetExpField sorts by node/content position.
             // Consume the whole paragraph, including multiple fields, first.
-            let anchor = sectionStart;
             for await (const paragraph of xml.elements(sectionStart, section.end, ["p"], true)) {
-              anchor = paragraph.end + 1;
+              headerAnchor = paragraph.end + 1;
               break;
             }
-            await evaluateBodySequences(anchor);
           }
           sectionStart = section.end + 1;
           if (storyIndex && !noColumnBalance) {
@@ -1675,37 +1692,84 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await story.xml.close(); }
             lines.finish(); selected[kind] = lines.parts;
             if (pdf) {
-              if (kind === "header") await evaluateStorySequences(lines.parts, path!);
-              else await footerPaths!.set(await literal(`${storyIndex}:${variant}`), await literal(path!));
+              const retainedPath = await literal(path!);
+              paths[`${kind}:${variant}`] = retainedPath;
+              const assigned = kind === "footer" ? await footerOrder?.anchors.get(retainedPath) : undefined;
+              const anchor = kind === "header" ? headerAnchor : footerOrder
+                ? assigned ? Number(new TextDecoder().decode(await storage.read(assigned.position, assigned.size))) : undefined : xml.count;
+              if (anchor !== undefined) await schedule(anchor, kind, variant, retainedPath);
+              if (kind === "footer") {
+                const inspect = (parts: typeof lines.parts): boolean => parts.some(part => "row" in part
+                  ? part.row.some(cell => inspect(cell.parts)) : "text" in part && !!part.sequence);
+                hasFooterSequences ||= inspect(lines.parts);
+              }
             }
             selected[`${kind}Present`] = true;
           }
           // Editable output retains authored font names without PDF glyph shaping.
           if (!pdf) for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page, 1, page, undefined, page, "decimal", signal, retainedStoryWidth);
+          if (pdf) for (const [key, path] of Object.entries(paths))
+            await storyPaths.set(await literal(`${storyIndex}:${key}`), path);
           await documentBlocks.setSectionStories(storyIndex++, stories);
         }
         if (pdf) {
-          await evaluateBodySequences(xml.count);
-          // Preserve footer continuity after the body and all anchored headers.
-          // Only three inherited paths are resident; authored occurrence values
-          // and section records remain in bounded caller storage.
-          const paths: Partial<Record<"default" | "first" | "even", string>> = {};
-          let index = 0;
-          for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
-            const retained = (await documentBlocks.sectionStories(index))!;
-            const variants: (keyof typeof paths)[] = [];
-            for await (const reference of xml.elements(section.open + 1, section.end, ["footerReference"], true))
-              variants.push(await value(xml, reference, "type") as keyof typeof paths);
-            for (const variant of ["default", "first", "even"] as const) if (!variants.includes(variant)) variants.push(variant);
-            for (const variant of variants) {
-              const path = await footerPaths!.get(await literal(`${index}:${variant}`));
-              if (path) paths[variant] = new TextDecoder().decode(await storage.read(path.position, path.size));
-              const selected = variant === "default" ? retained : retained[variant];
-              if (selected && paths[variant]) await evaluateStorySequences(selected.footer, paths[variant]);
+          const evaluateAt = async (anchor: number) => {
+            for (const [kindIndex, kind] of (["header", "footer"] as const).entries()) {
+              let event = await eventHeads.get(BigInt(anchor * 4 + kindIndex * 2));
+              if (!event) continue;
+              await evaluateBodySequences(anchor);
+              while (event) {
+                signal.throwIfAborted();
+                const index = Number(await events.get(event + 1n));
+                const variant = ["default", "first", "even"][Number(await events.get(event + 2n))] as "default" | "first" | "even";
+                const path = new TextDecoder().decode(await storage.read(Number(await events.get(event + 3n)), Number(await events.get(event + 4n))));
+                const retained = (await documentBlocks.sectionStories(index))!;
+                const selected = variant === "default" ? retained : retained[variant];
+                if (selected) await evaluateStorySequences(selected[kind], path);
+                await documentBlocks.setSectionStories(index, retained);
+                event = await events.get(event);
+              }
             }
-            // Values are assigned once before any measurement or painting.
+          };
+          for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) await evaluateAt(paragraph.end + 1);
+          await evaluateAt(xml.count);
+          await evaluateBodySequences(xml.count);
+          // Re-parsed/inherited variants reuse the authored occurrence assignment.
+          for (let index = 0; index < storyIndex; index++) {
+            const retained = (await documentBlocks.sectionStories(index))!;
+            for (const kind of ["header", "footer"] as const) for (const variant of ["default", "first", "even"] as const) {
+              const path = await storyPaths.get(await literal(`${index}:${kind}:${variant}`));
+              const selected = variant === "default" ? retained : retained[variant];
+              if (selected && path) await evaluateStorySequences(selected[kind], new TextDecoder().decode(await storage.read(path.position, path.size)), true);
+            }
             for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, retained, page, 1, page, undefined, page, "decimal", signal);
-            await documentBlocks.setSectionStories(index++, retained);
+            await documentBlocks.setSectionStories(index, retained);
+          }
+          if (hasFooterSequences) {
+            bodyEnds = new IntegerTable(storage); rowEnds = new IntegerTable(storage);
+            documentBlocks.resolveFooterSequences = async pages => {
+              const anchors = new SpanMap(storage, signal);
+              let changed = !footerOrder, count = 0;
+              for await (const {block, row, section, sectionPage, page} of pages) {
+                const retained = (await documentBlocks.sectionStories(section))!;
+                const variant = sectionPage === 1 && retained.titlePage !== false && retained.first ? "first" : page % 2 === 0 && retained.even ? "even" : "default";
+                const path = await storyPaths.get(await literal(`${section}:footer:${variant}`));
+                if (!path || await anchors.get(path)) continue;
+                const body = await bodyEnds!.get(BigInt(block));
+                const end = row < 0 ? body : body === undefined ? undefined : await rowEnds!.get(body + BigInt(row));
+                if (!end) continue;
+                await anchors.set(path, await literal(String(end)));
+                count++;
+                const previous = await footerOrder?.anchors.get(path);
+                changed ||= !previous || Number(new TextDecoder().decode(await storage.read(previous.position, previous.size))) !== Number(end);
+              }
+              if (!changed && count === footerOrder?.count) return undefined;
+              signal.throwIfAborted();
+              if ((footerOrder?.pass ?? 0) >= 16) throw new Error("DOCX footer sequence pagination did not converge");
+              const text = new RetainedOfficeBlocks(storage, signal);
+              await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, footnoteNumbers, defaultCompatibilityMode, pdf, {anchors, count, pass: (footerOrder?.pass ?? 0) + 1});
+              return {text, snapshot: text.snapshot()};
+            };
           }
         }
         documentBlocks.stories = await documentBlocks.sectionStories(0) ?? stories;
@@ -2045,7 +2109,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const marker = customMark?.text ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf);
+            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf, footerOrder);
             return {text, snapshot: text.snapshot()};
           };
           await used.set(key, markerSpan);
@@ -2515,6 +2579,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               geometry.add(await xml.name(width.name), await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
         }
+        if (bodyEnds) await bodyEnds.set(BigInt(documentBlocks!.snapshot().count), BigInt(block.first));
         documentBlocks?.beginTable();
         const borderPosition = await tableProperties?.borders.get(BigInt(block.first * 2));
         const borderSize = await tableProperties?.borders.get(BigInt(block.first * 2 + 1));
@@ -2615,8 +2680,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const spacing of xml.elements(properties.open + 1, properties.end, ["tblCellSpacing"], true))
             tableSpacing = Number(await tableAttribute(spacing, "w"));
         }
-        let previousRow: OfficeElement | undefined;
+        let previousRow: OfficeElement | undefined, sourceRow = 0;
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
+          if (rowEnds) {
+            let end = 0;
+            for await (const paragraph of xml.elements(row.open + 1, row.end, ["p"], true)) end = paragraph.end + 1;
+            await rowEnds.set(BigInt(block.first + sourceRow++), BigInt(end));
+          }
           let rowTopBorder = 0, rowTopMargin = 0, rowSpacing = tableSpacing;
           for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"], true))
             for await (const spacing of xml.elements(properties.open + 1, properties.end, ["tblCellSpacing"], true))
@@ -3133,6 +3203,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        if (bodyEnds) for (let index = firstBlock!; index < documentBlocks!.snapshot().count; index++)
+          await bodyEnds.set(BigInt(index), BigInt(block.end + 1));
         if (documentBlocks) await documentBlocks.setParagraphFont(firstBlock!, documentBlocks.snapshot().count,
           await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n,
           {position: Number(await fonts?.runs.get(BigInt(block.first * 3 + 1)) ?? 0n), size: Number(await fonts?.runs.get(BigInt(block.first * 3 + 2)) ?? 0n)});

@@ -1,0 +1,56 @@
+[
+  {
+    "name": "all-late-distinct",
+    "inputSHA256": "4558ec3b4ce72c009aca5472bf4a65963b52311e7d40a1eaab39bb22021903e2",
+    "pdfSHA256": "7557b1810002f65be8baab8cd765af9fd3064b3f57a0c5634bbc6decc894b0e2",
+    "pages": [
+      "Lead.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End."
+    ]
+  },
+  {
+    "name": "all-late-same",
+    "inputSHA256": "628d06433b48ed7c86d7f0b2f99ed4b8162d46670d86260e8cc48a7be0192696",
+    "pdfSHA256": "04f4a05ebca379885133aab319f234023a71e3921bbe89a027fa04d5d4ee51f4",
+    "pages": [
+      "Lead.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two.\nCaption 1: 3 End.\nCaption 2: 2 End.\nCaption 3: 4 End.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End."
+    ]
+  },
+  {
+    "name": "late-third-distinct",
+    "inputSHA256": "1bd550bfa3eb9fa6b57fccd6ebd393362f7ac0bdcbe521d586c60aebd657af68",
+    "pdfSHA256": "05b3b353502a1a7e987dce74546b99fc60658ac382c18d1514c0954b8dfe8e1e",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Body page two.\nCaption 3: 2 End.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End."
+    ]
+  },
+  {
+    "name": "late-third-same",
+    "inputSHA256": "5c2dd01347a42ec8cef29bbd37c82539fde087670494fa9ed8c9389f07113c98",
+    "pdfSHA256": "73559f3df1312d685321737f86e0889cd33abaa9057da85458bdf80a592094b8",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nCaption 1: 2 End.\nCaption 2: 2 End.\nCaption 3: 3 End.",
+      "Body page two.\nCaption 3: 4 End.\nCaption 1: 2 End.\nCaption 2: 2 End.\nCaption 3: 3 End."
+    ]
+  },
+  {
+    "name": "natural-distinct",
+    "inputSHA256": "ebe6e7bc997d1d7e01e41172a6aa4a0b66eee60a7e67cb523a703e112e6be8d4",
+    "pdfSHA256": "95aac5e4a822d205b4ec85ca6e78f6ef4637f1d49b7ea9f22e394562de06bb19",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nOrdinary line 1.\nOrdinary line 2.\nOrdinary line 3.\nOrdinary line 4.\nOrdinary line 5.\nOrdinary line 6.\nOrdinary line 7.\nOrdinary line 8.\nOrdinary line 9.\nOrdinary line 10.\nOrdinary line 11.\nOrdinary line 12.\nOrdinary line 13.\nOrdinary line 14.\nOrdinary line 15.\nOrdinary line 16.\nOrdinary line 17.\nOrdinary line 18.\nOrdinary line 19.\nOrdinary line 20.\nOrdinary line 21.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End.",
+      "Ordinary line 22.\nOrdinary line 23.\nOrdinary line 24.\nOrdinary line 25.\nOrdinary line 26.\nOrdinary line 27.\nOrdinary line 28.\nOrdinary line 29.\nOrdinary line 30.\nBody page two.\nCaption 3: 2 End.\nCaption 1: 1 End.\nCaption 2: 1 End.\nCaption 3: 2 End."
+    ]
+  },
+  {
+    "name": "natural-same",
+    "inputSHA256": "cee91dc00c16e5ef1c881dd11a0f50d1047b10b628556474f563e6e4f8724c54",
+    "pdfSHA256": "738c2f7d0f530854dfafadbbd03d66f0406e7597de7d85b927a66dcbfca103ab",
+    "pages": [
+      "Caption 1: 1 End.\nCaption 2: 1 End.\nOrdinary line 1.\nOrdinary line 2.\nOrdinary line 3.\nOrdinary line 4.\nOrdinary line 5.\nOrdinary line 6.\nOrdinary line 7.\nOrdinary line 8.\nOrdinary line 9.\nOrdinary line 10.\nOrdinary line 11.\nOrdinary line 12.\nOrdinary line 13.\nOrdinary line 14.\nOrdinary line 15.\nOrdinary line 16.\nOrdinary line 17.\nOrdinary line 18.\nOrdinary line 19.\nOrdinary line 20.\nOrdinary line 21.\nCaption 1: 2 End.\nCaption 2: 2 End.\nCaption 3: 3 End.",
+      "Ordinary line 22.\nOrdinary line 23.\nOrdinary line 24.\nOrdinary line 25.\nOrdinary line 26.\nOrdinary line 27.\nOrdinary line 28.\nOrdinary line 29.\nOrdinary line 30.\nBody page two.\nCaption 3: 4 End.\nCaption 1: 2 End.\nCaption 2: 2 End.\nCaption 3: 3 End."
+    ]
+  }
+]

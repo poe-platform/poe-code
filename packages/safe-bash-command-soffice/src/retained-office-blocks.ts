@@ -74,6 +74,7 @@ class OfficeIndex {
 
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
+  resolveFooterSequences?: NonNullable<RetainedTextBlocks["resolveFooterSequences"]>;
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
   writerPageGeometry?: boolean;

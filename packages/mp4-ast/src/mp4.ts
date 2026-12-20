@@ -2819,7 +2819,7 @@ export function buildProbeResultFromDoc(
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),
             pkt_size: String(frame.size),
-            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "voc", "yuv4mpegpipe", "sln", "flv", "flac", "ircam", "nistsphere"].includes(doc.containerFormat)
+            ...(["mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "voc", "yuv4mpegpipe", "sln", "flv", "flac", "ircam", "nistsphere", "amr"].includes(doc.containerFormat)
               || desc?.codecName === `pcm_${doc.containerFormat}` ? { pkt_pos: String(frame.offset ?? -1) } : {}),
             width: w,
             height: h,

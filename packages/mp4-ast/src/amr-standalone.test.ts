@@ -34,6 +34,15 @@ for (const band of ["nb", "wb"] as const) {
     assert.deepEqual(amrAst().probe(input, { limits }), amrAst().probe(input));
   });
 
+  it(`reports physical packet positions for standalone AMR-${band} frames`, () => {
+    const expected = band === "nb" ? ["6", "38", "70", "102", "134", "166", "198"]
+      : ["9", "70", "131", "192", "253", "314"];
+    const probe = amrAst().probe(input, { showFrames: true, showPackets: true,
+      limits: { maxMemoryBytes: expected.length * 128 } });
+    assert.deepEqual(probe.frames!.map(frame => frame.pkt_pos), expected);
+    assert.deepEqual(probe.packets!.map(packet => packet.pos), expected);
+  });
+
   for (const count of [257, 1025]) {
     it(`retains full AMR-${band} codec blocks for ${count} input samples`, () => {
       const pcm = Float32Array.from({ length: count }, (_, i) => Math.sin(i * 2 * Math.PI * 440 / rate) / 8);

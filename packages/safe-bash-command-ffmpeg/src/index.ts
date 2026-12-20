@@ -16492,6 +16492,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const fourChannelGains = inputMask === 0x107 && (panSampleFormat === "s16" || panSampleFormat === "s16p")
                         ? [1, Math.SQRT1_2, 0.5].map(gain => Math.round(gain / (1.5 + Math.SQRT1_2) * 32768) / 32768)
                         : undefined;
+                      // Default center/surround mix levels are float options even for double output.
+                      const downmixGain = Math.fround(Math.SQRT1_2);
                       const expression = centerLfeMono ? "mono|c0=c0" : centerLfeExpansion
                         ? `2.1|FL=${Math.SQRT1_2}*FC|FR=${Math.SQRT1_2}*FC|LFE=LFE`
                         : twoChannelStereo
@@ -16500,7 +16502,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         : multichannelStereo && fourChannelGains
                         ? `stereo|FL=${fourChannelGains[0]}*FL+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC|FR=${fourChannelGains[0]}*FR+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC`
                         : multichannelStereo
-                        ? `stereo|FL${assignment}FL+${Math.SQRT1_2}*FC+0.5*BC+${Math.SQRT1_2}*BL+${Math.SQRT1_2}*SL|FR${assignment}FR+${Math.SQRT1_2}*FC+0.5*BC+${Math.SQRT1_2}*BR+${Math.SQRT1_2}*SR`
+                        ? `stereo|FL${assignment}FL+${downmixGain}*FC+${downmixGain * Math.SQRT1_2}*BC+${downmixGain}*BL+${downmixGain}*SL|FR${assignment}FR+${downmixGain}*FC+${downmixGain * Math.SQRT1_2}*BC+${downmixGain}*BR+${downmixGain}*SR`
                         : layouts[0] === "mono" ? `mono|c0${assignment}${Math.SQRT1_2}*c0+${Math.SQRT1_2}*c1`
                         : `stereo|c0=${Math.SQRT1_2}*c0|c1=${Math.SQRT1_2}*c0`;
                       // swresample mixes <=32-bit input in float even when the destination is double.

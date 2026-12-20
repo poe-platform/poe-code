@@ -1154,8 +1154,8 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           }
         }
         if (outputState.debug) {
-          if ("sNnxyz".includes(instruction.kind)) await trace(`PATTERN: ${debugText(pattern, budget)}\n`);
-          if ("hHgGx".includes(instruction.kind)) await trace(`HOLD:    ${debugText(hold, budget)}\n`);
+          if ("sNnxyzG".includes(instruction.kind)) await trace(`PATTERN: ${debugText(pattern, budget)}\n`);
+          if ("hHgx".includes(instruction.kind)) await trace(`HOLD:    ${debugText(hold, budget)}\n`);
         }
         pc++;
       }

@@ -42,7 +42,7 @@ Use `-o /report.json` to write the report to a virtual file instead of stdout. R
 
 `-print_filename NAME` replaces only the reported `format.filename`; input reads and media detection still use the original path. An empty name is accepted, and the last replacement wins.
 
-Boolean flags accept `-noNAME` to disable them, with the last occurrence winning: `-unit -nounit` keeps ordinary numeric values, while `-nounit -unit` adds units. This also applies to `-prefix`, `-show_data`, packet/frame counters, and report selections; `-noprivate` and `-noshow_private_data` remain aliases. Options that take values do not accept this prefix.
+Boolean flags accept `-noNAME` to disable them, with the last occurrence winning: `-unit -nounit` keeps ordinary numeric values, while `-nounit -unit` adds units. This also applies to `-prefix`, `-show_data`, packet/frame counters, and report selections; `-noprivate` and `-noshow_private_data` remain aliases. Options that take values do not accept this prefix. For WAV inputs, `-ignore_length` accepts `0`/`1`, `true`/`false`, `yes`/`no`, and `on`/`off` (case-insensitive). Enabling it reads audio beyond the declared data length.
 
 Select a writer with `-output_format`, `-of`, or `-print_format`; the last selection wins. Writer option values support FFmpeg single quotes and backslash escapes. For example, `-of "compact=s=\:"` selects a colon separator and `-of "csv=s='|'"` selects a pipe. Compact and CSV separators must decode to one byte. Quoted or escaped colons also work in `string_validation_replacement` values.
 

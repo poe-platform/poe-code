@@ -1031,9 +1031,10 @@ function parseProbeArguments(args: readonly string[]) {
         throw new Error("-max_size requires an integer from 0 to 2147483647");
     }
     else if (arg === "-ignore_length") {
-      const length = value();
-      if (length !== "0" && length !== "1") throw new Error("-ignore_length requires 0 or 1");
-      ignoreLength = length === "1";
+      const length = value().toLowerCase();
+      if (["1", "true", "yes", "on"].includes(length)) ignoreLength = true;
+      else if (["0", "false", "no", "off"].includes(length)) ignoreLength = false;
+      else throw new Error("-ignore_length requires 0, 1, true, false, yes, no, on or off");
     }
     else if (arg === "-segment_time_metadata" || arg === "-safe") {
       const enabled = value();

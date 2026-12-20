@@ -52,13 +52,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const outline = text && attribute(text, "text-outline");
       const underlineStyle = text && attribute(text, "text-underline-style");
       const underlineType = text && attribute(text, "text-underline-type");
+      const underlineWidth = text && attribute(text, "text-underline-width");
       const underlineColor = text && attribute(text, "text-underline-color");
       const strikeStyle = text && attribute(text, "text-line-through-style");
       const strikeType = text && attribute(text, "text-line-through-type");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
       return {turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : true : undefined,
-        underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : 1
+        underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
         underlineColor: underlineColor === "font-color" ? underlineColor : underlineColor?.length === 7 && underlineColor[0] === "#" && Array.from(underlineColor.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? underlineColor.slice(1).toLowerCase() : undefined,
         emboss: hasRelief ? relief === "embossed" : undefined, imprint: hasRelief ? relief === "engraved" : undefined, shadow: shadow ? shadow !== "none" : undefined, combine: combine === "lines" ? true : combine === "none" ? false : undefined, horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,

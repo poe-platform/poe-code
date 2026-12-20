@@ -1,3 +1,4 @@
+import { ImageSequenceRate } from "./image-sequence-rate.js";
 import type { MediaAstPlugin, MediaBudgetTracker } from "@poe-code/mp4-ast";
 import type { ProbeResult, ProbePacket, ProbeFrame } from "./probe-types.js";
 
@@ -40,6 +41,7 @@ export async function probeImageSequence(
   numerator /= divisor;
   denominator /= divisor;
   const fps = numerator / denominator;
+  const timestampRate = tsFromFile === 2 ? new ImageSequenceRate() : undefined;
   const numbered = imageSequenceFilename(pattern, 0) !== undefined;
   let startPts: number | bigint = 0;
   const ticksPerSecond = tsFromFile === 2 ? 1_000_000_000 : 1;
@@ -63,6 +65,7 @@ export async function probeImageSequence(
     const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });
     first ??= probe;
     const mtime = tsFromFile ? await readMtime(filename) : 0n;
+    timestampRate?.add(mtime);
     const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
     if (count === 0) startPts = pts;
     const time = (tsFromFile ? Number(pts) / ticksPerSecond : count / fps).toFixed(6);
@@ -76,9 +79,10 @@ export async function probeImageSequence(
   }
   if (!first) throw new Error(`${pattern}: No matching image sequence files found`);
   const duration = (count / fps).toFixed(6);
+  const reportedRate = timestampRate?.rate() ?? (tsFromFile === 1 ? "1/1" : `${numerator}/${denominator}`);
   return { ...first,
     streams: first.streams.map(stream => ({ ...stream,
-      r_frame_rate: tsFromFile === 1 ? "1/1" : `${numerator}/${denominator}`,
+      r_frame_rate: reportedRate,
       avg_frame_rate: tsFromFile ? "0/0" : `${numerator}/${denominator}`,
       time_base: tsFromFile ? `1/${ticksPerSecond}` : `${denominator}/${numerator}`,
       duration_ts: tsFromFile ? undefined : count, duration: tsFromFile ? undefined : duration,

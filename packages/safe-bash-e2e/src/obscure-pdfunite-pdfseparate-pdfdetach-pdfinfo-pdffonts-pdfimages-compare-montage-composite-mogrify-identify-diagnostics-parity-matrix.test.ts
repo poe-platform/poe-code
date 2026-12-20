@@ -385,7 +385,7 @@ describe("obscure pdfunite, pdfseparate, pdfdetach, pdfinfo, pdffonts, pdfimages
       assert.equal(help.exitCode, 0);
       assert.equal(
         help.stdout,
-        "Usage: compare [-metric AE|MAE|MSE|RMSE|PSNR|SSIM|PAE|NCC] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n"
+        "Usage: compare [-metric AE|MAE|MEPP|MSE|RMSE|Fuzz|PSNR|SSIM|PAE|NCC|DPC|PHASH] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n"
       );
 
       await h.expectFail(

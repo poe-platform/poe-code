@@ -23,8 +23,7 @@ function convert(input: Uint8Array) {
 // The fixture supplies identical unchanged package parts; replace only body XML.
 // Plain/literal controls from this recording also run in docx-sync-ask-field.test.ts.
 const source = readFileSync(new URL("./fixtures/docx-odt-ask-field/hidden-body-simple.docx", import.meta.url));
-for (const name of ["set-simple", "set-complex"]) it(`sync PDF omits recorded hidden SET content: ${name}`, () => {
-  const reference = references.find(reference => reference.name === name)!;
+for (const reference of references.filter(reference => reference.name.startsWith("set-"))) it(`sync PDF preserves recorded hidden SET layout: ${reference.name}`, () => {
   const parts = readZipArchiveEntries(source);
   parts.set("word/document.xml", encode(reference.xml));
   const pdf = convert(createStoredZipArchive(Object.fromEntries(parts)));
@@ -33,7 +32,13 @@ for (const name of ["set-simple", "set-complex"]) it(`sync PDF omits recorded hi
     const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
     assert.deepEqual([page.width, page.height], [612, 792]);
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.text);
-    assert.ok(glyphs.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
+    for (const [i, glyph] of glyphs.entries()) {
+      assert.equal(glyph.fontName, "LiberationSans");
+      assert.equal(glyph.fontSize, 12);
+      assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001,
+        `page ${index + 1} glyph ${i}: x=${glyph.matrix[4]}, expected ${expected.x[i]}`);
+      assert.ok(Math.abs(glyph.matrix[5] - (792 - expected.y[i]!)) < 0.0001);
+    }
   }
 });
 

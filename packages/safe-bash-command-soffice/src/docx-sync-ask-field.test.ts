@@ -22,9 +22,8 @@ function convert(input: Uint8Array) {
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
 // Reuse their compact records and unchanged package parts; no live oracle.
 const source = readFileSync(new URL("./fixtures/docx-odt-ask-field/hidden-body-simple.docx", import.meta.url));
-for (const name of ["hidden-simple", "hidden-complex", "plain-simple", "plain-complex", "literal-simple", "literal-complex"])
-it(`sync PDF preserves recorded ASK content and literal controls: ${name}`, () => {
-  const reference = references.find(reference => reference.name === name)!;
+for (const reference of references.filter(reference => !reference.name.startsWith("set-")))
+it(`sync PDF preserves recorded ASK layout and literal controls: ${reference.name}`, () => {
   const parts = readZipArchiveEntries(source);
   parts.set("word/document.xml", encode(reference.xml));
   const pdf = convert(createStoredZipArchive(Object.fromEntries(parts)));
@@ -33,7 +32,13 @@ it(`sync PDF preserves recorded ASK content and literal controls: ${name}`, () =
     const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
     assert.deepEqual([page.width, page.height], [612, 792]);
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.text);
-    assert.ok(glyphs.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
+    for (const [i, glyph] of glyphs.entries()) {
+      assert.equal(glyph.fontName, "LiberationSans");
+      assert.equal(glyph.fontSize, 12);
+      assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001,
+        `page ${index + 1} glyph ${i}: x=${glyph.matrix[4]}, expected ${expected.x[i]}`);
+      assert.ok(Math.abs(glyph.matrix[5] - (792 - expected.y[i]!)) < 0.0001);
+    }
   }
 });
 
@@ -87,4 +92,24 @@ it("sync ASK conversion failure preserves the source and previous output", () =>
   assert.ok(result.stderr.includes("Error: conversion failed:"), result.stderr);
   assert.deepEqual(input, original);
   assert.deepEqual([...files], [["/input.docx", original], ["/output/input.pdf", previous]]);
+});
+
+for (const complex of [false, true]) for (const kind of ["ASK", "SET"]) it(`sync hidden ${kind} preserves style, tab, wrap and page boundaries (${complex})`, () => {
+  const marker = field(`${kind} Customer "Value"`, run("Hidden", '<w:i/><w:sz w:val="60"/>'), complex);
+  const render = (hidden: string) => {
+    const body = run("Before") + hidden + run("After several words that wrap onto another line", "<w:b/>")
+      + hidden + '<w:r><w:tab/><w:t>Tab</w:t><w:br/></w:r>' + hidden + run("Next line")
+      + '<w:r><w:br w:type="page"/></w:r>' + hidden + run("Next page");
+    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p>`
+      + '<w:sectPr><w:pgSz w:w="5000" w:h="12000"/><w:pgMar w:left="720" w:right="720" w:top="720" w:bottom="720"/></w:sectPr></w:body></w:document>';
+    return convert(createStoredZipArchive({"word/document.xml": encode(xml)}));
+  };
+  const expected = render(""), actual = render(marker);
+  assert.equal(actual.pageCount, 2);
+  for (let page = 0; page < actual.pageCount; page++) {
+    const glyphs = actual.getPage(page).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]),
+      expected.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]));
+    if (page === 0) assert.ok(new Set(glyphs.map(g => g.matrix[5])).size >= 3);
+  }
 });

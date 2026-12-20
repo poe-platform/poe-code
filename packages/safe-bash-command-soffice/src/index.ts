@@ -783,6 +783,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const labelCase = pdf && list ? styleFonts(element, list.definition) : undefined;
       const marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
+      let portionBoundaries: number[] = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
         styles[0]!.border = labelCase!.border;
@@ -871,10 +872,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; word97Fields = []; word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; portionBoundaries = []; word97Fields = []; word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -913,10 +914,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType"), ++fieldId));
         if (pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "separate") {
           fields.document ??= fields.arithmeticFormula();
-          if (fields.stringInput) fields.suppress = true;
+          if (fields.stringInput || fields.document?.name === "variable-set") {
+            fields.suppress = true;
+            portionBoundaries.push(text.length);
+          }
         }
         if (pdf && run.localName === "fldSimple") {
-          if (docxAskInstruction(attribute(run, "instr") ?? "") || docxSetInstruction(attribute(run, "instr") ?? "")) continue;
+          if (docxAskInstruction(attribute(run, "instr") ?? "") || docxSetInstruction(attribute(run, "instr") ?? "")) {
+            // An empty Writer field has zero width but separates visible portions.
+            portionBoundaries.push(text.length);
+            continue;
+          }
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
           const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");
@@ -2729,11 +2737,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // a portion it uses whole-twip spacing and integer PDF adjustments.
               let underlineGap = 0;
               while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
-              const bookmarkBoundary = endnotePaint && portionBoundaries[portionIndex] === offset;
+              const portionBoundary = (bodyPaint || endnotePaint) && portionBoundaries[portionIndex] === offset;
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
-              if (paintStyleIndex !== styleIndex || bookmarkBoundary) {
+              if (paintStyleIndex !== styleIndex || portionBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
+                const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
@@ -2863,11 +2871,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               changeRunBorder(active);
               let underlineGap = 0;
               while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
-              const bookmarkBoundary = endnotePaint && portionBoundaries[portionIndex] === offset;
+              const portionBoundary = (bodyPaint || endnotePaint) && portionBoundaries[portionIndex] === offset;
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
-              if (paintStyleIndex !== styleIndex || bookmarkBoundary) {
+              if (paintStyleIndex !== styleIndex || portionBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
+                const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")

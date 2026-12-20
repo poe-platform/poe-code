@@ -2366,7 +2366,7 @@ export function gifAst(): MediaAstPlugin {
       let duration = 0;
       for (let index = 0; index < packets.length; index++) {
         // GIF time is in centiseconds. Keep each frame's own presentation time.
-        const ticks = delays[index]!;
+        const ticks = delays[index] || 10; // FFmpeg n7 GIF parser fallback for zero delays.
         if (image) frames!.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
           ptsSeconds: duration / 100, durationSeconds: ticks / 100, keyframe: true });
         const packet = packets[index]!;

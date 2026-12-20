@@ -1,0 +1,54 @@
+[
+  {
+    "name": "prompt-header-simple",
+    "story": "header",
+    "inputSHA256": "feed58ef155858aa46c10286351b8fcbd1cd816eece3259437347ef6abbb4ae2",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "storyText": "Answer: Grace Hopper End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "prompt-footer-complex",
+    "story": "footer",
+    "inputSHA256": "87bbb75ecdf172a0c50a208ffeb76072f989129120f9b688c6ecec43a29dba85",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "storyText": "Answer: Grace Hopper End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "default-header-simple",
+    "story": "header",
+    "inputSHA256": "5ae8e4971a22c7de11acfe931584b2d9d9585498fb7293729c7d838aacc00369",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "storyText": "Answer: Grace Hopper End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "﻿Body page one.\nBody page two.\n"
+  },
+  {
+    "name": "default-footer-complex",
+    "story": "footer",
+    "inputSHA256": "320c609079e7a8eb64de1f9f9ca45748c72ea53c17a3e3dd7cd971fbeff45ec0",
+    "attributes": {
+      "description": "Customer name"
+    },
+    "cache": "Grace Hopper",
+    "storyText": "Answer: Grace Hopper End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "﻿Body page one.\nBody page two.\n"
+  }
+]

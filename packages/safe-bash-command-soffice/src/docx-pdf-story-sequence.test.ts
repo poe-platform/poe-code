@@ -177,7 +177,7 @@ for (const complex of [false, true]) it(`continues arbitrary body names through 
   assert.deepEqual(painted(1), painted(0));
 });
 
-for (const fixture of ["docx-sequence-nonpositive/zero-header-roman", "docx-sequence-nonpositive/zero-footer-alpha", "docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex", "docx-odt-sequence-format/roman-footer-complex"])
+for (const fixture of ["docx-story-autonum-nonpositive/header-simple-ROMAN", "docx-story-autonum-nonpositive/footer-complex-ROMAN", "docx-sequence-nonpositive/zero-header-roman", "docx-sequence-nonpositive/zero-footer-alpha", "docx-pdf-shared-header-sequence/body-header-same", "docx-pdf-shared-footer-sequence/body-footer-same", "docx-odt-sequence-repeat/repeat-footer-complex", "docx-odt-sequence-format/roman-footer-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps story sequence PDF output atomic and releases scratch storage (${fixture}, ${mode})`, async t => {
   const {PagedStorage} = await import("@poe-code/safe-fs/storage");
@@ -191,7 +191,9 @@ it(`keeps story sequence PDF output atomic and releases scratch storage (${fixtu
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).startsWith(`word/parity-${fixture.includes("header") ? "header" : "footer"}.xml:`)) {
+    if (fixture.startsWith("docx-story-autonum-nonpositive/")
+      ? decode(bytes).includes('"formulaFromCache":true') && decode(bytes).includes('"sequenceValue":0')
+      : decode(bytes).startsWith(`word/parity-${fixture.includes("header") ? "header" : "footer"}.xml:`)) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

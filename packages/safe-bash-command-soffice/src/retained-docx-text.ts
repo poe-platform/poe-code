@@ -1481,7 +1481,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (type === "end" && pdf && part && "text" in part && part.formulaFromCache && (part.numberFormat === "I" || part.numberFormat === "i")) {
                   // Format the completed, page-bounded cache without advancing AutoNr.
                   const value = Number(part.text);
-                  if (!part.text || !Number.isSafeInteger(value) || value <= 0 || [...part.text].some(character => character < "0" || character > "9"))
+                  const digits = part.text.startsWith("-") ? part.text.slice(1) : part.text;
+                  if (!digits || !Number.isSafeInteger(value) || [...digits].some(character => character < "0" || character > "9"))
                     throw new Error("Unsupported DOCX header/footer AUTONUM cache");
                   part.sequenceValue = value;
                 }

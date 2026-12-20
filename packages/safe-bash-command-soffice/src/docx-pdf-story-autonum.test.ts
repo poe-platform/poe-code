@@ -152,8 +152,8 @@ it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bar
 
 for (const format of ["ROMAN", "roman"])
 for (const complex of [false, true])
-it(`keeps ${format} story caches positive, decimal and bounded (${complex})`, async () => {
-  for (const cache of ["", "0", "-1", "91.5", "+91", " 91", "0x5b", "9e1", "XCI", "9007199254740993", "999999999"]) {
+it(`keeps ${format} story caches signed, decimal and bounded (${complex})`, async () => {
+  for (const cache of ["", "-", "--1", "1-", "-9007199254740992", "91.5", "+91", " 91", "0x5b", "9e1", "XCI", "9007199254740993", "999999999"]) {
     const input = document(field(`AUTONUM \\* ${format}`, [cache], complex));
     const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
     const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);

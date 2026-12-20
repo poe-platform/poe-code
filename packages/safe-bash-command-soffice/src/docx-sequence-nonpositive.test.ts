@@ -109,7 +109,7 @@ it(`keeps empty SEQ spacing and increments through negative/zero in ${story} (${
   }
 });
 
-it("keeps nonpositive AUTONUM, page and shared list/note formatting unchanged", async () => {
+it("keeps blank Roman AUTONUM separate from page and shared list/note formatting", async () => {
   const {renderDocxStory} = await import("./docx-stories.js");
   const {formatCounter, formatDocxCounter} = await import("./retained-docx-numbering.js");
   for (const value of [-1, 0]) {
@@ -118,8 +118,10 @@ it("keeps nonpositive AUTONUM, page and shared list/note formatting unchanged", 
       assert.equal(formatDocxCounter(value, format), String(value));
     }
     const parts = [{text: "cache", sequence: "AutoNr", sequenceValue: value, numberFormat: "I", formulaFromCache: true as const}];
-    const actual = renderDocxStory(parts, 200, 792, value, 1);
-    assert.deepEqual(actual, renderDocxStory([{field: "PAGE", numberFormat: "ROMAN"}], 200, 792, value, 1));
+    const actual = renderDocxStory([...parts, {text: "\n"}], 200, 792, value, 1);
+    assert.ok(actual.every(line => line.runs.every(run => !("text" in run) || run.text === "")));
+    const page = renderDocxStory([{field: "PAGE", numberFormat: "ROMAN"}, {text: "\n"}], 200, 792, value, 1);
+    assert.equal(page.flatMap(line => line.runs.map(run => "text" in run ? run.text : "")).join(""), String(value));
     assert.equal(parts[0]!.text, "cache");
   }
 });

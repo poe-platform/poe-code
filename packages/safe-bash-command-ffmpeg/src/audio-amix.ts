@@ -102,8 +102,8 @@ export async function mixAudio(
   budget.allocateMemory(length * a.channels * SampleArray.BYTES_PER_ELEMENT);
   const channelData = a.channelData.map(() => new SampleArray(length));
   const frames: (MediaSample & { exactPts?: bigint })[] = [];
-  const totalWeight = weights.reduce((sum, weight) => sum + Math.abs(weight), 0);
-  const scales = weights.map(weight => totalWeight / Math.abs(weight));
+  const totalWeight = weights.reduce((sum, weight) => Math.fround(sum + Math.abs(weight)), 0);
+  const scales = weights.map(weight => Math.fround(totalWeight / Math.abs(weight)));
   const packetIndices = tracks.map(() => 0);
   const frameEnds = tracks.map(() => 0);
   const fallbackFrameSize = 2 ** Math.floor(Math.log2(Math.max(1, Math.floor(a.sampleRate / 10))));
@@ -160,14 +160,19 @@ export async function mixAudio(
     const frameEnd = start < lengths[0]! ? frameEnds[0]!
       : Math.min(...frameEnds.filter((_, index) => start < lengths[index]!));
     const end = Math.min(length, frameEnd, ...lengths.filter(inputLength => inputLength > start));
-    const activeWeight = weights.reduce((sum, weight, i) => sum + (start < lengths[i]! ? Math.abs(weight) : 0), 0);
+    const activeWeight = weights.reduce((sum, weight, i) =>
+      Math.fround(sum + (start < lengths[i]! ? Math.abs(weight) : 0)), 0);
     const gains = weights.map((weight, i) => {
       // Zero total weight must retain the native 0/0 normalization and NaN samples.
       if (start >= lengths[i]!) return 0;
-      const target = activeWeight / Math.abs(weight);
+      const target = Math.fround(activeWeight / Math.abs(weight));
       if (scales[i]! > target) {
-        scales[i] = Math.max(target, Math.fround(scales[i]! -
-          (totalWeight / Math.abs(weight) / count) * (end - start) / (transition * a.sampleRate)));
+        // FFmpeg calculates normalization in float even when mixing double samples.
+        // Round each operation before the next one, not just the stored scale.
+        let decrement = Math.fround(Math.fround(totalWeight / Math.abs(weight)) / count);
+        decrement = Math.fround(decrement * Math.fround(end - start));
+        decrement = Math.fround(decrement / Math.fround(transition * Math.fround(a.sampleRate)));
+        scales[i] = Math.max(target, Math.fround(scales[i]! - decrement));
       }
       return normalize ? Math.fround(Math.sign(weight) / scales[i]!) : Math.abs(weight);
     });

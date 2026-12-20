@@ -3745,8 +3745,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const integerPaintWidths = !!stories?.bodyFontMetrics || !!stories?.headerFontMetrics && line.direction === "ltr";
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
-          // Qualified LTR DOCX stories also retain the computed RTL glyph origin.
-          drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11, textOriginOffset, !!textOriginOffset);
+          // DOCX stories retain per-glyph origins independently of paragraph direction.
+          drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11, textOriginOffset, !!stories?.headerFontMetrics);
           top -= line.height;
           continue;
         }

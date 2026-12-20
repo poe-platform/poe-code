@@ -5,18 +5,17 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 import measurements from "./fixtures/docx-story-bidi-origin/metrics.json" with {type: "json"};
-import alignment from "./fixtures/docx-story-bidi-alignment/metrics.json" with {type: "json"};
 
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-bidi-origin/${name}.docx`, import.meta.url)));
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 // Recorded actual Matbee LibreOffice WASM 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0 (LibreOfficeDev 24.8.8.0.0).
-// RTL stories retain the independent paint residual after integer alignment.
+// Both paragraph directions retain their recorded per-glyph paint origins.
 for (const route of ["command", "sync"] as const)
 for (const sample of measurements)
-test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
+test(`story bidi paint origin: ${sample.name} (${route})`, async () => {
   const input = await fixture(sample.name), original = input.slice();
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {
@@ -34,46 +33,23 @@ test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
     assert.equal(page.height, sample.reference.height);
     const actual = page.evaluateDisplayList().glyphs.map(g => ({char: g.unicode,
       font: g.fontName.split("+").at(-1)!.replaceAll("-", ""), size: g.fontSize, x: g.matrix[4], y: g.baselineY}));
-    const expected = (sample.host === "body" ? sample.reference : sample.before).glyphs.map(g => ({...g}));
-    if (sample.host !== "body" && sample.direction === "rtl") {
-      const measured = alignment.find(value => value.host === sample.host && value.script === sample.script && value.size === sample.size)!;
-      const target = expected.find(g => g.char === (sample.script === "latin" ? "A" : "א"))!;
-      target.x = measured.layoutX;
-      assert.ok(Math.abs(target.x - measured.referenceX - measured.paintResidual) < 0.000001);
-    }
-    if (sample.host !== "body" && sample.direction === "ltr" && sample.script === "hebrew") {
-      const target = expected.find(g => g.char === "א")!, reference = sample.reference.glyphs.find(g => g.char === "א")!;
-      assert.equal(reference.x, sample.size === 9 ? 90.2 : 90.25);
-      assert.equal(reference.font, "DejaVuSans");
-      assert.equal(reference.size, sample.size);
-      assert.equal(actual.find(g => g.char === "א")!.x, reference.x, "exact recorded WASM target X");
-      target.x = reference.x;
-      if (sample.host !== "footer" || sample.size !== 9) assert.equal(target.y, reference.y);
-    }
-    if (sample.host === "footer" && sample.script === "hebrew" && sample.size === 9) {
-      const target = expected.find(g => g.char === "א")!, reference = sample.reference.glyphs.find(g => g.char === "א")!;
-      // Recorded source had a separate vertical residual. Preserve the
-      // independently corrected line-box descent now present on main.
-      assert.equal(target.y, 38.1);
-      assert.equal(reference.y, 38.15);
-      target.y = reference.y;
-      assert.equal(actual.find(g => g.char === "א")!.y, reference.y);
-    }
+    const expected = sample.reference.glyphs;
+    const target = sample.script === "latin" ? "A" : "א";
+    assert.ok(Math.abs(actual.find(g => g.char === target)!.x - expected.find(g => g.char === target)!.x) < 1e-10,
+      "recorded WASM target X, allowing only floating-point addition noise");
     const visual = (a: {x: number; y: number}, b: {x: number; y: number}) => b.y - a.y || a.x - b.x;
     actual.sort(visual);
-    for (const controls of [expected, ...(sample.direction === "ltr" && (sample.script === "latin" || sample.host === "body") ? [sample.reference.glyphs] : [])]) {
-      const ordered = [...controls].sort(visual);
-      assert.equal(actual.length, ordered.length);
-      for (const [i, glyph] of actual.entries()) {
-        const control = ordered[i]!;
-        assert.equal(glyph.char, control.char);
-        assert.equal(glyph.font, control.font);
-        assert.equal(glyph.size, control.size);
-        // Sync serializes PDF coordinates to six decimals. This is only the
-        // serialization bound for unchanged controls; target X above is exact.
-        assert.ok(Math.abs(glyph.x - control.x) < 0.000001, `${glyph.char} x: ${glyph.x} vs ${control.x}`);
-        assert.ok(Math.abs(glyph.y - control.y) < 0.000001, `${glyph.char} y: ${glyph.y} vs ${control.y}`);
-      }
+    const ordered = [...expected].sort(visual);
+    assert.equal(actual.length, ordered.length);
+    for (const [i, glyph] of actual.entries()) {
+      const control = ordered[i]!;
+      assert.equal(glyph.char, control.char);
+      assert.equal(glyph.font, control.font);
+      assert.equal(glyph.size, control.size);
+      // Sync serializes PDF coordinates to six decimals. This is only the
+      // serialization bound for controls; target X above only allows addition noise.
+      assert.ok(Math.abs(glyph.x - control.x) < 0.000001, `${glyph.char} x: ${glyph.x} vs ${control.x}`);
+      assert.ok(Math.abs(glyph.y - control.y) < 0.000001, `${glyph.char} y: ${glyph.y} vs ${control.y}`);
     }
     assert.deepEqual(input, original);
     assert.deepEqual(files.get("/input.docx"), original);
@@ -83,9 +59,10 @@ test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
   } finally {await fs.destroy();}
 });
 
+for (const direction of ["ltr", "rtl"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
-test(`LTR Hebrew story preserves bounded storage and atomic output on ${failure}`, async t => {
-  const input = await fixture("footer-ltr-hebrew-18"), saved = new TextEncoder().encode("previous PDF");
+test(`${direction} Hebrew story preserves bounded storage and atomic output on ${failure}`, async t => {
+  const input = await fixture(`footer-${direction}-hebrew-18`), saved = new TextEncoder().encode("previous PDF");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>();
   let created = 0, closed = 0;
@@ -123,5 +100,26 @@ test(`LTR Hebrew story preserves bounded storage and atomic output on ${failure}
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => new TextDecoder().decode(e.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
+});
+
+for (const route of ["command", "sync"] as const)
+test(`ODT story retains its existing glyph origin (${route})`, async () => {
+  const xml = `<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="rtl" style:family="paragraph"><style:paragraph-properties style:writing-mode="rl-tb"/><style:text-properties style:font-name="DejaVu Sans" fo:font-size="18pt"/></style:style></office:styles><office:master-styles><style:master-page style:name="Standard"><style:header><text:p text:style-name="rtl">א</text:p></style:header></style:master-page></office:master-styles><office:body><office:text><text:p>Body</text:p></office:text></office:body></office:document>`;
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(xml), "styles.xml": new TextEncoder().encode(xml)});
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.odt", input]]);
+  const args = ["--convert-to", "pdf", "/input.odt"];
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    const result = route === "sync" ? runSofficeCliSync(args, files)
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    const target = pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "א")!;
+    // Recorded unchanged source control, not a new ODT parity claim.
+    assert.equal(target.matrix[4], 54);
+    assert.equal(target.baselineY, route === "command" ? 739.3 : 720.1);
   } finally {await fs.destroy();}
 });

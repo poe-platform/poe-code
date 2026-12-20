@@ -505,7 +505,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const {type, value} = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {type: string; value?: SofficeSnapshot};
     return {name: "user-defined", property, id, fixed: fixed || type !== "string", dataStyle: type === "boolean" ? "N99" : "N0", value};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean; formText?: boolean }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
@@ -524,7 +524,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
-    let hiddenAssignment = false;
+    let hiddenAssignment = false, formText = false;
     let evaluatedConditional: number | undefined;
     let evaluatedSequence: number | undefined;
     let autoNumberDisplay: SofficeSnapshot | undefined;
@@ -693,6 +693,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
+        if (type === "end" && previous?.name === "form-text" && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
         if (!pageField && !fieldEnd) continue;
@@ -1004,7 +1005,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
-    return {...joined, hiddenAssignment, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
+    return {...joined, hiddenAssignment, formText, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
   const inlineHtml = async (element: OfficeElement, heading = false): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
@@ -3177,7 +3178,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || documentBlocks?.preserveTextCase && value.hiddenAssignment || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
+            if (value.size || value.formText || documentBlocks?.preserveTextCase && value.hiddenAssignment || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
               html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline"], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))

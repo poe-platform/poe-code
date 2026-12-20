@@ -178,19 +178,28 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const advanceStyles = async () => {
+      while (!next.done && position >= next.value.start + next.value.length) {
+        if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
+        // Empty legacy results retain a field boundary without placeholder text.
+        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "form-text" && field === undefined) {
+          field = next.value.documentField.id;
+          await append("{\\field{\\*\\fldinst FORMTEXT}{\\fldrslt ");
+        }
+        await yieldTurn(signal);
+        next = await iterator.next();
+        const fieldEnd = field !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== field);
+        if (uri && (fieldEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
+          await append("}}"); uri = undefined;
+        }
+        if (fieldEnd) { await append("}}"); field = undefined; }
+      }
+    };
     for await (const chunk of bytes) {
       await yieldTurn(signal);
       let offset = 0;
       while (offset < chunk.length) {
-        while (!next.done && position >= next.value.start + next.value.length) {
-          if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
-          next = await iterator.next();
-          const fieldEnd = field !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== field);
-          if (uri && (fieldEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
-            await append("}}"); uri = undefined;
-          }
-          if (fieldEnd) { await append("}}"); field = undefined; }
-        }
+        await advanceStyles();
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
@@ -198,11 +207,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
-          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
+          if ((run.documentField?.name === "form-text" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction: string;
-            if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
+            if (run.documentField.name === "form-text") instruction = "FORMTEXT";
+            else if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "table-formula") instruction = `=${run.documentField.formula.trim()}`;
             else if (run.documentField.name === "sequence") {
@@ -241,6 +251,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         position += end - offset; offset = end;
       }
     }
+    await advanceStyles();
     await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + (field !== undefined ? "}}" : "") + "}");
   };
   let sectionIndex: number | undefined;

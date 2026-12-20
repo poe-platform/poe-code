@@ -363,7 +363,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (!coalesced) await close();
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
-          documentField = active?.documentField;
+          // Legacy form boundaries are currently retained for RTF only.
+          documentField = active?.documentField?.name === "form-text" ? undefined : active?.documentField;
           if (documentField && !documentField.fixed && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "text-input" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula" && documentField.name !== "variable-set") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();

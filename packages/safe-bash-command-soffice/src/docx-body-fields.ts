@@ -6,6 +6,7 @@ export interface DocxConditionalInstruction {
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
+  {name: "form-text"} |
   {name: "table-formula"; formula: string} |
   {name: "variable-set"; variable: string; value: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
@@ -368,6 +369,9 @@ export class DocxBodyFields {
       this.result = true;
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
+      // RtfExport::WriteFormData leaves enhanced FORMTEXT metadata unimplemented;
+      // retain only the legacy boundary/type and stream its current result.
+      if (this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMTEXT") { this.document = {name: "form-text", id: this.id, fixed: false}; return false; }
       const field = docxBodyField(this.instruction);
       if (field === "FILLIN") { this.document = {name: "text-input", id: this.id, fixed: false, description: docxFillinInstruction(this.instruction)!}; return false; }
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }

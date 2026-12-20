@@ -1,0 +1,60 @@
+[
+  {
+    "name": "legacy-text",
+    "inputSHA256": "8862d1ca92a009743b80dba4da36450c6035870837aa399dcfd3ce538bb846c0",
+    "rtfSHA256": "4b908334a8da619cfd58358bb385c6c9643c4b3c829d20e8532a153573cdea90",
+    "rereadSHA256": "5ff2cdb7fe37b0d38297354a25e3dddd775335a38a28cf8f33ec0e70730b872c",
+    "fields": [
+      "<ns0:ffData xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><ns0:name ns0:val=\"Bookmark\" /><ns0:enabled /><ns0:calcOnExit ns0:val=\"0\" /><ns0:textInput /></ns0:ffData>"
+    ],
+    "instructions": [
+      " FORMTEXT "
+    ],
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  },
+  {
+    "name": "legacy-text-empty",
+    "inputSHA256": "6b0e98783245a0927ac4e66f3d3020645299f2675378555523acccfad96fd78c",
+    "rtfSHA256": "b5c92cf401628dd2f48125ffd1a0b3112f37856f8029fcf0c95b686983665c1f",
+    "rereadSHA256": "e5c19e3798c174cda806116305cce6204e161f643c61f3b096794903c851d257",
+    "fields": [
+      "<ns0:ffData xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><ns0:name ns0:val=\"Bookmark\" /><ns0:enabled /><ns0:calcOnExit ns0:val=\"0\" /><ns0:textInput /></ns0:ffData>"
+    ],
+    "instructions": [
+      " FORMTEXT "
+    ],
+    "text": "Before  AfterUnchanged ordinary text.",
+    "result": ""
+  },
+  {
+    "name": "legacy-plain",
+    "inputSHA256": "85b6b7482b76720ff0ace008bb2451aff92039703f8dafc2a38f5e26b4f82a78",
+    "rtfSHA256": "a40ea2a3f903fad3997d3ace3351c5bd7d8f94aa707d8d64ebe5899dfe2dc017",
+    "rereadSHA256": "e9fd103faa0888d36b359412238d1e7d99b720cba361d2a2be32f807df49d802",
+    "fields": [],
+    "instructions": [],
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  },
+  {
+    "name": "modern-text",
+    "inputSHA256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+    "rtfSHA256": "59b4bd24def0006b3412e5257abcc2d6c0f69a5161d643f3b9ca2436b6dd5a8f",
+    "rereadSHA256": "e9fd103faa0888d36b359412238d1e7d99b720cba361d2a2be32f807df49d802",
+    "fields": [],
+    "instructions": [],
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  },
+  {
+    "name": "modern-rich",
+    "inputSHA256": "d2a09919a9887dd5634a946c0d1ad3f419364274cc0abd0fd06bedc1fc3b5516",
+    "rtfSHA256": "59b4bd24def0006b3412e5257abcc2d6c0f69a5161d643f3b9ca2436b6dd5a8f",
+    "rereadSHA256": "e9fd103faa0888d36b359412238d1e7d99b720cba361d2a2be32f807df49d802",
+    "fields": [],
+    "instructions": [],
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  }
+]

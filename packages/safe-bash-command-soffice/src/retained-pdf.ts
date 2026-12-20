@@ -1448,6 +1448,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = 0, natural = 0, hasImage = false;
     let wordPaintAdjustment = 0, gapPaintAdjustment = 0, terminalKern = 0;
+    let terminalWord: {index: number; length: number; units: number; adjustment: number; kern: number} | undefined;
     let hasDiscretionaryBreaks = false;
     let pendingBreak: number | undefined;
     let forcedSpaceUnits: number | undefined;
@@ -1518,7 +1519,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const character of value) {
         if (offset === limit) break;
         const joinedSpace = discretionaryHyphens && !bidi && character === " " && previousSourceCharacter === "\u2060" && value[offset + 1] !== " ";
+        const startsBlankSuffix = character === " " && previousSourceCharacter !== " ";
         previousSourceCharacter = character;
+        if (character !== " ") terminalWord = undefined;
         offset += character.length;
         // Unicode B2 permits breaks on either side of an em-dash group,
         // while BA permits only a break after an en-dash group. Neither splits
@@ -1671,6 +1674,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // The initial fragment occupies the first line. Later words must be
           // able to wrap to a continuation line, as in the buffered renderer.
           const wordMaximum = lineMaximum(count === 0);
+          if (odtBodyPaint && !bidi && startsBlankSuffix && active?.preserveSpace
+            && !rotation && !active.combine && !active.ruby && wordBytes && !terminalWord) {
+            terminalWord = {index: count, length: wordBytes, units: wordUnits + (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale,
+              adjustment: wordPaintAdjustment, kern: Math.round(terminalKern * 20) / 20};
+          }
           if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
@@ -1770,6 +1778,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
     await scan(decoder.decode(), true); await finishWord(); await finishTab();
+    // A suffix wider than the whole column may already have split into blank
+    // tokens. Consume those with the final word instead of creating blank lines.
+    const splitTerminalBlanks = terminalWord !== undefined && terminalWord.index < count - 1;
+    if (splitTerminalBlanks) count = terminalWord!.index + 1;
     // A lone authored space paints a text portion but keeps the empty paragraph band.
     const singleSpace = retainLeadingGap && count === 0 && position === 1 && previousCharacter === " ";
     if (singleSpace) {
@@ -1827,6 +1839,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
     const measureLine = async (first: number, firstLine: boolean) => {
       let end = first, paintAdjustment = 0, shrinkAllowance: number | undefined;
+      let terminalLength: number | undefined;
       let units = 0, ascent = 0, descent = 0, natural = 0, blankHeight = 0, gaps = 0, hasTab = false, hasImage = false;
       let boundary: {end: number; units: number; ascent: number; descent: number; natural: number; blankHeight: number; gaps: number; hasTab: boolean; hasImage: boolean; paintAdjustment: number; hyphen: boolean} | undefined;
       let hyphen = false;
@@ -1846,7 +1859,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
           end++; continue;
         }
-        const next = Number(await words.get(BigInt(end * 9 + 2)));
+        let next = Number(await words.get(BigInt(end * 9 + 2)));
         const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
         let space = encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2;
         const currentBorder = hasRunBorders ? await wordBorders.get(BigInt(end * 3)) : undefined;
@@ -1857,6 +1870,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (next === 0 && !Number(await words.get(BigInt(end * 9 + 1)))) {
           if (!natural) natural = Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000;
           break;
+        }
+        // Writer fits the text separately from ExtraBlankWidth. Only suppress
+        // the final blank suffix when it overflows; a fitting suffix still paints.
+        if (end === count - 1 && terminalWord?.index === end
+          && (splitTerminalBlanks || units + (end > first || end === 0 && retainLeadingGap ? space : 0) + next > lineMaximum(firstLine))) {
+          next = Math.round(terminalWord.units);
+          terminalLength = terminalWord.length;
         }
         if (end > first && units + space + next > lineMaximum(firstLine)) {
           if (shrinkAllowance === undefined) {
@@ -1907,7 +1927,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if ((end > first || end === 0 && retainLeadingGap) && space) gaps++;
         if (bodyFit && alignment) for (let field = 0; field < (end > first || end === 0 && retainLeadingGap ? 2 : 1); field++) {
           const value = Number(await paintAdjustments.get(BigInt(end * 3 + field)) ?? 0n);
-          paintAdjustment += value % 2 ? -(value + 1) / 2 : value / 2;
+          paintAdjustment += terminalLength !== undefined && field === 0 ? Math.round(terminalWord!.adjustment) : value % 2 ? -(value + 1) / 2 : value / 2;
         }
         // Only the paragraph start owns its leading gap; wrapped lines drop theirs.
         units += (end > first || end === 0 && retainLeadingGap ? space : 0) + next; end++;
@@ -1928,7 +1948,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // SwKernPortion::FormatEOL gives a negative terminal kern its absolute
       // layout width; it does not alter the painted glyph advances.
       const alignmentWidth = paintWidth + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
-        ? Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20 : 0);
+        ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
         gaps = 0;
@@ -2014,14 +2034,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const forced = bodyPaint && !hasImage && !hasTab && end === first + 1
         && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine) / unitScale;
       const next = !forced && end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
-      return {end, next, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, terminalLength: end === count ? terminalLength : undefined, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, terminalLength, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = currentLine.leading;
       // Subsequent lines take proportional leading from their own font height.
@@ -2594,7 +2614,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
         }
-        const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: singleSpace }];
+        const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: word === count - 1 && terminalLength !== undefined ? terminalLength : Number(await words.get(BigInt(word * 9 + 1))), space: singleSpace }];
         if ((word > first || word === 0 && retainLeadingGap) && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           if (afterTab && !range.space) {

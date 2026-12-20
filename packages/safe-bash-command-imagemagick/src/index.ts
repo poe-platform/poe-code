@@ -13524,7 +13524,7 @@ async function remapStoredImageList(stack: StoredImageStack, backend: CompareFil
 
 // Work backwards so every comparison sees the original full-canvas predecessor.
 // Compare the first frame with an empty canvas to trim its transparent margins.
-// Optimize leaves clearing/restoring frames to the encoder; OptimizeFrame can crop the first frame.
+// Crop restoring frames here so the encoder also receives consistent first-frame bounds.
 function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimize: boolean): Generator<void, void, void> {
     const restoredCanvases = new Map<number, number>();
     for (let n = 2; n < stack.length; n++) {
@@ -13579,17 +13579,17 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
                 clearingArea = background.previousArea;
             }
         }
-        // Clearing the first coalesced canvas is equivalent to restoring its empty predecessor.
-        if (optimize && n === 1 && previous.disposal === 2) {
+        // Restoring the first canvas leaves an empty predecessor for the next crop.
+        const restoreInitial = optimize && n === 1 && previous.disposal === 2;
+        if (restoreInitial) {
             stack[0] = { ...previous, disposal: 3 };
-            if (n === stack.length - 1) stack[n] = { ...current, disposal: 3 };
-            continue;
+            if (n === stack.length - 1) stack[n] = current = { ...current, disposal: 3 };
         }
         if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            (n > 0 || optimize) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+            !restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
-        const bounds = compareLayerBounds(previous, current, fuzz, "compareany");
+        const bounds = compareLayerBounds(restoreInitial ? { ...previous, width: 0, height: 0 } : previous, current, fuzz, "compareany");
         let next = bounds.next();
         while (!next.done) {
             if (!next.value) { yield; next = bounds.next(); }
@@ -13700,17 +13700,17 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
                 clearingArea = background.previousArea;
             }
         }
-        // Clearing the first coalesced canvas is equivalent to restoring its empty predecessor.
-        if (optimize && n === 1 && previous.disposal === 2) {
+        // Restoring the first canvas leaves an empty predecessor for the next crop.
+        const restoreInitial = optimize && n === 1 && previous.disposal === 2;
+        if (restoreInitial) {
             await stack.set(0, { ...previous, disposal: 3 });
-            if (n === stack.length - 1) await stack.set(n, { ...current, disposal: 3 });
-            continue;
+            if (n === stack.length - 1) await stack.set(n, current = { ...current, disposal: 3 });
         }
         if ((n > 0 && (current.width !== previous.width || current.height !== previous.height)) ||
-            (n > 0 || optimize) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
+            !restoreInitial && (n > 0 || optimize && current.disposal !== 3) && !background && !disposalArea && ((typeof current.disposal === "number" ? current.disposal : 0) > 1 ||
                 (typeof previous.disposal === "number" ? previous.disposal : 0) > 1)) continue;
         let transparent = current.hasAlpha;
-        const bounds = compareLayerBounds(previous, current, fuzz, "compareany");
+        const bounds = compareLayerBounds(restoreInitial ? { ...previous, width: 0, height: 0 } : previous, current, fuzz, "compareany");
         let next = bounds.next();
         while (!next.done) {
             if (!next.value) { await yieldTurn(signal); next = bounds.next(); }

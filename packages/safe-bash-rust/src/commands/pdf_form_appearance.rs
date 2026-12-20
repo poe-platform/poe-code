@@ -11,6 +11,7 @@ pub(super) fn appearance(
     text: &str,
     w: f64,
     h: f64,
+    border_inset: f64,
     da: &str,
     align: f64,
     flags: i32,
@@ -150,6 +151,7 @@ pub(super) fn appearance(
             Err(LIMIT.into())
         };
     }
+    let fixed_size = !automatic;
     automatic = automatic && flags & ((1 << 12) | (1 << 24)) == 0 && !text.contains(['\r', '\n']);
     if automatic {
         let units = text
@@ -161,6 +163,18 @@ pub(super) fn appearance(
         if units > 0. {
             size = size.min((w - 4.).max(0.) / units);
         }
+    }
+    let mut baseline = 4.;
+    if fixed_size {
+        let ascent = encoding.ascent * size;
+        let descent = encoding.descent * size;
+        // PDFtk centers the ascent and keeps descenders above the border when
+        // the widget has enough headroom. Layout remains in the local frame.
+        baseline = ((h - ascent) / 2.).max(border_inset);
+        if baseline - border_inset < -descent {
+            baseline = (border_inset - descent).min(baseline.max(h - border_inset - ascent));
+        }
+        baseline = (baseline * 10000.).round() / 10000.;
     }
     let width = |text: &str| -> Result<f64, String> {
         text.chars()
@@ -212,7 +226,7 @@ pub(super) fn appearance(
             )
             .parse::<f64>()
             .map_err(|_| LIMIT)?;
-            write!(out, "1 0 0 1 {x} 4 Tm (").map_err(|_| LIMIT)?;
+            write!(out, "1 0 0 1 {x} {baseline} Tm (").map_err(|_| LIMIT)?;
             escape(ch.encode_utf8(&mut [0; 4]), &mut out)?;
             out.push_str(") Tj");
             if out.len() > limit {
@@ -289,7 +303,7 @@ pub(super) fn appearance(
                 if lines.peek().is_some() {
                     (h - 13.).round().max(4.)
                 } else {
-                    4.
+                    baseline
                 }
             } else {
                 -13.
@@ -375,6 +389,7 @@ mod tests {
                             text,
                             40.,
                             70.,
+                            1.,
                             da,
                             align,
                             flags,
@@ -404,6 +419,7 @@ mod tests {
                 text,
                 24.,
                 70.,
+                1.,
                 "/Helvetica 10 Tf",
                 0.,
                 4096,
@@ -423,6 +439,7 @@ mod tests {
                 &"W".repeat(10000),
                 200.,
                 70.,
+                1.,
                 "/Helvetica 14 Tf",
                 0.,
                 4096,
@@ -437,6 +454,7 @@ mod tests {
             "WWWW",
             24.,
             70.,
+            1.,
             "/Helvetica 10 Tf",
             0.,
             0,
@@ -446,7 +464,7 @@ mod tests {
             |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
-        assert!(paint.contains("2 4 Td (WWWW) Tj"));
+        assert!(paint.contains("2 31.41 Td (WWWW) Tj"));
     }
 
     #[test]
@@ -455,6 +473,7 @@ mod tests {
             "WWWW",
             24.,
             70.,
+            1.,
             "/Courier 10 Tf",
             2.,
             4096,
@@ -488,6 +507,7 @@ mod tests {
             "One two three four five six seven eight nine ten eleven twelve END",
             200.,
             70.,
+            1.,
             "/Helvetica 14 Tf",
             0.,
             4096,
@@ -507,6 +527,7 @@ mod tests {
                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 END",
                 200.,
                 70.,
+                1.,
                 "/Helv 0 Tf",
                 alignment,
                 0,
@@ -526,15 +547,26 @@ mod tests {
                 .parse()
                 .unwrap();
             assert!(size > 7. && size < 8., "{paint}");
+            assert!(paint.contains(" 4 Td ("), "automatic baseline: {paint}");
         }
     }
 
     #[test]
     fn automatic_size_uses_selected_glyph_widths_and_preserves_explicit_size() {
         let size = |text: &str, da: &str| {
-            let (_, paint) = appearance(text, 40., 70., da, 0., 0, None, None, 1024, |_, font| {
-                Ok((FormFont::standard(font), font_widths(font)))
-            })
+            let (_, paint) = appearance(
+                text,
+                40.,
+                70.,
+                1.,
+                da,
+                0.,
+                0,
+                None,
+                None,
+                1024,
+                |_, font| Ok((FormFont::standard(font), font_widths(font))),
+            )
             .unwrap();
             paint
                 .split("/F1 ")
@@ -558,6 +590,7 @@ mod tests {
                 &"W".repeat(100),
                 40.,
                 70.,
+                1.,
                 "/Helv 0 Tf",
                 0.,
                 0,
@@ -576,6 +609,7 @@ mod tests {
             "Zoë (€)",
             120.,
             20.,
+            1.,
             "",
             0.,
             0,
@@ -588,7 +622,7 @@ mod tests {
         assert_eq!(font, "Helvetica");
         assert_eq!(
             paint,
-            "/Tx BMC q BT /F1 11 Tf 2 4 Td (Zo\\353 \\(\\200\\)) Tj ET Q EMC\n"
+            "/Tx BMC q BT /F1 11 Tf 2 6.051 Td (Zo\\353 \\(\\200\\)) Tj ET Q EMC\n"
         );
     }
 
@@ -620,6 +654,7 @@ mod tests {
                 text,
                 200.,
                 100.,
+                1.,
                 "/Helvetica 14 Tf",
                 0.,
                 4096,
@@ -648,6 +683,7 @@ mod tests {
             "",
             120.,
             20.,
+            1.,
             "/Helv 10 Tf 0.2 g",
             0.,
             0,
@@ -666,6 +702,7 @@ mod tests {
                 "",
                 120.,
                 20.,
+                1.,
                 "/Helv 10 Tf",
                 0.,
                 0,

@@ -233,6 +233,36 @@ impl<'a> Fill<'_, 'a> {
                 .unwrap_or(([0., 0., w, h], [1., 0., 0., 1., 0., 0.]))
         };
         let (w, h) = (bbox[2] - bbox[0], bbox[3] - bbox[1]);
+        let bs = self.attr(d, b"BS");
+        let border = if let Some(bs) = &bs {
+            bs.get(b"W").and_then(|v| self.resolve(v)).map(|(_, v)| v)
+        } else {
+            self.attr(d, b"Border").and_then(|v| {
+                let Value::Array(items) = v else { return None };
+                self.resolve(items.get(2)?).map(|(_, v)| v)
+            })
+        };
+        let border = match border {
+            Some(v) => v
+                .number()
+                .filter(|n| n.is_finite())
+                .ok_or("Invalid form border width")?,
+            None => 1.,
+        }
+        .max(0.);
+        let style = bs
+            .as_ref()
+            .and_then(|bs| bs.get(b"S"))
+            .and_then(|v| self.resolve(v));
+        let border_inset = border
+            * if matches!(
+                style.as_ref().and_then(|(_, v)| v.word()),
+                Some(b"/B" | b"/I")
+            ) {
+                2.
+            } else {
+                1.
+            };
         let da = self.inherited_attr(d, b"DA")?.and_then(|v| text(&v));
         let mut selected_font = None;
         let default_da = self.default_da.clone();
@@ -256,6 +286,7 @@ impl<'a> Fill<'_, 'a> {
             value,
             w,
             h,
+            border_inset,
             da.as_deref().unwrap_or(&default_da),
             a.align,
             a.flags,

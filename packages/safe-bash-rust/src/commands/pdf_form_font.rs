@@ -1,12 +1,14 @@
 //! Invert a simple font's encoding while keeping its original PDF resource.
+use super::{Objects, Value, pdf_string};
 #[cfg(test)]
 use crate::commands::archive::pdf_reader::Tokens;
-use super::{Objects, Value, pdf_string};
 #[path = "pdf_form_encodings.rs"]
 mod encodings;
 
 pub(super) struct FormFont {
     codes: [u32; 256],
+    pub(super) ascent: f64,
+    pub(super) descent: f64,
     by_character: [(u32, u8); 256],
 }
 
@@ -48,11 +50,22 @@ fn glyph(name: &str) -> u32 {
 }
 
 impl FormFont {
-    fn new(codes: [u32; 256]) -> Self {
+    fn new(codes: [u32; 256], base: &str) -> Self {
         let mut by_character = std::array::from_fn(|code| (codes[code], code as u8));
         by_character.sort_unstable();
+        let (ascent, descent) = match base {
+            "Times-Roman" | "Times-Bold" | "Times-Italic" | "Times-BoldItalic" => (0.683, -0.217),
+            "Courier" | "Courier-Bold" | "Courier-Oblique" | "Courier-BoldOblique" => {
+                (0.629, -0.157)
+            }
+            "Symbol" => (0.693, -0.216),
+            "ZapfDingbats" => (0.690, -0.143),
+            _ => (0.718, -0.207),
+        };
         Self {
             codes,
+            ascent,
+            descent,
             by_character,
         }
     }
@@ -69,6 +82,7 @@ impl FormFont {
                 .find(|(name, _)| *name == encoding)
                 .unwrap()
                 .1,
+            font,
         )
     }
 
@@ -166,7 +180,22 @@ impl FormFont {
                 }
             }
         }
-        Ok(Self::new(codes))
+        let mut result = Self::new(codes, base_font.as_deref().unwrap_or(""));
+        if let Some(descriptor) = font.get(b"FontDescriptor").and_then(|v| objects.resolve(v)) {
+            for (key, metric) in [
+                (b"Ascent".as_slice(), &mut result.ascent),
+                (b"Descent", &mut result.descent),
+            ] {
+                if let Some(value) = descriptor.get(key).and_then(|v| objects.resolve(v)) {
+                    let value = value
+                        .number()
+                        .filter(|n| n.is_finite())
+                        .ok_or("Invalid form font metric")?;
+                    *metric = value / 1000.;
+                }
+            }
+        }
+        Ok(result)
     }
 
     pub(super) fn encode(&self, ch: char) -> Result<u8, String> {
@@ -245,6 +274,7 @@ mod tests {
             "",
             200.,
             70.,
+            1.,
             "/Symb 16 Tf",
             0.,
             0,
@@ -259,6 +289,7 @@ mod tests {
             "ΑΒΓ",
             200.,
             70.,
+            1.,
             "/Symb 16 Tf",
             0.,
             1 << 24,
@@ -276,6 +307,7 @@ mod tests {
                 &"Α".repeat(4096),
                 200.,
                 70.,
+                1.,
                 "/Symb 16 Tf",
                 0.,
                 0,

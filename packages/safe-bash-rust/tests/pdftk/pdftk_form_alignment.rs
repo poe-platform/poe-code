@@ -106,10 +106,11 @@ fn form_alignment_uses_selected_font_metrics_for_fill_and_flatten() {
                     2.
                 };
                 let x = format!("{x:.2}").parse::<f64>().unwrap();
+                let y = ((70. - 0.718 * size) / 2. * 10000.).round() / 10000.;
                 let expected = if comb {
-                    format!("1 0 0 1 {x} 4 Tm (W)")
+                    format!("1 0 0 1 {x} {y} Tm (W)")
                 } else {
-                    format!("{x} 4 Td (")
+                    format!("{x} {y} Td (")
                 };
                 assert!(
                     output.contains(&expected),
@@ -127,7 +128,7 @@ fn form_alignment_uses_selected_font_metrics_for_fill_and_flatten() {
                         let x = index as f64 * 50. + (50. - units * size / 1000.) / 2.;
                         let x = format!("{x:.2}").parse::<f64>().unwrap();
                         assert!(
-                            output.contains(&format!("1 0 0 1 {x} 4 Tm (")),
+                            output.contains(&format!("1 0 0 1 {x} {y} Tm (")),
                             "{text}: cell {index}"
                         );
                     }

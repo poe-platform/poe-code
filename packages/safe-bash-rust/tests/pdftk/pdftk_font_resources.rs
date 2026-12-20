@@ -118,7 +118,7 @@ fn courier_resource_aliases_resolve_through_field_ancestors_and_defaults() {
                     "DR={dr_owner} DA={da_owner} key={key}: {output}"
                 );
                 assert!(
-                    appearance.contains("0.2 0.3 0.4 rg /F1 12 Tf 133.2 4 Td (MMMM BBBB) Tj"),
+                    appearance.contains("0.2 0.3 0.4 rg /F1 12 Tf 133.2 31.226 Td (MMMM BBBB) Tj"),
                     "DR={dr_owner} DA={da_owner} key={key}: {output}"
                 );
             }
@@ -138,7 +138,7 @@ fn inherited_embedded_font_preserves_program_encoding_and_metrics() {
         "/FontFile2 11 0 R",
         "/Differences [ 40 /M 77 /.notdef ]",
         "/Widths [ 900 ]",
-        "142.8 4 Td (\\(\\(\\(\\( BBBB) Tj",
+        "142.8 29.432 Td (\\(\\(\\(\\( BBBB) Tj",
     ] {
         assert!(text.contains(expected), "missing {expected}");
     }

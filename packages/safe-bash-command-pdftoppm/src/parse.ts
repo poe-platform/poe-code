@@ -167,11 +167,17 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
             explicitContainer = "jpg";
         }
         else if (arg === "-gray") {
+            if (colorMode === "mono") {
+                return { exitCode: 99, stdout: "", stderr: "Usage: pdftoppm [options] [PDF-file [PPM-root]]\n" };
+            }
             colorMode = "gray";
             if (!explicitContainer)
                 format = "pgm";
         }
         else if (arg === "-mono") {
+            if (colorMode === "gray") {
+                return { exitCode: 99, stdout: "", stderr: "Usage: pdftoppm [options] [PDF-file [PPM-root]]\n" };
+            }
             colorMode = "mono";
             if (!explicitContainer)
                 format = "pbm";

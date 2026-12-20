@@ -12365,6 +12365,9 @@ pub fn cmd_pdftoppm(
                 fmt = "PPM";
             }
             "-gray" => {
+                if !is_cairo && color_mode == "mono" {
+                    return err_out("Usage: pdftoppm [options] [PDF-file [PPM-root]]\n", 99);
+                }
                 color_mode = "gray";
                 if !explicit_container && ext == "ppm" {
                     ext = "pgm";
@@ -12372,6 +12375,9 @@ pub fn cmd_pdftoppm(
                 }
             }
             "-mono" => {
+                if !is_cairo && color_mode == "gray" {
+                    return err_out("Usage: pdftoppm [options] [PDF-file [PPM-root]]\n", 99);
+                }
                 color_mode = "mono";
                 if !explicit_container && ext == "ppm" {
                     ext = "pbm";

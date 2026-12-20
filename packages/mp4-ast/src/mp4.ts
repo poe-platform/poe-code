@@ -18,7 +18,7 @@ import { Mp4FrameRate } from './mp4-frame-rate.js';
 import { vp9PictureInfo } from "./vp9.js";
 import { mp4TextMetadataKeys, mp4ProbeMetadataKeys } from './mp4-metadata.js';
 import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata, probePictureFormat } from './mp4-codec-metadata.js';
-import { mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
+import { mp4SegmentTimeSteps, mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
 import { mp4SampleTableSteps, type Mp4SampleTables } from "./mp4-sample-source.js";
 import { mp4BoxLayout, mp4BoxChildrenOffset } from "./mp4-box-layout.js";
 import { decodeH264Samples } from "./h264.js";
@@ -595,7 +595,23 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
         ? samples[samples.length - 1]!.dts + samples[samples.length - 1]!.duration
         : 0;
 
-      for (const moof of moofBoxes) {
+      let sidx: Mp4Box | undefined;
+      for (const moof of topBoxes) {
+        if (moof.type === "sidx" && moof.payload.length >= 12) {
+          const header = new BinaryReader(moof.payload); header.skip(4);
+          if (header.readU32BE() === trackId) sidx = moof;
+        }
+        if (moof.type !== "moof") continue;
+        let sidxTime: number | undefined;
+        if (sidx) {
+          const steps = mp4SegmentTimeSteps({ payloadOffset: sidx.offset + sidx.headerSize, payloadSize: sidx.payload.length }, moof.offset, timescale, { budget });
+          let answer: Uint8Array | undefined;
+          for (;;) {
+            const next = steps.next(answer);
+            if (next.done) { sidxTime = next.value; break; }
+            if (next.value.kind === 'read') answer = bytes.subarray(next.value.offset, next.value.offset + next.value.length);
+          }
+        }
         const trafBoxes = findBoxes(moof.children, "traf");
         for (const traf of trafBoxes) {
           const tfhd = findBox(traf.children, "tfhd");
@@ -604,7 +620,8 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
           const header = mp4FragmentHeader(tfhd.payload, fragmentOptions);
           if (!header) continue;
           const tfdt = findBox(traf.children, "tfdt");
-          if (tfdt) runningDts = mp4FragmentTime(tfdt.payload, runningDts);
+          if (sidxTime !== undefined && (options.useTfdt === false || !tfdt)) runningDts = sidxTime;
+          else if (tfdt) runningDts = mp4FragmentTime(tfdt.payload, runningDts);
           for (const trun of findBoxes(traf.children, "trun")) {
             const steps = mp4FragmentRunSteps(bytes.byteLength,
               { payloadOffset: trun.offset + trun.headerSize, payloadSize: trun.payload.byteLength },

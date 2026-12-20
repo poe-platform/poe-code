@@ -11,6 +11,8 @@ export interface Mp4FragmentDefaults {
 }
 export interface Mp4FragmentState { readonly dts: number; readonly sampleCount: number }
 export interface Mp4FragmentScanOptions extends Omit<Mp4SampleScanOptions, 'syncSamples'> {
+  readonly useTfdt?: boolean | undefined;
+  readonly sidxTime?: number | undefined;
   readonly trackId: number;
   readonly moofOffset: number;
   readonly defaults: Mp4FragmentDefaults;
@@ -82,9 +84,30 @@ export async function* scanMp4Fragment(source: MediaProbeSource, range: Pick<Mp4
   if (!tfhd) return state;
   const header = mp4FragmentHeader(await readMp4SampleRange(source, tfhd.payloadOffset, Math.min(32, tfhd.payloadSize), options), options);
   if (!header) return state;
-  if (tfdt) state = { ...state, dts: mp4FragmentTime(await readMp4SampleRange(source, tfdt.payloadOffset, Math.min(12, tfdt.payloadSize), options), state.dts) };
+  if (options.sidxTime !== undefined && (options.useTfdt === false || !tfdt)) state = { ...state, dts: options.sidxTime };
+  else if (tfdt) state = { ...state, dts: mp4FragmentTime(await readMp4SampleRange(source, tfdt.payloadOffset, Math.min(12, tfdt.payloadSize), options), state.dts) };
   for await (const box of scanMp4Boxes(source, { ...range, ...options })) {
     if (box.type === 'trun') state = yield* consumeMp4SampleSteps(source, mp4FragmentRunSteps(source.size, box, header, state, options), options);
   }
   return state;
+}
+
+/** Resolve a fragment's segment-index clock using bounded header and reference reads. */
+export function* mp4SegmentTimeSteps(table: Mp4TableRange, moofOffset: number, timescale: number, options: Mp4SampleScanOptions): Mp4SampleSteps<number | undefined> {
+  if (table.payloadSize < 24) return;
+  const header = new BinaryReader((yield { kind: 'read', table, offset: table.payloadOffset, length: Math.min(32, table.payloadSize) }) as Uint8Array);
+  const version = header.readU8(); header.skip(7);
+  const scale = header.readU32BE();
+  if (version > 1 || !scale || table.payloadSize < (version === 1 ? 32 : 24)) return;
+  let time = version === 1 ? header.readU64BE() : header.readU32BE();
+  let offset = table.payloadOffset + table.payloadSize + (version === 1 ? header.readU64BE() : header.readU32BE());
+  header.skip(2); const count = header.readU16BE(), start = header.offset;
+  for (let i = 0; i < count && start + (i + 1) * 12 <= table.payloadSize; i++) {
+    options.budget?.checkCpu();
+    const row = new BinaryReader((yield { kind: 'read', table, offset: table.payloadOffset + start + i * 12, length: 12 }) as Uint8Array);
+    const reference = row.readU32BE(), duration = row.readU32BE(), size = reference & 0x7fffffff;
+    if (offset === moofOffset && !(reference & 0x80000000)) return Math.round(time * timescale / scale);
+    if (offset > moofOffset) return;
+    offset += size; time += duration;
+  }
 }

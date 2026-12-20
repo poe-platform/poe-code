@@ -703,6 +703,8 @@ export interface MediaSourceProbeOptions extends ParseMediaOptions {
 }
 
 export interface ParseMediaOptions {
+  /** Prefer tfdt fragment clocks over sidx; fall back to the available source (default true). */
+  readonly useTfdt?: boolean | undefined;
   /** Export MOV/MP4 XMP_ metadata as the xmp format tag (disabled by default). */
   readonly exportXmp?: boolean | undefined;
   readonly webvttKind?: string | undefined;

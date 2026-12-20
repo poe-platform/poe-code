@@ -10,11 +10,12 @@ import { scanMp4CodecDescriptions } from './mp4-codec-source.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import { BinaryReader, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
 import { scanMp4Boxes, type Mp4BoxSpan } from './mp4-source.js';
-import { scanMp4Fragment, type Mp4FragmentDefaults } from './mp4-fragment-source.js';
+import { mp4SegmentTimeSteps, scanMp4Fragment, type Mp4FragmentDefaults } from './mp4-fragment-source.js';
 import { consumeMp4SampleSteps, readMp4SampleRange, scanMp4SampleTable, type Mp4SampleScanOptions, type Mp4SampleSpan, type Mp4SampleTables } from './mp4-sample-source.js';
 import { MediaBudgetTracker, type MediaProbePacket, type MediaProbeFrame, type MediaProbeSource, type MediaResourceLimits, type MediaTrackType, type MediaProbeSourceStream, type MediaProbeSourceRecords, type MediaProbeText } from './types.js';
 
 export interface Mp4PacketScanOptions extends Omit<Mp4SampleScanOptions, 'type' | 'syncSamples'> {
+  readonly useTfdt?: boolean | undefined;
   readonly limits?: MediaResourceLimits;
   readonly advancedEditList?: boolean;
   readonly ignoreEditList?: boolean;
@@ -167,10 +168,17 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       for await (const sample of scanMp4SampleTable(source, tables, sampleOptions)) {
         state = { dts: sample.dts + sample.duration, sampleCount: state.sampleCount + 1 }; yield sample;
       }
+      let sidx: Mp4BoxSpan | undefined;
       if (fragmented) for await (const moof of scanMp4Boxes(source, work)) {
+        if (moof.type === 'sidx' && moof.payloadSize >= 12) {
+          const header = await read(moof, 8); header.skip(4);
+          if (header.readU32BE() === id) sidx = moof;
+        }
         if (moof.type !== 'moof' || !moof.children) continue;
+        const clock = sidx ? await consumeMp4SampleSteps(source, mp4SegmentTimeSteps(sidx, moof.offset, timescale, work), work).next() : undefined;
+        const sidxTime = clock?.done ? clock.value : undefined;
         for await (const traf of scanMp4Boxes(source, { ...moof.children, ...work })) {
-          if (traf.type === 'traf' && traf.children) state = yield* scanMp4Fragment(source, traf.children, { ...work, type, trackId: id, moofOffset: moof.offset, defaults, state });
+          if (traf.type === 'traf' && traf.children) state = yield* scanMp4Fragment(source, traf.children, { ...work, type, trackId: id, moofOffset: moof.offset, defaults, state, useTfdt: options.useTfdt, sidxTime });
         }
       }
     }

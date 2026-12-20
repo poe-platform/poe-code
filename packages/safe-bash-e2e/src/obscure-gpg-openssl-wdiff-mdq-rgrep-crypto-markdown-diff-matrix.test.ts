@@ -171,7 +171,7 @@ describe("obscure gpg openssl wdiff mdq rgrep crypto markdown diff matrix", () =
   it("16 mmdc Mermaid diagram compilation to SVG and xmllint XPath verification", async () => {
     const h = await SafeBashE2EHarness.create();
     try {
-      const r = await h.exec("cat << 'EOF' > /tmp/flow.mmd\ngraph TD\n  A[Client] --> B[Gateway]\n  B --> C[AuthService]\nEOF\nmmdc -i /tmp/flow.mmd -o /tmp/flow.svg\ngrep -q \"<svg\" /tmp/flow.svg && echo \"valid_svg\"\ngrep -o \"Gateway\" /tmp/flow.svg | head -n 1");
+      const r = await h.exec("cat << 'EOF' > /tmp/flow.mmd\ngraph TD\n  A[Client] --> B[Gateway]\n  B --> C[AuthService]\nEOF\nmmdc -q -i /tmp/flow.mmd -o /tmp/flow.svg\ngrep -q \"<svg\" /tmp/flow.svg && echo \"valid_svg\"\ngrep -o \"Gateway\" /tmp/flow.svg | head -n 1");
       assert.equal(r.exitCode, 0);
       assert.equal(r.stdout, "valid_svg\nGateway\n");
     } finally {

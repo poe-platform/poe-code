@@ -4,6 +4,8 @@ use super::{Copy, PageOutput, PageSource, Value, set};
 pub(in super::super::super) struct CairoPdfLayout {
     pub paper: Option<[f64; 2]>,
     pub crop: Option<[f64; 4]>,
+    pub expand: bool,
+    pub no_shrink: bool,
     pub no_center: bool,
 }
 
@@ -61,7 +63,10 @@ impl<'a> Copy<'_, 'a> {
             _ => (cx, height - cy - h),
         };
         let (x, y) = (x + ox, y + oy);
-        let scale = 1_f64.min(page_w / w).min(page_h / h);
+        let mut scale = (page_w / w).min(page_h / h);
+        if (scale > 1. && !layout.expand) || (scale < 1. && layout.no_shrink) {
+            scale = 1.;
+        }
         let (tx, ty) = if layout.no_center {
             (0., 0.)
         } else {

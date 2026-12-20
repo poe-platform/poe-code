@@ -1,0 +1,934 @@
+[
+  {
+    "name": "JP",
+    "cases": [
+      {
+        "name": "JP/v/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 1,
+              "size": "270",
+              "flags": "K__"
+            },
+            {
+              "stream_index": 2,
+              "size": "95",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "JP/v/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 1,
+              "width": 16,
+              "height": 8
+            },
+            {
+              "stream_index": 2,
+              "width": 12,
+              "height": 6
+            }
+          ]
+        }
+      },
+      {
+        "name": "JP/v/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            },
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JP/v/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            },
+            {
+              "index": 2,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JP/v:1/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 2,
+              "size": "95",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "JP/v:1/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 2,
+              "width": 12,
+              "height": 6
+            }
+          ]
+        }
+      },
+      {
+        "name": "JP/v:1/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JP/v:1/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "PJ",
+    "cases": [
+      {
+        "name": "PJ/v/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 1,
+              "size": "95",
+              "flags": "K__"
+            },
+            {
+              "stream_index": 2,
+              "size": "270",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "PJ/v/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 1,
+              "width": 12,
+              "height": 6
+            },
+            {
+              "stream_index": 2,
+              "width": 16,
+              "height": 8
+            }
+          ]
+        }
+      },
+      {
+        "name": "PJ/v/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            },
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PJ/v/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            },
+            {
+              "index": 2,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PJ/v:1/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 2,
+              "size": "270",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "PJ/v:1/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 2,
+              "width": 16,
+              "height": 8
+            }
+          ]
+        }
+      },
+      {
+        "name": "PJ/v:1/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PJ/v:1/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "JJ",
+    "cases": [
+      {
+        "name": "JJ/v/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 1,
+              "size": "270",
+              "flags": "K__"
+            },
+            {
+              "stream_index": 2,
+              "size": "270",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "JJ/v/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 1,
+              "width": 16,
+              "height": 8
+            },
+            {
+              "stream_index": 2,
+              "width": 16,
+              "height": 8
+            }
+          ]
+        }
+      },
+      {
+        "name": "JJ/v/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            },
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JJ/v/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            },
+            {
+              "index": 2,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JJ/v:1/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 2,
+              "size": "270",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "JJ/v:1/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 2,
+              "width": 16,
+              "height": 8
+            }
+          ]
+        }
+      },
+      {
+        "name": "JJ/v:1/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "JJ/v:1/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "codec_name": "mjpeg",
+              "width": 16,
+              "height": 8,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "PP",
+    "cases": [
+      {
+        "name": "PP/v/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 1,
+              "size": "95",
+              "flags": "K__"
+            },
+            {
+              "stream_index": 2,
+              "size": "95",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "PP/v/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 1,
+              "width": 12,
+              "height": 6
+            },
+            {
+              "stream_index": 2,
+              "width": 12,
+              "height": 6
+            }
+          ]
+        }
+      },
+      {
+        "name": "PP/v/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            },
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PP/v/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 1,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            },
+            {
+              "index": 2,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PP/v:1/packet",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "packet=stream_index,size,flags",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "packets": [
+            {
+              "stream_index": 2,
+              "size": "95",
+              "flags": "K__"
+            }
+          ]
+        }
+      },
+      {
+        "name": "PP/v:1/picture",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "frame=stream_index,width,height",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "frames": [
+            {
+              "stream_index": 2,
+              "width": 12,
+              "height": 6
+            }
+          ]
+        }
+      },
+      {
+        "name": "PP/v:1/count",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-count_packets",
+          "-count_frames",
+          "-show_entries",
+          "stream=index,nb_read_packets,nb_read_frames",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "nb_read_frames": "1",
+              "nb_read_packets": "1"
+            }
+          ],
+          "stream_groups": []
+        }
+      },
+      {
+        "name": "PP/v:1/cover",
+        "args": [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:1",
+          "-show_entries",
+          "stream=index,codec_name,width,height:stream_disposition=attached_pic",
+          "-of",
+          "json",
+          "/in.m4a"
+        ],
+        "expected": {
+          "programs": [],
+          "streams": [
+            {
+              "index": 2,
+              "codec_name": "png",
+              "width": 12,
+              "height": 6,
+              "disposition": {
+                "attached_pic": 1
+              }
+            }
+          ],
+          "stream_groups": []
+        }
+      }
+    ]
+  }
+]

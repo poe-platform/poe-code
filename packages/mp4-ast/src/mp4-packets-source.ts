@@ -351,6 +351,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
 }
 
 export interface Mp4SourceProbeOptions extends Mp4PacketScanOptions {
+  readonly exportXmp?: boolean | undefined;
   readonly filename?: string;
   readonly showPackets?: boolean;
   readonly showFrames?: boolean;

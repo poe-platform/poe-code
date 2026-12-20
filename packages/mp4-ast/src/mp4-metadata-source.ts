@@ -10,7 +10,7 @@ import { MediaBudgetTracker, type MediaProbeSource, type MediaProbeSourceTags, t
 type MetadataOptions = Pick<Mp4BoxScanOptions, 'budget' | 'signal' | 'checkpoint'>;
 
 /** Probe-only tags and chapters. Caller retains the source until all field/row reads finish. */
-export async function probeMp4MetadataSource(source: MediaProbeSource, durationSeconds: number, options: MetadataOptions = {}): Promise<{
+export async function probeMp4MetadataSource(source: MediaProbeSource, durationSeconds: number, options: MetadataOptions & { exportXmp?: boolean | undefined } = {}): Promise<{
   coverArt?: { width: number; height: number; pixFmt: string | undefined; codecName: string; size: number; offset: number };
   tags: MediaProbeSourceTags;
   chapters: AsyncIterable<MediaProbeSourceChapter>;
@@ -38,6 +38,10 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
     if (length) tags.compatible_brands = mp4SourceText(source, brands.payloadOffset + 8, length, work, true);
   }
   const udta = await first(moov, 'udta'), meta = await first(udta, 'meta') ?? await first(moov, 'meta'), ilst = await first(meta, 'ilst');
+  if (options.exportXmp) {
+    const xmp = await first(udta, 'XMP_');
+    if (xmp) tags.xmp = mp4SourceText(source, xmp.payloadOffset, xmp.payloadSize, work);
+  }
   const keys = await first(meta, 'keys');
   const names = new Map<number, string>();
   if (keys && keys.payloadSize >= 8) {

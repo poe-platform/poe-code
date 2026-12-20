@@ -187,11 +187,13 @@ function parseStsdBox(payload: Uint8Array): MediaCodecDescription[] {
   return descriptions;
 }
 
-function parseMetadataTags(moov: Mp4Box): Mp4MetadataTags {
+function parseMetadataTags(moov: Mp4Box, exportXmp: boolean | undefined): Mp4MetadataTags {
   const udta = findBox(moov.children, "udta");
   const meta = findBox(udta?.children, "meta") ?? findBox(moov.children, "meta");
   const ilst = findBox(meta?.children, "ilst");
-  if (!ilst || !ilst.children) return {};
+  const xmp = exportXmp ? findBox(udta?.children, "XMP_") : undefined;
+  const custom: Record<string, string> = xmp ? { xmp: decodeUtf8(xmp.payload) } : {};
+  if (!ilst || !ilst.children) return xmp ? { custom } : {};
 
   const tags: {
     title?: string;
@@ -210,7 +212,7 @@ function parseMetadataTags(moov: Mp4Box): Mp4MetadataTags {
     copyright?: string;
     coverArt?: { mimeType: "image/jpeg" | "image/png"; data: Uint8Array };
     custom: Record<string, string>;
-  } = { custom: {} };
+  } = { custom };
 
   const keys = findBox(meta?.children, "keys")?.payload;
   const names = new Map<number, string>();
@@ -720,7 +722,7 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
   budget.checkDuration(maxTrackSeconds);
 
   const isMov = majorBrand === "qt  " || compatibleBrands.includes("qt  ");
-  const metadata = parseMetadataTags(moovBox);
+  const metadata = parseMetadataTags(moovBox, options.exportXmp);
   if (metadata.coverArt) {
     budget.checkStreams(tracks.length + 1);
     const { data, mimeType } = metadata.coverArt;

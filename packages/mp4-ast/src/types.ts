@@ -703,6 +703,8 @@ export interface MediaSourceProbeOptions extends ParseMediaOptions {
 }
 
 export interface ParseMediaOptions {
+  /** Export MOV/MP4 XMP_ metadata as the xmp format tag (disabled by default). */
+  readonly exportXmp?: boolean | undefined;
   readonly webvttKind?: string | undefined;
   /** Whether the original input supports seeking, even when its bytes are buffered. */
   readonly seekable?: boolean | undefined;

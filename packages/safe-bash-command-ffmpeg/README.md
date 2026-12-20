@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`stereo3d=in=sbsl:out=abl` stacks the left eye above the right eye, halving the width and doubling the height while preserving frame timing and RGB24/GBRP samples. Use `out=ml` or `out=mr` to extract one eye instead.
+
 `-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin.
 
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.

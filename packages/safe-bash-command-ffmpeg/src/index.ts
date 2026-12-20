@@ -4125,33 +4125,38 @@ async function applyVideoFilterChain(
         namedOption ||= separator >= 0;
         options[key] = (separator < 0 ? part : part.slice(separator + 1)).trim();
       }
-      if (options.in !== "sbsl" || !["ml", "mr"].includes(options.out ?? "")) {
-        throw new Error("stereo3d: supported conversion is sbsl to ml or mr");
+      if (options.in !== "sbsl" || !["ml", "mr", "abl"].includes(options.out ?? "")) {
+        throw new Error("stereo3d: supported conversion is sbsl to ml, mr or abl");
       }
       current = await mapWork(current, async f => {
         if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
         const width = f.width / 2;
-        const left = options.out === "ml" ? 0 : width;
-        budget.recordFrame(width, f.height);
-        budget.allocateMemory(width * f.height * 4);
-        const cropped = extractImage(makeRgbaImg(f.width, f.height, f.data), {
-          left, top: 0, width, height: f.height
-        });
-        const source = f.native;
-        if (source?.format === 5 && source.rgba === f.data &&
-            source.width === f.width && source.height === f.height) {
-          budget.allocateMemory(width * f.height * 3);
-          const pixels = new Uint8Array(width * f.height * 3);
-          for (let row = 0; row < f.height * 3; row++) {
-            if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            const start = row * f.width + left;
-            pixels.set(source.pixels.subarray(start, start + width), row * width);
+        const height = options.out === "abl" ? f.height * 2 : f.height;
+        const source = f.native?.format === 5 && f.native.rgba === f.data &&
+          f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
+        budget.recordFrame(width, height);
+        budget.allocateMemory(width * height * (source ? 7 : 4));
+        const data = new Uint8Array(width * height * 4);
+        const pixels = source ? new Uint8Array(width * height * 3) : undefined;
+        for (let row = 0; row < height; row++) {
+          if (row % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          // Above-below keeps the left eye first, then the right eye's rows.
+          const left = options.out === "mr" || row >= f.height ? width : 0;
+          const start = (row % f.height) * f.width + left;
+          data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
+          if (source && pixels) {
+            for (let plane = 0; plane < 3; plane++) {
+              const offset = plane * f.width * f.height + start;
+              pixels.set(source.pixels.subarray(offset, offset + width), (plane * height + row) * width);
+            }
           }
-          return { ...f, width, data: cropped.data,
-            native: { ...source, width, pixels, rgba: cropped.data } };
+        }
+        if (source && pixels) {
+          return { ...f, width, height, data,
+            native: { ...source, width, height, pixels, rgba: data } };
         }
         const { native: ignoredNative, ...frame } = f;
-        return { ...frame, width, data: cropped.data };
+        return { ...frame, width, height, data };
       }, signal);
     } else if (name === "crop") {
       const crop: Record<string, string> = {};

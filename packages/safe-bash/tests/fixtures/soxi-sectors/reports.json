@@ -1,0 +1,27 @@
+[
+  {
+    "file": "r48000-521.wav",
+    "report": "\nInput File     : 'r48000-521.wav'\nChannels       : 1\nSample Rate    : 48000\nPrecision      : 16-bit\nDuration       : 00:00:00.01 = 521 samples ~ 0.814063 CDDA sectors\nFile Size      : 1.09k\nBit Rate       : 800k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "521\n"
+  },
+  {
+    "file": "r48000-525.wav",
+    "report": "\nInput File     : 'r48000-525.wav'\nChannels       : 1\nSample Rate    : 48000\nPrecision      : 16-bit\nDuration       : 00:00:00.01 = 525 samples ~ 0.820312 CDDA sectors\nFile Size      : 1.09k\nBit Rate       : 800k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "525\n"
+  },
+  {
+    "file": "r48000-529.wav",
+    "report": "\nInput File     : 'r48000-529.wav'\nChannels       : 1\nSample Rate    : 48000\nPrecision      : 16-bit\nDuration       : 00:00:00.01 = 529 samples ~ 0.826562 CDDA sectors\nFile Size      : 1.10k\nBit Rate       : 800k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "529\n"
+  },
+  {
+    "file": "r48000-533.wav",
+    "report": "\nInput File     : 'r48000-533.wav'\nChannels       : 1\nSample Rate    : 48000\nPrecision      : 16-bit\nDuration       : 00:00:00.01 = 533 samples ~ 0.832813 CDDA sectors\nFile Size      : 1.11k\nBit Rate       : 800k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "533\n"
+  },
+  {
+    "file": "r48000-537.wav",
+    "report": "\nInput File     : 'r48000-537.wav'\nChannels       : 1\nSample Rate    : 48000\nPrecision      : 16-bit\nDuration       : 00:00:00.01 = 537 samples ~ 0.839062 CDDA sectors\nFile Size      : 1.12k\nBit Rate       : 799k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "537\n"
+  }
+]

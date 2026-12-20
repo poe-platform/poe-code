@@ -50,7 +50,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const left = x + glyph.x, bottom = y + glyph.y + rise;
     const quantizedKerning = latinBody && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
       && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
-      && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier");
+      && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier" || style.fontFamily === "Carlito");
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin
       ? (glyph.bidiOriginOffset ?? 0) + (quantizedKerning ? 0 : glyph.bodyPaintOffset ?? 0) : 0);
     const previous = glyphs[index - 1];

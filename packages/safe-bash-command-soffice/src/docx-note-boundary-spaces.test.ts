@@ -76,9 +76,10 @@ it(`${mode} ${kind} wraps with ${inherited ? "inherited" : "direct"} indentation
   const glyphs = (await convert(input, mode))!.glyphs.slice(5);
   const rows = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
   assert.deepEqual(rows.map(row => row.map(g => g.unicode).join("").trimEnd()), [(kind === "footnote" ? "1" : "i") + "HH HH", "HH HH", kind === "footnote" ? "  HH  HH" : "Reset  HH"]);
-  assert.equal(rows[0]![0]!.matrix[4], 96);
-  assert.equal(rows[1]![0]!.matrix[4], 96);
-  assert.equal(rows[2]![0]!.matrix[4], 90);
+  // Writer paints LTR note frames one 720-DPI device pixel after the layout origin.
+  assert.equal(rows[0]![0]!.matrix[4], 96.1);
+  assert.equal(rows[1]![0]!.matrix[4], 96.1);
+  assert.equal(rows[2]![0]!.matrix[4], 90.1);
 });
 
 for (const failure of ["output limit", "cancellation"] as const)

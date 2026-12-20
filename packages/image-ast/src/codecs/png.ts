@@ -244,6 +244,7 @@ export function encodePngImage(
     readonly pngPrediction?: number | undefined;
     readonly pngBitDepth?: 1 | 2 | 4 | 8 | 16 | undefined;
     readonly onPngBitDepthFallback?: (() => void) | undefined;
+    readonly onPngWarning?: ((message: string) => void) | undefined;
     readonly pngColorType?: 0 | 2 | 3 | 4 | 6 | undefined;
     readonly pngCoder?: "png00" | "png8" | "png24" | "png32" | "png48" | "png64" | undefined;
     readonly forceOpaque?: boolean;
@@ -336,6 +337,8 @@ export function encodePngImage(
   if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
     const samples = data16 ?? data;
     const opaque = data16 ? 65535 : 255;
+    // A rejected sub-byte grayscale request leaves the key in Q16 units.
+    const keyScale = requestedColor === 0 && !isBw && options?.pngBitDepth !== undefined && options.pngBitDepth < 8 && !data16 ? 257 : 1;
     // ImageMagick selects the first fully transparent color, even on collisions.
     // Partial alpha alone supplies the default black key; RGB stays unchanged.
     for (let i = 0; i < samples.length; i += 4) {
@@ -343,9 +346,14 @@ export function encodePngImage(
       transparency ??= new Uint8Array(colorType === 0 ? 2 : 6);
       if (samples[i + 3]! !== 0) continue;
       const key = new DataView(transparency.buffer);
-      for (let channel = 0; channel < (colorType === 0 ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * (packedGray ? (2 ** grayDepth - 1) / 255 : 1));
+      for (let channel = 0; channel < (colorType === 0 ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * keyScale * (packedGray ? (2 ** grayDepth - 1) / 255 : 1));
       break;
     }
+  }
+  if (!data16 && transparency?.some((value, index) => index % 2 === 0 && value !== 0)) {
+    options?.onPngWarning?.("tRNS chunk has out-of-range samples for bit_depth");
+    options?.onPngWarning?.("Ignoring attempt to write 16-bit tRNS chunk when bit_depth is 8");
+    transparency = undefined;
   }
   const bpp = palette ? 1 : channels.length * (data16 ? 2 : 1);
   const passes = pngPasses(width, height, !!options?.pngInterlace);

@@ -606,6 +606,7 @@ export interface OutputEncodeOptions {
   readonly pngPrediction?: number | undefined;
   readonly pngBitDepth?: 1 | 2 | 4 | 8 | 16 | undefined;
   readonly onPngBitDepthFallback?: (() => void) | undefined;
+  readonly onPngWarning?: ((message: string) => void) | undefined;
   readonly consumeInput?: boolean;
   readonly format?: ImageFormat;
   readonly rawDepth?: string;

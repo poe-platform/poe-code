@@ -345,6 +345,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
     let transparency: Uint8Array | undefined;
     let found = false;
+    // A rejected sub-byte grayscale request leaves the key in Q16 units.
+    const keyScale = requestedColor === 0 && !gray && options.pngBitDepth !== undefined && options.pngBitDepth < 8 && sampleBytes === 1 ? 257 : 1;
     // Match the buffered writer without materializing caller-backed pixels.
     for (let offset = 0; offset < width * height * 4 && !found; offset += 4096 / sourceBytes) {
       const bytes = await read((source16?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
@@ -355,12 +357,15 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
         transparency ??= new Uint8Array(gray ? 2 : 6);
         if (samples[i + 3]! !== 0) continue;
         const key = new DataView(transparency.buffer);
-        for (let channel = 0; channel < (gray ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * (!source16 && sampleBytes === 2 ? 257 : packedGray ? (2 ** grayDepth - 1) / 255 : 1));
+        for (let channel = 0; channel < (gray ? 1 : 3); channel++) key.setUint16(channel * 2, samples[i + channel]! * keyScale * (!source16 && sampleBytes === 2 ? 257 : packedGray ? (2 ** grayDepth - 1) / 255 : 1));
         found = true;
         break;
       }
     }
-    if (transparency) yield makeChunk("tRNS", transparency);
+    if (sampleBytes === 1 && transparency?.some((value, index) => index % 2 === 0 && value !== 0)) {
+      options.onPngWarning?.("tRNS chunk has out-of-range samples for bit_depth");
+      options.onPngWarning?.("Ignoring attempt to write 16-bit tRNS chunk when bit_depth is 8");
+    } else if (transparency) yield makeChunk("tRNS", transparency);
   }
   if (image.gamma !== undefined && !excludePngChunk("gAMA", options.pngExcludeChunks)) yield gammaChunk(image.gamma);
   if (image.chromaticity !== undefined && !excludePngChunk("cHRM", options.pngExcludeChunks)) yield chromaticityChunk(image.chromaticity);

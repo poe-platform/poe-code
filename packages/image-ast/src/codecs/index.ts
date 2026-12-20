@@ -635,6 +635,7 @@ export function encodeImage(
         pngPreserveColormap: options.pngPreserveColormap,
         pngBitDepth: options.pngBitDepth,
         onPngBitDepthFallback: options.onPngBitDepthFallback,
+        onPngWarning: options.onPngWarning,
         pngPrediction: options.pngPrediction,
         ...(options.forceOpaque ? { forceOpaque: true } : {}),
         ...(options.omitPngResolution ? { omitPngResolution: true } : {}),

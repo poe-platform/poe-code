@@ -3424,10 +3424,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               : odtFooterPaint && run.fontFamily === "Times-Roman" ? "Times New Roman" : run.fontFamily;
             const previous = line.runs[runIndex - 1];
             // Decoration-only ODT boundaries must not restart the physical advances.
+            // The carried position already includes the glyph-only device origin.
             const paintX = odtFooterPaint && previous && "text" in previous && footerPaintEnd !== undefined
               && previous.fontFamily === run.fontFamily && previous.size === run.size
               && previous.bold === run.bold && previous.italic === run.italic
-              ? footerPaintEnd : finalLayout.left + run.x + textOriginOffset;
+              ? footerPaintEnd : finalLayout.left + run.x + textOriginOffset + (line.direction === "ltr" ? text.bodyGlyphOriginOffset ?? 0 : 0);
             if (run.highlight && run.text) {
               const portionSize = run.escapementSize ?? size;
               const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)

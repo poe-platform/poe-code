@@ -50,7 +50,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.ok(Math.abs(start.y - footer[0]!.baselineY - 3.1) < 0.06);
     assert.equal(start.y, end.y);
     assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
-    assert.ok(Math.abs(start.x - footer[0]!.matrix[4]) < 0.001);
+    // Glyph paint adds 0.1pt; the strike keeps its layout origin and width.
+    assert.ok(Math.abs(start.x + 0.1 - footer[0]!.matrix[4]) < 0.001);
     assert.ok(Math.abs(end.x - start.x - measureStandard14TextWidth("FOOTER marker", "Helvetica", 12)) < 0.001);
   });
 

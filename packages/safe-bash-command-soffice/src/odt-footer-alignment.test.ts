@@ -42,7 +42,7 @@ for (const left of [54, 90]) it(`aligns inherited footer paragraphs and wrapped 
       texts.push(text);
       const width = line.reduce((sum, glyph) => sum + measureStandard14TextWidth(glyph.unicode, glyph.fontName === "LiberationSans-Bold" ? "Helvetica-Bold" : "Helvetica", 12), 0);
       const alignment = ["left", "center", "right", "center"][paragraph];
-      const expected = left + (612 - left - 54 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
+      const expected = left + 0.1 + (612 - left - 54 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
       assert.ok(Math.abs(line[0]!.bbox[0] - expected) < 0.01, `${alignment}: ${line[0]!.bbox[0]} != ${expected} (${text})`);
       if (text.includes("bold")) assert.equal(line.find(glyph => glyph.unicode === "b")!.fontName, "LiberationSans-Bold");
       if (text === "Last") paragraph++;
@@ -66,7 +66,7 @@ for (const [name, alignment] of [["arial12", "left"], ["center", "center"], ["ri
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "FOOTER marker");
     assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans"));
     const width = measureStandard14TextWidth("FOOTER marker", "Helvetica", 12);
-    const expected = 54 + (504 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
+    const expected = 54.1 + (504 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
     assert.ok(Math.abs(glyphs[0]!.bbox[0] - expected) < 0.01);
   } finally {await fs.destroy();}
 });

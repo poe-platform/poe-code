@@ -35,7 +35,7 @@ import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines, type StoryBidiStyle } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleOverline, docxDoubleOverline, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
@@ -2992,8 +2992,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (active?.overline) {
                 const overline = docxSingleOverline(spaceSize, active.bold, active.italic, active.fontFamily);
-                const lineY = y + rise + overline.offset;
-                page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: overline.width});
+                const double = active.overline === "double" ? docxDoubleOverline(spaceSize, active.bold, active.italic, active.fontFamily) : undefined;
+                for (const offset of double?.offsets ?? [overline.offset]) {
+                  const lineY = y + rise + offset;
+                  page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: double?.width ?? overline.width});
+                }
               }
               if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
               if (rotation && rotationPaint) {
@@ -3249,8 +3252,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   if (active?.overline) {
                     const overline = docxSingleOverline(segment.size, bold, !!italic, active.fontFamily);
-                    const lineY = y + rise + overline.offset;
-                    page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: textOptions.color, strokeWidth: overline.width});
+                    const double = active.overline === "double" ? docxDoubleOverline(segment.size, bold, !!italic, active.fontFamily) : undefined;
+                    for (const offset of double?.offsets ?? [overline.offset]) {
+                      const lineY = y + rise + offset;
+                      page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: textOptions.color, strokeWidth: double?.width ?? overline.width});
+                    }
                   }
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;
@@ -3377,10 +3383,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (active?.overline) {
                 const overline = docxSingleOverline(paintSize, active.bold, active.italic, active.fontFamily);
-                const lineY = y + rise + overline.offset;
+                const double = active.overline === "double" ? docxDoubleOverline(paintSize, active.bold, active.italic, active.fontFamily) : undefined;
                 const paint = active.color;
-                page.drawLine({x1: x, x2: x + width, y1: lineY, y2: lineY, strokeWidth: overline.width,
-                  stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                for (const offset of double?.offsets ?? [overline.offset]) {
+                  const lineY = y + rise + offset;
+                  page.drawLine({x1: x, x2: x + width, y1: lineY, y2: lineY, strokeWidth: double?.width ?? overline.width,
+                    stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
+                }
               }
               const paint = active?.underlineColor ?? active?.color;
               const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;

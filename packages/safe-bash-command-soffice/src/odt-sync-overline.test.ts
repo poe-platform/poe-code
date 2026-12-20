@@ -49,7 +49,7 @@ it("retains synchronous direct, named, inherited and span overlines with explici
     style("On", "text", enabled) + style("Reset", "text", 'style:text-overline-style="none"') +
     style("Off", "paragraph", 'style:text-overline-type="none"', "Parent");
   const body = '<text:p>A</text:p><text:p text:style-name="Direct">B</text:p><text:p text:style-name="Child">C</text:p><text:p>D<text:span text:style-name="On">E</text:span>F</text:p><text:p text:style-name="Direct">G<text:span text:style-name="Reset">H</text:span>I</text:p><text:p text:style-name="Off">J</text:p><text:p text:style-name="Parent">K</text:p>';
-  const actual = convert(body, named, automatic), plain = convert(body, named.replaceAll('overline-style="solid"', 'overline-style="none"'), automatic.replaceAll('overline-style="solid"', 'overline-style="none"'));
+  const actual = convert(body, named, automatic), plain = convert(body, named.replaceAll('overline-style="solid"', 'overline-style="none"').replaceAll('overline-type="single"', 'overline-type="none"'), automatic.replaceAll('overline-style="solid"', 'overline-style="none"').replaceAll('overline-type="single"', 'overline-type="none"'));
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABCDEFGHIJK");
   assert.equal(plain.paths.length, 0);
   compare(actual, plain, "BCEGIK");
@@ -61,7 +61,7 @@ it("inherits default overlines and restores nested spans independently of underl
     style("Reset", "text", 'style:text-overline-style="none"', "On") +
     style("Off", "text", 'style:text-overline-type="none"', "On") + style("OffChild", "text", "", "Off");
   const body = '<text:p>A<text:span text:style-name="Reset">B<text:span text:style-name="Child">C<text:span>D</text:span></text:span>E</text:span>F<text:span text:style-name="OffChild">G</text:span>H<text:span text:style-name="Reset"/>I</text:p><text:p>J</text:p>';
-  const actual = convert(body, styles), plain = convert(body, styles.replaceAll('overline-style="solid"', 'overline-style="none"'));
+  const actual = convert(body, styles), plain = convert(body, styles.replaceAll('overline-style="solid"', 'overline-style="none"').replaceAll('overline-type="single"', 'overline-type="none"'));
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABCDEFGHIJ");
   compare(actual, plain, "ACDFHIJ", true);
 });
@@ -70,7 +70,7 @@ it("keeps synchronous overlines across spaces, wrapping and shaped text without 
   const styles = style("On", "paragraph", enabled);
   for (const text of ["Test Test ".repeat(15).trimEnd(), "ÁB"]) {
     const body = `<text:p text:style-name="On">${text}</text:p>`;
-    const actual = convert(body, styles), plain = convert(body, styles.replaceAll('overline-style="solid"', 'overline-style="none"'));
+    const actual = convert(body, styles), plain = convert(body, styles.replaceAll('overline-style="solid"', 'overline-style="none"').replaceAll('overline-type="single"', 'overline-type="none"'));
     assert.equal(actual.glyphs.map(g => g.unicode).join("").replaceAll(" ", ""), text.replaceAll(" ", "").normalize("NFC"));
     if (text.includes(" ")) assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 1, "text wraps");
     compare(actual, plain, text.normalize("NFC"));

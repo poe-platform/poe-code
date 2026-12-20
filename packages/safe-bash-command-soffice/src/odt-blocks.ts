@@ -96,7 +96,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       name = style && attribute(style, "parent-style-name") || "";
     }
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {color: string | undefined; fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; italic: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {color: string | undefined; fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; italic: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | "double" | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined; sizeDelta: number | undefined} => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const reference = text && attribute(text, "font-name");
@@ -158,7 +158,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         : strikeStyle === undefined && strikeType === undefined ? strikeWidth === "bold" ? "bold" : strikeWidth === "auto" ? false : undefined : undefined,
         color: color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? color.slice(1).toLowerCase() : undefined,
         italic: posture === "italic" || posture === "oblique" ? true : posture === "normal" ? false : undefined,
-        overline: overlineStyle === "none" || overlineType === "none" ? false : overlineStyle === "solid" && (overlineType === undefined || overlineType === "single") && (overlineWidth === undefined || overlineWidth === "auto") ? true : undefined,
+        overline: overlineStyle === "none" && (overlineType === "single" || overlineType === "double") && overlineWidth === "auto" ? (overlineType === "double" ? "double" : true) : overlineStyle === "none" || overlineType === "none" ? false : overlineStyle === "solid" && (overlineType === undefined || overlineType === "single" || overlineType === "double") && (overlineWidth === undefined || overlineWidth === "auto") ? (overlineType === "double" ? "double" : true) : undefined,
         underline: word && underlineStyle === "solid" && underlineType === "none" && underlineWidth === "auto" ? 1
         : word && underlineStyle === "none" && (underlineType === "single" || underlineType === "double") && (underlineWidth === undefined || underlineWidth === "auto") ? underlineType === "double" ? 2 : 1
         : underlineStyle === "none" || underlineType === "none" ? 0 : (underlineStyle === "solid" || underlineStyle === undefined && (underlineType === "single" || underlineType === "double")) ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
@@ -175,7 +175,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
     let size: number | undefined, sizeScale = 1, sizeDelta = 0;
-    let strikeWords: boolean | undefined, overline: boolean | undefined;
+    let strikeWords: boolean | undefined, overline: boolean | "double" | undefined;
     let strike: boolean | "double" | "bold" | undefined, underlineColor: string | undefined;
     let fontFamily: DocxFontFamily | undefined, color: string | undefined;
     let bold: boolean | undefined, italic: boolean | undefined;

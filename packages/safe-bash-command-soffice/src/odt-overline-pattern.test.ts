@@ -39,7 +39,7 @@ it(`retains ${pattern} overlines through direct and inherited styles (${family})
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3" ${decoration("solid")}/></style:default-style>`;
   const body = '<text:p>Abc Def</text:p><text:p text:style-name="Direct">Abc Def</text:p><text:p text:style-name="Child">Abc Def</text:p><text:p><text:span text:style-name="Span">Abc Def</text:span></text:p><text:p text:style-name="Direct"><text:span text:style-name="Reset">Abc Def</text:span></text:p><text:p text:style-name="Off">Abc Def</text:p>';
   const styles = defaults + style("Base", "paragraph", decoration(pattern));
-  const automatic = style("Direct", "paragraph", decoration(pattern)) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration(pattern)) + style("Reset", "text", decoration("solid")) + style("Off", "paragraph", decoration("none"), "Base");
+  const automatic = style("Direct", "paragraph", decoration(pattern)) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration(pattern)) + style("Reset", "text", decoration("solid")) + style("Off", "paragraph", 'style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"', "Base");
   const actual = await convert(document(body, styles, automatic));
   const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="solid"'), automatic.replaceAll(`style="${pattern}"`, 'style="solid"')));
   assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(plain.glyphs, glyphPrecision), "decoration must not move, recolor or change glyphs");
@@ -62,7 +62,7 @@ it(`retains ${pattern} overlines through direct and inherited styles (${family})
 
 it(`restores default ${pattern} overlines after nested absent, solid and off spans`, async () => {
   const styles = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" ${decoration(pattern)}/></style:default-style>` +
-    style("Solid", "text", decoration("solid")) + style("Absent", "text") + style("Off", "text", decoration("none")) + style("Dots", "text", decoration(pattern));
+    style("Solid", "text", decoration("solid")) + style("Absent", "text") + style("Off", "text", 'style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"') + style("Dots", "text", decoration(pattern));
   const body = '<text:p>A<text:span text:style-name="Solid">B<text:span text:style-name="Absent">B</text:span><text:span text:style-name="Dots">A</text:span>B</text:span>A<text:s text:c="2"/><text:span text:style-name="Off">C</text:span>A<text:line-break/>Á</text:p>';
   const actual = await convert(document(body, styles));
   const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="solid"')));
@@ -80,12 +80,12 @@ it(`restores default ${pattern} overlines after nested absent, solid and off spa
 
 it(`confines ${pattern} overlines to the selected span and preserves neighboring text`, async () => {
   const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>' +
-    style("Pattern", "text", decoration(pattern)) + style("Off", "text", decoration("none"));
+    style("Pattern", "text", decoration(pattern)) + style("Off", "text", 'style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"');
   const target = '<text:span text:style-name="Pattern">Abc Def</text:span>';
   const body = `<text:p>Before${target}After</text:p>`;
   const actual = await convert(document(body, styles));
   const reset = await convert(document(body.replace("Abc Def", '<text:span text:style-name="Off">Abc Def</text:span>'), styles));
-  const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="none"')));
+  const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="none"').replaceAll('type="single"', 'type="none"')));
   assert.deepEqual(reset.paths, []);
   assert.deepEqual(plain.paths, []);
   assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(reset.glyphs, glyphPrecision));

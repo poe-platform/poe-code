@@ -39,7 +39,7 @@ it(`retains direct, inherited, span and reset overlines (${family})`, async () =
     style("Span", "text", enabled) + style("Reset", "text", 'style:text-overline-style="none"') + style("Off", "paragraph", 'style:text-overline-type="none"', "Base");
   const body = '<text:p>Test</text:p><text:p text:style-name="Direct">Test</text:p><text:p text:style-name="Child">Test</text:p><text:p><text:span text:style-name="Span">Test</text:span></text:p><text:p text:style-name="Direct"><text:span text:style-name="Reset">Test</text:span></text:p><text:p text:style-name="Off">Test</text:p>';
   const actual = (await convert(document(body, styles, automatic))).getPage(0).evaluateDisplayList();
-  const plain = (await convert(document(body, styles.replaceAll('style="solid"', 'style="none"'), automatic.replaceAll('style="solid"', 'style="none"')))).getPage(0).evaluateDisplayList();
+  const plain = (await convert(document(body, styles.replaceAll('style="solid"', 'style="none"').replaceAll('type="single"', 'type="none"'), automatic.replaceAll('style="solid"', 'style="none"').replaceAll('type="single"', 'type="none"')))).getPage(0).evaluateDisplayList();
   assert.deepEqual(actual.glyphs, plain.glyphs, "overline must not move or repaint glyphs");
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Test".repeat(6));
   assert.equal(plain.paths.length, 0);

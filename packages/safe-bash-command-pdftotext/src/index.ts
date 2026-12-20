@@ -617,7 +617,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
   const pageCount = doc.getPageCount();
   const firstPage = args.firstPage < 1 ? 1 : args.firstPage;
   const lastPage =
-    !args.lastPageExplicit || args.lastPage === 0 || args.lastPage > pageCount
+    !args.lastPageExplicit || args.lastPage <= 0 || args.lastPage > pageCount
       ? pageCount
       : args.lastPage;
 

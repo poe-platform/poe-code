@@ -105,7 +105,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       return await error(`Syntax Error: ${failure.message}\n`, 1);
     }
     const first = Math.max(1, plan.firstPage);
-    const last = !plan.lastPageExplicit || plan.lastPage === 0 || plan.lastPage > pageCount ? pageCount : plan.lastPage;
+    const last = !plan.lastPageExplicit || plan.lastPage <= 0 || plan.lastPage > pageCount ? pageCount : plan.lastPage;
     if (first > pageCount || first > last) return await error(`Command Line Error: Wrong page range given: the first page (${first}) can not be after the last page (${last}).\n`, 99);
     const retained = document; let emptyPageWarning = false;
     async function* text() {

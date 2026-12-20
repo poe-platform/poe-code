@@ -10952,8 +10952,8 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 if i + 1 >= args.len() {
                     return err_out("Invalid -l page number\n", 99);
                 }
-                if let Ok(v) = args[i + 1].parse::<usize>() {
-                    last_p = v;
+                if let Ok(v) = args[i + 1].parse::<isize>() {
+                    last_p = v.max(0) as usize;
                     last_p_explicit = true;
                 } else {
                     return err_out("Invalid -l page number\n", 99);

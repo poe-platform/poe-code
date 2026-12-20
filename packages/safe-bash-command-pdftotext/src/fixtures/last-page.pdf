@@ -1,0 +1,138 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 3
+/Kids [ 5 0 R 7 0 R 9 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/Names 12 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 87
+>>
+stream
+BT /F1 12 Tf 30 150 Td (PAGE ONE ALPHA) Tj ET
+BT /F1 12 Tf 130 60 Td (ONE LOWER) Tj ET
+
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 86
+>>
+stream
+BT /F1 12 Tf 30 150 Td (PAGE TWO BETA) Tj ET
+BT /F1 12 Tf 130 60 Td (TWO LOWER) Tj ET
+
+endstream
+endobj
+9 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 10 0 R
+>>
+endobj
+10 0 obj
+<<
+/Length 91
+>>
+stream
+BT /F1 12 Tf 30 150 Td (PAGE THREE GAMMA) Tj ET
+BT /F1 12 Tf 130 60 Td (THREE LOWER) Tj ET
+
+endstream
+endobj
+11 0 obj
+<<
+/D [ 7 0 R /FitH 180 ]
+/S /GoTo
+>>
+endobj
+12 0 obj
+<<
+/Dests 13 0 R
+>>
+endobj
+13 0 obj
+<<
+/Names [ (second\055page) 11 0 R ]
+>>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000125 00000 n 
+0000000188 00000 n 
+0000000258 00000 n 
+0000000390 00000 n 
+0000000527 00000 n 
+0000000659 00000 n 
+0000000795 00000 n 
+0000000928 00000 n 
+0000001070 00000 n 
+0000001124 00000 n 
+0000001160 00000 n 
+trailer
+<<
+/Size 14
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1217
+%%EOF

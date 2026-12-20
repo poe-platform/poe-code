@@ -2010,6 +2010,9 @@ async function panAudio(
   const SampleArray = double || pcm32 ? Float64Array : Float32Array;
   budget.allocateMemory(gains.length * (channels[0]?.length ?? 0) * SampleArray.BYTES_PER_ELEMENT);
   const output = gains.map(() => new SampleArray(channels[0]?.length ?? 0));
+  // A single floating-point contributor returns its signed product. Starting at
+  // -0 preserves either zero sign; integer and multi-input sums still start at +0.
+  const initialValues = gains.map(row => !pcm16 && !pcm32 && row.filter(gain => gain !== 0).length === 1 ? -0 : 0);
   for (let sample = 0; sample < (channels[0]?.length ?? 0); sample++) {
     if (sample % 4096 === 0) {
       await yieldTurn(signal);
@@ -2017,7 +2020,7 @@ async function panAudio(
       budget.checkCpu();
     }
     for (let out = 0; out < output.length; out++) {
-      let value = 0;
+      let value = initialValues[out]!;
       for (let input = 0; input < channels.length; input++) {
         // Zero-gain inputs must not contaminate selected channels with NaN.
         if (gains[out]![input] === 0) continue;

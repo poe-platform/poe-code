@@ -47,11 +47,11 @@ for (const reference of references.cases) it(`matches recorded synchronous body 
   assert.deepEqual(files.get("/source.txt"), encode("\ufeffDecision: Old result End.\n\nBody page two.\n"));
 });
 
-for (const operator of ["<", ">", "<="] as const) for (const complex of [false, true])
+for (const operator of ["<", ">", "<=", ">="] as const) for (const complex of [false, true])
 it(`selects each synchronous ${operator} branch once with its first cached run style (${complex})`, () => {
-  const condition = operator === ">" ? "+1 > -2.5" : `-2.5 ${operator} +1`;
+  const condition = operator === ">=" ? "+1e1 >= -2.5" : operator === ">" ? "+1 > -2.5" : `-2.5 ${operator} +1`;
   const body = run("Before ") + field(`IF ${condition} "R&D approved" "Rejected branch" \\* MERGEFORMAT`, run("Old", "<w:b/>") + run(" result", "<w:i/>"), complex)
-    + field(`IF ${operator === "<=" ? "2 <= 1" : `1 ${operator} 1`} "Wrong" " No"`, run("Other", "<w:i/>"), complex)
+    + field(`IF ${operator === ">=" ? "-2.5 >= +1e1" : operator === "<=" ? "2 <= 1" : `1 ${operator} 1`} "Wrong" " No"`, run("Other", "<w:i/>"), complex)
     + field(`IF ${condition} "" "Wrong"`, run("Empty"), complex)
     + run(" After", "<w:i/>");
   const input = document(body), files = new Map([["/source.docx", input]]);
@@ -65,11 +65,11 @@ it(`selects each synchronous ${operator} branch once with its first cached run s
   assert.ok(glyphs.find(glyph => glyph.unicode === "A")!.fontName?.includes("Italic"));
 });
 
-for (const operator of ["<", ">", "<="] as const) for (const complex of [false, true])
+for (const operator of ["<", ">", "<=", ">="] as const) for (const complex of [false, true])
 it(`bounds synchronous ${operator} instructions and preserves unsupported caches (${complex})`, () => {
-  const instruction = `IF ${operator === ">" ? "2 > 1" : `1 ${operator} 2`} "Yes" "No"`.padEnd(256);
+  const instruction = `IF ${operator === ">=" ? "1 >= 1" : operator === ">" ? "2 > 1" : `1 ${operator} 2`} "Yes" "No"`.padEnd(256);
   const body = field(instruction, run("Old"), complex)
-    + [instruction + " ", 'IF 1 = 2 "Wrong" "Wrong"', 'IF 1e < 2 "Wrong" "Wrong"', 'IF 1 <= nope "Wrong" "Wrong"', 'IF 1 >= 2 "Wrong" "Wrong"', 'IF 2 > > 1 "Wrong" "Wrong"']
+    + [instruction + " ", 'IF 1 = 2 "Wrong" "Wrong"', 'IF 1e < 2 "Wrong" "Wrong"', 'IF 1 <= nope "Wrong" "Wrong"', 'IF 1e >= 2 "Wrong" "Wrong"', 'IF 2 > > 1 "Wrong" "Wrong"']
       .map(value => field(value, run(" Cache"), complex)).join("") + run(" After");
   const files = new Map([["/source.docx", document(body)]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/source.docx"], files);
@@ -77,7 +77,7 @@ it(`bounds synchronous ${operator} instructions and preserves unsupported caches
   assert.equal(PdfDocument.load(files.get("/source.pdf")!).getPage(0).extractText().trim(), "Yes" + " Cache".repeat(6) + " After");
 });
 
-for (const condition of ["1 < 2", "2 > 1", "1 <= 2"])
+for (const condition of ["1 < 2", "2 > 1", "1 <= 2", "2 >= 2"])
 it(`preserves an existing synchronous output when PDF filtering fails after ${condition} field layout`, () => {
   const input = document(field(`IF ${condition} "Approved branch" "Rejected branch"`, run("Old"), true));
   const original = input.slice(), saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);

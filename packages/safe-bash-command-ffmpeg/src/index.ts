@@ -3083,7 +3083,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && name === "format" && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "trim", "null", "metadata", "freezedetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "metadata", "freezedetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -6726,7 +6726,7 @@ async function applyVideoFilterChain(
       videoCommands = videoCommands.filter(command => command.target !== name && command.target !== instance);
       commands.sort((a, b) => a.time - b.time);
       let nextCommand = 0;
-      current = current.filter((frame, n) => {
+      const keepFrame = (frame: typeof current[number], n: number): boolean => {
         while (nextCommand < commands.length && commands[nextCommand]!.time <= frame.ptsSeconds) {
           const command = commands[nextCommand++]!;
           try {
@@ -6746,7 +6746,19 @@ async function applyVideoFilterChain(
           if (!(Math.abs(parseFilterExpression(enable, "framestep enable", variables, undefined, registers)) >= 0.5)) return true;
         }
         return n % step === 0;
-      });
+      };
+      if (pending) {
+        const input = pending;
+        pending = (async function* () {
+          let n = 0;
+          for await (const frame of input) {
+            if (n % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            if (keepFrame(frame, n++)) yield frame;
+          }
+        })();
+      } else {
+        current = current.filter(keepFrame);
+      }
     } else if (name === "field") {
       if (positional.at(-1) === "") positional.pop();
       for (const key of Object.keys(named)) {

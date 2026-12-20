@@ -10409,6 +10409,7 @@ export function evalSyncFfmpeg(
           ? registry.findByFormatName(inp.format)
           : registry.detect(rawBytes, inp.path);
         if (!plugin || !plugin.canDemux) return undefined;
+        if (plugin.id === "wav" && inp.maxSize !== undefined && inp.maxSize > (1 << 22)) return undefined;
         if (plugin.id === "au" && rawBytes.length >= 12 &&
           new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).getUint32(8) === 0) return undefined;
         doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
@@ -13717,6 +13718,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     ? `Unknown input format: '${explicitFormat}' (AST not registered)`
                     : `${filePath}: Unsupported input format (AST not registered)`
                 );
+              }
+
+              if (plugin.id === "wav" && input?.maxSize !== undefined && input.maxSize > (1 << 22)) {
+                throw new Error(`WAV input -max_size ${input.maxSize} out of range [0 - 4194304]`);
               }
 
               // FFmpeg rejects explicit zero-size AU inputs; ffprobe still accepts them.

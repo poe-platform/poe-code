@@ -95,7 +95,7 @@ it(`renders the recorded DOCX ${kind} wave patterns (${route})`, async t => {
     const path = waves(actual)[0]!, start = path.segments[0]!;
     assert.ok(start.kind === "move");
     const first = actual.glyphs.find(g => g.unicode === "H")!;
-    assert.ok(Math.abs(start.x - (first.matrix[4] - 0.1)) < 0.01);
+    assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0 : 0.1))) < 0.01);
     assert.ok(Math.abs(start.y - first.baselineY + 1.3) < 0.001);
     assert.equal(path.strokeWidth, pattern === "wave" ? 0.05 : 0.15);
     assert.equal(path.segments.length, 16);

@@ -76,11 +76,11 @@ it(`paints all dash patterns in ${family} ${size}pt ${kind} (${route})`, async t
     assert.ok(solid.segments[0]!.kind === "move" && solid.segments[1]!.kind === "line");
     const solidEnd = solids.at(-1)!.segments[1]!;
     assert.ok(solidEnd.kind === "line");
-    // Mixed body patterns keep their logical glyph span. Isolated single
-    // underlines use a shifted origin and an integer layout-device width.
+    // Uniform isolated body selections share the local glyph paint origin.
+    // Patterns retain their glyph span; single underlines use the device width.
     const firstGlyph = actual.glyphs[7]!, lastGlyph = actual.glyphs[14]!;
-    const left = kind === "body" ? firstGlyph.matrix[4] - 0.1 : solid.segments[0]!.x;
-    const right = kind === "body" ? lastGlyph.matrix[4] + lastGlyph.advanceWidth - 0.1 : solidEnd.x;
+    const left = kind === "body" ? firstGlyph.matrix[4] : solid.segments[0]!.x;
+    const right = kind === "body" ? lastGlyph.matrix[4] + lastGlyph.advanceWidth : solidEnd.x;
     assert.ok(Math.abs(first.x - left) < 0.002, `pattern origin ${first.x}, expected ${left}`);
     assert.ok(Math.abs(last.x - right) < 0.002, `pattern endpoint ${last.x}, expected ${right}`);
     for (const path of portions) {

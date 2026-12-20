@@ -282,7 +282,7 @@ it(`uses the device width for ${kind} ${text} decorations (${route})`, async () 
       assert.equal(path.segments.length - 1, count);
       assert.equal(path.strokeWidth, 0.05);
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-      assert.ok(Math.abs(start.x - (first.matrix[4] - 0.1)) < 0.001);
+      assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0 : 0.1))) < 0.001);
       assert.ok(Math.abs(start.y - first.baselineY + offset + line * gap) < 0.001);
       for (const [index, curve] of path.segments.slice(1).entries()) {
         assert.ok(curve.kind === "cubic");

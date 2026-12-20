@@ -1336,7 +1336,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && selectionStyle.underline !== 3 && (selectionStyle.underline === 1 && selectionColorOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
+      } else if (selectionStyle && (selectionStyle.underline === 1 || selectionStyle.underline === 2) && (selectionStyle.underline === 1 && selectionColorOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
         && !selectionStyle.characterSpacing && !selectionStyle.autoKerning && !selectionStyle.verticalAlign && !selectionStyle.position
         && !selectionStyle.smallCaps && !selectionStyle.emphasis && (selectionStyle.horizontalScale ?? 100) === 100)) {
@@ -1358,7 +1358,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // (Writer's IsUnderlineBreak). Subscripts retain their local underline.
       if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd
         || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
-      if (bodyPaint && (style.underline === 1 || style.underline === 2 || style.underline === 3)) {
+      if (bodyPaint && typeof style.underline === "number" && style.underline > 0) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           selectionColorOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor}, style);
@@ -2297,13 +2297,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedUnderline = undefined;
       };
-      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; paint: string} | undefined;
+      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; paint: string; local: boolean} | undefined;
       const finishPatternUnderline = async () => {
         if (!patternUnderline) return;
-        const {active, left, right, width, rise, paint} = patternUnderline;
+        const {active, left, right, width, rise, paint, local} = patternUnderline;
         const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         await pdf.append(`ET\nq\n${color} RG\n`);
-        const local = localUnderline;
         if (local) await pdf.append(`1 0 0 1 ${left + decorationOriginOffset} ${y + rise} cm\n`);
         await pdf.patternUnderline(active.underline!, local ? 0 : left, active.noteLabel ? (local ? 0 : left) + Math.trunc(width * 10 + 1e-9) / 10 : local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2312,7 +2311,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string, width = right - left) => {
         if (patternUnderline && ((deviceUnderline && active.autoKerning ? !sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active !== active) || patternUnderline.rise !== rise || patternUnderline.paint !== paint || Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
         if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
-        else patternUnderline = {active, left, right, width, rise, paint};
+        // Capture eligibility before a later straight underline advances the selection cursor.
+        else patternUnderline = {active, left, right, width, rise, paint, local: localUnderline || await isolatedUnderline(active)};
       };
       // Paint the complete text portion before its continuous strike.
       let joinedStrike: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; offsets: readonly number[]; thickness: number; paint: string} | undefined;
@@ -2325,8 +2325,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         joinedStrike = undefined;
       };
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
-        if (!localUnderline && (active.underline === 1 || active.underline === 2 || active.underline === 3) && bodyPaint && !!decorationOriginOffset
-          && (!hasTab || active.start === 0 && active.length === markerUnderlineEnd)
+        if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint && !!decorationOriginOffset
+          && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
           && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position

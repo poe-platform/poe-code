@@ -1990,7 +1990,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const selection = styles[first]!;
           let end = first + 1, uniform = true, colorOnly = true, baselineOnly = true;
           let superscriptOnly = (selection.underline === 1 || selection.underline === 2) && !selection.verticalAlign;
-          if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
+          if (typeof selection.underline === "number" && selection.underline > 0) {
             // Negative escapement ends the common single selection; its own
             // underline still uses the isolated script paint geometry.
             while (selection !== markerUnderline && end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end
@@ -2006,13 +2006,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
-            if (!hasTab && !uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || (baselineOnly || superscriptOnly)
+            if (!hasTab && !uniform && selection.underline < 3 && (selection.underline === 1 && colorOnly || (baselineOnly || superscriptOnly)
               && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
               && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100)) {
               for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly ? selection.size ?? size : 0);
             }
-            if (uniform && (!hasTab || selection === markerUnderline) && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
+            if (uniform && (!hasTab || selection.underline <= 3 && selection === markerUnderline) && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.verticalAlign === "superscript" || selection.underline === 1 || selection.underline === 3) && !selection.position
               && !selection.smallCaps && !selection.emphasis) {
               for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);
@@ -2662,7 +2662,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!patternUnderline) return;
             const {style, left, right, width, size, rise, paint} = patternUnderline;
             const color = style.underlineColor;
-            const local = localUnderline;
+            const local = localUnderline || isolatedUnderlines.has(style) && !wordSpacing;
             const pattern = docxPatternUnderline(style.underline!, local ? 0 : left, style.noteLabel ? (local ? 0 : left) + Math.trunc(width * 10 + 1e-9) / 10 : local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, size, style.bold, !!style.italic, style.fontFamily);
             drawDocxPatternUnderline(page, pattern, color ? rgb(parseInt(color.slice(0, 2), 16) / 255, parseInt(color.slice(2, 4), 16) / 255, parseInt(color.slice(4, 6), 16) / 255) : paint);
             if (local) {

@@ -63,7 +63,7 @@ it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async 
     for (const [index, path] of dots(actual).entries()) {
       const [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(start.x + 0.1 - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
+      assert.ok(Math.abs(start.x + (kind === "body" ? 0 : 0.1) - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
       assert.ok(Math.abs(start.y - glyphs[0]!.baselineY + offset) < 0.001);
       assert.equal(path.strokeWidth, width);
       assert.deepEqual(path.dashArray, pattern === "dotDash" ? [4 * width, 2 * width, width, 2 * width].map(n => Math.round(n * 1e6) / 1e6) : [width]);
@@ -208,7 +208,7 @@ it(`scopes underline patterns independently of other decorations (${route})`, as
     assert.equal(selected.length, 1);
     const solidStart = selected[0]!.segments[0]!;
     assert.ok(solidStart.kind === "move");
-    assert.ok(Math.abs(solidStart.x - start.x - 0.1) < 1e-6, "isolated singles use the text origin; mixed patterns keep the logical origin");
+    assert.ok(Math.abs(solidStart.x - start.x) < 1e-6, "isolated single and patterned underlines share the text origin");
     assert.deepEqual(geometry({...actual, paths: actual.paths.filter(path => path !== dotted)}), geometry({...single, paths: single.paths.filter(path => !selected.includes(path))}), "other decorations stay unchanged");
     assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
   });

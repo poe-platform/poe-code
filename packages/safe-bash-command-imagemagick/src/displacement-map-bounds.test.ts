@@ -135,3 +135,40 @@ it.each([false, true])(`Distort left-clipped ${sample.size} map offset=${sample.
         if (expected[pixel + 3]) expect(output.subarray(pixel, pixel + 3), `color at pixel ${pixel / 4}`).toEqual(expected.subarray(pixel, pixel + 3));
     }
 });
+
+// Recorded ImageMagick 7.1.2-35 Q16-HDRI samples. A clipped source column
+// advances the map pointer without advancing the intermediate write position.
+// Compare every alpha and visible RGB; hidden RGB in this reference is unstable.
+for (const retained of [false, true])
+it.each([
+    { size: "2x2", scale: "0x0", offset: "-1-1", expected: "000000000000000000000000ad1e3dff000000000000000000000000ad6154ff14a438ff47a449ff7aa45affada46bff" },
+    { size: "2x2", scale: "0x0", offset: "-1+1", expected: "141e0aff471e1bff7a1e2cffad1e3dff000000000000000000000000ad6154ff000000000000000000000000ada46bff" },
+    { size: "2x2", scale: "2x1", offset: "-1-1", expected: "000000000000000000000000ad1e3dff000000000000000000000000ad6154ff14a438ff47a449ff7aa45affada46bff" },
+    { size: "2x2", scale: "2x1", offset: "-1+1", expected: "141e0aff471e1bff7a1e2cffad1e3dff000000000000000000000000ad6154ff000000000000000000000000ada46bff" },
+    { size: "6x4", scale: "0x0", offset: "-1+1", expected: "141e0aff471e1bff7a1e2cffad1e3dff476132007a6143aaad615400ad6154ff47a449557aa45affada46b55ada46bff" },
+    { size: "6x4", scale: "2x1", offset: "-1+1", expected: "141e0aff471e1bff7a1e2cffad1e3dff694b3600ad1e3daa47a44900ad6154ffada46b5514a438ff8b8e5855ada46bff" },
+])(`Displace left-clipped $size map offset=$offset scale=$scale, retained=${retained}`, async ({ size, scale, offset, expected }) => {
+    const files = new Map([
+        ["/base.pam", Buffer.from("50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a141e0aff471e1bff7a1e2cffad1e3dff146121ff476132ff7a6143ffad6154ff14a438ff47a449ff7aa45affada46bff", "hex")],
+        ["/map.pam", Buffer.from(size === "2x2"
+            ? "50370a574944544820320a48454947485420320a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a00ff800055aa80aa55558055aa0080ff"
+            : "50370a574944544820360a48454947485420340a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a00ff800055aa80aaaa558000ff0080aa00ff800055aa80aa55558055aa0080ffffff805500aa80ff55558055aa0080ffaaff80aaffaa8000005580aa55008000aaff80aaffaa8000ff5580ff0000805555ff80ffaaaa8055ff5580ff00008055", "hex")],
+    ]);
+    const filesystem = retained ? createMemoryFuseFileSystem() : undefined;
+    if (filesystem) {
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+    }
+    const result = await runMagickCli(["/base.pam", "/map.pam", "-interpolate", "Bilinear", "-virtual-pixel", "edge",
+        "-define", `compose:args=${scale}`, "-compose", "Displace", "-geometry", offset, "-composite", "-depth", "8", "rgba:-"],
+    filesystem ? { filesystem, cwd: "/" } : files);
+    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+    const output = Buffer.from(result.stdoutBytes!);
+    const reference = Buffer.from(expected, "hex");
+    expect(output.length).toBe(reference.length);
+    for (let pixel = 0; pixel < reference.length; pixel += 4) {
+        expect(output[pixel + 3], `alpha at pixel ${pixel / 4}`).toBe(reference[pixel + 3]);
+        if (reference[pixel + 3])
+            expect(output.subarray(pixel, pixel + 3), `RGB at pixel ${pixel / 4}`).toEqual(reference.subarray(pixel, pixel + 3));
+    }
+});

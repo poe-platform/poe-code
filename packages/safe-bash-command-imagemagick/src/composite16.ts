@@ -50,18 +50,22 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     const scaleX = scales[0] ?? (overlay.width - 1) / 2;
     const scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
     const displace = name === "displace" && !outsideCanvas;
+    // ImageMagick 7.1.2-35 packs left-clipped map samples at the start of its
+    // intermediate canvas, then composites that canvas at the original offset.
+    const clippedColumns = displace && !tile ? Math.max(0, -left) : 0;
+    const sourceWidth = clippedColumns ? Math.min(overlay.width - clippedColumns, base.width) : overlay.width;
     const clippedCopy = !tile && name === "copy"
         && (left < 0 || top < 0 || left + overlay.width > base.width || top + overlay.height > base.height);
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(name);
     const extendSource = !clipToOverlay && (maskDestination || ["clear", "src", "source"].includes(name));
     for (let y = Math.floor((range?.[0] ?? 0) / base.width); y < Math.ceil((range?.[1] ?? base.width * base.height) / base.width); y++) for (let x = Math.max(0, (range?.[0] ?? 0) - y * base.width); x < Math.min(base.width, (range?.[1] ?? base.width * base.height) - y * base.width);) {
         yield;
-        const sourceX = tile ? x % overlay.width : Math.max(0, Math.min(overlay.width - 1, x - left));
+        const sourceX = tile ? x % overlay.width : Math.max(0, Math.min(overlay.width - 1, x - left + clippedColumns));
         const sourceY = tile ? y % overlay.height : Math.max(0, Math.min(overlay.height - 1, y - top));
-        const outsideX = !tile && (x < left || x >= left + overlay.width);
+        const outsideX = !tile && (x < left || x >= left + sourceWidth);
         const outside = outsideX || (!tile && (y < top || y >= top + overlay.height));
         // Four Float64 channels must fit the 16 KiB storage transfer limit.
-        const count = Math.min(512, (range?.[1] ?? base.width * base.height) - (y * base.width + x), base.width - x, outsideX ? x < left ? left - x : base.width - x : overlay.width - sourceX);
+        const count = Math.min(512, (range?.[1] ?? base.width * base.height) - (y * base.width + x), base.width - x, outsideX ? x < left ? left - x : base.width - x : sourceWidth + clippedColumns - sourceX);
         const position = (y * base.width + x) * 4;
         const bytes = (yield { kind: "read", highDepth: true, hue: baseHue, evaluate: !baseHue && baseEvaluate, position, length: count * 4 })!;
         const samples = baseHue ? new Float64Array(bytes.slice().buffer).map(value => value * 255) : baseEvaluate ? new Float64Array(bytes.slice().buffer) : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
@@ -137,7 +141,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
                     width: count, height: 1, hasAlpha: base.hasAlpha, interpolation,
                     map(i) {
                         // Q16's midpoint is 32768, so white is slightly below a full positive shift.
-                        return [x + i + scaleX * (src.data[i * 4]! * 257 - 32768) / 32768,
+                        return [x + i + clippedColumns + scaleX * (src.data[i * 4]! * 257 - 32768) / 32768,
                             y + scaleY * (src.data[i * 4 + 1]! * 257 - 32768) / 32768];
                     },
                 }, base.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 }, base.virtualPixel ?? "edge");

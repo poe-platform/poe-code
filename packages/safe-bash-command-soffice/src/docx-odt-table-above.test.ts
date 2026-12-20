@@ -123,6 +123,14 @@ for (const sample of [
   {name: "thousands", values: ["2,500", "3"], range: "A2:A1", result: "2503"},
   {name: "grouped fraction", values: ["1,234.5", "3"], range: "A2:A1", result: "1237.5"},
   {name: "ungrouped integer", values: ["2500", "3"], range: "A2:A1", result: "2503"},
+  // Recorded plain decimals retain the same live range; only the total's display
+  // is rounded. Input spelling, including trailing zeroes, stays unchanged.
+  {name: "decimal half", values: ["2.5", "3"], range: "A2:A1", result: "5.5"},
+  {name: "negative decimal", values: ["-2.5", "3"], range: "A2:A1", result: "0.5"},
+  {name: "decimal eighth", values: ["0.125", "3"], range: "A2:A1", result: "3.13"},
+  {name: "decimal precision", values: ["1.2345", "3"], range: "A2:A1", result: "4.23"},
+  {name: "decimal tie", values: ["2.555", "3"], range: "A2:A1", result: "5.56"},
+  {name: "decimal trailing zero", values: ["2.50", "3"], range: "A2:A1", result: "5.5"},
   // Recorded input-only ODT edits recalculate on actual WASM reopening.
   {name: "edited percent", values: ["50%", "3"], range: "A2:A1", result: "3.5"},
   {name: "edited negative", values: ["-50%", "3"], range: "A2:A1", result: "2.5"},
@@ -131,6 +139,19 @@ for (const sample of [
   const {fields, cells} = await convert(document(sample.values.map(value => row(cell(run(value)))).join("") + row(cell(field(false)))));
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [[`ooow: SUM(<${sample.range}>)`, sample.result]]);
   assert.deepEqual(cells, [...sample.values, sample.result]);
+});
+it("recalculates decimal inputs without changing the instruction or stale cache", async () => {
+  // These arithmetic checks supplement the recorded matrix; actual ODT
+  // reopenings are verified separately, not simulated by this converter.
+  for (const [first, second, result] of [
+    ["+2.50", "3", "5.5"], ["-2.50", "3", "0.5"], ["10.50", "3", "13.5"],
+    ["0.125", "0.125", "0.25"], ["-0.125", "-0.125", "-0.25"]
+  ] as const) {
+    const {fields, cells} = await convert(document(row(cell(run(first.slice(0, 2)) + run(first.slice(2)))) +
+      row(cell(run(second))) + row(cell(run("Answer: ") + field(true) + run(" End.")))));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(<A2:A1>)", result]]);
+    assert.deepEqual(cells, [first, second, `Answer: ${result} End.`]);
+  }
 });
 it("sums signed percentage text split across runs without changing its spelling", async () => {
   for (const [value, result] of [["25", "3.25"], ["-25", "2.75"], ["+100", "4"], ["0", "3"], ["12.5", "3.13"], ["25 ", "3.25"]] as const) {
@@ -179,7 +200,7 @@ it("keeps trailing nonvalues with the nearest numeric block and uses the border 
     assert.equal(cells.at(-1), result);
   }
 });
-for (const value of ["1".repeat(257), "text".repeat(65), "1e309", "1.5", "9007199254740992", "9,007,199,254,740,992", "1,2,3", "2,,500", "2,500.5.1", "2,5%", "1.2.5%", "1e2%", "2 5%", "25%%", "9007199254740992%", "0".repeat(254) + "25%"])
+for (const value of ["1".repeat(257), "text".repeat(65), "1e309", "1.2.5", "2-5", "2.5kg", "item2.5", "9007199254740992", "9,007,199,254,740,992", "1,2,3", "2,,500", "2,500.5.1", "2,5%", "1.2.5%", "1e2%", "2 5%", "25%%", "9007199254740992%", "0".repeat(254) + "25%"])
 it(`does not calculate from unqualified numeric input (${value.length})`, async () => {
   const {fields, cells} = await convert(document(row(cell(run(value))) + row(cell(field(false)))));
   assert.equal(fields.length, 0);
@@ -208,10 +229,10 @@ for (const complex of [false, true]) it(`replaces a complete large cache once, i
   assert.deepEqual(fields.map(text), ["5"]);
   assert.equal(cells.at(-1), "Answer: 5 End.");
 });
-for (const inputKind of ["integer", "percentage", "comma"]) for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
+for (const inputKind of ["integer", "percentage", "comma", "decimal"]) for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
 it(`keeps table formula output atomic and releases scratch storage (${mode}, ${inputKind})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const values = inputKind === "comma" ? ["2,5", "2,500", "1,234.5"] : inputKind === "percentage" ? ["12.5%", "25 %", "3"] : mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
+  const values = inputKind === "decimal" ? ["-2.5", "0.125", "2.50"] : inputKind === "comma" ? ["2,5", "2,500", "1,234.5"] : inputKind === "percentage" ? ["12.5%", "25 %", "3"] : mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
   const input = document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(true))));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "", rangeRows = 0;
@@ -251,7 +272,7 @@ it(`keeps table formula output atomic and releases scratch storage (${mode}, ${i
   } finally {await backing.destroy();}
 });
 
-for (const value of ["1", "", "text", "25%", "12.5 %", "2,5", "2,500"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
+for (const value of ["1", "", "text", "25%", "12.5 %", "2,5", "2,500", "0.125"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
   const source = `<w:tbl>${row(cell(run(value))).repeat(1023)}${row(cell(field(false))).repeat(2)}</w:tbl>`;
@@ -264,7 +285,7 @@ for (const value of ["1", "", "text", "25%", "12.5 %", "2,5", "2,500"]) it(`boun
     let count = 0;
     for await (const target of indexed.elements(table.open + 1, table.end, ["tc"])) {
       if (++count < 1024) continue;
-      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: value === "2,500" ? "2557500" : value === "1" ? "1023" : value === "25%" ? "255.75" : value === "12.5 %" ? "127.88" : "0"} : undefined);
+      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: value === "0.125" ? "127.88" : value === "2,500" ? "2557500" : value === "1" ? "1023" : value === "25%" ? "255.75" : value === "12.5 %" ? "127.88" : "0"} : undefined);
       assert.equal(await docxTableAbove(indexed, table, target, 63), undefined);
     }
   } finally {await xml.close(); await storage.close(); await fs.destroy();}

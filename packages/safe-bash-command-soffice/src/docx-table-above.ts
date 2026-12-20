@@ -30,7 +30,7 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       if (!ordinary) return;
       const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
       const parsed = Number(digits);
-      if (digits && [...digits].every(char => "0123456789+-".includes(char) || percentage && char === ".") && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);
+      if (digits && [...digits].every(char => "0123456789+-.".includes(char)) && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);
       else if (!percentage && digits.includes(",")) {
         const unsigned = digits.startsWith("+") || digits.startsWith("-") ? digits.slice(1) : digits;
         const parts = unsigned.split("."), groups = parts[0]!.split(",");

@@ -117,7 +117,7 @@ it(`keeps percentage presentation coherent through the public PDF route (${sync}
 for (const sync of [false, true]) it(`keeps unsupported formula instructions and numeric input opaque (${sync})`, async () => {
   const instructions = ["= SUM(ABOVE)".padEnd(257), "= SUM(ABOVE)+1", "=SUM(LEFT)", "=SUM(A1:A2)", "=2+3"];
   const body = table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(instructions.map(instruction => field(true, instruction) + run(" ")).join("")))) +
-    ["9007199254740992", "1.5", "1e309"].map(value => table(row(cell(run(value))) + row(cell(field(false))))).join("");
+    ["9007199254740992", "1.2.5", "1e309"].map(value => table(row(cell(run(value))) + row(cell(field(false))))).join("");
   const text = (await convert(document(body), sync)).getPage(0).extractText();
   assert.ok(text.includes("77 77 77 77 77"), text);
   assert.equal(text.split("77").length - 1, 8);

@@ -72,8 +72,8 @@ it(`uses the owning column/table, replaces split caches once and preserves stand
 for (const sync of [false, true]) it(`keeps unsupported formula and input spellings opaque (${sync})`, async () => {
   const instructions = ["= SUM(ABOVE)".padEnd(257), "= SUM(ABOVE)+1", "=SUM(LEFT)", "=SUM(A1:A2)", "=2+3"];
   const body = table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(instructions.map(instruction => field(true, instruction)).join("")))) +
-    ["9007199254740992", "1.5", "1e309"].map(value => table(row(cell(run(value))) + row(cell(field(false))))).join("");
-  assert.equal(await convert(document(body), sync), `\ufeff2\n3\n7777777777\n9007199254740992\n77\n1.5\n77\n1e309\n77\nBody page two.\n`);
+    ["9007199254740992", "1.2.5", "1e309"].map(value => table(row(cell(run(value))) + row(cell(field(false))))).join("");
+  assert.equal(await convert(document(body), sync), `\ufeff2\n3\n7777777777\n9007199254740992\n77\n1.2.5\n77\n1e309\n77\nBody page two.\n`);
 });
 for (const sync of [false, true]) it(`replaces a long split cache once without changing literal text (${sync})`, async () => {
   const input = document(table(row(cell(run("2"))) + row(cell(run("3"))) +

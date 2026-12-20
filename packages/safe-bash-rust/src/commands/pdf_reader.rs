@@ -824,6 +824,22 @@ impl<'a> Objects<'a> {
             return Some((value.clone(), Cursor(b"endobj")));
         }
         let (mut v, c) = self.stored_object(id)?;
+        if v.get(b"Type").and_then(Value::word) == Some(b"/Page") {
+            let Value::Dict(entries) = &mut v else { return None; };
+            if let Some(last) = entries.iter().rposition(|(key, _)| key.as_ref() == b"Contents") {
+                let original = entries.len();
+                let mut index = 0;
+                entries.retain(|(key, _)| {
+                    let keep = key.as_ref() != b"Contents" || index == last;
+                    index += 1;
+                    keep
+                });
+                if entries.len() != original {
+                    self.recovery_warning(id, format!(" (object {} {})", id.0, id.1),
+                        "dictionary has duplicated key /Contents; last occurrence overrides earlier ones".into())?;
+                }
+            }
+        }
         // Compressed members have already been decrypted with their container's key.
         if let Some(security) = &self.security
             && matches!(self.xref.get(&id)?.0, Location::File(_))

@@ -32,7 +32,12 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
   }
   if (!variable) return;
   while (offset < source.length && !source[offset]!.trim()) offset++;
-  if (source[offset++] !== '"') return;
+  if (source[offset] !== '"') {
+    const value = source.slice(offset);
+    if (!value || value.includes('"') || value.includes("\\")) return;
+    return {variable, value};
+  }
+  offset++;
   let value = "";
   while (offset < source.length && source[offset] !== '"') {
     if (source[offset] === "\\" && source[offset + 1] === '"') offset++;

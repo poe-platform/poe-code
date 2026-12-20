@@ -53,7 +53,7 @@ function document(body: string) {
 
 for (const complex of [false, true]) it(`evaluates ordered, empty and styled body references once (${complex})`, async () => {
   const body = field("REF Customer", run("Before assignment|"), complex)
-    + field('SET Customer "Ada Lovelace"', run("Hidden"), complex)
+    + field('SET Customer Ada Lovelace', run("Hidden"), complex)
     + run("Before ", '<w:b/><w:color w:val="FF0000"/>')
     + field('REF "Customer" \\* MERGEFORMAT', run("Old", '<w:i/><w:color w:val="0000FF"/>') + run(" cache"), complex)
     + run(" After|") + '</w:p><w:p>'
@@ -97,7 +97,7 @@ for (const complex of [false, true]) it(`keeps body field order through repeated
 it("keeps unsupported and oversized SET/REF instructions cached in PDF", async () => {
   const instructions = ['REF', 'REF "Customer', 'REF Customer extra', 'REF Customer'.padEnd(257), 'REF Missing'];
   const body = field('SET Customer "Ada"', "", false)
-    + field('SET Missing invalid', "", true)
+    + field('SET Missing', "", true)
     + field('SET Customer "Wrong"'.padEnd(257), run("Opaque|"), false)
     + instructions.map(instruction => field(instruction, run("Cache|"), false) + field(instruction, run("Cache|"), true)).join("")
     + field("REF Customer", run("Old"), true);
@@ -110,7 +110,7 @@ it("keeps unsupported and oversized SET/REF instructions cached in PDF", async (
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps evaluated reference PDF atomic and bounded (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer "Ada Lovelace"', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
+  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

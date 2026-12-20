@@ -8,6 +8,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {docxSetInstruction, DocxBodyFields} from "./docx-body-fields.js";
 import references from "./fixtures/docx-odt-set-field/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -95,6 +96,68 @@ async function convert(body: string) {
   assert.deepEqual(files.get("/source.docx"), input);
   return inspect(files.get("/source.odt")!);
 }
+// Recorded actual LibreOffice WASM 2.7.2: unquoted numeric-looking SET values
+// remain strings, and both instruction encodings hide the stale assignment.
+for (const [instruction, value] of [
+  ["SET Customer Ada", "Ada"],
+  ["SET Customer Ada Lovelace", "Ada Lovelace"],
+  ["SET Customer 42", "42"],
+  ['SET Customer "Ada Lovelace"', "Ada Lovelace"]
+] as const)
+for (const complex of [false, true]) it(`preserves the recorded string SET result: ${instruction} (${complex})`, async () => {
+  const input = document(run("Field 1: ") + field(instruction, run("Old assignment"), complex) + run(" End.")
+    + '</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Body page two."));
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    for (const format of ["odt", "pdf"]) {
+      let diagnostic = "";
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(["--headless", "--convert-to", format, "/source.docx"]),
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+        stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+      assert.equal(result.exitCode, 0, diagnostic);
+      assert.equal(diagnostic, "");
+      const output = await readFuseFile(fs, `/source.${format}`);
+      if (format === "odt") {
+        const {fields, declarations, paragraphs} = inspect(output);
+        assert.deepEqual(fields.map(attributes), [{"text:name": "Customer", "text:display": "none",
+          "text:formula": `ooow:${value}`, "office:value-type": "string", "office:string-value": value}]);
+        assert.deepEqual(declarations.map(attributes), [{"text:name": "Customer", "office:value-type": "string"}]);
+        assert.deepEqual(fields.map(text), [""]);
+        assert.deepEqual(paragraphs, ["Field 1:  End.", "Body page two."]);
+      } else {
+        const pdf = PdfDocument.load(output);
+        assert.deepEqual(Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).extractText().trim()),
+          ["Field 1: End.", "Body page two."]);
+      }
+      assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    }
+  } finally {await fs.destroy();}
+});
+
+it("keeps unquoted SET strings exact within the existing instruction bound", () => {
+  const value = "Ada  Lovelace & <42> 🚀";
+  const instruction = `SET Customer ${value}`.padEnd(256);
+  assert.deepEqual(docxSetInstruction(instruction), {variable: "Customer", value});
+  const fields = new DocxBodyFields();
+  fields.marker("begin", 7);
+  for (const character of instruction) fields.addInstruction(character);
+  fields.marker("separate");
+  assert.deepEqual(fields.document, {name: "variable-set", id: 7, fixed: false, variable: "Customer", value});
+  assert.equal(fields.suppress, true);
+  fields.marker("end");
+  for (const invalid of [instruction + " ", 'SET Customer Ada"', 'SET Customer Ada \\* MERGEFORMAT', 'SET Customer Ada \\x', 'SET Customer ']) {
+    assert.equal(docxSetInstruction(invalid), undefined, invalid);
+    fields.marker("begin");
+    for (const character of invalid) fields.addInstruction(character);
+    fields.marker("separate");
+    assert.equal(fields.document, undefined, invalid);
+    assert.equal(fields.suppress, false, invalid);
+    fields.marker("end");
+  }
+});
+
 for (const complex of [false, true]) it(`preserves empty, adjacent and escaped SET values and surrounding styles (${complex})`, async () => {
   const value = '  R&D <Ada> "Lovelace"\t🚀\nNext\r  ';
   const instruction = ` SET Customer "${value.replaceAll('"', '\\"')}" \\* MERGEFORMAT `;
@@ -129,7 +192,7 @@ it("keeps malformed, unsupported and oversized SET instructions opaque", async (
 
 for (const complex of [false, true]) it(`binds REF only after the matching SET, preserving assignment order (${complex})`, async () => {
   const body = field("REF Customer", run("Before assignment"), complex)
-    + field('SET Customer "Ada Lovelace"', run("Hidden"), complex)
+    + field('SET Customer Ada Lovelace', run("Hidden"), complex)
     + '</w:p><w:p>' + field('REF "Customer"', run("Old customer"), complex)
     + field('SET Other "Other value"', "", complex)
     + field('SET Customer "Grace Hopper"', run("Hidden again"), complex)
@@ -184,7 +247,7 @@ for (const complex of [false, true]) it(`keeps an empty REF paragraph editable (
 it("does not bind unsupported REF syntax or a name without a valid SET", async () => {
   const instructions = ['REF', 'REF "Customer', 'REF Customer extra', 'REF Customer \\x', 'REF Customer'.padEnd(257), 'REF Missing'];
   const {nodes, paragraphs} = await convert(field('SET Customer "Ada"', "", false)
-    + field('SET Missing invalid', "", false)
+    + field('SET Missing', "", false)
     + instructions.map(instruction => field(instruction, run("Cache"), false) + field(instruction, run("Cache"), true)).join(""));
   assert.equal(nodes.filter(node => node.name === "text:variable-get").length, 0);
   assert.equal(paragraphs[0], "Cache".repeat(instructions.length * 2));
@@ -194,7 +257,7 @@ for (const fieldName of ["variable-set", "variable-get"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps ${fieldName} export atomic and bounded (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer "Ada Lovelace"', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
+  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

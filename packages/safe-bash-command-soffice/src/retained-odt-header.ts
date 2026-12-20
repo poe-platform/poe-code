@@ -208,7 +208,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
             continue;
           }
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
-          const resolved = name === "span" && !(await styles.token(index)).empty ? await font({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "text", {hidden, size, bold, underline, italic, strike}, styles) : undefined;
+          // Writer's XMLImpSpanContext_Impl retains empty character-style hints.
+          // A self-closing token has no end-name: split paint without entering a scope.
+          const resolved = name === "span" ? await font({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "text", {hidden, size, bold, underline, italic, strike}, styles) : undefined;
           const boundary = kind === "footer" && resolved?.hasStyle;
           if (boundary) odtPaintPortion = first;
           if (!(await styles.token(index)).empty) {

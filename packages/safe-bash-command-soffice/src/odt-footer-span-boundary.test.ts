@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createQuotaFuseFileSystem} from "@poe-code/safe-fs/fs/quota";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 import recorded from "./fixtures/odt-footer-span-boundary.json" with {type: "json"};
@@ -16,7 +17,7 @@ function document(name: string, text: string, boundary = "", family = "text") {
   });
 }
 async function convert(input: Uint8Array) {
-  const fs = createMemoryFuseFileSystem();
+  const backing = createMemoryFuseFileSystem(), fs = createQuotaFuseFileSystem(backing, {maxBytes: 16 * 1024 * 1024, maxOpenFiles: 8});
   try {
     await writeFuseFile(fs, "/input.odt", input);
     let diagnostic = "";
@@ -31,7 +32,7 @@ async function convert(input: Uint8Array) {
     const page = pdf.getPage(0);
     assert.equal(page.width, 612); assert.equal(page.height, 792);
     return page.evaluateDisplayList();
-  } finally {await fs.destroy();}
+  } finally {await fs.destroy(); await backing.destroy();}
 }
 
 // Nine compact recorded actual WASM controls. Decoration targets constrain glyphs
@@ -62,6 +63,29 @@ for (const sample of recorded.footers) it(`retains recorded footer span paint bo
   }
 });
 
+// Six recorded actual WASM empty-span controls share the plain/resolved glyph
+// arrays above. Both empty serializations retain the resolved character hint.
+for (const [name, span, family, split] of [
+  ["self-closing", '<text:span text:style-name="Boundary"/>', "text", true],
+  ["explicit empty", '<text:span text:style-name="Boundary"></text:span>', "text", true],
+  ["no span", "", "text", false],
+  ["unresolved", '<text:span text:style-name="Missing"/>', "text", false],
+  ["unnamed", "<text:span/>", "text", false],
+  ["wrong family", '<text:span text:style-name="Boundary"/>', "paragraph", false]
+] as const) it(`retains recorded empty footer span boundaries: ${name}`, async () => {
+  const display = await convert(document("Arial-normal", `FOOTER ${span}marker`, "", family));
+  const expected = recorded.footers.find(sample => sample.name === (split ? "Arial-split" : "Arial-normal"))!;
+  const footer = display.glyphs.filter(g => g.baselineY < 100), body = display.glyphs.filter(g => g.baselineY > 100);
+  assert.equal(footer.map(g => g.unicode).join(""), expected.text);
+  assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
+  assert.equal(display.paths.length, 0);
+  for (const [i, glyph] of footer.entries()) {
+    assert.equal(glyph.fontName, expected.font); assert.equal(glyph.fontSize, 12);
+    assert.ok(Math.abs(792 - glyph.baselineY - expected.baseline) < 0.001);
+    assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.001, `${name} glyph ${i}: ${glyph.matrix[4]} != ${expected.x[i]}`);
+  }
+});
+
 // Semantic variants of the recorded plain/resolved pair, not extra oracle runs.
 for (const [name, text, properties, family, split] of [
   ["one multiword span", '<text:span text:style-name="Boundary">FOOTER marker</text:span>', "", "text", false],
@@ -81,9 +105,33 @@ for (const [name, text, properties, family, split] of [
   for (const [i, glyph] of footer.entries()) assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.001, `${name} glyph ${i}: ${glyph.matrix[4]} != ${expected.x[i]}`);
 });
 
-for (const failure of ["input", "output", "cancel", "page bounds"] as const) it(`keeps resolved footer spans atomic on ${failure}`, async () => {
+it("keeps consecutive empty footer boundaries bounded without adding text or paint", async () => {
+  const one = await convert(document("Arial-normal", 'FOOTER <text:span text:style-name="Boundary"/>marker'));
+  const many = await convert(document("Arial-normal", `FOOTER ${'<text:span text:style-name="Boundary"/>'.repeat(256)}marker`));
+  assert.deepEqual(many, one);
+});
+
+for (const [name, before, after, properties] of [
+  ["different text", "AVATAR ", "iiii WWWW", 'fo:font-size="24pt" fo:font-weight="bold" fo:font-style="italic"'],
+  ["nested scope", '<text:span text:style-name="Boundary">FOOTER ', 'marker</text:span> tail', 'fo:font-weight="bold"'],
+  ["adjacent spans and lexical tokens", 'FOOTER <text:span text:style-name="Boundary"/>', '<!-- comment --><![CDATA[marker]]>', ""],
+  ["start of paragraph", "", "FOOTER marker", 'text:display="none"'],
+  ["end of paragraph", "FOOTER marker", "", 'style:text-underline-style="solid"']
+] as const) it(`keeps empty footer serialization independent of ${name}`, async () => {
+  const selfClosing = await convert(document("Arial-normal", `${before}<text:span text:style-name="Boundary"/>${after}`, properties));
+  const explicit = await convert(document("Arial-normal", `${before}<text:span text:style-name="Boundary"></text:span>${after}`, properties));
+  assert.deepEqual(selfClosing, explicit);
+  if (name === "different text" || name === "start of paragraph") {
+    const footer = selfClosing.glyphs.filter(g => g.baselineY < 100);
+    assert.equal(footer.map(g => g.unicode).join(""), before + after);
+    assert.ok(footer.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
+  }
+});
+
+for (const empty of [false, true])
+for (const failure of ["input", "output", "cancel", "page bounds"] as const) it(`keeps resolved ${empty ? "empty" : "nonempty"} footer spans atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const text = failure === "page bounds" ? '<text:span text:style-name="Boundary">FOOTER marker </text:span>'.repeat(1000) : 'FOOTER <text:span text:style-name="Boundary">marker</text:span>';
+  const text = (empty ? 'FOOTER <text:span text:style-name="Boundary"/>marker ' : 'FOOTER <text:span text:style-name="Boundary">marker</text:span> ').repeat(failure === "page bounds" ? 1000 : 1);
   const input = document("Arial-normal", text), previous = encode("previous PDF"), reason = new Error("cancel footer span conversion");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -100,6 +148,32 @@ for (const failure of ["input", "output", "cancel", "page bounds"] as const) it(
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
   } finally {await fs.destroy();}
+});
+
+for (const failure of ["storage quota", "cancel publication"] as const) it(`keeps empty footer source and destination on ${failure}`, async () => {
+  const input = document("Arial-normal", 'FOOTER <text:span text:style-name="Boundary"/>marker'), previous = encode("previous PDF");
+  const backing = createMemoryFuseFileSystem(), fs = createQuotaFuseFileSystem(backing, {maxBytes: failure === "storage quota" ? input.length + previous.length : 16 * 1024 * 1024, maxOpenFiles: 8});
+  const controller = new AbortController(), reason = new Error("cancel empty footer publication");
+  try {
+    await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const publish = fs.publish!;
+    let intercepted = false;
+    fs.publish = async (parent, name, chunks, options) => publish(parent, name, (async function* () {
+      for await (const bytes of chunks) {
+        intercepted = true;
+        if (failure === "cancel publication") controller.abort(reason);
+        yield bytes;
+      }
+    })(), options);
+    await assert.rejects(async () => createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.odt"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel publication" ? error === reason : error instanceof Error && "code" in error && error.code === "ENOSPC");
+    assert.equal(intercepted, true);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
+  } finally {await fs.destroy(); await backing.destroy();}
 });
 
 

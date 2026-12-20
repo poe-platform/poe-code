@@ -59,8 +59,19 @@ export function parseAiff(bytes: Uint8Array, options: ParseMediaOptions = {}): M
       const tag = view.getUint32(start);
       // Core Audio's bitmap uses the WAVE speaker positions for its low 18 bits.
       const bitmap = view.getUint32(start + 4);
-      channelMask = tag === 0x10000 && bitmap > 0 && bitmap < 0x40000 ? bitmap : undefined;
-      channelLayout = tag === 0x00640001 ? "mono" : tag === 0x00650002 ? "stereo" : undefined;
+      // Core Audio named speaker sets (FFmpeg libavformat/mov_chan.c).
+      // Match the full tag, including its channel count; COMM stays authoritative.
+      const namedMasks: Record<number, number> = {
+        0x00640001: 4, 0x00650002: 3, 0x00660002: 3,
+        0x00680002: 3, 0x00690002: 3, 0x006a0002: 3,
+        0x006c0004: 51, 0x00710003: 7, 0x00730004: 263,
+        0x00750005: 1543, 0x00790006: 1551, 0x00830003: 259,
+        0x00840004: 1539, 0x00850003: 11, 0x00860004: 267,
+        0x00880004: 15, 0x00950002: 12
+      };
+      channelMask = tag === 0x10000
+        ? bitmap > 0 && bitmap < 0x40000 ? bitmap : undefined
+        : namedMasks[tag];
     } else if (id === "ID3 ") {
       for (const [name, value] of Object.entries(parseId3(bytes.subarray(start, start + size)).tags)) {
         const key = name === "track" ? "trackNumber" : name === "disc" ? "discNumber" : name;

@@ -1,4 +1,4 @@
-import { MediaBudgetTracker, type MediaSample, type MediaDocument, type MediaAstPlugin, type ParseMediaOptions } from "../types.js";
+import { MediaBudgetTracker, type MediaSample, type MediaDocument, type MediaAstPlugin, type ParseMediaOptions, type MediaSourceProbeOptions, type MediaProbeResult } from "../types.js";
 import { buildProbeResultFromDoc, concatMp4, parseMp4Boxes, sliceMp4 } from "../mp4.js";
 import { sampleEntryHeader } from "../mp4-codec-metadata.js";
 import { encodeImaQt } from "./aiff-ima-encoder.js";
@@ -12,11 +12,21 @@ const raw = rawAudioAsts();
 const cafAudio = rawAudioAsts().filter(plugin => plugin.id !== "u8");
 const pcm = raw.filter(plugin => plugin.id !== "u8" && !["mulaw", "alaw"].includes(plugin.id));
 
-function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
+interface CafChunks {
+  sampleRate: number; channels: number; framesPerPacket: number; bytesPerPacket: number; bytesPerFrame: number;
+  format: string; channelLayout: string | undefined; channelMask: number | undefined;
+  durationKnown: boolean; data: Uint8Array; dataOffset: number; dataLength: number; description: Uint8Array;
+  cookie: Uint8Array | undefined; packetTable: Uint8Array | undefined;
+  metadata: MediaDocument["metadata"];
+}
+
+function* scanCaf(size: number, options: ParseMediaOptions, metadataOnly = false): Generator<{ offset: number; length: number }, CafChunks, Uint8Array> {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
-  budget.checkInputBytes(bytes.length);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 8 || view.getUint32(0) !== 0x63616666 || view.getUint16(4) !== 1) {
+  budget.checkInputBytes(size);
+  if (size < 8) throw new Error("Invalid CAF header");
+  const header = yield { offset: 0, length: 8 };
+  const headerView = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  if (headerView.getUint32(0) !== 0x63616666 || headerView.getUint16(4) !== 1) {
     throw new Error("Invalid CAF header");
   }
   let sampleRate = 0, channels = 0;
@@ -25,32 +35,49 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   let channelLayout: string | undefined;
   let channelMask: number | undefined;
   let data: Uint8Array | undefined;
+  let dataOffset = 0, dataLength = 0;
+  let durationKnown = false;
+  let description: Uint8Array = new Uint8Array(0);
   let cookie: Uint8Array | undefined, packetTable: Uint8Array | undefined;
   const infoEntries = new Map<string, [string, string]>();
-  for (let offset = 8; offset < bytes.length;) {
+  for (let offset = 8; offset < size;) {
     budget.checkCpu();
-    if (offset + 12 > bytes.length) {
+    if (offset + 12 > size) {
       // An incomplete trailing header does not invalidate audio already read.
       if (data) break;
       throw new Error("Truncated CAF chunk header");
     }
-    const id = view.getUint32(offset), start = offset + 12;
+    const chunk = yield { offset, length: 12 };
+    const chunkView = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    const id = chunkView.getUint32(0), payloadOffset = offset + 12;
     if (offset === 8 && id !== 0x64657363) throw new Error("CAF description must be the first chunk");
-    const length = view.getBigInt64(offset + 4);
+    const length = chunkView.getBigInt64(4);
     // A data chunk can declare more bytes than remain in a truncated file.
     // Like unknown-length data, consume the available payload through EOF.
-    const size = id === 0x64617461 && (length === -1n || length > BigInt(bytes.length - start))
-      ? bytes.length - start : Number(length);
-    if (size < 0 || !Number.isSafeInteger(size) || size > bytes.length - start) throw new Error("Invalid CAF chunk bounds");
+    const chunkSize = id === 0x64617461 && (length === -1n || length > BigInt(size - payloadOffset))
+      ? size - payloadOffset : Number(length);
+    if (chunkSize < 0 || !Number.isSafeInteger(chunkSize) || chunkSize > size - payloadOffset) throw new Error("Invalid CAF chunk bounds");
+    if (offset === 8 && chunkSize !== 32) throw new Error("Invalid CAF description");
+    let bytes: Uint8Array = new Uint8Array(0);
+    if (id === 0x64617461) {
+      if (chunkSize < 4) throw new Error("Invalid CAF data chunk");
+      dataOffset = payloadOffset + 4;
+      dataLength = chunkSize - 4;
+      data = metadataOnly && options.seekable !== false && format !== "alac" && format !== "ima4" && bytesPerPacket && framesPerPacket
+        ? new Uint8Array(0) : yield { offset: dataOffset, length: dataLength };
+    } else if (offset === 8 || [0x6b756b69, 0x70616b74, 0x6368616e, 0x696e666f].includes(id)) {
+      bytes = yield { offset: payloadOffset, length: chunkSize };
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     // The initial description defines the stream; skip later descriptions.
     if (id === 0x64657363 && offset === 8) {
-      if (size !== 32) throw new Error("Invalid CAF description");
+      description = bytes;
       // FFmpeg exposes the CAF double as an integer sample rate.
-      sampleRate = Math.trunc(view.getFloat64(start));
-      const flags = view.getUint32(start + 12);
-      channels = view.getUint32(start + 24);
-      const bits = view.getUint32(start + 28);
-      const encoding = view.getUint32(start + 8);
+      sampleRate = Math.trunc(view.getFloat64(0));
+      const flags = view.getUint32(12);
+      channels = view.getUint32(24);
+      const bits = view.getUint32(28);
+      const encoding = view.getUint32(8);
       if (encoding === 0x616c6163) {
         format = "alac";
       } else if (encoding === 0x696d6134) {
@@ -65,8 +92,8 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
           throw new Error("Unsupported CAF audio encoding");
         }
       }
-      framesPerPacket = view.getUint32(start + 20);
-      bytesPerPacket = view.getUint32(start + 16);
+      framesPerPacket = view.getUint32(20);
+      bytesPerPacket = view.getUint32(16);
       bytesPerFrame = channels * bits / 8;
       if (format === "ima4" ? (channels < 1 || channels > 65535 || framesPerPacket !== 64 || bytesPerPacket !== 34 * channels)
         : format === "alac" ? framesPerPacket === 0
@@ -76,27 +103,28 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         throw new Error("Unsupported CAF audio encoding");
       }
     } else if (id === 0x6b756b69) {
-      cookie = bytes.subarray(start, start + size);
+      cookie = bytes.subarray(0, chunkSize);
     } else if (id === 0x70616b74) {
-      if (size < 24) throw new Error("Invalid CAF packet table header");
-      if (view.getBigInt64(start) < 0n) throw new Error("Invalid CAF packet count");
-      packetTable = bytes.subarray(start, start + size);
+      if (chunkSize < 24) throw new Error("Invalid CAF packet table header");
+      if (view.getBigInt64(0) < 0n) throw new Error("Invalid CAF packet count");
+      packetTable = bytes.subarray(0, chunkSize);
+      if (!data) durationKnown = true;
     } else if (id === 0x6368616e && !(data && ["-", "pipe:", "pipe:0"].includes(options.filename ?? ""))) {
-      if (size < 12) throw new Error("Invalid CAF channel layout chunk");
-      const tag = view.getUint32(start);
+      if (chunkSize < 12) throw new Error("Invalid CAF channel layout chunk");
+      const tag = view.getUint32(0);
       // Core Audio's low 18 bitmap bits match the WAVE speaker positions.
       // A pipe cannot seek back to apply a layout found after the audio data.
-      let bitmap = tag === 0x10000 ? view.getUint32(start + 4) : 0;
+      let bitmap = tag === 0x10000 ? view.getUint32(4) : 0;
       const speakerNames = ["FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC", "BC", "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"];
       const speakers = speakerNames.filter((_, bit) => (bitmap & (1 << bit)) !== 0);
       let nativeOrder = true;
-      const count = view.getUint32(start + 8);
-      if (tag === 0 && count === channels && count <= (size - 12) / 20) {
+      const count = view.getUint32(8);
+      if (tag === 0 && count === channels && count <= (chunkSize - 12) / 20) {
         budget.allocateMemory(count * 8);
         let previousLabel = 0;
         for (let index = 0; index < count; index++) {
           budget.checkCpu();
-          const label = view.getUint32(start + 12 + index * 20);
+          const label = view.getUint32(12 + index * 20);
           if (label < 1 || label > speakerNames.length) {
             speakers.length = 0;
             break;
@@ -130,11 +158,11 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         channelLayout = bitmapLayouts[channelMask] ?? `${channels} channels (${speakers.join("+")})`;
       }
     } else if (id === 0x696e666f) {
-      if (size < 4) throw new Error("Invalid CAF info chunk");
-      const info = bytes.subarray(start + 4, start + size);
+      if (chunkSize < 4) throw new Error("Invalid CAF info chunk");
+      const info = bytes.subarray(4, chunkSize);
       const decoder = new TextDecoder();
       let cursor = 0;
-      for (let entry = 0; entry < view.getUint32(start); entry++) {
+      for (let entry = 0; entry < view.getUint32(0); entry++) {
         budget.checkCpu();
         const keyEnd = info.indexOf(0, cursor);
         const valueEnd = keyEnd < 0 ? -1 : info.indexOf(0, keyEnd + 1);
@@ -154,12 +182,8 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         infoEntries.set(folded, [key, decoder.decode(info.subarray(keyEnd + 1, Math.min(valueEnd, keyEnd + 1024)))]);
         cursor = valueEnd + 1;
       }
-    } else if (id === 0x64617461) {
-      if (size < 4) throw new Error("Invalid CAF data chunk");
-      // Seekable CAF input uses the final data chunk, matching FFmpeg.
-      data = bytes.subarray(start + 4, start + size);
     }
-    offset = start + size;
+    offset = payloadOffset + chunkSize;
   }
   const metadata: { title?: string; artist?: string; album?: string; comment?: string; encoder?: string; custom?: Record<string, string> } = {};
   for (const [key, value] of infoEntries.values()) {
@@ -171,14 +195,22 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
     }
   }
   if (!format || !data) throw new Error("Missing CAF description or data");
+  return { sampleRate, channels, framesPerPacket, bytesPerPacket, bytesPerFrame, format,
+    channelLayout, channelMask, data, dataOffset, dataLength, description, cookie, packetTable, metadata, durationKnown };
+}
+
+function cafDocument(chunks: CafChunks, size: number, options: ParseMediaOptions): MediaDocument {
+  const { sampleRate, channels, framesPerPacket, bytesPerPacket, bytesPerFrame, format,
+    channelLayout, channelMask, data, dataOffset, dataLength, cookie, packetTable, metadata } = chunks;
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   if (format === "ima4") {
     if (!Number.isSafeInteger(sampleRate) || sampleRate <= 0) throw new Error("Invalid CAF sample rate");
     const doc = parseImaQt(data, channels, sampleRate, data.length / bytesPerPacket, options, budget);
-    return { ...doc, containerFormat: "caf", metadata, byteLength: bytes.length,
+    return { ...doc, containerFormat: "caf", metadata, byteLength: size,
       tracks: doc.tracks.map(track => ({ ...track,
         codecDescriptions: track.codecDescriptions.map(desc => ({ ...desc, channelLayout })),
         samples: track.samples.map((sample, index) => ({ ...sample,
-          offset: data.byteOffset - bytes.byteOffset + index * bytesPerPacket }))
+          offset: dataOffset + index * bytesPerPacket }))
       })) };
   }
   if (format === "alac") {
@@ -228,7 +260,7 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
       if (explicit && reader.bitsRemaining < 32) throw new Error("Truncated ALAC frame header");
       const frames = explicit ? reader.readBits(32) : framesPerPacket;
       if (!frames || frames > framesPerPacket) throw new Error("Invalid ALAC frame length");
-      samples.push({ data: packet, size, offset: data.byteOffset - bytes.byteOffset + offset,
+      samples.push({ data: packet, size, offset: dataOffset + offset,
         dts: duration, pts: duration, cts: 0, duration: frames, isKeyframe: true, sampleDescriptionIndex: 1 });
       duration += frames;
       budget.checkDuration(duration / sampleRate);
@@ -242,7 +274,7 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
     entry.writeBytes(makeBox("alac", concatBytes([new Uint8Array(4), config])));
     const doc: MediaDocument = {
       containerFormat: "caf", timescale: sampleRate, duration, durationSeconds: duration / sampleRate,
-      metadata, byteLength: bytes.length,
+      metadata, byteLength: size,
       tracks: [{ id: 1, type: "audio", handlerType: "soun", timescale: sampleRate, duration,
         language: "und", enabled: true, samples,
         codecDescriptions: [{ codecName: "alac", formatFourCC: "alac", sampleRate, channels,
@@ -282,7 +314,7 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
         throw new Error("Invalid CAF packet bounds");
       }
       samples.push({ data: data.subarray(offset, offset + size), size,
-        offset: data.byteOffset - bytes.byteOffset + offset,
+        offset: dataOffset + offset,
         dts: duration, pts: duration, cts: 0, duration: frames, isKeyframe: true, sampleDescriptionIndex: 1 });
       offset += size;
       duration += frames;
@@ -300,14 +332,14 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
       const packet = data.subarray(start, start + packetBytes);
       const pts = start * framesPerPacket / bytesPerPacket;
       samples.push({
-        data: packet, size: packet.length, offset: data.byteOffset - bytes.byteOffset + start,
+        data: packet, size: packet.length, offset: dataOffset + start,
         dts: pts, pts, cts: 0, duration: Math.floor(packet.length * framesPerPacket / bytesPerPacket),
         isKeyframe: true, sampleDescriptionIndex: 1
       });
     }
     // Without a packet table, FFmpeg estimates duration from the data start
     // through EOF, including trailing chunks. Packets and decoding stay bounded.
-    const durationBytes = packetTable ? data.length : bytes.length - (data.byteOffset - bytes.byteOffset);
+    const durationBytes = packetTable ? dataLength : size - dataOffset;
     duration = Math.round(durationBytes * framesPerPacket / bytesPerPacket);
   }
   if (packetTable && bytesPerPacket && framesPerPacket) {
@@ -318,13 +350,86 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
   const doc = raw.find(plugin => plugin.id === format)!.parse(data, { ...options, budget, sampleRate, channels });
   budget.checkDuration(duration / sampleRate);
   return { ...doc, duration, durationSeconds: duration / sampleRate,
-    metadata: { ...doc.metadata, ...metadata }, containerFormat: "caf", byteLength: bytes.length,
+    metadata: { ...doc.metadata, ...metadata }, containerFormat: "caf", byteLength: size,
     tracks: doc.tracks.map(track => ({ ...track, duration,
-      declaredSampleCount: doc.duration,
+      declaredSampleCount: Math.floor(dataLength / bytesPerFrame),
       ...(track.decodedAudio && channelMask ? { decodedAudio: { ...track.decodedAudio, channelMask } } : {}),
       codecDescriptions: track.codecDescriptions.map(desc => ({ ...desc, channelLayout })),
       samples
     })) };
+}
+
+function probeCaf(doc: MediaDocument, { description, dataLength, durationKnown }: CafChunks, size: number,
+  options: ParseMediaOptions & { showPackets?: boolean; showFrames?: boolean }): MediaProbeResult {
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const track = doc.tracks[0]!;
+  const desc = track.codecDescriptions[0]!;
+  const view = new DataView(description.buffer, description.byteOffset, description.byteLength);
+  const alac = desc.codecName === "alac";
+  const compressed = alac || desc.codecName === "adpcm_ima_qt";
+  // The packet table declares ALAC's padded duration, independently of the
+  // decoded length of its final packet. Keep parse/copy sample timing intact.
+  if (compressed) {
+    const duration = alac ? track.samples.length * view.getUint32(20) : track.duration;
+    budget.checkDuration(duration / doc.timescale);
+    doc = { ...doc, duration, durationSeconds: duration / doc.timescale,
+      tracks: [{ ...track, duration, declaredSampleCount: duration }] };
+  }
+  let result = buildProbeResultFromDoc(doc, size, options.filename,
+    { ...options, formatName: "caf", formatLongName: "Apple CAF (Core Audio Format)" });
+  const bytesPerPacket = view.getUint32(16), framesPerPacket = view.getUint32(20);
+  const sampleFormat = compressed ? alac && desc.bitsPerSample! > 16 ? "s32p" : "s16p" : result.streams[0]!.sample_fmt;
+  result = { ...result,
+    streams: result.streams.map(stream => ({ ...stream,
+      codec_tag_string: String.fromCharCode(...description.subarray(8, 12)),
+      codec_tag: "0x" + view.getUint32(8, true).toString(16).padStart(8, "0"),
+      sample_fmt: sampleFormat,
+      bits_per_sample: alac ? 0 : stream.bits_per_sample,
+      // Fixed-packet bitrate comes from the description, independent of EOF duration estimates.
+      bit_rate: alac ? undefined : bytesPerPacket && framesPerPacket
+        ? String(Math.trunc(desc.sampleRate! * bytesPerPacket * 8 / framesPerPacket)) : stream.bit_rate
+    })),
+    frames: result.frames?.map(frame => ({ ...frame, sample_fmt: sampleFormat,
+      ...(!compressed ? { duration: frame.pkt_duration, duration_time: frame.pkt_duration_time } : {})
+    })),
+    format: { ...result.format, bit_rate: doc.durationSeconds > 0
+      ? String(Math.trunc(size * 8 / doc.durationSeconds)) : result.format.bit_rate }
+  };
+  // Empty PCM has no duration estimate; retain the description's nominal bitrate.
+  if (track.duration === 0 && track.samples.length === 0 && desc.codecName.startsWith("pcm_")) {
+    const bitRate = String(desc.sampleRate! * desc.channels! * desc.bitsPerSample!);
+    result = { ...result,
+      streams: result.streams.map(stream => ({ ...stream, duration_ts: undefined, duration: undefined,
+        nb_frames: undefined, bit_rate: bitRate })),
+      format: { ...result.format!, duration: undefined, bit_rate: bitRate }
+    };
+  }
+  if (!compressed && bytesPerPacket && framesPerPacket) {
+    const packetBytes = framesPerPacket === 1
+      ? Math.max(1, Math.floor(4096 / bytesPerPacket)) * bytesPerPacket : bytesPerPacket;
+    const count = Math.ceil(dataLength / packetBytes);
+    budget.checkSamples(count);
+    result = { ...result, streams: result.streams.map(stream => ({ ...stream,
+      nb_read_packets: String(count), nb_read_frames: String(count) })) };
+  }
+  if (options.seekable !== false) return result;
+  return { ...result,
+    streams: result.streams.map(stream => ({ ...stream,
+      duration: durationKnown ? stream.duration : undefined,
+      duration_ts: durationKnown ? stream.duration_ts : undefined
+    })),
+    format: { ...result.format, size: undefined,
+      duration: durationKnown ? result.format.duration : undefined,
+      bit_rate: durationKnown ? undefined : result.streams[0]?.bit_rate
+    }
+  };
+}
+
+function readCaf(bytes: Uint8Array, options: ParseMediaOptions): CafChunks {
+  const steps = scanCaf(bytes.length, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next(bytes.subarray(step.value.offset, step.value.offset + step.value.length));
+  return step.value;
 }
 
 export function cafAst(): MediaAstPlugin {
@@ -334,73 +439,52 @@ export function cafAst(): MediaAstPlugin {
     canDemux: true, canMux: true, supportedVideoCodecs: [],
     supportedAudioCodecs: [...cafAudio.map(plugin => `pcm_${plugin.id}`), "alac", "adpcm_ima_qt"],
     detect: bytes => bytes.length >= 4 && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0) === 0x63616666,
-    parse: parseCaf,
+    parse(bytes, options = {}) {
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      return cafDocument(readCaf(bytes, { ...options, budget }), bytes.length, { ...options, budget });
+    },
     probe(bytes, options = {}) {
       const budget = options.budget ?? new MediaBudgetTracker(options.limits);
-      let doc = parseCaf(bytes, { ...options, budget, decodeAudio: false });
-      const track = doc.tracks[0]!;
-      const desc = track.codecDescriptions[0]!;
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const alac = desc.codecName === "alac";
-      const compressed = alac || desc.codecName === "adpcm_ima_qt";
-      // The packet table declares ALAC's padded duration, independently of the
-      // decoded length of its final packet. Keep parse/copy sample timing intact.
-      if (compressed) {
-        const duration = alac ? track.samples.length * view.getUint32(40) : track.duration;
-        budget.checkDuration(duration / doc.timescale);
-        doc = { ...doc, duration, durationSeconds: duration / doc.timescale,
-          tracks: [{ ...track, duration, declaredSampleCount: duration }] };
-      }
-      let result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
-        { ...options, formatName: "caf", formatLongName: "Apple CAF (Core Audio Format)" });
-      const bytesPerPacket = view.getUint32(36), framesPerPacket = view.getUint32(40);
-      const sampleFormat = compressed ? alac && desc.bitsPerSample! > 16 ? "s32p" : "s16p" : result.streams[0]!.sample_fmt;
-      result = { ...result,
-        streams: result.streams.map(stream => ({ ...stream,
-          codec_tag_string: String.fromCharCode(...bytes.subarray(28, 32)),
-          codec_tag: "0x" + view.getUint32(28, true).toString(16).padStart(8, "0"),
-          sample_fmt: sampleFormat,
-          bits_per_sample: alac ? 0 : stream.bits_per_sample,
-          // Fixed-packet bitrate comes from the description, independent of EOF duration estimates.
-          bit_rate: alac ? undefined : bytesPerPacket && framesPerPacket
-            ? String(Math.trunc(desc.sampleRate! * bytesPerPacket * 8 / framesPerPacket)) : stream.bit_rate
-        })),
-        frames: result.frames?.map(frame => ({ ...frame, sample_fmt: sampleFormat,
-          ...(!compressed ? { duration: frame.pkt_duration, duration_time: frame.pkt_duration_time } : {})
-        })),
-        format: { ...result.format, bit_rate: doc.durationSeconds > 0
-          ? String(Math.trunc(bytes.length * 8 / doc.durationSeconds)) : result.format.bit_rate }
-      };
-      // Empty PCM has no duration estimate; retain the description's nominal bitrate.
-      if (track.duration === 0 && track.samples.length === 0 && desc.codecName.startsWith("pcm_")) {
-        const bitRate = String(desc.sampleRate! * desc.channels! * desc.bitsPerSample!);
-        result = { ...result,
-          streams: result.streams.map(stream => ({ ...stream, duration_ts: undefined, duration: undefined,
-            nb_frames: undefined, bit_rate: bitRate })),
-          format: { ...result.format!, duration: undefined, bit_rate: bitRate }
-        };
-      }
-      if (options.seekable !== false) return result;
-      // Parsing validates the chunks and retains all audio. Only a packet table
-      // encountered before data establishes duration for a nonseekable probe.
-      let durationKnown = false;
-      for (let offset = 8; offset + 12 <= bytes.length;) {
-        options.budget?.checkCpu();
-        const id = view.getUint32(offset);
-        if (id === 0x64617461) break;
-        if (id === 0x70616b74) durationKnown = true;
-        offset += 12 + Number(view.getBigInt64(offset + 4));
-      }
-      return { ...result,
-        streams: result.streams.map(stream => ({ ...stream,
-          duration: durationKnown ? stream.duration : undefined,
-          duration_ts: durationKnown ? stream.duration_ts : undefined
-        })),
-        format: { ...result.format, size: undefined,
-          duration: durationKnown ? result.format.duration : undefined,
-          bit_rate: durationKnown ? undefined : result.streams[0]?.bit_rate
+      const chunks = readCaf(bytes, { ...options, budget });
+      const doc = cafDocument(chunks, bytes.length, { ...options, budget, decodeAudio: false });
+      return probeCaf(doc, chunks, bytes.length, { ...options, budget });
+    },
+    async probeMetadata(source, options: MediaSourceProbeOptions = {}) {
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      const probeOptions = { ...options, budget, decodeAudio: false };
+      const steps = scanCaf(source.size, probeOptions, !options.showPackets && !options.showFrames);
+      let retainedBytes = 0;
+      try {
+        let step = steps.next();
+        while (!step.done) {
+          options.signal?.throwIfAborted(); budget.checkCpu();
+          const { offset, length } = step.value;
+          retainedBytes += length;
+          budget.allocateMemory(length);
+          let bytes = await source.read(offset, length);
+          options.signal?.throwIfAborted();
+          if (bytes.length > length) throw new Error("Invalid CAF source read");
+          if (length && !bytes.length) throw new Error("Truncated CAF source");
+          if (bytes.length < length) {
+            retainedBytes += length;
+            budget.allocateMemory(length);
+            const complete = new Uint8Array(length);
+            complete.set(bytes);
+            let used = bytes.length;
+            while (used < length) {
+              options.signal?.throwIfAborted(); budget.checkCpu();
+              const next = await source.read(offset + used, length - used);
+              options.signal?.throwIfAborted();
+              if (!next.length || next.length > length - used) throw new Error("Truncated CAF source");
+              complete.set(next, used); used += next.length;
+            }
+            bytes = complete;
+          }
+          step = steps.next(bytes);
         }
-      };
+        const doc = cafDocument(step.value, source.size, probeOptions);
+        return probeCaf(doc, step.value, source.size, probeOptions);
+      } finally { budget.releaseMemory(retainedBytes); }
     },
     serialize(doc, options = {}) {
       const track = doc.tracks.find(track => track.type === "audio");

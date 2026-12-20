@@ -25,7 +25,7 @@ export function apngAst(): MediaAstPlugin {
       let step = steps.next();
       let chunks: Uint8Array[] = [];
       let canvas: Uint8Array = new Uint8Array();
-      let width = 0, height = 0, duration = 0, position = 8;
+      let width = 0, height = 0, duration = 0, position = 8, plays = 1;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const frames: MediaVideoFrame[] = [], samples: MediaSample[] = [];
       while (!step.done) {
@@ -39,6 +39,7 @@ export function apngAst(): MediaAstPlugin {
           chunks.push(value.bytes);
         } else {
           const frame = value.frame;
+          plays = frame.loop;
           // apngSteps has validated through the next fcTL/IEND. Retain the
           // original chunk span, not the standalone PNG used for decoding.
           let offset = position, started = false;
@@ -103,7 +104,7 @@ export function apngAst(): MediaAstPlugin {
         tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 1000000, duration,
           language: "und", enabled: true, width, height,
           codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", width, height, pixFmt: "rgba" }],
-          samples, decodedVideoFrames: frames }], metadata: {}, byteLength: bytes.length
+          samples, decodedVideoFrames: frames, apngPlays: plays }], metadata: {}, byteLength: bytes.length
       };
     },
     serialize() { throw new Error("APNG output is not supported"); },

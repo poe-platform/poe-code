@@ -16,6 +16,7 @@ for (const filename of ["input.apng", "input.png", "input.bin"]) {
     const doc = plugin.parse(bytes);
     const frames = doc.tracks[0]!.decodedVideoFrames!;
     assert.equal(frames.length, 3);
+    assert.equal(doc.tracks[0]!.apngPlays, 2);
     assert.deepEqual(frames.map(frame => Array.from(frame.data.subarray(0, 4))), colors);
     assert.deepEqual(frames.map(frame => frame.ptsSeconds), [0, .2, .6]);
     const output = decodeImage(gifAst().serialize(doc), { animated: true });

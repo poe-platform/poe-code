@@ -2009,7 +2009,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (let index = first; index < end; index++) commonUnderlines.set(styles[index]!, superscriptOnly ? selection.size ?? size : 0);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
-              && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.underline === 1 || selection.underline === 3) && !selection.position
+              && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.verticalAlign === "superscript" || selection.underline === 1 || selection.underline === 3) && !selection.position
               && !selection.smallCaps && !selection.emphasis) {
               for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);
             }
@@ -3217,7 +3217,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = 0; }
                     decorationWidth += scriptWords ? scriptWidth : advance + segmentLayoutLoss;
                   }
-                  const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 || active?.underline === 3);
+                  // Script doubles join their unrounded layout advances just like singles.
+                  const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 && !active.verticalAlign || active?.underline === 3);
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
                   if (!deviceStraightUnderline || !quantizedTracking && !scriptWords || end === decorationEnd) {
                     for (const offset of doubleUnderline?.offsets.slice(0, (commonUnderlines.has(active!) || deviceUnderline || isolatedUnderlines.has(active!)) && !wordSpacing ? 1 : 2) ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {

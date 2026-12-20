@@ -2325,7 +2325,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!localUnderline && (active.underline === 1 || active.underline === 2 || active.underline === 3) && bodyPaint && !!decorationOriginOffset && !hasTab
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.underline === 1 || active.underline === 3) && !active.position
+          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
           while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
             isolatedStart = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2)));

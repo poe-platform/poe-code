@@ -6,9 +6,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-function fixture(common: boolean, sub: boolean, xsize = 12) {
+function fixture(common: boolean, sub: boolean, xsize = 12, kind = "single") {
   const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-  const underline = '<w:u w:val="single"/>';
+  const underline = `<w:u w:val="${kind}"/>`;
   const body = run("A") + run("X", `<w:sz w:val="${xsize * 2}"/>` + (common ? underline : ""))
     + run("Y", '<w:vertAlign w:val="superscript"/>' + underline)
     + run("Z", '<w:vertAlign w:val="subscript"/>' + (sub ? underline : "")) + run("D");
@@ -23,25 +23,28 @@ function fixture(common: boolean, sub: boolean, xsize = 12) {
 // selection at negative escapement; Z keeps its own lowered paint origin.
 // X24/Y12 select the ordinary 24pt font independently of the 7pt glyph.
 // Its two-blank stretch cannot shrink below one selected-font blank (6.6pt).
+// Isolated double superscripts use the same local origin and layout span as
+// single ones; only the stroke offsets and thickness change.
 const references = {
   12: {
     baseline: 708.75, raised: 713.5, lowered: 707.75,
     common: [[80, 88, 707.45, 0.6], [88, 92.6, 707.45, 0.6]],
-    isolated: [[88.1, 92.7, 712.7, 0.4]], sub: [92.75, 96.95, 706.95, 0.4]
+    isolated: [[88.1, 92.7, 712.7, 0.4]], double: [[88.1, 92.7, 713, 0.2], [88.1, 92.7, 712.1, 0.2]], sub: [92.75, 96.95, 706.95, 0.4]
   },
   24: {
     baseline: 697.45, raised: 702.2, lowered: 696.45,
     common: [[80, 96, 694.85, 1.3], [96, 102.6, 694.85, 1.3]],
-    isolated: [[96.1, 100.7, 701.4, 0.4]], sub: []
+    isolated: [[96.1, 100.7, 701.4, 0.4]], double: [[96.1, 100.7, 701.7, 0.2], [96.1, 100.7, 700.8, 0.2]], sub: []
   }
 };
 for (const route of ["command", "sync"] as const)
-for (const common of [false, true])
+for (const kind of ["single", "double"] as const)
+for (const common of kind === "single" ? [false, true] : [false])
 for (const xsize of [12, 24] as const)
-for (const sub of xsize === 12 ? [false, true] : [false])
-it(`ends ${common ? "common" : "isolated"} single underline before subscript (underlined=${sub}, X${xsize}, ${route})`, async () => {
+for (const sub of kind === "single" && xsize === 12 ? [false, true] : [false])
+it(`ends ${common ? "common" : "isolated"} ${kind} underline before subscript (underlined=${sub}, X${xsize}, ${route})`, async () => {
   const reference = references[xsize];
-  const input = fixture(common, sub, xsize), original = input.slice();
+  const input = fixture(common, sub, xsize, kind), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
   let bytes: Uint8Array;
   if (route === "sync") {
@@ -89,14 +92,15 @@ it(`ends ${common ? "common" : "isolated"} single underline before subscript (un
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
     return [start.x, end.x, start.y, path.strokeWidth].map(value => Math.round(value * 1e6) / 1e6);
   });
-  assert.deepEqual(strokes, [...(common ? reference.common : reference.isolated), ...(sub ? [reference.sub] : [])]);
+  assert.deepEqual(strokes, [...(common ? reference.common : kind === "double" ? reference.double : reference.isolated), ...(sub ? [reference.sub] : [])]);
 });
 
 for (const xsize of [12, 24])
+for (const kind of ["single", "double"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves a common underline and existing PDF on ${failure} (X${xsize})`, async () => {
+it(`preserves a ${kind} underline and existing PDF on ${failure} (X${xsize})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = fixture(true, xsize === 12, xsize), previous = Uint8Array.of(1, 2, 3);
+  const input = fixture(kind === "single", kind === "single" && xsize === 12, xsize, kind), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);

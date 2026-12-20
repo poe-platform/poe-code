@@ -1,5 +1,6 @@
 export function parseOptionalFields(value: string): "auto" | "always" | "never" {
-  if (value === "auto" || value === "always" || value === "never") return value;
+  const mode = value.toLowerCase();
+  if (mode === "auto" || mode === "always" || mode === "never") return mode;
   if (["1", "true", "yes", "on"].includes(value)) return "always";
   if (["0", "false", "no", "off"].includes(value)) return "never";
   if (value === "-1") return "auto";

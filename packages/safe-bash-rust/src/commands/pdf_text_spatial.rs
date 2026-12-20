@@ -37,6 +37,7 @@ pub(in crate::commands::archive) struct TextOptions {
     pub spatial: bool,
     pub raw: bool,
     pub layout: bool,
+    pub fixed_pitch: Option<f64>,
     pub colspacing: f64,
     pub nodiag: bool,
     pub limit: usize,
@@ -97,6 +98,7 @@ pub(in crate::commands::archive) struct TextPage {
     pub height: f64,
     display_height: f64,
     logical: bool,
+    fixed_pitch: Option<f64>,
     blocks: Vec<Block>,
 }
 
@@ -752,6 +754,7 @@ impl PageSource<'_> {
             height: reported_height,
             display_height: height,
             logical: !options.spatial && !options.raw && !options.layout,
+            fixed_pitch: options.fixed_pitch,
             blocks,
         })
     }
@@ -874,24 +877,26 @@ impl TextPage {
                 })
                 .collect();
             let lengths: Vec<_> = texts.iter().map(|s| s.encode_utf16().count()).collect();
-            let mut horizontal: Vec<_> = (0..lines.len()).collect();
-            horizontal.sort_by(|&a, &b| lines[a].bounds[0].total_cmp(&lines[b].bounds[0]));
             let mut columns = vec![0usize; lines.len()];
-            for (i, &current) in horizontal.iter().enumerate() {
-                let line = lines[current];
-                for &prior in &horizontal[..i] {
-                    let previous = lines[prior];
-                    let offset = if line.bounds[0] > previous.bounds[2] {
-                        lengths[prior] + 3
-                    } else if previous.bounds[2] == previous.bounds[0] {
-                        0
-                    } else {
-                        ((line.bounds[0] - previous.bounds[0])
-                            / (previous.bounds[2] - previous.bounds[0])
-                            * lengths[prior] as f64)
-                            .trunc() as usize
-                    };
-                    columns[current] = columns[current].max(columns[prior].saturating_add(offset));
+            if self.fixed_pitch.is_none() {
+                let mut horizontal: Vec<_> = (0..lines.len()).collect();
+                horizontal.sort_by(|&a, &b| lines[a].bounds[0].total_cmp(&lines[b].bounds[0]));
+                for (i, &current) in horizontal.iter().enumerate() {
+                    let line = lines[current];
+                    for &prior in &horizontal[..i] {
+                        let previous = lines[prior];
+                        let offset = if line.bounds[0] > previous.bounds[2] {
+                            lengths[prior] + 3
+                        } else if previous.bounds[2] == previous.bounds[0] {
+                            0
+                        } else {
+                            ((line.bounds[0] - previous.bounds[0])
+                                / (previous.bounds[2] - previous.bounds[0])
+                                * lengths[prior] as f64)
+                                .trunc() as usize
+                        };
+                        columns[current] = columns[current].max(columns[prior].saturating_add(offset));
+                    }
                 }
             }
             let mut rows: Vec<Vec<usize>> = vec![];
@@ -923,16 +928,26 @@ impl TextPage {
                 }
                 let mut text = String::new();
                 let mut length = 0;
-                for &segment in row {
-                    let spaces = columns[segment]
-                        .saturating_sub(length)
-                        .max(usize::from(length > 0));
-                    if out.len().checked_add(text.len())?.checked_add(spaces)?.checked_add(texts[segment].len())? > limit {
+                let mut append = |segment: &str, column: usize| {
+                    let spaces = column.saturating_sub(length).max(usize::from(length > 0));
+                    if out.len().checked_add(text.len())?.checked_add(spaces)?.checked_add(segment.len())? > limit {
                         return None;
                     }
                     text.push_str(&" ".repeat(spaces));
-                    text.push_str(&texts[segment]);
-                    length += spaces + lengths[segment];
+                    text.push_str(segment);
+                    length += spaces + segment.encode_utf16().count();
+                    Some(())
+                };
+                if let Some(pitch) = self.fixed_pitch {
+                    let mut words: Vec<_> = row.iter().flat_map(|&i| &lines[i].words).collect();
+                    words.sort_by(|a, b| a.bounds[0].total_cmp(&b.bounds[0]));
+                    for word in words {
+                        append(&word.text, (word.bounds[0] / pitch).round() as usize)?;
+                    }
+                } else {
+                    for &segment in row {
+                        append(&texts[segment], columns[segment])?;
+                    }
                 }
                 out.push_str(text.trim_end());
             }
@@ -981,7 +996,7 @@ mod tests {
     fn options() -> super::TextOptions {
         super::TextOptions {
             resolution: 72., crop: [None; 4], cropbox: false, spatial: true,
-            raw: false, layout: false, colspacing: 0.7, nodiag: false, limit: 1 << 20,
+            raw: false, layout: false, fixed_pitch: None, colspacing: 0.7, nodiag: false, limit: 1 << 20,
         }
     }
 
@@ -1017,7 +1032,7 @@ mod tests {
             baseline: y, normal: y, axis: [1., 0.], size: 12.,
         };
         let page = TextPage {
-            width: 200., height: 200., display_height: 200., logical: false,
+            width: 200., height: 200., display_height: 200., logical: false, fixed_pitch: None,
             blocks: vec![Block {
                 lines: vec![line("A".repeat(50), 0., 100.), line("x".into(), 0., 88.), line("y".into(), 60., 88.)],
                 bounds: [0.; 4],
@@ -1057,7 +1072,7 @@ mod tests {
                 Line { words: vec![Word { text: ["A", "B", "C"][i].into(), bounds: [x, y, x + 8., y + 10.] }],
                     bounds: [x, y, x + 8., y + 10.], baseline: y, normal: y, axis: [1., 0.], size: 12. }
             }).collect();
-            let page = TextPage { width: 100., height: 150., display_height: 150., logical: false,
+            let page = TextPage { width: 100., height: 150., display_height: 150., logical: false, fixed_pitch: None,
                 blocks: vec![Block { lines, bounds: [0.; 4] }] };
             let text = page.plain(false, true, "none", 1 << 20).unwrap();
             let rows: Vec<_> = text.lines().map(|row| row.split_whitespace().collect::<Vec<_>>()).collect();
@@ -1284,7 +1299,7 @@ mod tests {
                             first.lines.push(second);
                             vec![first]
                         };
-                        let page = TextPage { width: 100., height: 100., display_height: 100., logical: false, blocks };
+                        let page = TextPage { width: 100., height: 100., display_height: 100., logical: false, fixed_pitch: None, blocks };
                         let joined = !separate_blocks && next == "ation" && (mode == "all" || (mode == "soft" && hyphen == "\u{ad}"));
                         let expected = if joined { "hyphenation".to_owned() }
                             else { format!("hyphen{hyphen}{}{next}", if separate_blocks { "\n\n" } else { "\n" }) };

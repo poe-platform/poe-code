@@ -10915,6 +10915,7 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
     let mut encoding = "UTF-8";
     let mut urls_mode = false;
     let mut layout = false;
+    let mut fixed_pitch = None;
     let mut raw = false;
     let mut nodiag = false;
     let mut resolution = 72.;
@@ -10999,7 +11000,16 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
                 password = &args[i + 1];
                 i += 2;
             }
-            "-fixed" | "-linespacing" if i + 1 < args.len() => {
+            "-fixed" if i + 1 < args.len() => {
+                if let Ok(pitch) = args[i + 1].parse::<f64>()
+                    && pitch.is_finite() && pitch > 0.
+                {
+                    fixed_pitch = Some(pitch);
+                    layout = true;
+                }
+                i += 2;
+            }
+            "-linespacing" if i + 1 < args.len() => {
                 i += 2;
             }
             "-colspacing" => {
@@ -11267,6 +11277,7 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
         spatial: bbox_mode || tsv_mode,
         raw,
         layout,
+        fixed_pitch,
         colspacing,
         nodiag,
         limit: budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),

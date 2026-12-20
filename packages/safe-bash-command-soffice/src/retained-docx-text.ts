@@ -474,6 +474,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
+  const autoNumberPdf = async (field: typeof DocxBodyFields.prototype.document, first: number, end: number): Promise<SofficeSnapshot | undefined> => {
+    if (!pdf || field?.name !== "sequence" || !field.formulaFromCache || field.numberFormat !== "I") return;
+    // Format the complete authored cache, never the AutoNr sequence counter.
+    // Read digits incrementally so split runs need no unbounded cache string.
+    let value = 0;
+    for await (const run of xml.elements(first, end, ["t", "fldChar", "fldSimple", "tab", "br", "cr", "sym", "noBreakHyphen", "softHyphen"], true)) {
+      const name = await xml.name(run.name);
+      if (name === "fldChar" && await fieldValue(await xml.attribute(run, "fldCharType")) === "end") break;
+      if (name !== "t") return;
+      for await (const bytes of read(await runText(xml, run))) for (const byte of bytes) {
+        if (byte < 48 || byte > 57) return;
+        value = value * 10 + byte - 48;
+        if (!Number.isSafeInteger(value)) return;
+      }
+    }
+    if (value > 0) return literal(formatCounter(value, "upperRoman"));
+  };
   const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<Extract<import("./docx-body-fields.js").DocxDocumentField, {name: "user-defined"}> | undefined> => {
     if (property === undefined || !customProperties) return;
     const record = await customProperties.get(await literal(property));
@@ -502,6 +519,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let simpleDocument: typeof fields.document;
     let evaluatedConditional: number | undefined;
     let evaluatedSequence: number | undefined;
+    let autoNumberDisplay: SofficeSnapshot | undefined;
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
@@ -551,7 +569,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
             simpleDocument = {name: "sequence", id: run.first, fixed: false, ...(sequence ?? {sequence: docxSequenceInstruction(instruction)!})};
+            const previousDisplay = autoNumberDisplay;
+            autoNumberDisplay = await autoNumberPdf(simpleDocument, run.open + 1, run.end);
             yield* content(run);
+            autoNumberDisplay = previousDisplay;
             simpleDocument = previous;
             continue;
           }
@@ -609,7 +630,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
-        if (type === "separate" && (documentBlocks || pdf && !table) && fields.autoNumber) fields.document = fields.autoNumber;
+        if (type === "separate" && (documentBlocks || pdf && !table) && fields.autoNumber) {
+          fields.document = fields.autoNumber;
+          autoNumberDisplay = await autoNumberPdf(fields.document, run.end + 1, element.end);
+        }
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
@@ -656,6 +680,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (evaluatedSequence === documentField.id) continue;
         evaluatedSequence = documentField.id;
         span = {position: Number(await sequenceValues.get(BigInt(documentField.id * 2))), size: Number(await sequenceValues.get(BigInt(documentField.id * 2 + 1)))};
+      }
+      else if (autoNumberDisplay && documentField?.name === "sequence" && documentField.formulaFromCache) {
+        if (evaluatedSequence === documentField.id) continue;
+        evaluatedSequence = documentField.id;
+        span = autoNumberDisplay;
       }
       else if (fieldEnd) span = {position: 0, size: 0};
       else if (pageField) {

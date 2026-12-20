@@ -117,5 +117,252 @@
         }
       }
     ]
+  },
+  {
+    "file": "v1-rounding.m4a",
+    "chapters": [
+      {
+        "id": 0,
+        "time_base": "1/10000000",
+        "start": 5,
+        "end": 15,
+        "start_time": "0.000000",
+        "end_time": "0.000002",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 1,
+        "time_base": "1/10000000",
+        "start": 15,
+        "end": 24,
+        "start_time": "0.000002",
+        "end_time": "0.000002",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 2,
+        "time_base": "1/10000000",
+        "start": 24,
+        "end": 25,
+        "start_time": "0.000002",
+        "end_time": "0.000002",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 3,
+        "time_base": "1/10000000",
+        "start": 25,
+        "end": 26,
+        "start_time": "0.000002",
+        "end_time": "0.000003",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 4,
+        "time_base": "1/10000000",
+        "start": 26,
+        "end": 35,
+        "start_time": "0.000003",
+        "end_time": "0.000003",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 5,
+        "time_base": "1/10000000",
+        "start": 35,
+        "end": 45,
+        "start_time": "0.000003",
+        "end_time": "0.000005",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 6,
+        "time_base": "1/10000000",
+        "start": 45,
+        "end": 55,
+        "start_time": "0.000005",
+        "end_time": "0.000005",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 7,
+        "time_base": "1/10000000",
+        "start": 55,
+        "end": 65,
+        "start_time": "0.000005",
+        "end_time": "0.000006",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 8,
+        "time_base": "1/10000000",
+        "start": 65,
+        "end": 74,
+        "start_time": "0.000006",
+        "end_time": "0.000007",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 9,
+        "time_base": "1/10000000",
+        "start": 74,
+        "end": 75,
+        "start_time": "0.000007",
+        "end_time": "0.000007",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 10,
+        "time_base": "1/10000000",
+        "start": 75,
+        "end": 76,
+        "start_time": "0.000007",
+        "end_time": "0.000008",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 11,
+        "time_base": "1/10000000",
+        "start": 76,
+        "end": 85,
+        "start_time": "0.000008",
+        "end_time": "0.000008",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 12,
+        "time_base": "1/10000000",
+        "start": 85,
+        "end": 94,
+        "start_time": "0.000008",
+        "end_time": "0.000009",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 13,
+        "time_base": "1/10000000",
+        "start": 94,
+        "end": 95,
+        "start_time": "0.000009",
+        "end_time": "0.000009",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 14,
+        "time_base": "1/10000000",
+        "start": 95,
+        "end": 96,
+        "start_time": "0.000009",
+        "end_time": "0.000010",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 15,
+        "time_base": "1/10000000",
+        "start": 96,
+        "end": 105,
+        "start_time": "0.000010",
+        "end_time": "0.000010",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 16,
+        "time_base": "1/10000000",
+        "start": 105,
+        "end": 115,
+        "start_time": "0.000010",
+        "end_time": "0.000012",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 17,
+        "time_base": "1/10000000",
+        "start": 115,
+        "end": 124,
+        "start_time": "0.000012",
+        "end_time": "0.000012",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 18,
+        "time_base": "1/10000000",
+        "start": 124,
+        "end": 125,
+        "start_time": "0.000012",
+        "end_time": "0.000012",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 19,
+        "time_base": "1/10000000",
+        "start": 125,
+        "end": 126,
+        "start_time": "0.000012",
+        "end_time": "0.000013",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 20,
+        "time_base": "1/10000000",
+        "start": 126,
+        "end": 135,
+        "start_time": "0.000013",
+        "end_time": "0.000013",
+        "tags": {
+          "title": "x"
+        }
+      },
+      {
+        "id": 21,
+        "time_base": "1/10000000",
+        "start": 135,
+        "end": 7200000,
+        "start_time": "0.000013",
+        "end_time": "0.720000",
+        "tags": {
+          "title": "x"
+        }
+      }
+    ]
   }
 ]

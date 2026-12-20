@@ -6,7 +6,8 @@ import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
 import fixtures from "./fixtures/nero-chapters/expected.json" with { type: "json" };
 
 // Recorded FFprobe 5.1.4 chapters from AAC files with moov/udta/chpl and no chapter track.
-// The v1 fixture adds the four reserved bytes to the v0 precision fixture's full-box header.
+// The v1 precision fixture adds four reserved bytes to the v0 full-box header.
+// The rounding fixture retains recorded ties and adds one-tick controls around 25, 75, 95 and 125.
 for (const fixture of fixtures) for (const explicit of [false, true]) {
   test(`bundled ffprobe Nero chapters: ${fixture.file}, explicit=${explicit}`, async () => {
     const input = readFileSync(new URL(`./fixtures/nero-chapters/${fixture.file}`, import.meta.url));

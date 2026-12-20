@@ -54,7 +54,7 @@ function check(page: Awaited<ReturnType<typeof convert>>, sample: typeof metrics
 }
 
 // Compact recorded LibreOffice WASM 2.7.2 line metrics; endpoints record the
-// previous command output except regular/italic/bold Arial, which use recorded WASM endpoints.
+// previous command output except Arial, whose four postures use recorded WASM endpoints.
 // Glyph origins and whole-page raster parity are separate.
 for (const sample of metrics) it(`uses selected font underline metrics: ${sample.font} ${sample.size}pt ${sample.face}`, async () => {
   const actual = await convert(document(sample)), plain = await convert(document(sample, "paragraph", false));

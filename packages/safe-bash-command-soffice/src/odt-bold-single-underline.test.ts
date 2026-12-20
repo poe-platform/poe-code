@@ -6,9 +6,10 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 import reference from "./fixtures/odt-bold-single-underline.json" with {type: "json"};
+import italicReference from "./fixtures/odt-bold-italic-single-underline.json" with {type: "json"};
 
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"';
-function fixture(mode: string, split = false) {
+function fixture(mode: string, split = false, italic = false) {
   const span = (value: string, style: string) => (split ? [...value] : [value]).map(part => `<text:span text:style-name="${style}">${part}</text:span>`).join("");
   const content = mode === "whole" ? span("BeforeInnerAfter", "T1") : mode === "nested-reset"
     ? `<text:span text:style-name="T1">${split ? span("Before", "T1") : "Before"}${span("Inner", "T2")}${split ? span("After", "T1") : "After"}</text:span>`
@@ -16,7 +17,7 @@ function fixture(mode: string, split = false) {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.text"),
-    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-align="left"/></style:style>${["bold", "normal"].map((weight, index) => `<style:style style:name="T${index + 1}" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="${weight}" style:letter-kerning="false" fo:color="#0000ff" style:text-underline-style="solid" style:text-underline-type="single" fo:font-style="normal"/></style:style>`).join("")}</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${content}</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-align="left"/></style:style>${["bold", "normal"].map((weight, index) => `<style:style style:name="T${index + 1}" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="${weight}" style:letter-kerning="false" fo:color="#0000ff" style:text-underline-style="solid" style:text-underline-type="single" fo:font-style="${italic ? "italic" : "normal"}"/></style:style>`).join("")}</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${content}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${ns}><office:styles/><office:automatic-styles><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin-top="72pt" fo:margin-bottom="72pt" fo:margin-left="72pt" fo:margin-right="72pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`),
     "META-INF/manifest.xml": encode('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/></manifest:manifest>')
   });
@@ -24,14 +25,15 @@ function fixture(mode: string, split = false) {
 
 // Recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0
 // Emscripten; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
-// Four recorded full pages, including whole/equivalent controls.
+// Four recorded full pages per posture, including whole/equivalent controls.
+// BoldItalic identities use full PDF BaseFont names; texttrace abbreviates them.
 // Mixed reference PDFs contain two blank glyphs per underline portion. Only
 // authored glyphs are retained; the stroke uses their recorded portion geometry.
 // Glyph origins/colors come from the independent PDF text trace; normalized
 // outlines come from its embedded font, not from the implementation under test.
-for (const sample of reference) for (const split of [false, true])
-it(`paints ODT Arial ${sample.mode} bold single-underline portions${split ? " with fragmented spans" : ""} at recorded origins`, async () => {
-  const input = fixture(sample.mode, split), fs = createMemoryFuseFileSystem();
+for (const italic of [false, true]) for (const sample of italic ? italicReference : reference) for (const split of [false, true])
+it(`paints ODT Arial ${sample.mode} bold${italic ? " italic" : ""} single-underline portions${split ? " with fragmented spans" : ""} at recorded origins`, async () => {
+  const input = fixture(sample.mode, split, italic), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
@@ -72,9 +74,9 @@ it(`paints ODT Arial ${sample.mode} bold single-underline portions${split ? " wi
   } finally {await fs.destroy();}
 });
 
-for (const failure of ["input limit", "output limit", "cancellation"] as const)
-it(`keeps bold single-underline portions atomic on ${failure}`, async () => {
-  const input = fixture("nested-reset"), previous = new TextEncoder().encode("previous PDF");
+for (const italic of [false, true]) for (const failure of ["input limit", "output limit", "cancellation"] as const)
+it(`keeps bold${italic ? " italic" : ""} single-underline portions atomic on ${failure}`, async () => {
+  const input = fixture("nested-reset", false, italic), previous = new TextEncoder().encode("previous PDF");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel bold single-underline portions");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);

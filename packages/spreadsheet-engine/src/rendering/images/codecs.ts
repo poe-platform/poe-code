@@ -91,7 +91,9 @@ function raster(surface: ImageSurface, context: CapabilityContext) {
 function encodePng(surface: ImageSurface, context: CapabilityContext): Uint8Array {
   const { width, height, rgba } = raster(surface, context);
   const length = (width * 4 + 1) * height;
-  bounded(length + Math.ceil(length / 65535) * 5 + 63, context.limits.outputBytes, "output bytes");
+  // Signature, IHDR, one IDAT frame and IEND; zlib framing is in codec output.
+  let outputBytes = 57;
+  bounded(outputBytes, context.limits.outputBytes, "output bytes");
   const raw = new Uint8Array(length);
   for (let row = 0; row < height; row++) {
     context.signal.throwIfAborted();
@@ -105,7 +107,10 @@ function encodePng(surface: ImageSurface, context: CapabilityContext): Uint8Arra
       const end = Math.min(offset + 65536, raw.length);
       for (const chunk of codec.push(raw.subarray(offset, end), end === raw.length)) {
         context.signal.throwIfAborted();
-        compressed.push(chunk);
+        outputBytes += chunk.byteLength;
+        bounded(outputBytes, context.limits.outputBytes, "output bytes");
+        // Codec chunks can borrow a larger transfer buffer; retain only charged bytes.
+        compressed.push(chunk.slice());
       }
     }
   } finally { codec.close(); }

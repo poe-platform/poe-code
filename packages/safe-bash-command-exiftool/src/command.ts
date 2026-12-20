@@ -611,10 +611,11 @@ Limits:
           if (!invocation.quiet && invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
         if (!invocation.quiet && directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
-        if (!invocation.quiet && (updated || unchanged)) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput || importing);
         if (!invocation.quiet && created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
         if (!invocation.quiet && copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
+        if (!invocation.quiet && (updated || unchanged || writing && errors)) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput || importing);
         if (!invocation.quiet && unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput || importing);
+        if (!invocation.quiet && writing && errors) await output(String(errors).padStart(5) + " files weren't updated due to errors\n", binaryOutput || importing);
         return await finish(errors ? 1 : 0);
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }

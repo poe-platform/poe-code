@@ -57,14 +57,14 @@ test("empty stdin creates the recorded EXV Artist stream without VFS mutations",
   }
 });
 
-test("empty named files and empty stdin extraction still fail without output or mutation", async t => {
+test("empty named writes report failure counts while empty stdin extraction has no summary", async t => {
   const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   await writeFuseFile(fs, "/empty.png", new Uint8Array());
   const before = await readFuseDirectory(fs, "/");
   for (const args of [["-Artist=Alice", "empty.png"], ["-Artist", "-"]]) {
     const result = await invoke(fs, args, new Uint8Array());
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout.length, 0);
+    assert.equal(new TextDecoder().decode(result.stdout), args[0] === "-Artist=Alice" ? "    0 image files updated\n    1 files weren't updated due to errors\n" : "");
     assert.equal(result.stderr, "Error: File is empty - " + args[1] + "\n");
     assert.deepEqual(await readFuseDirectory(fs, "/"), before);
     assert.equal((await readFuseFile(fs, "/empty.png")).length, 0);

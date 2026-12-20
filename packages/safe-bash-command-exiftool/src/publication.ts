@@ -48,13 +48,17 @@ export class Publication {
         let directory = formatted.path.endsWith("/");
         try { directory ||= (await statFusePath(fs, path, { signal, followFinal: false })).type === "directory"; }
         catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
-        if (directory) path = virtualPath(cwd, path + "/" + file.slice(file.lastIndexOf("/") + 1), resources);
+        if (directory) {
+          formatted.path += (formatted.path.endsWith("/") ? "" : "/") + file.slice(file.lastIndexOf("/") + 1);
+          path = virtualPath(cwd, formatted.path, resources);
+        }
         const parent = path.slice(0, path.lastIndexOf("/")) || "/";
         this.#context.checkBudget?.();
         if (await mkdirFusePath(fs, parent, { signal, recursive: true })) directories++;
         try { await this.publish(path, bytes, null, false, mtimeNs); return directories; }
         catch (error) {
-          if (!(error instanceof FsError) || error.code !== "EEXIST" || !formatted.numbered) throw error;
+          if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
+          if (!formatted.numbered) throw new Error("'" + formatted.path + "' already exists");
         }
       }
     });

@@ -71,7 +71,7 @@ test("snapshot reads preserve the completed original backup when concurrent grow
   assert.equal(grown, true);
   assert.deepEqual(result, {
     exitCode: 1,
-    stdout: "",
+    stdout: "    0 image files updated\n    1 files weren't updated due to errors\n",
     stderr: "Error: EAGAIN: resource temporarily unavailable, publish - image.png\n",
   });
   assert.deepEqual(await readFuseFile(fs, "/image.png"), new Uint8Array([...original, 0]));

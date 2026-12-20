@@ -317,8 +317,8 @@ describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & ex
           "exiftool -Artist=Alice -o /workspace/multi.png /workspace/a.png /workspace/b.png",
           1
         );
-        assert.equal(result.stdout, "    1 image files created\n");
-        assert.equal(result.stderr, "Error: EEXIST: file already exists, publish - /workspace/b.png\n");
+        assert.equal(result.stdout, "    1 image files created\n    0 image files updated\n    1 files weren't updated due to errors\n");
+        assert.equal(result.stderr, "Error: '/workspace/multi.png' already exists - /workspace/b.png\n");
         await h.expectOk("exiftool -s3 -Artist /workspace/multi.png", "Alice\n");
         assert.deepEqual(await h.readBytes("/workspace/a.png"), original);
         assert.deepEqual(await h.readBytes("/workspace/b.png"), original);

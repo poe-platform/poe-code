@@ -109,7 +109,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       else if (rotation === "90" || rotation === "0") result.rotation = rotation === "90";
       const emphasize = await value(owner, properties, "text-emphasize");
       if (emphasize === "none") result.emphasis = 0;
-      else if (emphasize === "dot" || emphasize === "dot above") result.emphasis = 1;
+      else if (emphasize === "dot" || emphasize === "dot above" || emphasize === "above dot") result.emphasis = 1;
       else if (emphasize === "circle above") result.emphasis = 2;
       else if (emphasize === "accent above") result.emphasis = 3;
       else if (emphasize === "dot below") result.emphasis = 4;

@@ -72,8 +72,8 @@ it(`retains direct, inherited, span and reset dot ${position} emphasis (${sample
   }
 });
 
-// Recorded WASM accepts omitted position, but rejects the two-space spelling.
-for (const spelling of ["dot", "dot  above"])
+// Recorded WASM accepts omitted/reordered position, but rejects the two-space spelling.
+for (const spelling of ["dot", "above dot", "dot  above"])
 it(`preserves dot emphasis grammar and inheritance for ${JSON.stringify(spelling)}`, async () => {
   const base = 'fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"';
   const plain = (await convert(document('<text:p text:style-name="Base">Test</text:p>', style("Base", "paragraph", base)))).getPage(0).evaluateDisplayList();
@@ -87,14 +87,14 @@ it(`preserves dot emphasis grammar and inheritance for ${JSON.stringify(spelling
       style("T", "text", mode === "span" ? enabled : mode === "sibling-reset" ? 'style:text-emphasize="dot above"' : off);
     const body = `<text:p text:style-name="P">${["span", "reset", "sibling-reset"].includes(mode) ? '<text:span text:style-name="T">Test</text:span>' : "Test"}</text:p>`;
     const actual = (await convert(document(body, styles, automatic))).getPage(0).evaluateDisplayList();
-    const marked = mode.includes("sibling") || spelling === "dot" && ["direct", "inherited", "span"].includes(mode);
+    const marked = mode.includes("sibling") || spelling !== "dot  above" && ["direct", "inherited", "span"].includes(mode);
     const expected = marked ? canonical : plain;
     assert.deepEqual(actual.glyphs, expected.glyphs, mode);
     assert.deepEqual(actual.paths, expected.paths, mode);
   }
 });
 
-for (const [emphasis, offset] of [["dot above", 20.6], ["dot below", -8], ["dot", 20.6]] as const)
+for (const [emphasis, offset] of [["dot above", 20.6], ["dot below", -8], ["dot", 20.6], ["above dot", 20.6]] as const)
 for (const route of ["command", "file", "async"] as const)
 it(`restores nested ${emphasis} emphasis without marking spaces or adjacent runs (${route})`, async () => {
   const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>' +
@@ -156,7 +156,7 @@ it("retains emphasis and UTF-8 offsets across bounded storage chunks", async () 
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
 
-for (const emphasis of ["dot above", "dot below", "dot"] as const)
+for (const emphasis of ["dot above", "dot below", "dot", "above dot"] as const)
 for (const failure of ["input", "output", "cancel"] as const)
 it(`preserves source, previous PDF and cleanup on ${emphasis} emphasis ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

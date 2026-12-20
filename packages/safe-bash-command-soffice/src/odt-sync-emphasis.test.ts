@@ -25,7 +25,7 @@ function convert(entries: Record<string, Uint8Array>) {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-for (const spelling of ["dot above", "dot", "dot  above"])
+for (const spelling of ["dot above", "dot", "above dot", "dot  above"])
 it(`preserves synchronous ${JSON.stringify(spelling)} emphasis from automatic, named and span styles and explicit resets`, () => {
   const enabled = `style:text-emphasize="${spelling}"`, off = 'style:text-emphasize="none"';
   const plain = convert(document('<text:p>Test</text:p>', ""));

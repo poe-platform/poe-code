@@ -57,6 +57,37 @@ for (const pipe of [false, true]) {
   });
 }
 
+// Native FFprobe 7.0.2 and FFmpeg 5.1.4 WASM agree on these average rates.
+it.each([
+  ["4x2", 24, 3, "30/7", "17/4", "7/30"],
+  ["32x32", 3072, 3, "30/7", "17/4", "7/30"],
+  ["32x32", 3072, 12, "30/7", "17/4", "7/30"],
+  ["4x2", 24, 3, "24000/1001", "0/0", "1001/24000"]
+])("estimates the average for %s, %i bytes/frame, %i frames at %s", async (size, frameBytes, count, rate, average, timeBase) => {
+  const bytes = Uint8Array.from({ length: frameBytes * count }, (_, i) => (31 * i + 17) % 256);
+  const options = ["-video_size", size, "-framerate", rate, "-show_entries",
+    "stream=r_frame_rate,avg_frame_rate,time_base:packet=pts,dts,duration,pos,size:frame=pts,pkt_pos,pkt_size"];
+  const result = await run(bytes, options);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    streams: [{ r_frame_rate: rate, avg_frame_rate: average, time_base: timeBase }],
+    packets_and_frames: Array.from({ length: count }, (_, pts) => [
+      { type: "packet", pts, dts: pts, duration: 1, pos: String(pts * frameBytes), size: String(frameBytes) },
+      { type: "frame", pts, pkt_pos: String(pts * frameBytes), pkt_size: String(frameBytes) }
+    ]).flat()
+  });
+});
+
+it.each([
+  [0, "30/7", "0/0"], [1, "30/7", "0/0"], [2, "30/7", "0/0"],
+  [3, "30/7", "17/4"], [3, "5", "0/0"], [3, "100", "0/0"],
+  [3, "101", "101/1"], [3, "119", "120/1"], [3, "1/7", "1/7"]
+])("keeps default probing boundaries for %i packets at %s", (count, rate, average) => {
+  const output = evalSyncFfprobe(new Uint8Array(24 * count), ["-f", "rawvideo", "-pixel_format", "rgb24",
+    "-video_size", "4x2", "-framerate", rate, "-show_entries", "stream=avg_frame_rate", "-of", "json", "-"]);
+  expect(JSON.parse(output!).streams).toEqual([{ avg_frame_rate: average }]);
+});
+
 it("rejects invalid rawvideo geometry, pixel formats and frame rates without output", async () => {
   for (const options of [["-video_size", "0x2"], ["-video_size", "3x2x1"], ["-pixel_format", "unknown"],
     ...["0", "1/0", "0/2", "-25", "-50/2", "50/-2", "-50/-2", "1/2/3", "9007199254740992/2"].map(rate => ["-framerate", rate])]) {

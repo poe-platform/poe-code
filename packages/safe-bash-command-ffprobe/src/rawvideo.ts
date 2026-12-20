@@ -50,7 +50,7 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
     codec_tag: pixelFormat === "rgb24" ? "0x18424752" : "0x30323449", width, height,
     coded_width: width, coded_height: height, pix_fmt: pixelFormat,
     has_b_frames: 0, level: -99, refs: 1,
-    r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: "0/0", time_base: `${denominator}/${numerator}`,
+    r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: estimateAverageRate(fps, packets), time_base: `${denominator}/${numerator}`,
     start_pts: 0, start_time: "0.000000", ...(seekable ? { duration_ts: durationTicks, duration } : {}), bit_rate: bitRate,
     nb_read_packets: String(packets), nb_read_frames: String(frames), disposition: {} };
   return {
@@ -83,28 +83,58 @@ function parseRawVideoRate(input: string): [number, number] {
   // Continued fractions choose the nearest bounded rational, as av_parse_video_rate does.
   // Retry with the signed 32-bit bound if the normal bound rounds a tiny rate to zero.
   for (const limit of [1001000, 2147483647]) {
-    let value = rate, numerator = 1, denominator = 0, previousNumerator = 0, previousDenominator = 1;
-    for (let step = 0; step < 64; step++) {
-      let whole = Math.floor(value);
-      const nextNumerator = whole * numerator + previousNumerator;
-      const nextDenominator = whole * denominator + previousDenominator;
-      if (nextNumerator > limit || nextDenominator > limit) {
-        whole = Math.min(numerator ? Math.floor((limit - previousNumerator) / numerator) : Infinity,
-          denominator ? Math.floor((limit - previousDenominator) / denominator) : Infinity);
-        const boundedNumerator = whole * numerator + previousNumerator;
-        const boundedDenominator = whole * denominator + previousDenominator;
-        if (Math.abs(boundedNumerator / boundedDenominator - rate) < Math.abs(numerator / denominator - rate)) {
-          numerator = boundedNumerator;
-          denominator = boundedDenominator;
-        }
-        break;
-      }
-      [previousNumerator, numerator] = [numerator, nextNumerator];
-      [previousDenominator, denominator] = [denominator, nextDenominator];
-      if (numerator / denominator === rate) break;
-      value = 1 / (value - whole);
-    }
+    const [numerator, denominator] = reduceVideoRate(rate, limit);
     if (numerator > 0 && denominator > 0) return [numerator, denominator];
   }
   throw invalid;
+}
+
+// FFmpeg's default probe trusts clocks in [5, 101) fps and stops before
+// accumulating durations. Otherwise it starts counting at the third packet.
+// Every raw packet lasts one tick, so the observed rate equals the clock rate.
+function estimateAverageRate(fps: number, packets: number): string {
+  if (packets < 3 || (fps >= 5 && fps < 101)) return "0/0";
+  const [numerator, denominator] = reduceVideoRate(fps, 60000);
+  const observed = numerator / denominator;
+  let bestRate = observed;
+  let bestError = 0.01;
+  // libavformat's standard rates: twelfths through 30, integers through 60,
+  // high frame rates, then NTSC rates. Only snap within one percent.
+  for (let index = 0; index < 399; index++) {
+    const rate = index < 360 ? (index + 1) / 12
+      : index < 390 ? index - 329
+      : index < 393 ? [80, 120, 240][index - 390]!
+      : [24, 30, 60, 12, 15, 48][index - 393]! * 1000 / 1001;
+    const error = Math.abs(observed / rate - 1);
+    if (error < bestError) {
+      bestError = error;
+      bestRate = rate;
+    }
+  }
+  return reduceVideoRate(bestRate, 60000).join("/");
+}
+
+function reduceVideoRate(rate: number, limit: number): [number, number] {
+  let value = rate, numerator = 1, denominator = 0, previousNumerator = 0, previousDenominator = 1;
+  for (let step = 0; step < 64; step++) {
+    let whole = Math.floor(value);
+    const nextNumerator = whole * numerator + previousNumerator;
+    const nextDenominator = whole * denominator + previousDenominator;
+    if (nextNumerator > limit || nextDenominator > limit) {
+      whole = Math.min(numerator ? Math.floor((limit - previousNumerator) / numerator) : Infinity,
+        denominator ? Math.floor((limit - previousDenominator) / denominator) : Infinity);
+      const boundedNumerator = whole * numerator + previousNumerator;
+      const boundedDenominator = whole * denominator + previousDenominator;
+      if (Math.abs(boundedNumerator / boundedDenominator - rate) < Math.abs(numerator / denominator - rate)) {
+        numerator = boundedNumerator;
+        denominator = boundedDenominator;
+      }
+      break;
+    }
+    [previousNumerator, numerator] = [numerator, nextNumerator];
+    [previousDenominator, denominator] = [denominator, nextDenominator];
+    if (numerator / denominator === rate) break;
+    value = 1 / (value - whole);
+  }
+  return [numerator, denominator];
 }

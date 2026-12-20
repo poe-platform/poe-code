@@ -1,0 +1,294 @@
+{
+  "reference": "FFprobe 5.1.4 WASM",
+  "audioHex": "fffb54c00000000000000000000000000000000000496e666f0000000f000000020000024000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000004c61766335392e33370000000000000000000000002402bf000000000000024069e0a90a000000000000000000000000000000fffb54c400000728314a54f180118298a79b3910001bffc57a7d0f43d0f57c780f18cbf893839c15612321675b3884400004040c89c1f3f88031c1fea751e7f947680ff023b407f811dc3fca7bfa0010000041002004830c2216db65f636643260073e8b449ab4b214c69acc846371000ae70c01bdefe00670387c2c2452420b7e20b101199fc5ca4d11620463ff91522a645e2f18fff97499322f17912efffe5d481a1284bfc1a129d3dffc241d2afc000f3cf3cf3c30c0fbb8c4e232ce951bfffb54c408800b88ed5f39868001240726b39830007ca87a69a287f935edb5a81b1833008b0cbe68503319227a4a77374084388bff664ee5848981f24bf42c9e66685d386e5efedf9d342e9c4cc8c7fffd044c9348c411ffc2a0520152bfff62c2ae5800000031339632108942501e3d4c09036129f64c4c45501011250301296068782a784a74440ca83ab055e25708838a3d0564a58f7057963dc15e58f167c15b659f7ac159daa5aa4c414d45332e313030aaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cases": [
+    {
+      "version": 2,
+      "value": "0",
+      "id3Hex": "4944330200000000000854434f0000020030",
+      "tags": {
+        "genre": "Blues"
+      }
+    },
+    {
+      "version": 2,
+      "value": "13",
+      "id3Hex": "4944330200000000000954434f000003003133",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 2,
+      "value": "(13)",
+      "id3Hex": "4944330200000000000b54434f0000050028313329",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 2,
+      "value": "(13)Pop",
+      "id3Hex": "4944330200000000000e54434f0000080028313329506f70",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 2,
+      "value": "(17)(13)",
+      "id3Hex": "4944330200000000000f54434f000009002831372928313329",
+      "tags": {
+        "genre": "Rock"
+      }
+    },
+    {
+      "version": 2,
+      "value": "147",
+      "id3Hex": "4944330200000000000a54434f00000400313437",
+      "tags": {
+        "genre": "Synthpop"
+      }
+    },
+    {
+      "version": 2,
+      "value": "191",
+      "id3Hex": "4944330200000000000a54434f00000400313931",
+      "tags": {
+        "genre": "Psybient"
+      }
+    },
+    {
+      "version": 3,
+      "value": "0",
+      "id3Hex": "4944330300000000000c54434f4e0000000200000030",
+      "tags": {
+        "genre": "Blues"
+      }
+    },
+    {
+      "version": 3,
+      "value": "13",
+      "id3Hex": "4944330300000000000d54434f4e000000030000003133",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 3,
+      "value": "(13)",
+      "id3Hex": "4944330300000000000f54434f4e0000000500000028313329",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 3,
+      "value": "(13)Pop",
+      "id3Hex": "4944330300000000001254434f4e0000000800000028313329506f70",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 3,
+      "value": "(17)(13)",
+      "id3Hex": "4944330300000000001354434f4e000000090000002831372928313329",
+      "tags": {
+        "genre": "Rock"
+      }
+    },
+    {
+      "version": 3,
+      "value": "147",
+      "id3Hex": "4944330300000000000e54434f4e00000004000000313437",
+      "tags": {
+        "genre": "Synthpop"
+      }
+    },
+    {
+      "version": 3,
+      "value": "191",
+      "id3Hex": "4944330300000000000e54434f4e00000004000000313931",
+      "tags": {
+        "genre": "Psybient"
+      }
+    },
+    {
+      "version": 4,
+      "value": "0",
+      "id3Hex": "4944330400000000000c54434f4e0000000200000330",
+      "tags": {
+        "genre": "Blues"
+      }
+    },
+    {
+      "version": 4,
+      "value": "13",
+      "id3Hex": "4944330400000000000d54434f4e000000030000033133",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 4,
+      "value": "(13)",
+      "id3Hex": "4944330400000000000f54434f4e0000000500000328313329",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 4,
+      "value": "(13)Pop",
+      "id3Hex": "4944330400000000001254434f4e0000000800000328313329506f70",
+      "tags": {
+        "genre": "Pop"
+      }
+    },
+    {
+      "version": 4,
+      "value": "(17)(13)",
+      "id3Hex": "4944330400000000001354434f4e000000090000032831372928313329",
+      "tags": {
+        "genre": "Rock"
+      }
+    },
+    {
+      "version": 4,
+      "value": "147",
+      "id3Hex": "4944330400000000000e54434f4e00000004000003313437",
+      "tags": {
+        "genre": "Synthpop"
+      }
+    },
+    {
+      "version": 4,
+      "value": "191",
+      "id3Hex": "4944330400000000000e54434f4e00000004000003313931",
+      "tags": {
+        "genre": "Psybient"
+      }
+    },
+    {
+      "version": 2,
+      "value": "192",
+      "id3Hex": "4944330200000000000a54434f00000400313932",
+      "tags": {
+        "genre": "192"
+      }
+    },
+    {
+      "version": 2,
+      "value": "255",
+      "id3Hex": "4944330200000000000a54434f00000400323535",
+      "tags": {
+        "genre": "255"
+      }
+    },
+    {
+      "version": 2,
+      "value": "Jazz",
+      "id3Hex": "4944330200000000000b54434f000005004a617a7a",
+      "tags": {
+        "genre": "Jazz"
+      }
+    },
+    {
+      "version": 2,
+      "value": "(RX)",
+      "id3Hex": "4944330200000000000b54434f0000050028525829",
+      "tags": {
+        "genre": "(RX)"
+      }
+    },
+    {
+      "version": 2,
+      "value": "(CR)",
+      "id3Hex": "4944330200000000000b54434f0000050028435229",
+      "tags": {
+        "genre": "(CR)"
+      }
+    },
+    {
+      "version": 3,
+      "value": "192",
+      "id3Hex": "4944330300000000000e54434f4e00000004000000313932",
+      "tags": {
+        "genre": "192"
+      }
+    },
+    {
+      "version": 3,
+      "value": "255",
+      "id3Hex": "4944330300000000000e54434f4e00000004000000323535",
+      "tags": {
+        "genre": "255"
+      }
+    },
+    {
+      "version": 3,
+      "value": "Jazz",
+      "id3Hex": "4944330300000000000f54434f4e000000050000004a617a7a",
+      "tags": {
+        "genre": "Jazz"
+      }
+    },
+    {
+      "version": 3,
+      "value": "(RX)",
+      "id3Hex": "4944330300000000000f54434f4e0000000500000028525829",
+      "tags": {
+        "genre": "(RX)"
+      }
+    },
+    {
+      "version": 3,
+      "value": "(CR)",
+      "id3Hex": "4944330300000000000f54434f4e0000000500000028435229",
+      "tags": {
+        "genre": "(CR)"
+      }
+    },
+    {
+      "version": 4,
+      "value": "192",
+      "id3Hex": "4944330400000000000e54434f4e00000004000003313932",
+      "tags": {
+        "genre": "192"
+      }
+    },
+    {
+      "version": 4,
+      "value": "255",
+      "id3Hex": "4944330400000000000e54434f4e00000004000003323535",
+      "tags": {
+        "genre": "255"
+      }
+    },
+    {
+      "version": 4,
+      "value": "Jazz",
+      "id3Hex": "4944330400000000000f54434f4e000000050000034a617a7a",
+      "tags": {
+        "genre": "Jazz"
+      }
+    },
+    {
+      "version": 4,
+      "value": "(RX)",
+      "id3Hex": "4944330400000000000f54434f4e0000000500000328525829",
+      "tags": {
+        "genre": "(RX)"
+      }
+    },
+    {
+      "version": 4,
+      "value": "(CR)",
+      "id3Hex": "4944330400000000000f54434f4e0000000500000328435229",
+      "tags": {
+        "genre": "(CR)"
+      }
+    }
+  ]
+}

@@ -5672,6 +5672,7 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
             return { ...plan, steps: warpPixelSteps(image, plan, background, "transparent", kernel, filter) };
         }
         let plan = magickWarpPlan(image, token, distort ? spec : geometry, distort ? geometry : args);
+        if (plan && distort) plan = { ...plan, interpolation };
         if (plan && distort && (virtualPixel === "transparent" || samplingBackground.a < 255))
             plan = { ...plan, hasAlpha: true };
         if (plan && (token === "-swirl" || token === "-implode")) {

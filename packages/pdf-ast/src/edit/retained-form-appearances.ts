@@ -70,6 +70,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
   }
   const root: Location = { reference: document.crossReference.rootRef!, path: [] };
   const formLocation = child(root, "AcroForm");
+  let formDefaults: PdfCosDict | undefined;
   async function synthesize(location: Location, text: string, frame: Exclude<Frame, { exit: number }>, listField?: PdfCosDict) {
     const target = await locate(location); if (target?.value.kind !== "dict") return;
     const rect = await resolve(dictGet(target.value, "Rect")); let width = 120, height = 20;
@@ -84,8 +85,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     let step = decoration.next();
     while (!step.done) step = decoration.next((await document.lookup(step.value))?.value);
     ({ width, height } = step.value);
-    const form = await locate(formLocation);
-    const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, form?.value.kind === "dict" ? form.value : cosDict({}), height, replacementFont);
+    const appearance = defaultAppearanceSteps(target.value, listField ?? target.value, formDefaults ?? cosDict({}), height, replacementFont);
     let nextAppearance = appearance.next();
     while (!nextAppearance.done) { await checkpoint(); nextAppearance = appearance.next(await resolve(nextAppearance.value)); }
     const da = nextAppearance.value;
@@ -101,8 +101,8 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         fontMetrics = formResolvedFont(await resolveRetainedFont(document, storage, cosDict({ Font: cosDict({ F1: da.font }) }), "F1", { signal, onAllocation: admit }), admit);
       }
       let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
-      if (listField && form?.value.kind === "dict") {
-        const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content, fontMetrics, replacementFont);
+      if (listField && formDefaults) {
+        const layout = listAppearanceSteps(target.value, listField, formDefaults, width, height, step.value.content, fontMetrics, replacementFont);
         let next = layout.next();
         while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
         list = next.value;
@@ -133,6 +133,9 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       await store.set(catalog.owner); form = await locate(formLocation);
     }
     if (form?.value.kind !== "dict") return;
+    // Updates change field values and appearances, never these form defaults.
+    // Keep only the already-admitted DA/DR nodes, not the complete Fields tree.
+    formDefaults = { kind: "dict", entries: form.value.entries.filter(entry => entry.key.decoded === "DA" || entry.key.decoded === "DR") };
     if (update) {
       dictSet(form.value, "NeedAppearances", cosBool(true)); await store.set(form.owner);
       const fields = await locate(child(form.location, "Fields"));

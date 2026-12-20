@@ -7,6 +7,27 @@ fn request(json: &str) -> Vec<u8> {
 }
 
 #[test]
+fn pandoc_raw_openxml_blocks_preserve_document_body_markup() {
+    let input = request(
+        r#"{"mode":"pandoc","document":{"blocks":[{"t":"Para","c":[{"t":"Str","c":"Before"}]},{"t":"RawBlock","c":["openxml","<w:p><w:r><w:br w:type=\"page\"/><w:t>RAW_OPENXML_MARKER</w:t></w:r></w:p><w:p><w:r><w:t>SECOND_PARAGRAPH</w:t></w:r></w:p>"]},{"t":"Para","c":[{"t":"Str","c":"After"}]}],"metadata":{}}}"#,
+    );
+    let output = convert(&input, Format::Docx).unwrap();
+    let xml = String::from_utf8_lossy(&output.bytes);
+    assert!(xml.contains("<w:p><w:r><w:br w:type=\"page\"/><w:t>RAW_OPENXML_MARKER</w:t></w:r></w:p><w:p><w:r><w:t>SECOND_PARAGRAPH</w:t></w:r></w:p>"));
+    assert!(xml.find("Before").unwrap() < xml.find("RAW_OPENXML_MARKER").unwrap());
+    assert!(xml.find("SECOND_PARAGRAPH").unwrap() < xml.find("After").unwrap());
+    assert_eq!(convert(&input, Format::Pdf).err().unwrap().code, "E_CAPABILITY");
+}
+
+#[test]
+fn pandoc_raw_openxml_blocks_reject_malformed_xml() {
+    let input = request(
+        r#"{"mode":"pandoc","document":{"blocks":[{"t":"RawBlock","c":["openxml","<w:p>"]}],"metadata":{}}}"#,
+    );
+    assert_eq!(convert(&input, Format::Docx).err().unwrap().code, "E_PARSE");
+}
+
+#[test]
 fn pandoc_ast_preserves_native_footnotes_without_html_projection() {
     let input = request(
         r#"{"mode":"pandoc","document":{"blocks":[{"t":"Para","c":[{"t":"Str","c":"Before"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Strong","c":[{"t":"Str","c":"Note body"}]}]}]}]}],"metadata":{}}}"#,

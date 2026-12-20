@@ -814,6 +814,11 @@ impl Mapper<'_> {
                         .await?,
                 }),
                 "HorizontalRule" => out.push(Block::Rule),
+                "RawBlock"
+                    if string(at(c, 0)?)? == "openxml" && self.format == Format::Docx =>
+                {
+                    out.push(Block::RawOpenXml(string_async(at(c, 1)?).await?));
+                }
                 "RawBlock" if string(at(c, 0)?)? == "html" => {
                     let html = string_async(at(c, 1)?).await?;
                     let tokens = html_tokens(&html).map_err(|error| self.html_error(error))?;

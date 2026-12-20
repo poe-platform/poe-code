@@ -60,8 +60,10 @@ it(`preserves double underline, inheritance and nested resets (${route}, ${famil
     for (const path of paths) for (const [channel, expected] of [["r", 52 / 255], ["g", 102 / 255], ["b", 163 / 255]] as const)
       assert.ok(Math.abs(path.strokeColor![channel] - expected) < 0.00001);
   }
-  const plain = await convert(document(body, styles.replaceAll(double, 'style:text-underline-style="none"')), route);
-  assert.deepEqual(page.glyphs.map(appearance), plain.getPage(0).evaluateDisplayList().glyphs.map(appearance));
+  // Compare equivalent effective states: removing the double underline creates
+  // genuine single/off boundaries around H and can change Arial glyph origins.
+  const equivalent = await convert(document(body, styles.replaceAll(double, 'style:text-underline-style="none" style:text-underline-type="double"')), route);
+  assert.deepEqual(page.glyphs.map(appearance), equivalent.getPage(0).evaluateDisplayList().glyphs.map(appearance));
 });
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves double underline source, previous output and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

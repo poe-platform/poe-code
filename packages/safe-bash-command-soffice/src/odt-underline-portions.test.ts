@@ -8,7 +8,8 @@ import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 import reference from "./fixtures/odt-underline-portions.json" with {type: "json"};
 
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"';
-function fixture(reverse: boolean, mode: string, properties = 'fo:font-weight="normal" style:letter-kerning="false"', split = false) {
+function fixture(reverse: boolean, mode: string, properties = 'fo:font-weight="normal" style:letter-kerning="false"', split = false,
+  reset = 'style:text-underline-style="none" style:text-underline-type="single"') {
   const span = (value: string, style: string) => (split ? [...value] : [value]).map(part => `<text:span text:style-name="${style}">${part}</text:span>`).join("");
   const content = mode === "whole" ? span("BeforeInnerAfter", "T1") : mode === "nested-toggle"
     ? span(`Before${span("Inner", "T2")}After`, "T1")
@@ -16,20 +17,20 @@ function fixture(reverse: boolean, mode: string, properties = 'fo:font-weight="n
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.text"),
-    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-align="left"/></style:style>${[reverse ? "solid" : "", reverse ? "none" : "solid"].map((underline, index) => `<style:style style:name="T${index + 1}" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" ${properties} fo:color="#0000ff" ${underline ? `style:text-underline-style="${underline}" style:text-underline-type="single"` : ""}/></style:style>`).join("")}</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${content}</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-align="left"/></style:style>${[reverse ? 'style:text-underline-style="solid" style:text-underline-type="single"' : "", reverse ? reset : 'style:text-underline-style="solid" style:text-underline-type="single"'].map((underline, index) => `<style:style style:name="T${index + 1}" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" ${properties} fo:color="#0000ff" ${underline}/></style:style>`).join("")}</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${content}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${ns}><office:styles/><office:automatic-styles><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin-top="72pt" fo:margin-bottom="72pt" fo:margin-left="72pt" fo:margin-right="72pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`),
     "META-INF/manifest.xml": encode('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/></manifest:manifest>')
   });
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0
-// Emscripten: forward toggles complete portions. The reverse declarations
+// Emscripten: forward toggles complete portions. The original reverse controls
 // keep type=single alongside style=none, so their effective underline stays on.
-// Genuine style-only off declarations still have a separate glyph-portion
-// limitation; these reverse controls do not establish off-transition parity.
+// Recorded style-only off declarations complete both portions too. Complete
+// off is an equivalent effective state; none+single remains a continuous control.
 // Stroke endpoints below preserve command geometry, not oracle parity.
-for (const sample of reference) it(`completes ODT single-underline portions: ${sample.reverse ? "reverse" : "forward"} ${sample.mode}`, async () => {
-  const input = fixture(sample.reverse, sample.mode), fs = createMemoryFuseFileSystem();
+for (const sample of reference) it(`completes ODT single-underline portions: ${sample.reverse ? sample.reset ?? "false-off" : "forward"} ${sample.mode}`, async () => {
+  const input = fixture(sample.reverse, sample.mode, undefined, false, sample.reset), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
@@ -53,9 +54,9 @@ for (const sample of reference) it(`completes ODT single-underline portions: ${s
     const outlines = display.glyphs.map(g => g.outline?.segments.map(s => Object.fromEntries(Object.entries(s).map(([key, value]) =>
       [key, typeof value === "number" ? Number(((value - (key.startsWith("x") ? g.matrix[4] : g.baselineY)) / g.fontSize).toFixed(6)) : value]))));
     assert.equal(createHash("sha256").update(JSON.stringify(outlines)).digest("hex"), sample.outlineSha256);
-    // The recorded reverse cases have the same effective type as the whole
+    // The recorded false-off cases have the same effective type as the whole
     // underlined control. Their former two-stroke expectation encoded lost type.
-    const commandLines = sample.reverse ? reference.find(item => item.reverse && item.mode === "whole")!.commandLines : sample.commandLines;
+    const commandLines = sample.reverse && !sample.reset ? reference.find(item => item.reverse && item.mode === "whole")!.commandLines : sample.commandLines;
     assert.equal(display.paths.length, commandLines.length);
     display.paths.forEach((path, index) => {
       const expected = commandLines[index]!, [start, end] = path.segments;
@@ -73,7 +74,7 @@ for (const sample of reference) it(`completes ODT single-underline portions: ${s
 
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps underline portions atomic on ${failure}`, async () => {
-  const input = fixture(true, "nested-toggle"), previous = new TextEncoder().encode("previous PDF");
+  const input = fixture(true, "nested-toggle", undefined, false, 'style:text-underline-style="none"'), previous = new TextEncoder().encode("previous PDF");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel underline portions");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -87,17 +88,18 @@ it(`keeps underline portions atomic on ${failure}`, async () => {
   } finally {await fs.destroy();}
 });
 
+for (const reverse of [false, true])
 for (const properties of [
   'fo:font-weight="bold"', 'fo:font-style="italic"',
   "",
   'fo:letter-spacing="1.5pt"', 'fo:letter-spacing="-0.75pt"',
   'style:letter-kerning="true"', 'style:text-position="super 58%"',
-] as const) it(`joins equivalent single-underline runs with ${properties || "ordinary metrics"}`, async () => {
+] as const) it(`joins equivalent single-underline ${reverse ? "off" : "on"} runs with ${properties || "ordinary metrics"}`, async () => {
   const displays = [];
   for (const split of [false, true]) {
     const fs = createMemoryFuseFileSystem();
     try {
-      await writeFuseFile(fs, "/input.odt", fixture(false, "sibling-toggle", properties, split));
+      await writeFuseFile(fs, "/input.odt", fixture(reverse, "sibling-toggle", properties, split, 'style:text-underline-style="none"'));
       const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(["--convert-to", "pdf", "/input.odt"]), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}

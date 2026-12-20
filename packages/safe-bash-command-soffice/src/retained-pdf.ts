@@ -2600,10 +2600,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
-              // Writer's initially underlined ODT selection keeps one glyph portion
-              // across resets. Starting a single underline in plain text completes
-              // both the preceding portion and the underlined one when it ends.
-              const odtUnderlineBoundary = odtBodyPaint && !paragraphStyle?.underline && paintedStyle?.fontFamily === "Helvetica"
+              // Complete the painted portion when the effective single underline
+              // turns on or off. Equivalent imported declarations stay continuous.
+              const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"
                 && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && paintFamily === "Arial"
                 && !wordSpacing && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math

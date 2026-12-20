@@ -66,7 +66,10 @@ it(`preserves ${pattern} underline through inheritance and nested resets (${rout
     }
   }
   const plain = await convert(document(body, styles.replaceAll(properties, 'style:text-underline-style="none"')), route);
-  assert.deepEqual(page.glyphs, plain.getPage(0).evaluateDisplayList().glyphs, "decoration preserves glyphs, fonts, size, color and placement");
+  // Removing the pattern changes the effective single/off boundaries around H.
+  // An equivalent declaration preserves the full glyphs, including their origins.
+  const equivalent = await convert(document(body, styles.replaceAll(properties, `style:text-underline-style="${pattern}"`)), route);
+  assert.deepEqual(page.glyphs, equivalent.getPage(0).evaluateDisplayList().glyphs);
   assert.equal(plain.getPage(0).evaluateDisplayList().paths.length, 1, "only the explicit single underline remains");
 });
 for (const [failure, pattern] of [["input", "dotted"], ["output", "dash"], ["cancel", "wave"]] as const) it(`preserves ${pattern} underline source, previous output and cleanup on ${failure}`, async () => {

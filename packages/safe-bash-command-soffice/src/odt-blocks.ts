@@ -243,7 +243,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
-      const flush = () => {
+      const flush = (empty = false) => {
         const preserved = styles.filter(style => style.preserveSpace || style.hardBreak);
         const trim = Math.min(text.length - text.trimStart().length, preserved[0]?.start ?? text.length);
         let end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
@@ -255,7 +255,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
         text = ""; styles = []; explicitTabs = false;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
@@ -306,7 +306,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           }
         }
       };
-      inline(element, format); flush();
+      // Only a whole paragraph owns an empty line, not fragments around frames.
+      inline(element, format); flush(word && body && blocks.length === firstBlock);
       for (let at = firstBlock; at + 1 < blocks.length; at++) {
         if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
       }

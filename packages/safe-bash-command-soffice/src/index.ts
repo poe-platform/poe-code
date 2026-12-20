@@ -2432,6 +2432,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const font = block.paragraphFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
           ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
+          // An empty ODT paragraph reserves its full font box at a page edge.
+          if (odtFonts && !text) descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
         }
         if (!natural) {
           natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily);

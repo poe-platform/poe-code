@@ -485,7 +485,7 @@ export function setDocumentFormField(
       const selected = multi ? (Array.isArray(value) ? value : strVal.split(",").map(s => s.trim()).filter(Boolean)) : [strVal];
       const exports = [...selected];
       if (existingFt === "Ch") {
-        const options = doc.resolveArray(dictGet(existing.dict, "Opt")), indices: number[] = [];
+        const options = doc.resolveArray(resolveInheritedFieldEntry(doc, existing.dict, "Opt")), indices: number[] = [];
         // Resolve exact exports across all options before considering display labels.
         const exact = new Set<string>();
         if (options) for (const choice of options.items) {
@@ -672,7 +672,7 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
               ? vNode.decoded
               : "";
         if (ft === "Ch" && !isList) {
-          const optArr = doc.resolveArray(dictGet(entry.dict, "Opt"));
+          const optArr = doc.resolveArray(resolveInheritedFieldEntry(doc, entry.dict, "Opt"));
           if (optArr) {
             for (const optItem of optArr.items) {
               if (++work % 16 === 0) yield;

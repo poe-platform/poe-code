@@ -15,7 +15,7 @@ import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
-import { defaultAppearanceSteps } from "./default-appearance.js";
+import { defaultAppearanceSteps, inherited as inheritedFieldSteps } from "./default-appearance.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 
 type Location = { reference: PdfCosRef; path: (string | number)[] };
@@ -223,7 +223,10 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         const selected = multi ? (Array.isArray(update.value) ? update.value : text.split(",").map(value => value.trim()).filter(Boolean)) : [text];
         const exports = [...selected];
         if (inherited.ft === "Ch") {
-          const choices = await resolve(dictGet(field.value, "Opt")), indices: number[] = [];
+          const steps = inheritedFieldSteps(field.value, "Opt");
+          let next = steps.next();
+          while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+          const choices = next.value, indices: number[] = [];
           // A label is a fallback only when no option exports the requested value.
           const exact = new Set<string>();
           if (choices?.kind === "array") for (const choice of choices.items) {
@@ -294,7 +297,10 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       }
       let text = value?.kind === "string" ? decodePdfString(value) : value?.kind === "name" ? value.decoded : "";
       if (inherited.ft === "Ch" && !isList) {
-        const choices = await resolve(dictGet(field.value, "Opt"));
+        const steps = inheritedFieldSteps(field.value, "Opt");
+        let next = steps.next();
+        while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+        const choices = next.value;
         if (choices?.kind === "array") for (const choice of choices.items) {
           await checkpoint(); const pair = await resolve(choice); if (pair?.kind !== "array" || pair.items.length < 2) continue;
           const exportValue = await resolve(pair.items[0]), display = await resolve(pair.items[1]);

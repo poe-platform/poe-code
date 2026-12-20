@@ -32,7 +32,7 @@ async function* customString(source: AsyncIterable<Uint8Array>, signal: AbortSig
 }
 
 /** Stream typed custom properties without normalizing integer types for an output format. */
-export async function* docxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext) {
+export async function* docxCustomProperties(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): AsyncGenerator<{name: AsyncIterable<Uint8Array>; type: string; value: string | AsyncIterable<Uint8Array>}> {
   const {signal} = context;
   const xml = await openRetainedXmlDocument((async function* () {
     for (let at = 0; at < source.size; at += 16384) {

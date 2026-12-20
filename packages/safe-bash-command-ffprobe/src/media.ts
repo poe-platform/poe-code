@@ -1278,7 +1278,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
           if (["replaygain_track_gain", "replaygain_album_gain"].includes(span.key.toLowerCase())) hasReplayGain = true;
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
-        : await probeWavSource(source, { signal: context.signal, onTag: async span => {
+        : await probeWavSource(source, { seekable: mediaOptions.seekable, signal: context.signal, onTag: async span => {
           // Keep tag presence and spelling without reading unselected INFO text.
           if (!("encoding" in span) && records.readWavInfoValue?.(span.key) === false) span = { ...span, length: 0 };
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }

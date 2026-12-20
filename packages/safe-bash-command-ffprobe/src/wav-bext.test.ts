@@ -34,7 +34,7 @@ for (const info of [false, true]) {
       expect((await probeWavSource({ size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + Math.min(length, 7)); } })).format.tags).toEqual(expected);
       expect((await probeWavStream((async function* () {
         for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
-      })())).format.tags).toEqual(expected);
+      })())).format.tags).toEqual({});
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.wav", bytes);
       for (const target of ["/input.wav", "-"]) {
@@ -48,8 +48,8 @@ for (const info of [false, true]) {
           stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }
         });
         expect(result.exitCode).toBe(0);
-        expect(JSON.parse(output).format.tags).toEqual(expected);
-        expect(JSON.parse(evalSyncFfprobe(target === "-" ? bytes : undefined, args, () => bytes)!).format.tags).toEqual(expected);
+        expect(JSON.parse(output).format.tags ?? {}).toEqual(target === "-" ? {} : expected);
+        expect(JSON.parse(evalSyncFfprobe(target === "-" ? bytes : undefined, args, () => bytes)!).format.tags ?? {}).toEqual(target === "-" ? {} : expected);
       }
     });
   }

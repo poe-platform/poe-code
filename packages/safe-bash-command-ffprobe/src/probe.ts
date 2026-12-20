@@ -121,7 +121,7 @@ export function parseArguments(args: readonly string[]) {
 type Row = Record<string, string | number | Record<string, string>>;
 export function probe(data: Uint8Array, args: readonly string[]): string {
   const parsed = parseArguments(args);
-  return formatAudioProbe(parseAudio(data, { maxAtomDepth: 64 }), data.length, parsed);
+  return formatAudioProbe(parseAudio(data, { maxAtomDepth: 64, seekable: !isStdin(parsed.filename) && !parsed.filename.startsWith("data:") }), data.length, parsed);
 }
 
 /** Buffering stdin does not make its ID3v1 trailer seekable. */

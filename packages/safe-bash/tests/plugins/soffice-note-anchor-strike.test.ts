@@ -37,9 +37,10 @@ test(`bundled soffice applies ${kind} dedicated anchor strike ${strike} (${route
       });
       assert.equal(strokes.length, Number(strike));
       if (index === 10 && strike) {
-        const start = strokes[0]!.segments[0]!;
-        assert.ok(start.kind === "move");
+        const [start, end] = strokes[0]!.segments;
+        assert.ok(start?.kind === "move" && end?.kind === "line");
         assert.ok(Math.abs(start.x - reference.matrix[4]) < 0.00001, "generated label strike starts at its glyph paint origin");
+        assert.ok(Math.abs(end.x - start.x - (kind === "footnote" ? 6.1 : 2.4)) < 0.00001, "generated label strike uses integer device width");
       }
     }
     assert.ok(glyphs.every(g => g.fontName === "LiberationSans"));

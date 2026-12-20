@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -89,7 +89,7 @@ test("ODT numeric shifts retain reduced advances and line height when wrapping",
 for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`ODT numeric position preserves source and existing output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   try {
-    const input = document('A<text:span text:style-name="Child">B</text:span>C', 12, "-25% 70%"), previous = encode("previous PDF");
+    const input = document('A<text:span text:style-name="Child">B</text:span>C', 12, "-25.5% 70%"), previous = encode("previous PDF");
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel numeric text position");
     const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
@@ -113,4 +113,56 @@ test("ODT opposite numeric offsets combine line bounds and preserve highlighting
   close(glyphs[4]!.baselineY - glyphs[0]!.baselineY, -3.45, "drop");
   close(glyphs[0]!.baselineY - glyphs[7]!.baselineY, 16.5, "combined line height");
   assert.equal(paths.length, 1, "numeric-position flag preserves the highlight payload");
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM exports normalize the first
+// percentage to the nearest integer, with ties away from zero. Fraction/integer
+// pairs have identical glyphs and rasters in each of these five style placements.
+for (const [fraction, integer] of [
+  ["25.4% 70%", "25% 70%"], ["25.5% 70%", "26% 70%"],
+  ["-25.5% 70%", "-26% 70%"], ["25.5%", "26%"]
+] as const) for (const placement of ["paragraph", "inherited", "span", "nested", "reset"]) {
+  test(`ODT fractional offset ${fraction} matches ${integer} in ${placement}`, async () => {
+    const input = (position: string) => createStoredZipArchive({
+      "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>
+        <style:style style:name="P" style:family="paragraph" style:parent-style-name="Base">${placement === "paragraph" || placement === "reset" ? `<style:text-properties style:text-position="${placement === "reset" ? "0% 100%" : position}"/>` : ""}</style:style>
+        <style:style style:name="T" style:family="text"><style:text-properties style:text-position="${position}"/></style:style>
+        <style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style>
+        </office:automatic-styles><office:body><office:text><text:p text:style-name="P">${placement === "span" ? 'A<text:span text:style-name="T">B</text:span>C' : placement === "nested" ? '<text:span text:style-name="T">A<text:span text:style-name="Normal">B</text:span>C</text:span>' : "ABC"}</text:p></office:text></office:body></office:document-content>`),
+      "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt"${placement === "inherited" || placement === "reset" ? ` style:text-position="${position}"` : ""}/></style:style></office:styles></office:document-styles>`)
+    });
+    const expected = await convert(input(integer), "command");
+    const actual = await convert(input(fraction), "command");
+    assert.deepEqual(actual, expected);
+    assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABC");
+    for (const glyph of actual.glyphs) {
+      const shifted = placement === "span" ? glyph.unicode === "B" : placement === "nested" ? glyph.unicode !== "B" : placement !== "reset";
+      assert.equal(glyph.fontSize, shifted ? fraction.includes("70%") ? 12.6 : 10.4 : 18);
+    }
+    if (placement === "nested") assert.equal(actual.glyphs[0]!.baselineY, actual.glyphs[2]!.baselineY, "position resumes after normal span");
+  });
+}
+for (const [fraction, integer, rise] of [
+  ["25.4% 70%", "25% 70%", 5.15], ["25.5% 70%", "26% 70%", 5.35], ["25.6% 70%", "26% 70%", 5.35],
+  ["-25.4% 70%", "-25% 70%", -5.15], ["-25.5% 70%", "-26% 70%", -5.35], ["-25.6% 70%", "-26% 70%", -5.35],
+  ["0.5% 100%", "1% 100%", 0.2], ["-0.5% 100%", "-1% 100%", -0.2]
+] as const) test(`ODT signed offset boundary ${fraction} rounds away from zero`, async () => {
+  const body = 'A<text:span text:style-name="Child">B</text:span>C';
+  const actual = await convert(document(body, 18, fraction), "command");
+  assert.deepEqual(actual, await convert(document(body, 18, integer), "command"));
+  close(actual.glyphs[1]!.baselineY - actual.glyphs[0]!.baselineY, rise, "rounded baseline");
+});
+
+test("ODT fractional positions reach file and asynchronous map SDK rendering", async () => {
+  const input = document('A<text:span text:style-name="Child">B</text:span>C', 18, "25.5% 70%");
+  const expected = await convert(input, "command");
+  assert.deepEqual(await convert(input, "file"), expected);
+  const files = new Map([["/input.odt", input]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/input.odt"), input);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.deepEqual(pdf.getPage(0).evaluateDisplayList().glyphs, expected.glyphs);
+  close(expected.glyphs[1]!.fontSize, 12.6, "SDK positioned font size");
+  close(expected.glyphs[1]!.baselineY - expected.glyphs[0]!.baselineY, 5.35, "SDK rounded baseline");
 });

@@ -181,8 +181,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const position = await value(owner, properties, "text-position");
       if (position) {
         const parts = position.split(" ").filter(Boolean);
-        const offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
+        let offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
           : parts[0]?.endsWith("%") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
+        // Writer imports integer percentages, rounding ties away from zero.
+        offset = Math.sign(offset) * Math.round(Math.abs(offset));
         const scale = parts[1]?.endsWith("%") ? Number(parts[1].slice(0, -1)) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;
         if (parts.length <= 2 && Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super")
           && Number.isFinite(scale) && scale > 0 && scale <= 100) result.textPosition = {offset, scale};

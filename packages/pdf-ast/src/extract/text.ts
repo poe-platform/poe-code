@@ -269,7 +269,7 @@ function isBulletPrefixedLine(str: string): boolean {
     const belowSpanningTitle = options.mode === "logical" && prevLine.bbox[0] < displayList.width / 2 - 18 && prevLine.bbox[2] > displayList.width / 2 + 18 && line.bbox[2] <= displayList.width / 2 + 18 && vGap > 0 && vGap <= avgSize * 3;
     const beside = options.mode !== "raw" && options.colSpacing !== undefined && vGap === 0
       && box[0] >= previousBox[2] && box[0] - previousBox[2] <= Math.max(avgSize, lineFontSize) * options.colSpacing;
-    if (sameDirection && (belowSpanningTitle || (sameKind && (beside || ((type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn))))
+    if (sameDirection && (belowSpanningTitle || (sameKind && (beside || ((type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.5 && sameColumn))))
       && (direction.ux === 1 || continuesTextFlow(previousBox, avgSize, box, lineFontSize))) {
       prevBlock.lines.push(line);
       blocks[blocks.length - 1] = {
@@ -288,8 +288,20 @@ function isBulletPrefixedLine(str: string): boolean {
       const last = previous.lines.at(-1)!, first = block.lines[0]!;
       const a = textFlowDirection(last.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
       const b = textFlowDirection(first.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
-      if (a.ux * b.ux + a.uy * b.uy <= 0.85 || !continuesTextFlow(textFlowBox(last.bbox, a), last.words[0]?.fontSize ?? 12,
-        textFlowBox(block.bbox, b), first.words[0]?.fontSize ?? 12)) flowIndex++;
+      // A later caption can span a centered heading and its narrower body.
+      // Splitting that caption into a block must not split the existing flow.
+      const previousBox = textFlowBox(last.bbox, a);
+      let flowBox = textFlowBox(block.bbox, b);
+      for (let j = i + 1; j < blocks.length && (flowBox[0] > previousBox[2] || flowBox[2] < previousBox[0]); j++) {
+        const next = blocks[j]!, nextFirst = next.lines[0]!, previousLast = blocks[j - 1]!.lines.at(-1)!;
+        const nextDirection = textFlowDirection(nextFirst.words[0]!.glyphs[0]!, options.preserveMirroredOrder);
+        const nextBox = textFlowBox(next.bbox, nextDirection);
+        if (b.ux * nextDirection.ux + b.uy * nextDirection.uy <= 0.85
+          || !continuesTextFlow(textFlowBox(previousLast.bbox, b), previousLast.words[0]?.fontSize ?? 12, nextBox, nextFirst.words[0]?.fontSize ?? 12)) break;
+        flowBox = mergeBBox(flowBox, nextBox);
+      }
+      if (a.ux * b.ux + a.uy * b.uy <= 0.85 || !continuesTextFlow(previousBox, last.words[0]?.fontSize ?? 12,
+        flowBox, first.words[0]?.fontSize ?? 12)) flowIndex++;
     }
     blocks[i] = { ...block, flowIndex };
   }

@@ -713,7 +713,7 @@ impl PageSource<'_> {
                     && line_box[0] >= previous_box[2]
                     && line_box[0] - previous_box[2] <= last.size.max(line.size) * options.colspacing;
                 if same_kind
-                    && (beside || (gap > 0. && gap <= last.size * 1.9
+                    && (beside || (gap > 0. && gap <= last.size * 1.5
                         && (line_box[0] - previous_box[0]).abs() < last.size * 5.))
                     && last.axis[0] * line.axis[0] + last.axis[1] * line.axis[1] > 0.85
                     && (last.axis == [1., 0.] || continues_flow(last, &line, line.bounds))
@@ -765,6 +765,22 @@ impl PageSource<'_> {
     }
 }
 impl TextPage {
+    fn continues_block_flow(&self, index: usize) -> bool {
+        if index == 0 { return false; }
+        let previous = self.blocks[index - 1].lines.last().unwrap();
+        let block = &self.blocks[index];
+        let before = oriented_bounds(previous.bounds, previous.axis);
+        let mut bounds = block.bounds;
+        // A connected caption can supply overlap with a centered heading.
+        for next in index + 1..self.blocks.len() {
+            let flow_box = oriented_bounds(bounds, previous.axis);
+            if flow_box[0] <= before[2] && flow_box[2] >= before[0] { break; }
+            let candidate = &self.blocks[next];
+            if !continues_flow(self.blocks[next - 1].lines.last().unwrap(), &candidate.lines[0], candidate.bounds) { break; }
+            bounds = union(bounds, candidate.bounds);
+        }
+        continues_flow(previous, &block.lines[0], bounds)
+    }
     pub(in crate::commands::archive) fn empty(&self) -> bool {
         self.blocks.is_empty()
     }
@@ -783,12 +799,13 @@ impl TextPage {
             "  <page width=\"{:.6}\" height=\"{:.6}\">\n",
             self.width, self.height
         );
-        for block in &self.blocks {
+        for (b, block) in self.blocks.iter().enumerate() {
             if layout {
-                out.push_str(&format!(
-                    "    <flow>\n      <block {}>\n",
-                    coords(block.bounds)
-                ));
+                if !self.continues_block_flow(b) {
+                    if b != 0 { out.push_str("    </flow>\n"); }
+                    out.push_str("    <flow>\n");
+                }
+                out.push_str(&format!("      <block {}>\n", coords(block.bounds)));
             }
             for line in &block.lines {
                 if layout {
@@ -806,9 +823,10 @@ impl TextPage {
                 }
             }
             if layout {
-                out.push_str("      </block>\n    </flow>\n");
+                out.push_str("      </block>\n");
             }
         }
+        if layout && !self.blocks.is_empty() { out.push_str("    </flow>\n"); }
         out.push_str("  </page>\n");
         out
     }
@@ -836,19 +854,28 @@ impl TextPage {
         if raw {
             return out;
         }
+        let (mut flow, mut block_num) = (0, 0);
         for (b, block) in self.blocks.iter().enumerate() {
+            if b != 0 {
+                if self.continues_block_flow(b) {
+                    block_num += 1;
+                } else {
+                    flow += 1;
+                    block_num = 0;
+                }
+            }
             out.push_str(&format!(
-                "3\t{pno}\t{b}\t0\t0\t0\t{}\t-1\t###FLOW###\n",
+                "3\t{pno}\t{flow}\t{block_num}\t0\t0\t{}\t-1\t###FLOW###\n",
                 coords(block.bounds, 6)
             ));
             for (l, line) in block.lines.iter().enumerate() {
                 out.push_str(&format!(
-                    "4\t{pno}\t{b}\t0\t{l}\t0\t{}\t-1\t###LINE###\n",
+                    "4\t{pno}\t{flow}\t{block_num}\t{l}\t0\t{}\t-1\t###LINE###\n",
                     coords(line.bounds, 6)
                 ));
                 for (w, word) in line.words.iter().enumerate() {
                     out.push_str(&format!(
-                        "5\t{pno}\t{b}\t0\t{l}\t{w}\t{}\t100\t{}\n",
+                        "5\t{pno}\t{flow}\t{block_num}\t{l}\t{w}\t{}\t100\t{}\n",
                         coords(word.bounds, 2),
                         word.text
                     ));

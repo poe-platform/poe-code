@@ -185,7 +185,7 @@ export class PdfRawTextIndex {
       const belowSpanningTitle = this.options.mode === "logical" && previousLine && previousLine.bbox[0] < midpoint - 18 && previousLine.bbox[2] > midpoint + 18 && line.bbox![2] <= midpoint + 18 && gap > 0 && gap <= previousLine.fontSize * 3;
       const beside = ordered && this.options.colSpacing !== undefined && previousLine && gap === 0
         && box[0] >= previousBox![2] && box[0] - previousBox![2] <= Math.max(previousLine.fontSize, line.fontSize) * this.options.colSpacing;
-      const sameBlock = sameDirection && (belowSpanningTitle || sameKind && previousLine && (beside || ((line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(box[0] - previousBox![0]) < previousLine.fontSize * 5)))
+      const sameBlock = sameDirection && (belowSpanningTitle || sameKind && previousLine && (beside || ((line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.5 && Math.abs(box[0] - previousBox![0]) < previousLine.fontSize * 5)))
         && (line.direction.ux === 1 || continuesTextFlow(previousBox!, previousLine!.fontSize, box, line.fontSize));
       if (!sameBlock) { await flushBlock(); block = { direction: line.direction, kind, firstLine: position, count: 1, bbox: line.bbox! }; }
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }
@@ -329,8 +329,9 @@ export class PdfRawTextIndex {
   }
   async *blocks(): AsyncGenerator<PdfStoredTextBlock, void, void> {
     this.assertOpen();
-    let previous: PdfRect | undefined, previousDirection: { ux: number; uy: number } | undefined, previousFontSize = 0, flowIndex = 0;
+    let previous: PdfRect | undefined, previousDirection: { ux: number; uy: number } | undefined, previousFontSize = 0, flowIndex = 0, blockIndex = 0;
     for await (const block of this.records(this.firstBlock, this.blockCount, 80)) {
+      blockIndex++;
       let fontSize = 12, lastFontSize = 12, index = 0;
       let lastBox: PdfRect = bounds(block);
       for await (const line of this.lines(block[1]!, block[2]!)) {
@@ -342,8 +343,31 @@ export class PdfRawTextIndex {
       }
       const bbox = bounds(block);
       const direction = { ux: block[8]!, uy: block[9]! };
+      let flowBox = textFlowBox(bbox, direction);
+      // Look through connected following blocks when a caption supplies the
+      // horizontal overlap with a centered heading. Keep only geometry in memory.
+      if (previous && (flowBox[0] > previous[2] || flowBox[2] < previous[0])) {
+        let tailBox = textFlowBox(lastBox, direction), tailFontSize = lastFontSize;
+        for await (const next of this.records(block[0]!, this.blockCount - blockIndex, 80)) {
+          const nextDirection = { ux: next[8]!, uy: next[9]! };
+          let firstSize = 12, lastSize = 12, count = 0, nextLastBox: PdfRect = bounds(next);
+          for await (const line of this.lines(next[1]!, next[2]!)) {
+            if (count === 0 || count === next[2]! - 1) {
+              for await (const word of line.words()) { lastSize = word.fontSize; break; }
+              if (count === 0) firstSize = lastSize;
+            }
+            nextLastBox = line.bbox; count++;
+          }
+          const nextBox = textFlowBox(bounds(next), nextDirection);
+          if (direction.ux * nextDirection.ux + direction.uy * nextDirection.uy <= 0.85
+            || !continuesTextFlow(tailBox, tailFontSize, nextBox, firstSize)) break;
+          flowBox = mergeBBox(flowBox, nextBox);
+          if (flowBox[0] <= previous[2] && flowBox[2] >= previous[0]) break;
+          tailBox = textFlowBox(nextLastBox, nextDirection); tailFontSize = lastSize;
+        }
+      }
       if (previous && (previousDirection!.ux * direction.ux + previousDirection!.uy * direction.uy <= 0.85
-        || !continuesTextFlow(previous, previousFontSize, textFlowBox(bbox, direction), fontSize))) flowIndex++;
+        || !continuesTextFlow(previous, previousFontSize, flowBox, fontSize))) flowIndex++;
       previousDirection = direction;
       previous = textFlowBox(lastBox, direction); previousFontSize = lastFontSize;
       yield {

@@ -62,9 +62,20 @@ export function docxFieldWords(instruction: string): string[] {
   return words;
 }
 
+/** Writer ignores one numeric outline level; keep all other SEQ grammar unchanged. */
+function docxSequenceWords(instruction: string): string[] {
+  const words = docxFieldWords(instruction), index = words.indexOf("\\s", 2);
+  if (index >= 0) {
+    const level = words[index + 1];
+    if (words[index - 1] === "\\*" || words[index - 1] === "\\r" || index !== words.lastIndexOf("\\s") || !level || level.length !== 1 || level < "1" || level > "9") return [];
+    words.splice(index, 2);
+  }
+  return words;
+}
+
 /** Named default increments only; other sequence switches keep their cached text. */
 export function docxSequenceInstruction(instruction: string): string | undefined {
-  const words = docxFieldWords(instruction);
+  const words = docxSequenceWords(instruction);
   // MERGEFORMAT as the first numeric switch selects the default Arabic format.
   if (words[0]?.toUpperCase() !== "SEQ" || !(words.length === 2 ||
     words.length === 4 && words[2] === "\\*" && (["ARABIC", "Arabic", "arabic"].includes(words[3]!) || words[3] === "MERGEFORMAT") ||
@@ -88,7 +99,7 @@ export function docxAutoNumInstruction(instruction: string): {sequence: string; 
 
 /** ODT retains formulas and per-occurrence formats without evaluating the cached display. */
 export function docxSequenceFormulaInstruction(instruction: string): {sequence: string; formula: string; numberFormat?: string} | undefined {
-  const words = docxFieldWords(instruction), formatIndex = words.indexOf("\\*", 2);
+  const words = docxSequenceWords(instruction), formatIndex = words.indexOf("\\*", 2);
   const formats: Record<string, string> = {ROMAN: "I", roman: "i", ALPHABETIC: "A", alphabetic: "a"};
   const format = words[formatIndex + 1];
   const numberFormat = formatIndex >= 0 && format && Object.hasOwn(formats, format) ? formats[format] : undefined;

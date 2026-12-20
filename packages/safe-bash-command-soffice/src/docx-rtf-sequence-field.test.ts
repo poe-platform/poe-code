@@ -120,7 +120,7 @@ for (const complex of [false, true]) it(`keeps one sequence field across styled 
 });
 
 for (const complex of [false, true]) it(`leaves unsupported sequences and malformed AUTONUM aliases as cached RTF text (${complex})`, async () => {
-  const instructions = ['SEQ', 'SEQ Figure \\* Roman', 'SEQ Figure \\s 1', 'SEQ Figure'.padEnd(257), 'AUTONUM extra', 'AUTONUMLGL extra', 'AUTONUMOUT extra'];
+  const instructions = ['SEQ', 'SEQ Figure \\* Roman', 'SEQ Figure \\h', 'SEQ Figure'.padEnd(257), 'AUTONUM extra', 'AUTONUMLGL extra', 'AUTONUMOUT extra'];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");

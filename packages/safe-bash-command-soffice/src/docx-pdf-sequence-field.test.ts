@@ -113,7 +113,7 @@ it("retains many independent names and field occurrences across counter digit bo
 });
 
 for (const complex of [false, true]) it(`keeps unsupported switches opaque without advancing the supported counter (${complex})`, async () => {
-  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* Roman', 'SEQ Figure \\r 12 \\* ROMAN \\s 1', 'SEQ Figure \\* ARABIC'];
+  const instructions = ['SEQ Figure \\* ARABIC', 'SEQ Figure \\r 7 \\* ARABIC', 'SEQ Figure \\c \\* ARABIC', 'SEQ Figure \\* Roman', 'SEQ Figure \\r 12 \\* ROMAN \\h', 'SEQ Figure \\* ARABIC'];
   const pdf = await convert(document(`<w:p>${instructions.map(instruction => field(instruction, run("Cache"), complex) + run(" ")).join("")}</w:p>`));
   assert.equal(pdf.getPage(0).extractText().trim(), "1 7 7 Cache Cache 8");
 });

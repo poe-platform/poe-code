@@ -2,6 +2,7 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 import type { Word97Story } from "./docx-word97-story.js";
+import {word97Hyperlink} from "./word97-hyperlink.js";
 import {word97Picture} from "./word97-picture.js";
 
 /** MS-DOC Word97: Unicode body, one CLX piece, simple tables and scoped paragraph and character formatting. */
@@ -168,13 +169,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
   const paragraphEnds: number[] = [];
   const start = 2048;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; special: boolean}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
   for (const {block, ending, footnote, endnote} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
-    const fields = block.word97Fields ?? [];
+    const fields = (block.word97Fields ?? []).filter(field => !field.uri || field.start !== field.end);
     let previousEnd = 0;
     for (const field of fields) {
       if (!Number.isInteger(field.start) || !Number.isInteger(field.end) || field.start < previousEnd || field.end < field.start || field.end > source.length)
@@ -203,7 +204,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         const bytes = word97Picture(style.image, pictures.length + 1, defaultSsconvertLimits.outputBytes - pictureSize, signal);
         picture = pictureSize; pictureSize += bytes.length; pictures.push(bytes);
       }
-      let inserted = "";
+      let inserted = "", hyperlinkPosition = -1, hyperlinkData: number | undefined;
       if (openField?.end === i) {
         fieldRecords.push({cp: text.length, marker: 0x15, flags: 0x80});
         inserted += "\x15";
@@ -212,8 +213,17 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       while (fields[fieldIndex]?.start === i) {
         const field = fields[fieldIndex++]!;
         const cp = text.length + inserted.length;
-        fieldRecords.push({cp, marker: 0x13, flags: 33}, {cp: cp + field.instruction.length + 1, marker: 0x14, flags: 0xff});
-        inserted += "\x13" + field.instruction + "\x14";
+        fieldRecords.push({cp, marker: 0x13, flags: field.uri ? 88 : 33});
+        inserted += "\x13" + field.instruction;
+        if (field.uri) {
+          const data = word97Hyperlink(field.uri);
+          if (data.length > defaultSsconvertLimits.outputBytes - pictureSize) throw new Error("DOC hyperlink data exceeds output limit");
+          hyperlinkPosition = inserted.length;
+          hyperlinkData = pictureSize; pictureSize += data.length; pictures.push(data);
+          inserted += "\x01";
+        }
+        fieldRecords.push({cp: text.length + inserted.length, marker: 0x14, flags: 0xff});
+        inserted += "\x14";
         if (field.end === i) {
           fieldRecords.push({cp: text.length + inserted.length, marker: 0x15, flags: 0x80});
           inserted += "\x15";
@@ -236,13 +246,15 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       fonts.set(name, font);
       for (let index = 0; index < characters.length; index++) {
         if (index && index % 4096 === 0) signal.throwIfAborted();
-        const special = index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : noteReference || footnote === true && i === 0 || endnoteReference || endnote === true && i === 0 && source[i] === "\x02";
+        const fieldData = index === hyperlinkPosition;
+        const data = fieldData ? hyperlinkData : index < inserted.length ? undefined : picture;
+        const special = fieldData || (index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : noteReference || footnote === true && i === 0 || endnoteReference || endnote === true && i === 0 && source[i] === "\x02");
         text += characters[index];
         position += 2;
         if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
         const previous = runs.at(-1);
-        if (previous?.special === special && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === picture) previous.end = position;
-        else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture, special});
+        if (previous?.special === special && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === data && previous.fieldData === fieldData) previous.end = position;
+        else runs.push({end: position, bold, italic, underline, strike, color, size, font, picture: data, fieldData, special});
       }
     }
     paragraphEnds.push(position);
@@ -255,7 +267,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const endnoteLength = endnotes.length ? text.length - endnoteStart - 1 : 0;
   const storyEnds = storyParagraphEnds.map(count => (paragraphEnds[count - 1]! - start) / 2 - bodyLength - footnoteLength);
   const end = start + text.length * 2;
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined, special: false});
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12, font: 0, picture: undefined, fieldData: false, special: false});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
   // forward. Share only properties used on that page, including arbitrary RGB.
   const pages: {bytes: Uint8Array; end: number}[] = [];
@@ -291,6 +303,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         property.push(0x4f, 0x4a, run.font & 255, run.font >>> 8, 0x51, 0x4a, run.font & 255, run.font >>> 8);
       }
       if (run.special || run.picture !== undefined) property.push(0x55, 0x08, 1); // sprmCFSpec.
+      if (run.fieldData) property.push(0x06, 0x08, 1, 0x02, 0x08, 1); // sprmCFData, sprmCFFieldVanish.
       if (run.picture !== undefined) {
         property.push(0x03, 0x6a, run.picture & 255, run.picture >>> 8 & 255, run.picture >>> 16 & 255, run.picture >>> 24); // sprmCPicLocation, Data offset.
       }

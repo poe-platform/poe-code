@@ -940,7 +940,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         }
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
         if (pdf && fields.suppress && ["t", "tab", "br", "cr", "drawing", "pict"].includes(run.localName)) continue;
-        if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
+        if (run.localName === "hyperlink") {
+          uri = hyperlinks.get(attribute(run, "id") ?? "");
+          if (outputFormat === "doc" && uri) {
+            if (uri.length > 8192) throw new Error("DOCX hyperlink URL exceeds supported size");
+            word97Field = {start: text.length, end: text.length, instruction: ' HYPERLINK "' + uri.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"', uri};
+            word97Fields.push(word97Field);
+          }
+        }
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
           const inherited = styleFonts(element, run);

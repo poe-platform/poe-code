@@ -1590,8 +1590,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
+        // ODT Times keeps standard metrics for fitting, but Writer allocates
+        // justified glue from the physical font's layout advances. Even a small
+        // hmtx difference can cross a twip boundary before division by the gaps.
+        const odtTimesJustification = odtBodyPaint && alignment === "both" && active?.fontFamily === "Times-Roman"
+          && active.sourceFontFamily?.toLowerCase() === "times new roman" && !active.characterSpacing && !active.autoKerning
+          && !active.smallCaps && !active.rotation && !active.pageField && (active.horizontalScale ?? 100) === 100;
         // Keep established expansion metrics independent of integer body PDF widths.
-        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines)
+        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? ((odtTimesJustification ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
@@ -2657,11 +2663,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
             if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
-            const gridSpaces = roundBodySpaces && (active?.fontFamily === "Courier" || odtBodyPaint && alignment === "both" && currentLine.end < count && paintFamily === "Arial") && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+            const gridSpaces = roundBodySpaces && (active?.fontFamily === "Courier" || odtBodyPaint && alignment === "both" && currentLine.end < count && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
             if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;
-            if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, paintFamily, paintFamily === "Arial" ? x + textOriginOffset : undefined);
+            if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, paintFamily, (paintFamily === "Arial" || paintFamily === "Times New Roman") ? x + textOriginOffset : undefined);
             let underlineGap = 0;
             while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
@@ -2821,7 +2827,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // CalcNewBlock uses the stored twip width inside Writer's
                       // inclusive line boundary; painting drops fractional twips.
                       const twips = justifiedSpaces && spacing
-                        ? odtBodyPaint && paintFamily === "Arial" && alignment === "both"
+                        ? odtBodyPaint && (paintFamily === "Arial" || paintFamily === "Times New Roman") && alignment === "both"
                           ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(justificationWidth * 20)) / gaps)
                           : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps))
                         : Math.floor(spacing * 20);

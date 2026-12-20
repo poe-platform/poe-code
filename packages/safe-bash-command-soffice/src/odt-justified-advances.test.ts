@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 import recorded from "./fixtures/odt-justified-advances/wasm.json" with { type: "json" };
 
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 WASM output. Compare
@@ -28,7 +28,7 @@ for (const expected of recorded) it(`matches recorded ODT ${expected.name} word 
     for (const [index, line] of expected.lines.entries()) {
       const actual = glyphs.filter(g => g.baselineY === baselines[index]);
       // The recorded 18pt final blank is visually empty and outside this comparison.
-      if (expected.name === "Arial-justify-18-300" && index === expected.lines.length - 1)
+      if ((expected.name === "Arial-justify-18-300" || expected.name === "Times-New-Roman-justify-18-300") && index === expected.lines.length - 1)
         while (actual.at(-1)?.unicode === " ") actual.pop();
       assert.equal(actual.map(g => g.unicode).join(""), line.text);
       for (const [i, glyph] of actual.entries()) {
@@ -44,9 +44,47 @@ for (const expected of recorded) it(`matches recorded ODT ${expected.name} word 
   } finally {await fs.destroy();}
 });
 
-for (const failure of ["output limit", "cancel"] as const)
-it(`justified ODT preserves source and prior output on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-justified-advances/Arial-justify-12-0.odt", import.meta.url)));
+// Change the line budget by a whole PDF/font and twip grid step per gap.
+// This is an arithmetic invariant of the recorded first line, not a new oracle
+// record: fitting still selects that line, and only completed spaces move ink.
+for (const size of [12, 18]) for (const direction of [-1, 1])
+it(`keeps Times ${size}pt word advances on both grids at ${direction < 0 ? "narrower" : "wider"} widths`, async () => {
+  const expected = recorded.find(sample => sample.name === `Times-New-Roman-justify-${size}-300`)!;
+  const line = expected.lines[0]!, gaps = line.text.split(" ").length - 1;
+  const gapStep = direction * size / 20, width = 204 + gaps * gapStep;
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+  const input = createStoredZipArchive({
+    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Body" style:family="paragraph" style:master-page-name="Standard"><style:paragraph-properties fo:text-align="justify" fo:margin-right="${504 - width}pt"/><style:text-properties fo:font-family="Times New Roman" fo:font-size="${size}pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Body">${"One two three four five six seven eight nine ten. ".repeat(5)}</text:p></office:text></office:body></office:document-content>`),
+    "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout"/></office:master-styles></office:document-styles>`)
+  });
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.odt"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const first = glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY);
+    assert.equal(first.map(g => g.unicode).join(""), line.text);
+    let spaces = 0;
+    for (const [index, glyph] of first.entries()) {
+      assert.equal(glyph.fontName, expected.font);
+      assert.equal(glyph.fontSize, size);
+      assert.ok(Math.abs(glyph.baselineY - (792 - line.y)) < 0.001);
+      if (glyph.unicode === " ") { spaces++; continue; }
+      assert.ok(Math.abs(glyph.matrix[4] - (line.x[index]! + spaces * gapStep)) < 0.001,
+        `glyph ${index}: ${glyph.matrix[4]} != ${line.x[index]! + spaces * gapStep}`);
+    }
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+  } finally {await fs.destroy();}
+});
+
+for (const family of ["Arial", "Times-New-Roman"]) for (const failure of ["output limit", "cancel"] as const)
+it(`justified ${family} ODT preserves source and prior output on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-justified-advances/${family}-justify-12-300.odt`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel justified PDF");
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
   let reads = 0;

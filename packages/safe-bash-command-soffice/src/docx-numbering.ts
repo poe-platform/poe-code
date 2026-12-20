@@ -57,7 +57,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       if (index === level) abstractDefinition = definition;
       if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= definition;
     }
-    const definition = definitions[level];
+    let definition = definitions[level];
     if (!definition) return undefined;
     const start = Number(starts[level] ?? property(definition, "start") ?? "0");
     if (!Number.isSafeInteger(start)) return undefined;
@@ -81,7 +81,20 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     }
     const suffix = property(definition, "suff");
     // Writer retains the abstract level's character spacing across instance overrides.
-    const spacing = property(child(abstractDefinition ?? definition, "rPr"), "spacing");
+    const abstractProperties = child(abstractDefinition ?? definition, "rPr");
+    const spacing = property(abstractProperties, "spacing");
+    const properties = child(definition, "rPr");
+    const underline = child(properties, "u"), abstractUnderline = child(abstractProperties, "u");
+    // Recorded single/none underline ownership follows the abstract character style.
+    // Keep other decorations and every instance numbering property as authored.
+    if (abstractDefinition && abstractDefinition !== definition && (underline || abstractUnderline)
+      && [undefined, "none", "single"].includes(attribute(underline, "val"))
+      && [undefined, "none", "single"].includes(attribute(abstractUnderline, "val"))) {
+      const resolvedProperties = {...(properties ?? abstractProperties!), children: [
+        ...(properties?.children.filter(entry => entry.localName !== "u") ?? []), ...(abstractUnderline ? [abstractUnderline] : [])
+      ]};
+      definition = {...definition, children: [...definition.children.filter(entry => entry.localName !== "rPr"), resolvedProperties]};
+    }
     const decimalListId = level === 0 && start === 1 && format === "decimal" && property(definition, "lvlText") === "%1."
       && (suffix === undefined || suffix === "tab") && [undefined, "left"].includes(property(definition, "lvlJc")) ? id : undefined;
     return {decimalListId, characterSpacing: spacing === undefined ? undefined : docxRunSpacing(spacing), marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};

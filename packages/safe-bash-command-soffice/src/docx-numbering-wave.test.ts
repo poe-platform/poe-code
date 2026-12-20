@@ -229,8 +229,7 @@ it(`paints single numbering suffixes without changing counters or wrapped text (
     const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
     assert.equal(label.map(g => g.unicode).join(""), expected[index]);
     const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
-    if (index >= 5) { assert.equal(strokes.length, 0, "level reset or missing underline overrides inherited body underline"); continue; }
-    assert.ok(strokes.length > 0);
+    assert.ok(strokes.length > 0, "the abstract single underline survives instance resets and omitted underline");
     const body = line.find(g => g.unicode === "B")!;
     const segments = strokes.map(path => {
       const start = path.segments[0]!, end = path.segments.at(-1)!;

@@ -1170,7 +1170,7 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-framerate") frameRate = value();
     else if (arg === "-pattern_type") {
       patternType = value();
-      if (patternType !== "sequence" && patternType !== "glob") throw new Error("-pattern_type requires sequence or glob");
+      if (patternType !== "sequence" && patternType !== "glob" && patternType !== "none") throw new Error("-pattern_type requires sequence, glob or none");
     }
     else if (arg === "-start_number") {
       const initial = value();
@@ -1657,11 +1657,11 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           ? (explicitPlugin.canDemux && (explicitPlugin === nistMetadata || explicitPlugin === amrHeaderPlugin || explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
           : [...automaticPlugins, ...(amrHeaderPlugin ? [amrHeaderPlugin] : []), ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
-        const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (patternType === "glob" || tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
+        const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (patternType === "glob" || tsFromFile !== 0 || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, startNumber, startNumberRange, showPackets, showFrames, exportPathMetadata, tsFromFile,
             async filename => (await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n,
-            patternType === "glob" ? imageGlobPaths(context, inputTarget, budget) : undefined)
+            patternType === "glob" ? imageGlobPaths(context, inputTarget, budget) : undefined, patternType !== "none")
           : !options.asts && !ignoreLoop && (!explicitFormat || explicitFormat === "gif")
           ? await probeGifLoops(context, inputTarget, budget, { showPackets, showFrames, countPackets, countFrames }, retain)
           : undefined;
@@ -1897,11 +1897,11 @@ export function evalSyncFfprobe(
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
-      countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;
+      countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, patternType, tsFromFile, exportPathMetadata } = parsed;
     if (new StringValidation(printFormat).requested) return undefined;
     if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
-    if (inputTarget.startsWith("concat:") || tsFromFile !== 0 || imagePlugin?.id === "image2" && (parsed.patternType === "glob" || imageSequenceFilename(inputTarget, 0) !== undefined)) return undefined;
+    if (inputTarget.startsWith("concat:") || tsFromFile !== 0 || imagePlugin?.id === "image2" && (parsed.patternType === "glob" || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined)) return undefined;
     if (inputTarget.startsWith("data:") || isNetworkInput(inputTarget)) return undefined;
     let bytes: Uint8Array | undefined;
     if (isStdin(inputTarget)) {

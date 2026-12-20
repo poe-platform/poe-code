@@ -30,7 +30,7 @@ export function imagePathMetadata(filename: string) {
 export async function probeImageSequence(
   pattern: string, plugin: MediaAstPlugin, readInput: (path: string) => Promise<Uint8Array>,
   budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number, startNumberRange: number,
-  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>
+  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>, expandSequence = true
 ): Promise<ProbeResult> {
   const rate = (frameRate ?? "25").split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
@@ -42,7 +42,7 @@ export async function probeImageSequence(
   denominator /= divisor;
   const fps = numerator / denominator;
   const timestampRate = tsFromFile === 2 ? new ImageSequenceRate() : undefined;
-  const numbered = !filenames && imageSequenceFilename(pattern, 0) !== undefined;
+  const numbered = expandSequence && !filenames && imageSequenceFilename(pattern, 0) !== undefined;
   let startPts: number | bigint = 0;
   const ticksPerSecond = tsFromFile === 2 ? 1_000_000_000 : 1;
   let first: ProbeResult | undefined, count = 0;

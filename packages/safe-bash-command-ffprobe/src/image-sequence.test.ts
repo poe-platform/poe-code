@@ -4,6 +4,7 @@ import { probeImageSequence } from "./image-sequence.js";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
+import patternNoneCase from "./fixtures/image-pattern-none.json" with { type: "json" };
 import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json" with { type: "json" };
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import globCases from "./fixtures/image-glob.json" with { type: "json" };
@@ -283,7 +284,7 @@ it.each([
 });
 
 // Recorded with FFprobe 7.0.2: image2 has no declared frame count or container byte size.
-it.each([...countCases, ...formatCases, ...averageCases, patternSequenceCase])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
+it.each([...countCases, ...formatCases, ...averageCases, patternSequenceCase, patternNoneCase])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -390,7 +391,7 @@ it("preserves cumulative input limits with explicit sequence mode", async () => 
   expect(result.diagnostic).toContain("EFBIG");
 });
 
-it.each(["none", "unknown"])("rejects unsupported pattern type %s", async mode => {
+it.each(["unknown"])("rejects unsupported pattern type %s", async mode => {
   const result = await run(["in1.png"], "in%d.png", ["-pattern_type", mode]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-pattern_type requires sequence");
@@ -473,4 +474,32 @@ it("charges every glob image against cumulative input limits", async () => {
 
 it("leaves glob expansion to the asynchronous command", () => {
   expect(evalSyncFfprobe(png, ["-f", "image2", "-pattern_type", "glob", "in*.png"], () => png)).toBeUndefined();
+});
+
+it("keeps literal pattern input within its input budget in none mode", async () => {
+  const names = ["shot%03d.png", "shot001.png", "shot002.png"];
+  const args = ["-f", "image2", "-pattern_type", "none"];
+  const result = await run(names, names[0]!, args, png.length);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts: 0, pts_time: "0.000000" }]);
+  const limited = await run(names, names[0]!, args, png.length - 1);
+  expect(limited.exitCode).toBe(1);
+  expect(limited.diagnostic).toContain("EFBIG");
+});
+
+it.each([1, 2])("reads only the literal pattern file's timestamp in none mode %i", async mode => {
+  const result = await run(["shot%03d.png", "shot001.png"], "shot%03d.png",
+    ["-f", "image2", "-pattern_type", "none", "-ts_from_file", String(mode)], undefined,
+    [1600000000000000000n, 1700000000000000000n]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts: mode === 1 ? 1600000000 : 1600000000000000000, pts_time: "1600000000.000000" }]);
+});
+
+it("probes the literal pattern file synchronously in none mode", () => {
+  const read = vi.fn(() => png);
+  const output = evalSyncFfprobe(png, patternNoneCase.args, read);
+  expect(output).toBeDefined();
+  expect(read).toHaveBeenCalledExactlyOnceWith("shot%03d.png");
+  expect(JSON.parse(output!).packets).toMatchObject([{ pts: 0, pts_time: "0.000000",
+    tags: { "lavf.image2dec.source_path": "shot%03d.png", "lavf.image2dec.source_basename": "shot%03d.png" } }]);
 });

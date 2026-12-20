@@ -2608,7 +2608,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!joinedStrike) return;
             const {style, left, right, width, size, rise, paint, local, device} = joinedStrike;
             const double = style.strike === "double" ? docxDoubleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
-            const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : style.strike === true ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
+            const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : style.strike === true || style.strike === "bold" ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : undefined;
             for (const offset of double?.offsets ?? [size * 0.3]) {
               const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
               page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,

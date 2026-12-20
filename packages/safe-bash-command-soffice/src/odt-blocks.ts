@@ -33,7 +33,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {turkishCase: boolean | undefined; strike: boolean | "double" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {turkishCase: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const raw = text && attribute(text, "text-scale");
@@ -57,9 +57,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const underlineColor = text && attribute(text, "text-underline-color");
       const strikeStyle = text && attribute(text, "text-line-through-style");
       const strikeType = text && attribute(text, "text-line-through-type");
+      const strikeWidth = text && attribute(text, "text-line-through-width");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
-      return {turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : true : undefined,
+      return {turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true : undefined,
         underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
         underlineWords: underlineMode === "skip-white-space" ? true : underlineMode === "continuous" ? false : undefined,
@@ -70,7 +71,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         smallCaps: variant === "small-caps" ? true : variant === "normal" ? false : undefined};
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
-    let strike: boolean | "double" | undefined, underlineColor: string | undefined;
+    let strike: boolean | "double" | "bold" | undefined, underlineColor: string | undefined;
     let underlineWords: boolean | undefined;
     let turkishCase: boolean | undefined, underline: number | undefined, emboss: boolean | undefined, imprint: boolean | undefined, shadow: boolean | undefined, combine: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, outline: boolean | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
     while (name !== undefined) {

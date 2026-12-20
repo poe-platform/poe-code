@@ -71,6 +71,30 @@ test('cancellation stops an unbounded jq generator and releases its reservation'
   } finally { await fs.destroy(); }
 });
 
+test('cancellation stops CPU-only jq execution and permits recovery', { timeout: 2000 }, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const abort = new AbortController(), reason = new Error('stop computing');
+  let reserved = 0, stdout = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = createJqCommand().execute({ command: 'jq',
+      args: ['-n', '--unbuffered', '"ready", (reduce range(0;1000000000) as $i (0; . + 1))'],
+      fs, cwd: '/', env: {}, stdin: toByteSource(''), signal: abort.signal,
+      stdout: { async write(bytes) {
+        stdout += Buffer.from(bytes).toString();
+        if (stdout === '"ready"\n') timer ??= setTimeout(() => abort.abort(reason), 25);
+      } }, stderr: { async write() {} },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    });
+    await assert.rejects(Promise.resolve(result), error => error === reason);
+    assert.equal(stdout, '"ready"\n');
+    assert.equal(reserved, 0);
+    const recovery = await run(createJqCommand(), ['-n', '6*7'], fs);
+    assert.equal(recovery.exitCode, 0, recovery.stderr);
+    assert.equal(recovery.stdout, '42\n');
+  } finally { clearTimeout(timer); await fs.destroy(); }
+});
+
 test('output limits terminate jq instead of retaining an unbounded result', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

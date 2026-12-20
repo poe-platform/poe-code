@@ -18,6 +18,7 @@ const link = ['-O2', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONME
 const directory = join(root, 'jq-1.8.2');
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/stdout-buffer.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/directory-input.patch')]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/cancellation-poll.patch')]);
 run('./configure', ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static',
   '--disable-docs', '--with-oniguruma=builtin', '--disable-maintainer-mode'], directory);
 // Emscripten's linkable pthread stubs satisfy configure, but this build cannot

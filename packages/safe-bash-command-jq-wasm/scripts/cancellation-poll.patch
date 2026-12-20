@@ -1,0 +1,27 @@
+--- a/src/execute.c
++++ b/src/execute.c
+@@ -5,6 +5,7 @@
+ #include <stdlib.h>
+ #include <stdint.h>
+ #include <sys/stat.h>
++#include <emscripten/emscripten.h>
+ 
+ #include "exec_stack.h"
+ #include "bytecode.h"
+@@ -345,10 +346,16 @@
+ 
+   int raising;
+   int backtracking = !jq->initial_execution;
++  unsigned interrupt_poll = 0;
+ 
+   jq->initial_execution = 0;
+   assert(jv_get_kind(jq->error) == JV_KIND_NULL);
+   while (1) {
++    // Enter JavaScript periodically so Bun can interrupt compute-only Wasm.
++    if (++interrupt_poll == 4096) {
++      interrupt_poll = 0;
++      EM_ASM({});
++    }
+     if (jq->halted) {
+       if (jq->debug_trace_enabled)
+         printf("\t<halted>\n");

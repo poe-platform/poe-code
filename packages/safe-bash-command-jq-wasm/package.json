@@ -21,7 +21,7 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs",
     "lint": "eslint src scripts && npm run typecheck",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts && bun test --test-name-pattern='CPU-only' src/command.test.ts"
   },
   "devDependencies": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",

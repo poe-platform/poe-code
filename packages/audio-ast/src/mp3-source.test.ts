@@ -29,7 +29,7 @@ it('preserves ID3v1 order and ID3v2 precedence while streaming long tags',async(
   const bytes=join([encodeId3({title:'Écho '.repeat(10000),TZZZ:'extra'}),frames(),tail]);await compare(bytes);
   const tags:Record<string,string>={},events:Mp3Tag[]=[];
   const input=source(bytes),result=await probeMp3Source(input,{onTag:async tag=>{events.push(tag);if('value'in tag)tags[tag.key]=tag.value;else {let text='';for await(const part of readId3Text(input,tag))text+=part;tags[tag.key]=text.split('\0', 1)[0]!;}}});
-  expect(result.tags).toEqual({});expect(tags).toEqual(parseMp3(bytes).tags);expect(Object.keys(tags)).toEqual(Object.keys(parseMp3(bytes).tags));expect(events.length).toBe(9);
+  expect(result.tags).toEqual({});expect(tags).toEqual(parseMp3(bytes).tags);expect(Object.keys(tags)).toEqual(Object.keys(parseMp3(bytes).tags));expect(events.map(tag => tag.key)).toEqual(["title", "track", "genre", "title", "TZZZ"]);
 });
 it('rejects malformed frames and inconsistent streams with resident diagnostics',async()=>{
   const invalid=[frames().slice(0,-1),new Uint8Array(4),join([frames(1),frames(1,243)]),encodeId3({title:'no frames'})];

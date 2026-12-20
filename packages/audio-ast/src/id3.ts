@@ -275,12 +275,12 @@ export function parseId3v1(bytes: Uint8Array): AudioTags {
     ["album", 63, 30],
     ["date", 93, 4],
     ["comment", 97, 30]
-  ] as const)
-    tags[name] = cleanText(r.text(offset, size));
-  if (r.u8(125) === 0 && r.u8(126) !== 0) {
-    tags.track = String(r.u8(126));
-    tags.comment = cleanText(r.text(97, 28));
+  ] as const) {
+    const value = cleanText(r.text(offset, size));
+    if (value) tags[name] = value;
   }
-  tags.genre = String(r.u8(127));
+  if (r.u8(125) === 0 && r.u8(126) !== 0)
+    tags.track = String(r.u8(126));
+  if (r.u8(127) !== 255) tags.genre = String(r.u8(127));
   return tags;
 }

@@ -30,7 +30,9 @@ library licenses are included in `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
 Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0, Ogg Vorbis, and PNG spectrograms. `soxi -t clip.ogg` and `sox --i -t clip.vorbis` report `vorbis`. Audio devices, dynamically loaded plugins, MP3, and Opus are not included. This build has no host audio access. Piped input detects headers such as WAV, AIFF, FLAC, and Ogg Vorbis, so `cat input.wav | soxi -` and `sox - output.flac` work without an input type. Specify headerless input explicitly, for example `sox -t s16 -r 8000 -c 1 - output.wav`. Effects such as `reverse` use virtual temporary files in `TMPDIR` (the working directory by default); `--temp` overrides this location.
 
-Each invocation uses a disposable worker and the supplied SafeFS filesystem.
+`soxi`, `soxi --help`, and `soxi -h` print the same compact usage and exit
+successfully without opening stdin or starting an audio worker.
+Audio invocations use a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. AU annotations
 retain UTF-8 text in `soxi -a`, `sox --i -a`, and full reports; output limits count
 encoded bytes, including the final newline. `limits`

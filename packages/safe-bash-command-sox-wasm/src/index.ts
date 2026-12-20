@@ -1,5 +1,6 @@
 import { loadMediaAssets, commandRuntimeIdentity, mediaWasmLimits, runMediaWasm, type MediaWasmLimits, type MediaWasmRuntime, type MediaWasmByteLoader } from 'safe-bash-media-wasm';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
+import { writeBytes } from 'safe-bash-contracts/io';
 
 export type SoxLimits = MediaWasmLimits;
 export interface SoxCommandsOptions {
@@ -27,6 +28,17 @@ export function createSoxiCommand(options: SoxCommandsOptions = {}): CommandDefi
   return { name: 'soxi', runtimeIdentity: commandRuntimeIdentity, description: 'Run upstream soxi WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
+      if (context.args.length === 0 || context.args[0] === '--help' || context.args[0] === '-h') {
+        context.checkBudget?.();
+        const usage = new TextEncoder().encode('Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n');
+        if (usage.byteLength > limits.maxOutputBytes) {
+          await writeBytes(context.stderr, new TextEncoder().encode('soxi: Media output limit exceeded\n'), context.signal);
+          return { exitCode: 1 };
+        }
+        await writeBytes(context.stdout, usage, context.signal);
+        context.checkBudget?.();
+        return { exitCode: 0 };
+      }
       return runMediaWasm(context, await preloadSoxWasm(), limits);
     } };
 }

@@ -1476,9 +1476,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                content.marker(type, style, fixed, custom, !pdf || autoNum?.numberFormat === undefined || autoNum.numberFormat === "1" || autoNum.numberFormat === "I" || autoNum.numberFormat === "i" ? autoNum ?? sequence : sequence);
+                content.marker(type, style, fixed, custom, autoNum ?? sequence);
                 const part = content.parts.at(-1);
-                if (type === "end" && pdf && part && "text" in part && part.formulaFromCache && (part.numberFormat === "I" || part.numberFormat === "i")) {
+                if (type === "end" && pdf && part && "text" in part && part.formulaFromCache && part.numberFormat !== undefined && part.numberFormat !== "1") {
                   // Format the completed, page-bounded cache without advancing AutoNr.
                   const value = Number(part.text);
                   const digits = part.text.startsWith("-") ? part.text.slice(1) : part.text;

@@ -76,7 +76,7 @@ function document(story: string, kind = "header", body = run("Body")) {
 }
 
 // Derived invariants supplement the recorded simple-header/complex-footer cases.
-for (const suffix of ["", " \\* Arabic", " \\* ROMAN", " \\* roman"])
+for (const suffix of ["", " \\* Arabic", " \\* ROMAN", " \\* roman", " \\* ALPHABETIC", " \\* alphabetic"])
 for (const complex of [false, true]) for (const kind of ["header", "footer"])
 it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kind}, ${complex}, ${suffix || "bare"})`, async () => {
   const story = run("A/") + field("AUTONUM" + suffix, ["9", "1"], complex) + run("/")
@@ -85,20 +85,20 @@ it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kin
   const pdf = await convert(document(story, kind));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const text = glyphs.map(glyph => glyph.unicode).join("");
-  assert.equal(text.split("Body").join(""), suffix.endsWith("ROMAN") ? "A/XCI/1/XCII/2/XCIII/Z" : suffix.endsWith("roman") ? "A/xci/1/xcii/2/xciii/Z" : "A/91/1/92/2/93/Z");
+  assert.equal(text.split("Body").join(""), suffix.endsWith("ROMAN") ? "A/XCI/1/XCII/2/XCIII/Z" : suffix.endsWith("roman") ? "A/xci/1/xcii/2/xciii/Z" : suffix.endsWith("ALPHABETIC") ? "A/CM/1/CN/2/CO/Z" : suffix.endsWith("alphabetic") ? "A/cm/1/cn/2/co/Z" : "A/91/1/92/2/93/Z");
   for (const glyph of glyphs) {
     assert.equal(glyph.fontName, "LiberationSans-Bold");
     assert.equal(glyph.fontSize, 10);
     assert.deepEqual(glyph.color, {r: 0.4, g: 0.2, b: 0.6});
   }
-  if (suffix.endsWith("ROMAN") || suffix.endsWith("roman")) return;
+  if (suffix && !suffix.endsWith("Arabic")) return;
   const empty = await convert(document(run("A/") + field("AUTONUM" + suffix, [], complex) + field("AUTONUMLGL" + suffix, ["9007199254740993"], complex) + run("/Z"), kind));
   assert.equal(empty.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").split("Body").join(""), "A/9007199254740993/Z");
 });
 
 for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switches and oversized caches atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* Arabic \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT \\* Arabic', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\* roman extra', 'AUTONUM \\* Arabic extra', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), 'AUTONUM \\* Arabic'.padEnd(257), "AUTONUM", 'AUTONUM \\* Arabic']) {
-    const oversizedCache = instruction === "AUTONUM" || instruction === 'AUTONUM \\* Arabic';
+  for (const instruction of ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* alphabetic'.padEnd(257), 'AUTONUM extra', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* Arabic \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT \\* Arabic', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\* roman extra', 'AUTONUM \\* Arabic extra', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), 'AUTONUM \\* Arabic'.padEnd(257), "AUTONUM", 'AUTONUM \\* Arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic']) {
+    const oversizedCache = ["AUTONUM", 'AUTONUM \\* Arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic'].includes(instruction);
     const input = document(field(instruction, [oversizedCache ? "cache ".repeat(10000) : "91"], complex));
     const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
     const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
@@ -109,7 +109,7 @@ for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switc
   }
 });
 
-for (const suffix of ["", " \\* Arabic", " \\* ROMAN", " \\* roman"])
+for (const suffix of ["", " \\* Arabic", " \\* ROMAN", " \\* roman", " \\* ALPHABETIC", " \\* alphabetic"])
 for (const mode of ["storage", "cancel retention", "cancel publication", "output limit", "expansion limit"] as const)
 if (mode !== "expansion limit" || suffix.endsWith("ROMAN") || suffix.endsWith("roman"))
 it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bare"})`, async t => {
@@ -161,5 +161,24 @@ it(`keeps ${format} story caches signed, decimal and bounded (${complex})`, asyn
     assert.ok(result.stderr.includes(cache === "999999999" ? "Roman list number exceeds supported range" : "Unsupported DOCX header/footer AUTONUM cache"), result.stderr);
     assert.deepEqual(files.get("/source.docx"), input);
     assert.deepEqual(files.get("/source.pdf"), saved);
+  }
+});
+
+// Derived controls follow DefaultNumberingProvider::makeNumberingString's
+// nonpositive-value rule; the recorded alphabetic PDFs cover positive caches.
+for (const format of ["ALPHABETIC", "alphabetic"]) for (const complex of [false, true])
+it(`keeps signed alphabetic story caches and completed fields (${format}, ${complex})`, async () => {
+  const story = field(`AUTONUM \\* ${format}`, ["0"], complex) + run("/")
+    + field(`AUTONUMLGL \\* ${format}`, ["-", "0", "1"], complex) + run("/")
+    + field(`AUTONUMOUT \\* ${format}`, ["1"], complex) + run("/Z");
+  const pdf = await convert(document(story));
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").split("Body").join(""), format === "ALPHABETIC" ? "//A/Z" : "//a/Z");
+  for (const cache of ["", "-", "--1", "1-", "-9007199254740992", "91.5", "+91", " 91", "0x5b", "9e1", "CM", "9007199254740993"]) {
+    const input = document(field(`AUTONUM \\* ${format}`, [cache], complex));
+    const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("Unsupported DOCX header/footer AUTONUM cache"), result.stderr);
+    assert.deepEqual([...files], [["/source.docx", input], ["/source.pdf", saved]]);
   }
 });

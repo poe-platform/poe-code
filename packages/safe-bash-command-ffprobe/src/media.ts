@@ -18,6 +18,7 @@ import { imagePathMetadata, imageSequenceFilename, probeImageSequence } from "./
 import { applyImageFrameRate } from "./image-framerate.js";
 import { probeRawVideo } from "./rawvideo.js";
 import { probeGifLoops } from "./gif-loop.js";
+import { probeAuHeader } from "./au-header.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash.js";
 import { packetHexRows, packetSourceData } from "./packet-data.js";
@@ -1264,6 +1265,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     plugin = plugins.find(candidate => candidate.detect(header, filename));
   }
   if (!plugin) return undefined;
+  if (plugin.id === "au" && !plugin.probeRecords && !plugin.probeMetadata) return probeAuHeader(source, budget);
   if (records.mp4Records && (plugin.id === "mp4" || plugin.id === "mov")) {
     const storage = new PagedStorage(context);
     retain(storage.close.bind(storage));
@@ -1586,8 +1588,15 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const automaticPlugins = !explicitFormat
           ? astPlugins.filter(plugin => plugin.canDemux && (packetPlugins.includes(plugin) || plugin.probeRecords || plugin.probeMetadata || !options.asts && plugin === registry.findByFormatName("ogg")) && (!automaticAudio || ["wav", "flac", "mp3", "ogg"].some(format => plugin === registry.findByFormatName(format)))) : [];
         const explicitPlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : undefined;
+        const auHeaderPlugin = !options.asts && !inlineInput && !isStdin(inputTarget) && !showStreams && !showFormat && !showChapters && !showPrograms && !parsed.showStreamGroups &&
+          !showPackets && !showFrames && !countPackets && !countFrames && !showData && !showDataHash && !readIntervals && !selectStreams &&
+          !!entryFilter.get("stream")?.size && [...entryFilter].every(([section, fields]) =>
+            ["stream", "program_stream", "stream_group_stream"].includes(section) && fields !== null &&
+            [...fields].every(field => field === "sample_rate" || field === "channels"))
+          ? registry.findByFormatName("au") : undefined;
         const retainedPlugins = explicitPlugin
-          ? (explicitPlugin.canDemux && (packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : []) : automaticPlugins;
+          ? (explicitPlugin.canDemux && (explicitPlugin === auHeaderPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
+          : auHeaderPlugin ? [...automaticPlugins, auHeaderPlugin] : automaticPlugins;
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
@@ -1617,7 +1626,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
           probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
-        const streamPlugins = explicitPlugin ? retainedPlugins : automaticPlugins;
+        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== auHeaderPlugin) : automaticPlugins;
         if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
           if (source) {

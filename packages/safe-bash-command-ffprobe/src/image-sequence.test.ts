@@ -4,6 +4,7 @@ import { probeImageSequence } from "./image-sequence.js";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
+import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json" with { type: "json" };
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
@@ -392,4 +393,46 @@ it.each(["glob", "none", "unknown"])("rejects unsupported pattern type %s", asyn
   const result = await run(["in1.png"], "in%d.png", ["-pattern_type", mode]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-pattern_type requires sequence");
+});
+
+// Recorded with FFprobe 7.0.2: a second numeric conversion is invalid.
+it("rejects recorded repeated image2 numeric placeholders without packets", async () => {
+  const { args, files, exitCode } = repeatedPlaceholderCase;
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, [hex, mtime]] of Object.entries(files)) {
+    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
+    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
+  }
+  let output = "", diagnostic = "";
+  const result = await createFfprobeCommand().execute({
+    command: "ffprobe", ...createCommandArguments(args),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
+  });
+  expect(result.exitCode, diagnostic).toBe(exitCode);
+  expect(output).not.toContain('"packets"');
+});
+
+it.each(["pct%%shot%03d.png", "pct%03dshot%%.png"])("keeps escaped percents separate from numeric placeholders in %s", async target => {
+  const names = target.startsWith("pct%%") ? ["pct%shot001.png", "pct%shot002.png"] : ["pct001shot%.png", "pct002shot%.png"];
+  const result = await run(names, target, ["-f", "image2", "-export_path_metadata", "1"]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toMatchObject(names.map((name, index) => ({
+    pts: index, pts_time: (index / 25).toFixed(6),
+    tags: { "lavf.image2dec.source_path": name, "lavf.image2dec.source_basename": name }
+  })));
+});
+
+it.each([{ extra: [] }, { extra: ["-pattern_type", "sequence"] }])("still expands numbered inputs beside a literal pattern file with $extra", async ({ extra }) => {
+  const result = await run(["shot%03d.png", "shot001.png", "shot002.png"], "shot%03d.png", ["-f", "image2", ...extra]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts: 0, pts_time: "0.000000" }, { pts: 1, pts_time: "0.040000" }]);
+});
+
+it("does not fall back to numbered files when the literal pattern file is missing in none mode", async () => {
+  const result = await run(["shot001.png"], "shot%03d.png", ["-f", "image2", "-pattern_type", "none"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("ENOENT");
 });

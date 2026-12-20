@@ -13,7 +13,7 @@ export function imageSequenceFilename(pattern: string, number: number): string |
       width = width * 10 + Number(pattern[i++]);
       if (width > 1024) throw new Error("Image sequence padding is too large");
     }
-    if (pattern[i] !== "d") return undefined;
+    if (pattern[i] !== "d" || numbered) return undefined;
     filename += String(number).padStart(width, "0");
     numbered = true;
   }

@@ -6,6 +6,8 @@ import { createSvgoCommand } from "./index.js";
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg"><metadata>keep</metadata><rect width="10" height="20"/></svg>';
 
+const command = createSvgoCommand();
+
 async function run(args: string[], files: Record<string, string> = {}, cwd = "/") {
   const fs = createMemoryFuseFileSystem();
   let stdout = "",
@@ -14,7 +16,7 @@ async function run(args: string[], files: Record<string, string> = {}, cwd = "/"
     if (cwd !== "/") await mkdirFusePath(fs, cwd);
     for (const [path, source] of Object.entries(files))
       await writeFuseFile(fs, path, new TextEncoder().encode(source));
-    const result = await createSvgoCommand().execute({
+    const result = await command.execute({
       command: "svgo",
       args,
       fs,
@@ -153,4 +155,49 @@ test.each([
   expect(result.exitCode).toBe(1);
   expect(result.stdout).toBe("");
   expect(result.stderr).toMatch(/DTD entities|XML nesting/);
+});
+
+// Recorded SVGO CLI 4.0.0: one config import per command; batch order is unspecified.
+test.each([{ expected: [1, 2] }, { expected: [1, 2, 3, 4] }])(
+  "shares config module state across $expected",
+  async ({ expected }) => {
+    const files = Object.fromEntries(
+      expected.map((_, index) => [`/${index}.svg`, '<svg><circle r="1"/></svg>'])
+    );
+    const result = await run(["-q", ...expected.map((_, index) => `${index}.svg`)], {
+      ...files,
+      "/svgo.config.mjs":
+        'let serial = 0; export default {plugins: [{name: "number", fn(root) {root.children[0].attributes["data-index"] = String(++serial);}}]};'
+    });
+    expect(result.exitCode, result.stderr).toBe(0);
+    const indices = Object.keys(files).map((path) =>
+      Number(result.contents[path]!.split('data-index="')[1]!.split('"')[0])
+    );
+    expect(indices.sort((a, b) => a - b)).toEqual(expected);
+  }
+);
+
+test("starts config state fresh in independent single-file invocations", async () => {
+  for (let invocation = 0; invocation < 2; invocation++) {
+    const result = await run(["-q", "0.svg"], {
+      "/0.svg": '<svg><circle r="1"/></svg>',
+      "/svgo.config.mjs":
+        'let serial = 0; export default {plugins: [{name: "number", fn(root) {root.children[0].attributes["data-index"] = String(++serial);}}]};'
+    });
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.contents["/0.svg"]).toBe('<svg data-index="1"><circle r="1"/></svg>');
+  }
+});
+
+test("a later plugin failure preserves the failed file and earlier batch output", async () => {
+  const result = await run(["-q", "0.svg", "1.svg"], {
+    "/0.svg": '<svg><circle r="1"/></svg>',
+    "/1.svg": '<svg><circle r="1"/></svg>',
+    "/svgo.config.mjs":
+      'let serial = 0; export default {plugins: [{name: "number", fn(root) {if (++serial === 2) throw new Error("second file"); root.children[0].attributes["data-index"] = String(serial);}}]};'
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("second file");
+  expect(result.contents["/0.svg"]).toContain('data-index="1"');
+  expect(result.contents["/1.svg"]).toBe('<svg><circle r="1"/></svg>');
 });

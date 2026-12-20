@@ -95,3 +95,25 @@ test.each([{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxEntries: 0 }])(
     expect(stderr).toHaveBeenCalled();
   }
 );
+
+
+test("cancels between configured batch files and starts the next invocation fresh", async () => {
+  const { fs, context } = await fixture();
+  await writeFuseFile(fs, "/svgo.config.mjs", new TextEncoder().encode(
+    'let serial = 0; export default {plugins: [{name: "number", fn(root) {root.children[0].attributes["data-index"] = String(++serial);}}]};'
+  ));
+  const controller = new AbortController(), reason = new Error("stop after first file");
+  let stdout = "";
+  const command = createSvgoCommand();
+  const args = createCommandArguments(["-q", "in.svg", "in.svg", "-o", "-", "-"]).args;
+  await expect(command.execute({ ...context, args, signal: controller.signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); controller.abort(reason); } }
+  })).rejects.toBe(reason);
+  expect(stdout).toContain('data-index="1"');
+  expect(stdout).not.toContain('data-index="2"');
+  stdout = "";
+  expect(await command.execute({ ...context, args: createCommandArguments(["-q", "in.svg", "-o", "-"]).args,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }
+  })).toEqual({exitCode: 0});
+  expect(stdout).toContain('data-index="1"');
+});

@@ -40,7 +40,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.34"
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.53"
   },
   "sideEffects": false,
   "overrides": {

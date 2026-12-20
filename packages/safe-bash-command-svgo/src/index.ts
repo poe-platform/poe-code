@@ -43,20 +43,28 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
       const owner = context;
       let budgetFailure: { reason: unknown } | undefined;
       const releases: (() => void)[] = [];
-      const reserve = (bytes: number) => {
+      const retained: (() => void)[] = [];
+      const reserve = (bytes: number, persistent = false) => {
         if (!bytes) return;
         try {
           const release = owner.memoryBudget?.reserve(bytes);
-          if (release) releases.push(release);
-        } catch (reason) { budgetFailure = { reason }; throw reason; }
+          if (release) (persistent ? retained : releases).push(release);
+        } catch (reason) {
+          budgetFailure = { reason };
+          throw reason;
+        }
       };
       context = {
         ...context,
         signal: operation.signal,
         checkBudget() {
           if (budgetFailure) throw budgetFailure.reason;
-          try { owner.checkBudget?.(); }
-          catch (reason) { budgetFailure = { reason }; throw reason; }
+          try {
+            owner.checkBudget?.();
+          } catch (reason) {
+            budgetFailure = { reason };
+            throw reason;
+          }
         },
         stdout: operation.child(context.stdout).output
       };
@@ -187,9 +195,18 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           }
         }
         if (showPlugins) {
-          const result = await optimize(context, limits, "", { showPlugins: true }, reserve);
-          reserve(result.data.length * 3);
-          await output(context, new TextEncoder().encode(result.data), "-", limits);
+          await optimize(
+            context,
+            limits,
+            (async function* () {})(),
+            { showPlugins: true },
+            reserve,
+            (bytes) => reserve(bytes, true),
+            async (result) => {
+              reserve(result.data.length * 3);
+              await output(context, new TextEncoder().encode(result.data), "-", limits);
+            }
+          );
           return { exitCode: 0 };
         }
         const selectedInputs = inputs.length ? inputs : operands;
@@ -211,24 +228,47 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           jobs.push({ input: "-", output: outputs[0] ?? "-" });
         const read = inputReader(context, limits, reserve);
         let outputBytes = 0;
-        for (const job of jobs) {
-          try {
-            const source = await read(job.input, job.input === "-" ? literal : undefined);
-            await yieldTurn(context.signal);
-            const result = await optimize(context, limits, source, {
-              ...(config !== undefined && { config }),
-              ...(precision !== undefined && { precision }),
-              ...(indent !== undefined && { indent }),
-              ...(pretty !== undefined && { pretty }),
-              ...(multipass !== undefined && { multipass }),
-              ...(datauri !== undefined && { datauri }),
-              ...(eol !== undefined && { eol }),
-              ...(finalNewline !== undefined && { finalNewline }),
-              ...(quiet !== undefined && { quiet }),
-              stringInput: literal !== undefined,
-              ...(job.input !== "-" && { path: job.input }),
-              showPlugins: false
-            }, reserve);
+        const sources = async function* () {
+          for (const job of jobs) {
+            try {
+              const source = await read(job.input, job.input === "-" ? literal : undefined);
+              await yieldTurn(context.signal);
+              yield {
+                source,
+                ...(job.input !== "-" && { path: job.input }),
+                last: job === jobs.at(-1)
+              };
+            } finally {
+              // The final result is published after the guest exits successfully.
+              if (job !== jobs.at(-1)) {
+                for (const release of releases) release();
+                releases.length = 0;
+              }
+            }
+          }
+        };
+        let completed = 0;
+        await optimize(
+          context,
+          limits,
+          sources(),
+          {
+            ...(config !== undefined && { config }),
+            ...(precision !== undefined && { precision }),
+            ...(indent !== undefined && { indent }),
+            ...(pretty !== undefined && { pretty }),
+            ...(multipass !== undefined && { multipass }),
+            ...(datauri !== undefined && { datauri }),
+            ...(eol !== undefined && { eol }),
+            ...(finalNewline !== undefined && { finalNewline }),
+            ...(quiet !== undefined && { quiet }),
+            stringInput: literal !== undefined,
+            showPlugins: false
+          },
+          reserve,
+          (bytes) => reserve(bytes, true),
+          async (result) => {
+            const job = jobs[completed++]!;
             context.checkBudget?.();
             // Admit encoding and statistics before any destination mutation.
             reserve(3 * (result.data.length + result.info.length + job.input.length + 4));
@@ -255,11 +295,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               throw new UsageError("output byte limit exceeded");
             await output(context, bytes, target, limits);
             if (info) await writeText(context.stdout, info);
-          } finally {
-            for (const release of releases) release();
-            releases.length = 0;
           }
-        }
+        );
         return { exitCode: 0 };
       } catch (error) {
         if (budgetFailure) throw budgetFailure.reason;
@@ -268,8 +305,11 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           error instanceof ProgramError ? new UsageError(error.message) : error
         );
       } finally {
-        try { await operation.close(); }
-        finally { for (const release of releases) release(); }
+        try {
+          await operation.close();
+        } finally {
+          for (const release of [...releases, ...retained]) release();
+        }
       }
     }
   };

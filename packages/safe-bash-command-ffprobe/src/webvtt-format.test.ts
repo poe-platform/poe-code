@@ -8,7 +8,7 @@ const bytes = readFileSync(new URL("./fixtures/voices.vtt", import.meta.url));
 
 for (const route of ["file", "stdin"]) {
   for (const optional of ["auto", "always", "never"]) {
-    it(`omits unknown WebVTT format timing and preserves packet timing via ${route}, optional=${optional}`, async () => {
+    it(`applies optional-field policy to WebVTT timing via ${route}, optional=${optional}`, async () => {
       const args = ["-v", "error", "-show_entries",
         "format=size,start_time,duration,bit_rate:packet=pts_time,dts_time,duration_time:packet_side_data=",
         "-show_optional_fields", optional, "-of", "json", route === "file" ? "/voices.vtt" : "-"];
@@ -23,7 +23,7 @@ for (const route of ["file", "stdin"]) {
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
       });
       expect(result.exitCode, diagnostic).toBe(0);
-      const expected = {
+      const expected = optional === "never" ? { packets: [{ side_data_list: [{}, {}] }, {}], format: {} } : {
         packets: [
           { pts_time: "1.250000", dts_time: "1.250000", duration_time: "1.500000", side_data_list: [{}, {}] },
           { pts_time: "4.000000", dts_time: "4.000000", duration_time: "0.500000" }

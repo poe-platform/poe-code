@@ -7,9 +7,11 @@ import fixture from "./fixtures/optional-field-case.json" with { type: "json" };
 
 // FFprobe 7.0.2 (libav.js 6.0.7.0.2), recorded without invoking native tools in tests.
 const bytes = Buffer.from(fixture.inputHex, "hex");
-const expected = JSON.parse(Buffer.from(fixture.referenceHex, "hex").toString());
 
 for (const mode of ["Always", "NEVER", "AUTO"]) {
+  const expected = mode === "NEVER"
+    ? { frames: [{ pts: 0, best_effort_timestamp: 0, duration: 512, nb_samples: 512 }] }
+    : JSON.parse(Buffer.from(fixture.referenceHex, "hex").toString());
   const args = [...fixture.args];
   args[args.indexOf("-show_optional_fields") + 1] = mode;
 

@@ -11,7 +11,7 @@ for (const mode of [undefined, "auto", "always", "never"]) {
     const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(16)] });
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []),
       "-of", "json", "-of", writer, ...(mode ? ["-show_optional_fields", mode] : []),
-      "-show_entries", "stream=nb_frames,nb_read_frames,sample_rate,not_a_field", stdin ? "-" : "/input.wav"];
+      "-show_entries", "stream=index,nb_frames,nb_read_frames,sample_rate,not_a_field", stdin ? "-" : "/input.wav"];
     const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
@@ -25,19 +25,19 @@ for (const mode of [undefined, "auto", "always", "never"]) {
     const show = mode === "always" || mode !== "never" && writer !== "json";
     for (const text of [output, evalSyncFfprobe(bytes, args, () => bytes)!]) {
       expect(text.includes("N/A")).toBe(show);
-      expect(text).toContain("8000"); expect(text).not.toContain("not_a_field");
+      expect(text.includes("8000")).toBe(mode !== "never"); expect(text).not.toContain("not_a_field");
       if (writer === "json") expect(JSON.parse(text).streams).toEqual([
-        { sample_rate: "8000", ...(show ? { nb_frames: "N/A", nb_read_frames: "N/A" } : {}) }
+        { index: 0, ...(mode !== "never" ? { sample_rate: "8000" } : {}), ...(show ? { nb_frames: "N/A", nb_read_frames: "N/A" } : {}) }
       ]);
     }
   });
 }
 
-it("preserves measured frame counts when optional fields are disabled", () => {
+it("omits measured string frame counts while preserving the integer stream index", () => {
   const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(16)] });
   const output = evalSyncFfprobe(bytes, ["-show_optional_fields", "never", "-count_frames",
-    "-show_entries", "stream=nb_frames,nb_read_frames", "-of", "json", "-"])!;
-  expect(JSON.parse(output).streams).toEqual([{ nb_read_frames: "1" }]);
+    "-show_entries", "stream=index,nb_frames,nb_read_frames", "-of", "json", "-"])!;
+  expect(JSON.parse(output).streams).toEqual([{ index: 0 }]);
 });
 
 it("rejects invalid optional-field modes before reading input", async () => {

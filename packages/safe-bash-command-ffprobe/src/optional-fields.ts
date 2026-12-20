@@ -1,3 +1,5 @@
+import { isProbeText } from "./probe-text.js";
+
 export function parseOptionalFields(value: string, current: "auto" | "always" | "never" = "auto"): "auto" | "always" | "never" {
   const mode = value.toLowerCase();
   if (mode === "auto" || mode === "always" || mode === "never") return mode;
@@ -33,6 +35,9 @@ const fieldOrder: Record<string, readonly string[]> = {
 // and nested tags must never be invented or treated as missing metadata.
 export function optionalFields<T>(row: Record<string, T>, section: string,
   mode: "auto" | "always" | "never" | undefined, writer: string): Record<string, T | string> {
+  // FFprobe suppresses available strings too, without reading source-backed text.
+  if (mode === "never") row = Object.fromEntries(Object.entries(row)
+    .filter(([, value]) => typeof value !== "string" && !isProbeText(value)));
   const order = fieldOrder[section];
   if (!order) return { ...row };
   const defaults: Record<string, string> = section === "stream" ? {

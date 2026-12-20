@@ -23,7 +23,7 @@ for (const stdin of [false, true]) {
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
         });
         expect(result.exitCode, diagnostic).toBe(0);
-        const expected = { format: chapters ? { duration: "0.400000", bit_rate: "1380" }
+        const expected = { format: optional === "never" ? {} : chapters ? { duration: "0.400000", bit_rate: "1380" }
           : optional === "always" ? { duration: "N/A", bit_rate: "N/A" } : {} };
         expect(JSON.parse(output)).toEqual(expected);
         expect(JSON.parse(evalSyncFfprobe(stdin ? bytes : undefined, args, () => bytes)!)).toEqual(expected);

@@ -1,0 +1,136 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "libreOffice": "LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "sourceCommit": "24adfb5d65",
+  "cases": [
+    {
+      "name": "sans-mixed-inherited",
+      "sha256": "57ea23a842483471368a6e4cc2c5247b4c7622bc3b0e6ab82c30075ba31a8cff",
+      "originalCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "sans-mixed-direct-same",
+      "sha256": "13ef74adcacbc869c4da3e5dbc193d3edd67ae10b9c894c4d2f8edb71ad95304",
+      "originalCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "sans-mixed-direct-off",
+      "sha256": "024e48499142d221f9e490369b6e14b2613c4b2c5998969bfcd55bfe47d7fcb0",
+      "originalCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "sans-mixed-child",
+      "sha256": "b337c0655a358b135696f261008720a7696ee55434517c306b7be896048a770b",
+      "originalCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "serif-mixed-inherited",
+      "sha256": "709df2b80b90dff15b8de1011519cfebfbfaea5caf7f4cf96b0427a6faeb2787",
+      "originalCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "serif-mixed-direct-same",
+      "sha256": "d948734ed05395cf5c74c1183e7fedc9cd4769fc58f6ecdc7bcb25aa56448a32",
+      "originalCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "serif-mixed-direct-off",
+      "sha256": "9c24771dea421a7c4e4a501c61eb125c70f41ad12a22f4d0686c180021cdde2b",
+      "originalCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "serif-mixed-child",
+      "sha256": "eccfb30623086896257c4cbf9f0159f309ed76ac6614283750d82d594bb6bcdd",
+      "originalCjkFonts": [
+        "NotoSerifCJKsc-Regular"
+      ],
+      "editedCjkFonts": [
+        "NotoSansCJKsc-Regular"
+      ]
+    },
+    {
+      "name": "sans-latin-inherited",
+      "sha256": "2a91181f7b22e762248f55589baa9d4fdb7ee8b8183d0c426f0f5b2480af2ce6",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "sans-latin-direct-same",
+      "sha256": "2550248222c081416024664bbfc01a6c39f5bc7409c0cafe0b40a0ce058d4b8d",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "sans-latin-direct-off",
+      "sha256": "8c83d9b1b0ca51ddef492fbf9623996e9998e013cbe27033ffd73d1df2228faa",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "sans-latin-child",
+      "sha256": "7301c9561d55f5c7ff752ff73d00089a8c2efcbd4173696185fe15d15965da32",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "serif-latin-inherited",
+      "sha256": "a6e48ff2d48601ce3b232781e3b802be13136d749f77c4d9d597c57b9e95d00d",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "serif-latin-direct-same",
+      "sha256": "462e77ce6144265b4b5afae900cc79dce42458004fcc0e1626bd9552b0e7df51",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "serif-latin-direct-off",
+      "sha256": "2e9d7c4affffcaaef8bd0e726d863b311fa88907de6ba61ebf4d3a10e9f791ed",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    },
+    {
+      "name": "serif-latin-child",
+      "sha256": "6b03a2b0471d787d0941d7ec2418898004c198ab87efcff72fab038c7403c274",
+      "originalCjkFonts": [],
+      "editedCjkFonts": []
+    }
+  ]
+}

@@ -345,7 +345,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.fontFamily && !active.characterStyleFont ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
             ` style:font-style-complex="${active.italicCs ? "italic" : "normal"}"` +
-            (active.fontFamilyAsian ? ` style:font-family-asian="${escape(active.fontFamilyAsian)}"` : "") +
+            (active.fontFamilyAsian && !active.characterStyleFontAsian ? ` style:font-family-asian="${escape(active.fontFamilyAsian)}"` : "") +
             (active.fontFamilyCs ? ` style:font-family-complex="${escape(active.fontFamilyCs)}"` : "") +
             (active.sizeCs ? ` style:font-size-complex="${active.sizeCs}pt"` : "") +
             (size && !active.characterStyleSize ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") + (active.characterStyleColor ? "" : active.automaticTextColor ? ' style:use-window-font-color="true"' : active.color ? ` fo:color="#${active.color}"` : "") +
@@ -1060,9 +1060,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 71) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 87) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 71), view = new DataView(bytes.buffer, bytes.byteOffset, 71);
+      const bytes = await storage.read(definitions.position + offset, 87), view = new DataView(bytes.buffer, bytes.byteOffset, 87);
       const underlineColor = view.getUint32(67);
       const underline = bytes[64]! - 1, bold = bytes[65]!, italic = bytes[66]!;
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
@@ -1070,7 +1070,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const decoder = new TextDecoder();
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
       const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
-      const properties = (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+      const asianFont = view.getFloat64(79) ? new TextDecoder().decode(await storage.read(view.getFloat64(71), view.getFloat64(79))) : "";
+      const properties = (asianFont ? ` style:font-family-asian="${escape(asianFont)}"` : "") + (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
         (underline === 3 ? ' style:text-underline-mode="skip-white-space" style:text-overline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : "") +
         (underlineColor ? ` style:text-underline-color="#${(underlineColor - 1).toString(16).padStart(6, "0")}"` : "") +

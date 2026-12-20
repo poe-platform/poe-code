@@ -26,14 +26,25 @@ function run(value: string, asian: string, properties = ""): string {
   return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="DejaVu Sans"${asian ? ` w:eastAsia="${asian}"` : ""}/><w:sz w:val="24"/><w:szCs w:val="24"/>${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const common = [...elements(parseXml(decode(parts.get("styles.xml"))))].filter(node => node.localName === "style");
   return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     assert.equal(attr(properties, "font-family"), "Arial");
     assert.equal(attr(properties, "font-size"), "12pt");
     assert.equal(attr(properties, "font-family-complex"), "DejaVu Sans");
-    return {text: text(span), asian: attr(properties, "font-family-asian")};
+    let asian = attr(properties, "font-family-asian");
+    const parent = nodes.find(node => node.children.includes(span));
+    let named = common.find(node => attr(node, "name") === (parent && attr(parent, "style-name")));
+    while (asian === undefined && named) {
+      const inherited = named.children.find(node => node.localName === "text-properties");
+      asian = inherited && attr(inherited, "font-family-asian");
+      const base = attr(named, "parent-style-name");
+      named = base ? common.find(node => attr(node, "name") === base) : undefined;
+    }
+    return {text: text(span), asian};
   });
 }
 
@@ -70,7 +81,8 @@ it("keeps inherited, overridden and absent asian fonts separate in adjacent runs
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps East Asian font export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(run("ABC 中文 123.", "Noto Serif CJK SC")), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document(run("ABC 中文 123.", "", '<w:rStyle w:val="Child"/>'),
+    '<w:style w:type="character" w:styleId="Base"><w:rPr><w:rFonts w:eastAsia="Noto Serif CJK SC"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

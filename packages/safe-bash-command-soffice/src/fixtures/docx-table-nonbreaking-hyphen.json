@@ -1,0 +1,27 @@
+{
+  "provenance": "Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, embedded LibreOfficeDev 24.8.8.0.0. Original document XML and first table-line text/origin; positions are top-origin PDF points. Both element and literal U+2011 produce A-Z in the reference PDF. Logical text remains U+2011; matching the drawn glyph is a separate concern. Tests construct in-memory packages from this XML, without a live oracle.",
+  "importSource": "https://github.com/LibreOffice/core/blob/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/sw/source/writerfilter/ooxml/OOXMLFastContextHandler.cxx#L625",
+  "paintSource": "https://github.com/LibreOffice/core/blob/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/sw/source/core/text/itrform2.cxx#L1837",
+  "samples": [
+    {
+      "family": "Arial",
+      "font": "LiberationSans",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A</w:t><w:noBreakHyphen /><w:t>Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "referenceText": "A-Z",
+      "origin": [
+        90.0999984741211,
+        83.25
+      ]
+    },
+    {
+      "family": "Times New Roman",
+      "font": "LiberationSerif",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A</w:t><w:noBreakHyphen /><w:t>Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "referenceText": "A-Z",
+      "origin": [
+        90.0999984741211,
+        83.20001220703125
+      ]
+    }
+  ]
+}

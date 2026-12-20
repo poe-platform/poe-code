@@ -144,6 +144,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       else if (underlineStyle === undefined && underlineType === undefined) {
         if (underlineWidth === "bold") result.underline = 10;
         else if (underlineWidth === "auto") result.underline = false;
+        else if (underlineWidth === undefined) {
+          const color = await value(owner, properties, "text-underline-color");
+          if (color === "font-color" || color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) result.underline = false;
+        }
       }
       const strikeMode = await value(owner, properties, "text-line-through-mode");
       if (strikeMode === "skip-white-space" || strikeMode === "continuous") result.strikeWords = strikeMode === "skip-white-space";

@@ -7,8 +7,8 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
 const underline = 'style:text-underline-style="solid" style:text-underline-type="single"';
-const red = 'style:text-underline-color="#D02030"';
-const reset = 'style:text-underline-color="font-color"';
+const red = `${underline} style:text-underline-color="#D02030"`;
+const reset = `${underline} style:text-underline-color="font-color"`;
 function convert(body: string, styles: string, automatic = "") {
   const input = createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
@@ -63,7 +63,7 @@ it("preserves synchronous underline color from automatic, named and span styles"
 });
 
 it("resolves default underline color, nested resets and disabled neighboring runs", () => {
-  const styles = `<style:default-style style:family="paragraph"><style:text-properties ${underline} ${red}/></style:default-style>` +
+  const styles = `<style:default-style style:family="paragraph"><style:text-properties ${red}/></style:default-style>` +
     style("Reset", "paragraph", reset) + style("ResetChild", "paragraph", "", "Reset") +
     style("Red", "text", red) + style("RedChild", "text", "", "Red") +
     style("Reset", "text", reset, "Red") + style("ResetChild", "text", "", "Reset") +

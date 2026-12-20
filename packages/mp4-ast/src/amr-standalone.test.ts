@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { encodeAudio } from "@poe-code/media-codecs";
+import { mp4Ast } from "./mp4.js";
 import { amrAst } from "./containers/amr.js";
 import { rawAudioAsts } from "./containers/raw-audio.js";
 
@@ -42,6 +43,28 @@ for (const band of ["nb", "wb"] as const) {
     assert.deepEqual(probe.frames!.map(frame => frame.pkt_pos), expected);
     assert.deepEqual(probe.packets!.map(packet => packet.pos), expected);
   });
+
+  for (const container of ["amr", "3gp"] as const) {
+    it(`uses FFmpeg 7 frame duration keys for AMR-${band} in ${container}`, () => {
+      const bytes = container === "amr" ? input
+        : readFileSync(new URL(`./fixtures/amr-copy-${band}.3gp`, import.meta.url));
+      const probe = (container === "amr" ? amrAst() : mp4Ast()).probe(bytes, {
+        showFrames: true, showPackets: true,
+        ...(container === "amr" ? { limits: { maxMemoryBytes: (band === "nb" ? 7 : 6) * 128 } } : {})
+      });
+      assert.equal(probe.frames!.length, band === "nb" ? 7 : 6);
+      for (const frame of probe.frames!) {
+        assert.equal(frame.duration, rate / 50);
+        assert.equal(frame.duration_time, "0.020000");
+        assert.equal(Object.hasOwn(frame, "pkt_duration"), false);
+        assert.equal(Object.hasOwn(frame, "pkt_duration_time"), false);
+      }
+      for (const packet of probe.packets!) {
+        assert.equal(packet.duration, rate / 50);
+        assert.equal(packet.duration_time, "0.020000");
+      }
+    });
+  }
 
   for (const count of [257, 1025]) {
     it(`retains full AMR-${band} codec blocks for ${count} input samples`, () => {

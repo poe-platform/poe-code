@@ -2814,7 +2814,7 @@ export function buildProbeResultFromDoc(
             pkt_dts_time: dtsTime,
             best_effort_timestamp: frame.pts / probeTickDuration,
             best_effort_timestamp_time: ptsTime,
-            ...(["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe"].includes(doc.containerFormat)
+            ...(["gif", "image2", "mp4", "mov", "wav", "aiff", "voc", "ircam", "nistsphere", "yuv4mpegpipe", "amr"].includes(doc.containerFormat)
               ? { duration: frame.duration / probeTickDuration, duration_time: durTime }
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),

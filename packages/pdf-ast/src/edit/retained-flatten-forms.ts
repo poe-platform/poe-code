@@ -19,7 +19,9 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
  const backing=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal}),names=new PdfNameIndex(storage,Infinity,signal),baked=new IntegerTable(backing),active=new IntegerTable(backing),fields=new IntegerTable(backing),pagesSeen=new IntegerTable(backing),walkMarks=new IntegerTable(backing);
  let head=-1,fieldCount=0,work=0,walk=0,failed=false;
  async function checkpoint(depth=0){signal.throwIfAborted();if(depth>document.depthLimit)throw new PdfError("E_LIMIT","PDF form field depth limit exceeded");if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
- const child=(location:Location,key:string|number):Location=>({reference:location.reference,path:[...location.path,key]});
+ // Array entries already expose indirect ownership. Start there instead of
+ // reparsing the containing array for every child; direct values keep its path.
+ const child=(location:Location,key:string|number,value?:PdfCosNode):Location=>value?.kind==="ref"?{reference:value,path:[]}:{reference:location.reference,path:[...location.path,key]};
  async function locate(location:Location){
   let owner=await store.get(location.reference.objectNumber);if(!owner||owner.generationNumber!==location.reference.generationNumber||owner.stream)return;
   let value:PdfCosNode|undefined=owner.value,path:(string|number)[]=[],reference=location.reference,refs=0;
@@ -80,7 +82,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
  const root:Location={reference:document.crossReference.rootRef,path:[]},form=child(root,"AcroForm");
  try{
   const fieldArray=await locate(child(form,"Fields"));
-  if(fieldArray?.value.kind==="array")for(let i=fieldArray.value.items.length-1;i>=0;i--){await checkpoint();await push({location:child(fieldArray.location,i),named:false,ft:"",depth:0});}
+  if(fieldArray?.value.kind==="array")for(let i=fieldArray.value.items.length-1;i>=0;i--){await checkpoint();await push({location:child(fieldArray.location,i,fieldArray.value.items[i]),named:false,ft:"",depth:0});}
   while(head!==-1){
    const record=(await readStoredRecord<{frame:Frame;previous:number}>(backing,head,signal)).value;head=record.previous;const frame=record.frame;
    if("exit" in frame){await active.set(BigInt(frame.exit),0n);continue;}await checkpoint(frame.depth);
@@ -88,9 +90,9 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
    const name=await resolve(dictGet(found.value,"T")),type=await resolve(dictGet(found.value,"FT")),named=frame.named||(name?.kind==="string"?!!decodePdfString(name):name?.kind==="name"?!!name.decoded:false),ft=type?.kind==="name"?type.decoded:frame.ft;
    const kids=await locate(child(found.location,"Kids"));let descend=false;
    if(kids?.value.kind==="array"&&kids.value.items.length){
-    let namedKids=false;for(let i=0;i<kids.value.items.length;i++){await checkpoint();const kid=await locate(child(kids.location,i));if(kid?.value.kind==="dict"&&dictGet(kid.value,"T")){namedKids=true;break;}}
+    let namedKids=false;for(let i=0;i<kids.value.items.length;i++){await checkpoint();const kid=await locate(child(kids.location,i,kids.value.items[i]));if(kid?.value.kind==="dict"&&dictGet(kid.value,"T")){namedKids=true;break;}}
     descend=namedKids||!ft||!named;
-    if(descend)for(let i=kids.value.items.length-1;i>=0;i--){await checkpoint();await push({location:child(kids.location,i),named,ft,depth:frame.depth+1});}
+    if(descend)for(let i=kids.value.items.length-1;i>=0;i--){await checkpoint();await push({location:child(kids.location,i,kids.value.items[i]),named,ft,depth:frame.depth+1});}
    }
    if(!descend&&named){const at=await appendStoredRecord(backing,found.location,-1,signal);await fields.set(BigInt(fieldCount++),BigInt(at));}
   }
@@ -109,7 +111,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
    }
    const annotations=await locate(child(pageLocation,"Annots"));if(annotations?.value.kind!=="array")continue;const survivors:PdfCosNode[]=[];
    for(let i=0;i<annotations.value.items.length;i++){
-    await checkpoint();const annotation=await locate(child(annotations.location,i));
+    await checkpoint();const annotation=await locate(child(annotations.location,i,annotations.value.items[i]));
     if(annotation?.value.kind!=="dict"){survivors.push(annotations.value.items[i]!);continue;}
     const subtype=await resolve(dictGet(annotation.value,"Subtype"));
     if(!(subtype?.kind==="name"&&subtype.decoded==="Widget")&&!dictGet(annotation.value,"FT")&&!dictGet(annotation.value,"T")){survivors.push(annotations.value.items[i]!);continue;}

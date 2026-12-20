@@ -47,14 +47,15 @@ for (const expected of recorded) it(`matches recorded ODT ${expected.name} word 
 // Change the line budget by a whole PDF/font and twip grid step per gap.
 // This is an arithmetic invariant of the recorded first line, not a new oracle
 // record: fitting still selects that line, and only completed spaces move ink.
-for (const size of [12, 18]) for (const direction of [-1, 1])
-it(`keeps Times ${size}pt word advances on both grids at ${direction < 0 ? "narrower" : "wider"} widths`, async () => {
-  const expected = recorded.find(sample => sample.name === `Times-New-Roman-justify-${size}-300`)!;
+for (const name of ["Times-New-Roman-justify-12-300", "Times-New-Roman-justify-18-300", "reduced-Arial-justify-12-330"]) for (const direction of [-1, 1])
+it(`keeps ${name} word advances on both grids at ${direction < 0 ? "narrower" : "wider"} widths`, async () => {
+  const expected = recorded.find(sample => sample.name === name)!, size = expected.size;
+  const reduced = name.startsWith("reduced-"), family = reduced ? "Arial" : "Times New Roman";
   const line = expected.lines[0]!, gaps = line.text.split(" ").length - 1;
-  const gapStep = direction * size / 20, width = 204 + gaps * gapStep;
+  const gapStep = direction * size / 20, width = (reduced ? 174 : 204) + gaps * gapStep;
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Body" style:family="paragraph" style:master-page-name="Standard"><style:paragraph-properties fo:text-align="justify" fo:margin-right="${504 - width}pt"/><style:text-properties fo:font-family="Times New Roman" fo:font-size="${size}pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Body">${"One two three four five six seven eight nine ten. ".repeat(5)}</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="Body" style:family="paragraph" style:master-page-name="Standard"><style:paragraph-properties fo:text-align="justify" fo:margin-right="${504 - width}pt"/><style:text-properties fo:font-family="${family}" fo:font-size="${size}pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Body">${reduced ? "three four five six seven eight Tail" : "One two three four five six seven eight nine ten. ".repeat(5)}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout"/></office:master-styles></office:document-styles>`)
   });
   const fs = createMemoryFuseFileSystem();
@@ -82,9 +83,9 @@ it(`keeps Times ${size}pt word advances on both grids at ${direction < 0 ? "narr
   } finally {await fs.destroy();}
 });
 
-for (const family of ["Arial", "Times-New-Roman"]) for (const failure of ["output limit", "cancel"] as const)
-it(`justified ${family} ODT preserves source and prior output on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-justified-advances/${family}-justify-12-300.odt`, import.meta.url)));
+for (const name of ["Arial-justify-12-300", "Times-New-Roman-justify-12-300", "reduced-Arial-justify-12-330"]) for (const failure of ["output limit", "cancel"] as const)
+it(`justified ${name} ODT preserves source and prior output on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-justified-advances/${name}.odt`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel justified PDF");
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
   let reads = 0;

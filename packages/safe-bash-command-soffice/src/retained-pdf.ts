@@ -1615,14 +1615,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
-        // ODT Times keeps standard metrics for fitting, but Writer allocates
+        // ODT Arial and Times keep standard metrics for fitting, but Writer allocates
         // justified glue from the physical font's layout advances. Even a small
         // hmtx difference can cross a twip boundary before division by the gaps.
-        const odtTimesJustification = odtBodyPaint && alignment === "both" && active?.fontFamily === "Times-Roman"
-          && active.sourceFontFamily?.toLowerCase() === "times new roman" && !active.characterSpacing && !active.autoKerning
+        const odtPhysicalJustification = odtBodyPaint && alignment === "both"
+          && (active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+            || active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial")
+          && !active.characterSpacing && !active.autoKerning
           && !active.smallCaps && !active.rotation && !active.pageField && (active.horizontalScale ?? 100) === 100;
         // Keep established expansion metrics independent of integer body PDF widths.
-        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? ((odtTimesJustification ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
+        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? ((odtPhysicalJustification ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily === "Helvetica" ? "Arial" : "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;

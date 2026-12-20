@@ -5,7 +5,10 @@ records line text, baselines, font/size, and every glyph origin to 0.001pt.
 Tests use these records without running LibreOffice.
 
 Arial covers 12pt at 204pt and 504pt line widths, and 18pt at 204pt, with
-left-aligned controls and final lines. Times New Roman covers 12pt and 18pt at
+left-aligned controls and final lines. The reduced Arial 12pt paragraph
+“three four five six seven eight Tail” covers 174pt and 204pt widths with
+matching left controls. These four pages also match the recorded PDFs pixel
+for pixel at 144, 288 and 576 DPI. Times New Roman covers 12pt and 18pt at
 204pt with matching left controls. Justified Courier is an unchanged control.
 The 18pt justified terminal blank has a separate, visually empty extraction
 difference and is excluded for both proportional families. Final-line
@@ -15,9 +18,15 @@ The Times 12pt line “three four five six seven eight nine ten.” distinguishe
 standard fitting metrics (187.296pt) from physical layout advances
 (187.271484375pt). Their rounded twip widths differ before the glue budget is
 divided among seven gaps. Fitting and embedded PDF glyph widths are unchanged.
-The tests also check narrower/wider Times line budgets by adding or removing
-a whole shared font/PDF and twip grid step per gap; those are arithmetic
-invariants of the recorded first lines, not additional WASM recordings.
+For the reduced Arial first line, standard width is 156.072pt and physical
+width is 156.08203125pt: 3121 versus 3122 rounded twips. The inclusive 174pt
+line budget is 3481 twips, so division among five gaps produces 72 versus
+71 whole twips per gap. The existing PDF device arithmetic turns that
+difference into 0.048pt of extra paint advance per gap.
+The tests also check narrower/wider Times and reduced Arial line budgets by
+adding or removing a whole shared font/PDF and twip grid step per gap; those
+are arithmetic invariants of the recorded first lines, not additional WASM
+recordings.
 
 The explanatory LibreOffice source at
 `d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1` is `SwTextAdjuster::CalcNewBlock`

@@ -12270,8 +12270,26 @@ export class Runtime {
       // Substitutions and assignments can change the filesystem before the next glob.
       if (!literal) discardDirectories();
       if (assignment) {
-        if (compounds) compounds.set(fields.length - argumentOffset, assignment);
-        else {
+        if (compounds) {
+          // Direct compound initializers fail during expansion, before any
+          // declaration operands run. Function declarations remain recoverable.
+          if (state.functionDepth === 0) {
+            let associative: boolean | undefined;
+            for (let index = argumentOffset; index < fields.length; index++) {
+              const option = shellValueText(fields[index]!);
+              if ((!option.startsWith("-") && !option.startsWith("+")) || option === "--") break;
+              if (option.startsWith("+")) continue;
+              if (option.includes("A")) associative = true;
+              else if (option.includes("a") && associative === undefined) associative = false;
+            }
+            const name = this.referenceName(state, assignment.name);
+            const current = arrayStore(state)?.get(name);
+            if (associative !== undefined && current && current.associative !== associative) {
+              throw new FatalCommandFailure(`${name}: cannot convert ${current.associative ? "associative to indexed" : "indexed to associative"} array`, 1);
+            }
+          }
+          compounds.set(fields.length - argumentOffset, assignment);
+        } else {
           let associative: boolean | undefined;
           if (fields[argumentOffset - 1] === "readonly") {
             for (const field of fields.slice(argumentOffset)) {

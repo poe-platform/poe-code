@@ -15,9 +15,9 @@ for (const [name, initialize, declaration, assignment, before, after] of [
     'declare -ai x=([0]="7" [1]="9")\n', 'declare -ai x=([0]="5" [1]="9")\n'],
   ["case attribute replacement", "declare -au x=(first last)", "declare -Al x", "x[0]=MiXeD",
     'declare -au x=([0]="FIRST" [1]="LAST")\n', 'declare -au x=([0]="MIXED" [1]="LAST")\n'],
-  ["indexed compound initializer", "x=(first last)", "declare -Ai x=([key]=99)", "x[0]=2+3",
+  ["quoted indexed compound initializer", "x=(first last)", 'declare -Ai "x=([key]=99)"', "x[0]=2+3",
     'declare -a x=([0]="first" [1]="last")\n', 'declare -a x=([0]="2+3" [1]="last")\n'],
-  ["associative compound initializer", "declare -A x=([key]=first)", "declare -ai x=(99)", "x[key]=2+3",
+  ["quoted associative compound initializer", "declare -A x=([key]=first)", 'declare -ai "x=(99)"', "x[key]=2+3",
     'declare -A x=([key]="first" )\n', 'declare -A x=([key]="2+3" )\n'],
 ] as const) {
   test(`rejected array kind preserves attributes and values: ${name}`, async context => {

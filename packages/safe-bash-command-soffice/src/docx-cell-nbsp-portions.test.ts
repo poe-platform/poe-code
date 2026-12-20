@@ -8,6 +8,7 @@ import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import {runSofficeFileCli} from "./index.js";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
+import alignment from "./fixtures/docx-nbsp-tracking/table-alignment.json" with {type: "json"};
 import reference from "./fixtures/docx-nbsp-tracking/table-portions.json" with {type: "json"};
 
 // Recorded converter 2.7.2 / LibreOfficeDev 24.8.8 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
@@ -36,6 +37,25 @@ async function convert(xml: string, route: "command" | "sync") {
     return pdf.getPage(0).evaluateDisplayList().glyphs;
   } finally {await fs.destroy();}
 }
+// Recorded zero-tracking controls: only right-aligned NBSP differs from the
+// ordinary-space alignment width. Compare every visible glyph, including the
+// following body paragraph, against the same WASM recording as the portions.
+for (const route of ["command", "sync"] as const)
+for (const sample of alignment.cells)
+it(`aligns measured table portions ${JSON.stringify(sample.text)} ${sample.alignment} (${route})`, async () => {
+  const xml = alignment.xml.replace('w:val="right"', `w:val="${sample.alignment}"`).replace("HH\u00a0HH", sample.text);
+  const glyphs = (await convert(xml, route)).filter(glyph => glyph.unicode.trim());
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "HHHH" + alignment.body.text);
+  for (const [index, glyph] of glyphs.entries()) {
+    const cell = index < 4, x = cell ? sample.x[index]! : alignment.body.x[index - 4]!;
+    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `glyph ${index} x=${glyph.matrix[4]}, expected ${x}`);
+    assert.ok(Math.abs(glyph.baselineY - (cell ? sample.y : alignment.body.y)) < 0.002);
+    assert.equal(glyph.fontSize, cell ? 8 : 12);
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+  }
+});
+
 for (const route of ["command", "sync"] as const)
 for (const sample of reference)
 it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () => {

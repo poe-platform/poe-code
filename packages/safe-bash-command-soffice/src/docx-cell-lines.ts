@@ -105,13 +105,17 @@ export class DocxCellLines {
     size ??= 10;
     const field = style?.documentField;
     const named = field?.name === "sequence" && !field.formulaFromCache;
-    if (!sameDocxRunProperties(this.previousStyle, style)) {
+    if (!sameDocxRunProperties(this.previousStyle, style)
+      || !tracking && !this.previousTracking && (character === "\u00a0" || this.previousCharacter === "\u00a0")) {
+      // Writer's untracked hard blank owns a portion between text portions.
       // Alignment completes each resolved portion in twips, independently of
       // the advances used to fit and paint the line. Equivalent XML runs do not
       // introduce a rounding boundary.
       this.alignmentWidth += Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion;
       this.wordAlignmentWidth += Math.round(this.wordAlignmentPortion * 20) / 20 - this.wordAlignmentPortion;
       this.alignmentPortion = this.wordAlignmentPortion = 0;
+    }
+    if (!sameDocxRunProperties(this.previousStyle, style)) {
       if ((named || this.field?.name === "sequence" && !this.field.formulaFromCache) && Number.isFinite(this.portionFit)) {
         // Writer completes text and expanded fields in integral twips. Keep
         // glyph advances unchanged, but move the next portion by the fit width.

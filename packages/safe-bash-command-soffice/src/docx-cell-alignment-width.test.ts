@@ -91,3 +91,20 @@ it("uses font-height contraction limits and the final resolved style", () => {
 it("keeps specialized tracked hard blanks on their separate alignment path", () => {
   assert.ok(Number.isNaN(layout([{text: "HH\u00a0HH", characterSpacing: -40}], 200, 8)[0]!.alignment));
 });
+
+for (const [text, size, expected] of [
+  ["HH\u00a0HH", 8, 506], ["HH\u00a0HH", 12, 761],
+  ["\u00a0HH", 8, 275], ["HH\u00a0", 8, 275],
+  ["H\u00a0\u00a0H", 8, 320]
+] as const)
+it(`measures zero-tracking hard-blank portions ${JSON.stringify(text)} at ${size}pt`, () => {
+  // Independent hmtx portions rounded to twips: at 8pt HH=231, H=116,
+  // NBSP=44; at 12pt HH=347 and NBSP=67. Ordinary spaces stay in text.
+  const whole = layout([{text}], 200, size);
+  assert.equal(whole[0]!.alignment, expected);
+  assert.deepEqual(layout([...text].map(text => ({text})), 200, size), whole);
+  for (const wrapped of [text + " " + text, text + "\n" + text]) {
+    const lines = layout([{text: wrapped}], whole[0]!.width + 0.1, size);
+    assert.deepEqual(lines.map(line => [line.text, line.alignment]), [[text, expected], [text, expected]]);
+  }
+});

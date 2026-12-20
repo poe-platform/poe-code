@@ -93,12 +93,13 @@ for (const route of ["command", "sync"] as const)
 it(`measures hard-blank cell portions for right alignment (${route})`, async () => {
   const plain = await convert(await fixture("HH\u00a0HH", 0, "none", 6000, "right"), route);
   const tracked = await convert(await fixture("HH\u00a0HH", -40, "none", 6000, "right"), route);
-  // Alignment rounds the zero-tracking styled widths independently (2.596pt
-  // shift); completing HH and the blank moves the plain suffix back 0.026pt.
+  // The zero-tracking baseline now completes text and hard-blank alignment
+  // portions independently. Tracked paint is unchanged; the corrected plain
+  // line begins one twip later than whole-run alignment measurement.
   const first = tracked.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4];
-  assert.ok(Math.abs(first - 2.596) < 0.002, `line shift ${first}`);
+  assert.ok(Math.abs(first - 2.546) < 0.002, `line shift ${first}`);
   const after = tracked.glyphs.find(g => g.unicode === "A")!, plainAfter = plain.glyphs.find(g => g.unicode === "A")!;
-  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] - 0.03) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
+  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] + 0.02) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
 });
 
 for (const route of ["command", "sync"] as const)

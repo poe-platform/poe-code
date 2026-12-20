@@ -198,12 +198,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
-          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence") && field === undefined) {
+          if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction: string;
             if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
+            else if (run.documentField.name === "table-formula") instruction = `=${run.documentField.formula.trim()}`;
             else if (run.documentField.name === "sequence") {
               instruction = run.documentField.formulaFromCache && run.documentField.numberFormat === undefined
                 ? `SEQ ${run.documentField.sequence}` : sequenceInstruction(run.documentField.sequence, run.documentField.numberFormat);

@@ -1,0 +1,14 @@
+{
+  "oracle": "Matbee 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten; support 45363cd37d67fe0649e423ea047246bf2a7331fa",
+  "footers": [
+    {"name": "Arial-normal", "font": "LiberationSans", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.368, 117.364, 124.036, 128.032, 134.032, 140.704]},
+    {"name": "Arial-normal-widths", "font": "LiberationSans", "baseline": 735.1, "text": "iiii WWWW AVATAR", "x": [54.1, 56.764, 59.428, 62.092, 64.756, 68.08, 79.396, 90.712, 102.028, 113.344, 116.668, 124.66, 132.652, 140.644, 147.964, 155.956]},
+    {"name": "Arial-bold", "font": "LiberationSans-Bold", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.368, 118.036, 124.708, 129.376, 136.048, 142.72]},
+    {"name": "Arial-italic", "font": "LiberationSans-Italic", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.368, 117.364, 124.036, 128.032, 134.032, 140.704]},
+    {"name": "Times-New-Roman-normal", "font": "LiberationSerif", "baseline": 735.05, "text": "FOOTER marker", "x": [54.1, 60.772, 69.436, 78.1, 85.42, 92.74, 100.732, 103.732, 113.056, 118.372, 122.368, 128.368, 133.684]},
+    {"name": "Courier-New-normal", "font": "LiberationMono", "baseline": 733.85, "text": "FOOTER marker", "x": [54.1, 61.3, 68.5, 75.7, 82.9, 90.1, 97.3, 104.5, 111.7, 118.9, 126.1, 133.3, 140.5]},
+    {"name": "Arial-split", "font": "LiberationSans", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.45, 117.446, 124.118, 128.114, 134.114, 140.786]},
+    {"name": "Arial-underline", "font": "LiberationSans", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.45, 117.446, 124.118, 128.114, 134.114, 140.786]},
+    {"name": "Arial-strike", "font": "LiberationSans", "baseline": 735.1, "text": "FOOTER marker", "x": [54.1, 61.42, 70.744, 80.068, 87.388, 95.38, 104.044, 107.45, 117.446, 124.118, 128.114, 134.114, 140.786]}
+  ]
+}

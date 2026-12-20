@@ -186,11 +186,12 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       let hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = Boolean(resolved.underline), strike = Boolean(resolved.strike);
       let scope = -1;
+      let odtPaintPortion: number | undefined;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
         const color = await colors.get(BigInt(index));
         // Writer uses a Latin serif default when no family is authored or inherited.
-        const style = {size, bold, italic, underline, strike, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
+        const style = {...(odtPaintPortion === undefined ? {} : {odtPaintPortion}), size, bold, italic, underline, strike, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           if (hidden) continue;
           const decoder = new TextDecoder();
@@ -207,14 +208,15 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
             continue;
           }
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
+          const resolved = name === "span" && !(await styles.token(index)).empty ? await font({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "text", {hidden, size, bold, underline, italic, strike}, styles) : undefined;
+          const boundary = kind === "footer" && resolved?.hasStyle;
+          if (boundary) odtPaintPortion = first;
           if (!(await styles.token(index)).empty) {
             const saved = new DataView(new ArrayBuffer(20));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, Number(strike) | (hidden ? 2 : 0));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, Number(strike) | (hidden ? 2 : 0) | (boundary ? 4 : 0));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
-            if (name === "span") {
-              const span = {name: token.range, first, open: index, end: index, body: {start: 0, length: 0}};
-              const resolved = await font(span, "text", {hidden, size, bold, underline, italic, strike}, styles);
+            if (resolved) {
               hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = Boolean(resolved.underline); italic = Boolean(resolved.italic); strike = Boolean(resolved.strike);
             }
           }
@@ -223,6 +225,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2);
+          if (saved.getUint8(19) & 4) odtPaintPortion = index;
         }
       }
       story.endLine();

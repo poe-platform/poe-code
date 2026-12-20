@@ -3422,6 +3422,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
         }
         let footerPaintEnd: number | undefined;
+        let footerPortionStart = line.runs[0]?.x ?? 0, footerPortionRounding = 0;
         for (const [runIndex, run] of line.runs.entries()) {
           signal.throwIfAborted();
           if ("text" in run) {
@@ -3432,12 +3433,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const paintFamily = odtFooterPaint && run.fontFamily === "Helvetica" ? "Arial"
               : odtFooterPaint && run.fontFamily === "Times-Roman" ? "Times New Roman" : run.fontFamily;
             const previous = line.runs[runIndex - 1];
-            // Decoration-only ODT boundaries must not restart the physical advances.
-            // The carried position already includes the glyph-only device origin.
-            const paintX = odtFooterPaint && previous && "text" in previous && footerPaintEnd !== undefined
+            const sameFooterFont = odtFooterPaint && previous && "text" in previous
               && previous.fontFamily === run.fontFamily && previous.size === run.size
-              && previous.bold === run.bold && previous.italic === run.italic
-              ? footerPaintEnd : finalLayout.left + run.x + textOriginOffset + (line.direction === "ltr" ? text.bodyGlyphOriginOffset ?? 0 : 0);
+              && previous.bold === run.bold && previous.italic === run.italic;
+            if (odtFooterPaint && previous && "text" in previous && previous.odtPaintPortion !== run.odtPaintPortion) {
+              // Writer completes authored portions on its twip device. Keep this
+              // rounding in glyph paint; line fitting and decorations use run.x.
+              const width = run.x - footerPortionStart;
+              footerPortionRounding = sameFooterFont ? footerPortionRounding + Math.round(width * 20 + 1e-9) / 20 - width : 0;
+              footerPortionStart = run.x;
+            }
+            // Renderer-created splits continue painting within an authored ODT portion.
+            // The carried position already includes the glyph-only device origin.
+            const paintX = sameFooterFont && footerPaintEnd !== undefined && previous.odtPaintPortion === run.odtPaintPortion
+              ? footerPaintEnd : finalLayout.left + run.x + footerPortionRounding + textOriginOffset + (line.direction === "ltr" ? text.bodyGlyphOriginOffset ?? 0 : 0);
             if (run.highlight && run.text) {
               const portionSize = run.escapementSize ?? size;
               const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)

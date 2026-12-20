@@ -23,8 +23,11 @@ function fixture(reverse: boolean, mode: string, properties = 'fo:font-weight="n
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0
-// Emscripten: forward toggles complete portions; reverse resets retain glyph
-// continuity. Stroke endpoints below preserve command geometry, not oracle parity.
+// Emscripten: forward toggles complete portions. The reverse declarations
+// keep type=single alongside style=none, so their effective underline stays on.
+// Genuine style-only off declarations still have a separate glyph-portion
+// limitation; these reverse controls do not establish off-transition parity.
+// Stroke endpoints below preserve command geometry, not oracle parity.
 for (const sample of reference) it(`completes ODT single-underline portions: ${sample.reverse ? "reverse" : "forward"} ${sample.mode}`, async () => {
   const input = fixture(sample.reverse, sample.mode), fs = createMemoryFuseFileSystem();
   try {
@@ -50,9 +53,12 @@ for (const sample of reference) it(`completes ODT single-underline portions: ${s
     const outlines = display.glyphs.map(g => g.outline?.segments.map(s => Object.fromEntries(Object.entries(s).map(([key, value]) =>
       [key, typeof value === "number" ? Number(((value - (key.startsWith("x") ? g.matrix[4] : g.baselineY)) / g.fontSize).toFixed(6)) : value]))));
     assert.equal(createHash("sha256").update(JSON.stringify(outlines)).digest("hex"), sample.outlineSha256);
-    assert.equal(display.paths.length, sample.commandLines.length);
+    // The recorded reverse cases have the same effective type as the whole
+    // underlined control. Their former two-stroke expectation encoded lost type.
+    const commandLines = sample.reverse ? reference.find(item => item.reverse && item.mode === "whole")!.commandLines : sample.commandLines;
+    assert.equal(display.paths.length, commandLines.length);
     display.paths.forEach((path, index) => {
-      const expected = sample.commandLines[index]!, [start, end] = path.segments;
+      const expected = commandLines[index]!, [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       [start.x, page.height - start.y, end.x, page.height - end.y].forEach((value, axis) =>
         assert.ok(Math.abs(value - expected.rect[axis]!) < 0.0001, "existing stroke endpoint"));
@@ -67,7 +73,7 @@ for (const sample of reference) it(`completes ODT single-underline portions: ${s
 
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps underline portions atomic on ${failure}`, async () => {
-  const input = fixture(false, "nested-toggle"), previous = new TextEncoder().encode("previous PDF");
+  const input = fixture(true, "nested-toggle"), previous = new TextEncoder().encode("previous PDF");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel underline portions");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);

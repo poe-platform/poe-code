@@ -820,8 +820,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           bytes[89] = Number(family ?? 0n);
           // Keep authored selection separate from ODT layout metrics. Positioned
           // runs and fields already own these slots and retain their current path.
-          if (!presentation && !cell && !textFrame && !endnotesStarted && face?.size === 5 && !runPosition && !pageField && !pageCount && !citation
-            && new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase() === "arial") {
+          if (!presentation && !cell && !textFrame && !endnotesStarted && (face?.size === 5 || face?.size === 15) && !runPosition && !pageField && !pageCount && !citation
+            && ["arial", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
           if (portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {

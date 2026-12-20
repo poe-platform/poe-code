@@ -2895,8 +2895,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
+              const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+                ? "Times New Roman" : active?.fontFamily;
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
-              const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+              const preciseLayout = preciseTracking && !active?.verticalAlign && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
@@ -2914,7 +2916,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
               if (layoutLoss && active?.smallCaps && paintedSize !== spaceSize) { x += layoutLoss; layoutLoss = 0; }
               paintedSize = spaceSize;
-              if (sized) font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
+              if (sized) font = runFont(paintFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
               let underlineGap = 0;
@@ -3047,8 +3049,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (!sameDocxRunProperties(reliefStyle, active)) reliefStyle = undefined;
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
+              const paintFamily = odtFonts && bodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+                ? "Times New Roman" : active?.fontFamily;
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
-              const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+              const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
@@ -3176,7 +3180,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   // A small-caps size change starts a new layout portion.
                   if (layoutLoss && active?.smallCaps && paintedSize !== segment.size) { x += layoutLoss; layoutLoss = 0; }
                   paintedSize = segment.size;
-                  font = runFont(active?.fontFamily, bold, italic, segment.text, bodyPaint);
+                  font = runFont(paintFamily, bold, italic, segment.text, bodyPaint);
                   // Endnotes keep their layout font for placement and decorations.
                   const paintFont = block.endnoteSeparator !== undefined && !bidi
                     ? runFont(active?.fontFamily, bold, italic, segment.text, true) : font;
@@ -3378,7 +3382,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (emitSpaces && !active?.math && !active?.image) {
                 const paint = active?.color;
                 const spaceColor = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
-                const font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
+                const paintFamily = odtFonts && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+                  ? "Times New Roman" : active?.fontFamily;
+                const font = runFont(paintFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
                 if (link?.uri !== active?.uri) finishLink();
                 if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
                 const paintX = spaceX + textOriginOffset + (active?.rotation ? 0 : bodyGlyphOriginOffset);

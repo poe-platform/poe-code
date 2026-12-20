@@ -2634,7 +2634,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // ODT keeps standard layout metrics and the authored face separately.
             // Select the existing embedded/integer font only for ordinary body paint.
             const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
-              ? "Arial" : active?.fontFamily;
+              ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+              ? "Times New Roman" : active?.fontFamily;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
             if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
@@ -3207,7 +3208,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
-            ? "Arial" : active?.fontFamily;
+            ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+            ? "Times New Roman" : active?.fontFamily;
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
           const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint) * (next - offset);

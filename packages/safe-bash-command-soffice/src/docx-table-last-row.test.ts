@@ -10,11 +10,12 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const shading = (fill: string) => `<w:shd w:fill="${fill}"/>`;
 const conditional = (fill: string) => `<w:tblStylePr w:type="lastRow"><w:tcPr>${shading(fill)}</w:tcPr></w:tblStylePr>`;
 const style = (id: string, content: string) => `<w:style w:type="table" w:styleId="${id}">${content}</w:style>`;
+// Keep shading controls at the same size when their table style is removed.
 function table(look = 'w:val="0640" w:lastRow="1"', direct = "", merged = false, header = false, rows = 4) {
   return `<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${[0, 1, 2].map(() => '<w:gridCol w:w="1600"/>').join("")}</w:tblGrid>${Array.from({length: rows}, (_, row) =>
     `<w:tr><w:trPr><w:trHeight w:val="600" w:hRule="exact"/>${header && row === 0 ? '<w:tblHeader/>' : ''}</w:trPr>${[0, 1, 2].flatMap(column => {
       if (merged && row === 3 && column === 1) return [];
-      return [`<w:tc><w:tcPr>${merged && row === 3 && column === 0 ? '<w:gridSpan w:val="2"/>' : ''}${row === 3 && column === 0 ? direct : ''}</w:tcPr><w:p><w:r><w:t>R${row + 1}C${column + 1}</w:t></w:r></w:p></w:tc>`];
+      return [`<w:tc><w:tcPr>${merged && row === 3 && column === 0 ? '<w:gridSpan w:val="2"/>' : ''}${row === 3 && column === 0 ? direct : ''}</w:tcPr><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>R${row + 1}C${column + 1}</w:t></w:r></w:p></w:tc>`];
     }).join("")}</w:tr>`).join("")}</w:tbl>`;
 }
 function document(tables = table(), styles = style("Grid", conditional("FFCC66")), pageHeight = 15840) {

@@ -7,7 +7,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+// Geometry controls need the same text size with and without a table style.
+const paragraph = (text: string) => `<w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const indentation = (twips: number) => `<w:tblInd w:w="${twips}" w:type="dxa"/>`;
 function fixture(properties: string, styles = "", rows = 1, margin = 1800) {
   return createStoredZipArchive({

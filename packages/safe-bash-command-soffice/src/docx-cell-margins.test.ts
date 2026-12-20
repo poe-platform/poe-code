@@ -6,7 +6,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const paragraph = (text: string) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+// Geometry controls need the same text size with and without a table style.
+const paragraph = (text: string) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const edges = (top?: number, bottom?: number) => `${top === undefined ? "" : `<w:top w:w="${top * 20}" w:type="dxa"/>`}${bottom === undefined ? "" : `<w:bottom w:w="${bottom * 20}" w:type="dxa"/>`}`;
 const margins = (top?: number, bottom?: number) => `<w:tblCellMar>${edges(top, bottom)}</w:tblCellMar>`;
 function fixture(properties = "", cell = "", styles = "") {

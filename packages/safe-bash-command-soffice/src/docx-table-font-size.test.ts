@@ -39,8 +39,9 @@ for (const route of ["command", "sync"]) {
     assert.equal(target.map(g => g.unicode).join(""), "Sized cell", "authored 24pt cell text must survive export");
   });
   for (const properties of ["", '<w:jc w:val="right"/>']) it(`preserves adjacent mixed cell sizes and advances (${route}, ${properties})`, async () => {
+    // Keep the mixed-size geometry control independent of the implicit document size.
     const parts = [["é", 10, StandardFonts.Helvetica], ["BIG", 24, StandardFonts.HelveticaBold], ["tiny", 6.5, StandardFonts.HelveticaOblique], ["end", 10, StandardFonts.Helvetica]] as const;
-    const {display, independent} = await convert(fixture(paragraph(run("é") + run("BIG", 24, "<w:b/>") + run("tiny", 6.5, "<w:i/>") + run("end"), properties)), route);
+    const {display, independent} = await convert(fixture(paragraph(run("é", 10) + run("BIG", 24, "<w:b/>") + run("tiny", 6.5, "<w:i/>") + run("end", 10), properties)), route);
     const glyphs = display.glyphs.slice(0, -4);
     assert.equal(glyphs.map(g => g.unicode).join(""), "éBIGtinyend");
     let offset = 0, x = glyphs[0]!.matrix[4];

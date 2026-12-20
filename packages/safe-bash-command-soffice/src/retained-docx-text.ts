@@ -804,6 +804,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const underlineRgb = decoration & 33554431n;
         underlineColor = underlineRgb ? (Number(underlineRgb) - 1).toString(16).padStart(6, "0") : undefined;
         if (!resolveNotes.has(name) && (inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
+        // Resolve the document default before cell measurement and paint share this span.
+        if (pdf && table && !resolveNotes.has(name) && !math && !image) size ??= documentBlocks?.defaultFont?.size;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {

@@ -11,7 +11,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
   const lists = new Map<string, number>();
-  const paragraphs: {block: DocBlock; ending: string; properties: number[]; footnote?: boolean; endnote?: boolean}[] = [];
+  const paragraphs: {block: DocBlock; ending: string; properties: number[]; footnote?: boolean; endnote?: boolean; annotation?: boolean}[] = [];
   let pageBreakBefore = false;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -103,6 +103,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (!paragraphs.length || paragraphs.at(-1)!.ending === "\x07")
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
   const bodyParagraphCount = paragraphs.length;
+  const comments = blocks.flatMap(block => block.word97Comment ? [block.word97Comment] : []);
+  if (comments.length > 1) throw new Error("DOC export supports one ranged comment");
+  const comment = comments[0];
   const footnotes = paragraphs.flatMap(({block}) => block.word97Footnotes ?? []);
   if (footnotes.length > 0x7fff) throw new Error("DOC footnote count exceeds the Word97 automatic numbering range");
   for (const {note} of footnotes) {
@@ -135,9 +138,20 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
   if (footnotes.length && !header && !footer)
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
-  const endnoteParagraphStart = paragraphs.length - (header || footer || footnotes.length ? 1 : 0);
+  const annotationParagraphStart = paragraphs.length - (header || footer || footnotes.length ? 1 : 0);
+  if (comment) {
+    if (header || footer || footnotes.length) paragraphs.pop();
+    for (const [index, text] of comment.text.split("\r").entries()) {
+      signal.throwIfAborted();
+      paragraphs.push({block: {kind: "paragraph", text: (index ? "" : "\x05") + text}, ending: "\r", properties: [], annotation: index === 0});
+    }
+    for (let index = 0; index < 2; index++)
+      paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});
+  }
+  const endnoteParagraphStart = paragraphs.length - (header || footer || footnotes.length || comment ? 1 : 0);
+
   if (endnotes.length) {
-    if (header || footer || footnotes.length) paragraphs.pop(); // Move the document terminator after the endnotes.
+    if (header || footer || footnotes.length || comment) paragraphs.pop(); // Move the document terminator after the endnotes.
     for (const block of endnotes[0]!.blocks) {
       signal.throwIfAborted();
       paragraphs.push({block, ending: "\r", properties: [], endnote: true});
@@ -165,6 +179,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   let text = "", pictureSize = 0;
   const pictures: Uint8Array[] = [];
   const endnoteReferences: number[] = [];
+  let commentStart = -1, commentEnd = -1, commentReference = -1;
   const footnoteReferences: number[] = [];
   const bookmarks: {name: string; start: number; end: number}[] = [];
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
@@ -173,9 +188,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   let position = start;
-  for (const {block, ending, footnote, endnote} of paragraphs) {
+  for (const {block, ending, footnote, endnote, annotation} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
+    const annotationRange = block.word97Comment;
+    if (annotationRange && (!Number.isInteger(annotationRange.start) || !Number.isInteger(annotationRange.end)
+      || annotationRange.start < 0 || annotationRange.end < annotationRange.start || annotationRange.end !== annotationRange.reference
+      || source[annotationRange.reference] !== "\x05")) throw new Error("Invalid Word97 comment range");
     const fields = (block.word97Fields ?? []).filter(field => !field.uri || field.start !== field.end);
     const ranges = block.word97Bookmarks ?? [];
     if (bookmarks.length + ranges.length > 0x7fff) throw new Error("DOC bookmark count exceeds the Word97 index range");
@@ -247,6 +266,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       }
       const endnoteReference = block.word97Endnotes?.some(note => note.offset === i) === true;
       if (endnoteReference) endnoteReferences.push(text.length + inserted.length);
+      if (annotationRange?.start === i) commentStart = text.length + inserted.length;
+      if (annotationRange?.end === i) commentEnd = text.length + inserted.length;
+      const annotationReference = annotationRange?.reference === i;
+      if (annotationReference) commentReference = text.length + inserted.length;
       const noteReference = notes[noteIndex]?.start === i;
       if (noteReference) {footnoteReferences.push(text.length + inserted.length); noteIndex++;}
       const characters = inserted + (i === source.length ? ending : picture !== undefined ? "\x01" : source[i] === "\n" ? "\v" : source[i]);
@@ -264,7 +287,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         if (index && index % 4096 === 0) signal.throwIfAborted();
         const fieldData = index === hyperlinkPosition;
         const data = fieldData ? hyperlinkData : index < inserted.length ? undefined : picture;
-        const special = fieldData || (index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : noteReference || footnote === true && i === 0 || endnoteReference || endnote === true && i === 0 && source[i] === "\x02");
+        const special = fieldData || (index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : annotationReference || annotation === true && i === 0 || noteReference || footnote === true && i === 0 || endnoteReference || endnote === true && i === 0 && source[i] === "\x02");
         text += characters[index];
         position += 2;
         if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
@@ -279,7 +302,9 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const bodyLength = (paragraphEnds[bodyParagraphCount - 1]! - start) / 2;
   const endnoteStart = (paragraphEnds[endnoteParagraphStart - 1]! - start) / 2;
   const footnoteLength = (paragraphEnds[headerStart - 1]! - start) / 2 - bodyLength;
-  const headerLength = header || footer ? (endnotes.length ? endnoteStart : text.length - 1) - bodyLength - footnoteLength : 0;
+  const annotationStart = (paragraphEnds[annotationParagraphStart - 1]! - start) / 2;
+  const annotationLength = comment ? endnoteStart - annotationStart : 0;
+  const headerLength = header || footer ? (comment ? annotationStart : endnotes.length ? endnoteStart : text.length - 1) - bodyLength - footnoteLength : 0;
   const endnoteLength = endnotes.length ? text.length - endnoteStart - 1 : 0;
   const storyEnds = storyParagraphEnds.map(count => (paragraphEnds[count - 1]! - start) / 2 - bodyLength - footnoteLength);
   const end = start + text.length * 2;
@@ -418,11 +443,11 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     sectionProperties.push(0x17 + index, 0xb0, margin & 255, margin >>> 8); // sprmSDyaHdrTop / sprmSDyaHdrBottom.
   }
   const word = new Uint8Array(section + (sectionProperties.length ? 2 + sectionProperties.length : 0)), fib = new DataView(word.buffer);
-  fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
+  fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, comment ? 0x101 : 0xc1, true); fib.setUint16(6, 0x409, true);
   fib.setUint16(10, 0x1204, true); fib.setUint16(12, 0xbf, true);
   fib.setUint32(24, start, true); fib.setUint32(28, end, true);
   fib.setUint16(32, 14, true); fib.setUint16(62, 22, true);
-  fib.setUint32(64, word.length, true); fib.setUint32(76, bodyLength, true); fib.setUint32(80, footnoteLength, true); fib.setUint32(84, headerLength, true); fib.setUint32(96, endnoteLength, true); fib.setUint16(152, 93, true);
+  fib.setUint32(64, word.length, true); fib.setUint32(76, bodyLength, true); fib.setUint32(80, footnoteLength, true); fib.setUint32(84, headerLength, true); fib.setUint32(92, annotationLength, true); fib.setUint32(96, endnoteLength, true); fib.setUint16(152, comment ? 136 : 93, true);
   for (let i = 0; i < text.length; i++) { if (i % 4096 === 0) signal.throwIfAborted(); fib.setUint16(start + i * 2, text.charCodeAt(i), true); }
   for (const [index, page] of pages.entries()) {
     signal.throwIfAborted();
@@ -453,7 +478,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   }
   const bookmarkNameBytes = bookmarks.length ? 6 + bookmarks.reduce((size, bookmark) => size + 2 + bookmark.name.length * 2, 0) : 0;
   const bookmarkBytes = bookmarkNameBytes + (bookmarks.length ? bookmarks.length * 12 + 8 : 0);
-  const table = new Uint8Array(256 + bookmarkBytes + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
+  const table = new Uint8Array(256 + (comment ? 108 + comment.author.length * 2 : 0) + bookmarkBytes + (footnotes.length ? footnotes.length * 10 + 12 : 0) + (endnoteLength ? 22 : 0) + (headerLength ? 56 : 0) + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (fieldRecords.length ? fieldRecords.length * 6 + 4 : 0) + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -469,6 +494,39 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     pair(6, sections);
     fib.setUint16(section, sectionProperties.length, true); // SEPX byte count.
     word.set(sectionProperties, section + 2);
+  }
+  if (comment) {
+    if (commentStart < 0 || commentEnd < commentStart || commentReference !== commentEnd)
+      throw new Error("Invalid Word97 comment anchor");
+    // PlcfandRef: body reference CP, main-story sentinel and one 30-byte ATRD.
+    const references = new Uint8Array(38), ref = new DataView(references.buffer);
+    ref.setUint32(0, commentReference, true); ref.setUint32(4, bodyLength + 1, true);
+    ref.setUint16(8, comment.initials.length, true);
+    for (let i = 0; i < comment.initials.length; i++) ref.setUint16(10 + i * 2, comment.initials.charCodeAt(i), true);
+    pair(4, references);
+    const positions = new Uint8Array(12), txt = new DataView(positions.buffer);
+    txt.setUint32(4, annotationLength - 1, true); txt.setUint32(8, annotationLength, true);
+    pair(5, positions);
+    // GrpXstAtnOwners: ATRD.ibst=0 selects this Unicode owner.
+    const owner = new Uint8Array(2 + comment.author.length * 2), name = new DataView(owner.buffer);
+    name.setUint16(0, comment.author.length, true);
+    for (let i = 0; i < comment.author.length; i++) name.setUint16(2 + i * 2, comment.author.charCodeAt(i), true);
+    pair(36, owner);
+    // SttbfAtnBkmk: one empty bookmark name, ten-byte ATNBE with tag zero.
+    const bookmark = new Uint8Array(18), bkmk = new DataView(bookmark.buffer);
+    bkmk.setUint16(0, 0xffff, true); bkmk.setUint16(2, 1, true); bkmk.setUint16(4, 10, true);
+    bkmk.setUint16(8, 0x0100, true); bkmk.setUint32(14, 0xffffffff, true);
+    pair(37, bookmark);
+    // PlcfAtnBkf/Bkl: start/end CPs and an FBKF linking to end index zero.
+    const starts = new Uint8Array(12), ends = new Uint8Array(8);
+    const first = new DataView(starts.buffer), last = new DataView(ends.buffer);
+    first.setUint32(0, commentStart, true); first.setUint32(4, bodyLength + 1, true);
+    last.setUint32(0, commentEnd, true); last.setUint32(4, bodyLength + 1, true);
+    pair(42, starts); pair(43, ends);
+    // AtrdExtra carries the minute-resolution UTC DTTM for the annotation.
+    const extra = new Uint8Array(18);
+    new DataView(extra.buffer).setUint32(0, comment.date, true);
+    pair(112, extra);
   }
   if (footnotes.length) {
     // PlcffndRef: main-story anchor CPs, a document-end sentinel, then FRDs.

@@ -1,3 +1,4 @@
+import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
@@ -286,6 +287,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   const sections = [...pptxElements(root, "sectPr")];
   const word97Notes = outputFormat === "doc" ? docxWord97Footnotes([...pptxElements(root, "footnoteReference")], sections, entries) : undefined;
   const word97EndnoteBlocks = outputFormat === "doc" ? docxWord97Endnotes([...pptxElements(root, "endnoteReference")], sections, entries) : undefined;
+  const word97Annotation = outputFormat === "doc" ? docxWord97Comment(root, entries) : undefined;
+  let word97CommentHandled = false;
   const word97Header = outputFormat === "doc" ? docxWord97Story(sections, entries, "header") : undefined;
   const word97Footer = outputFormat === "doc" ? docxWord97Story(sections, entries, "footer") : undefined;
   const pageBorders: (DocxPageBorders | undefined)[] = [];
@@ -855,6 +858,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
       let word97Endnotes: NonNullable<DocBlock["word97Endnotes"]> = [];
       let word97Footnotes: NonNullable<DocBlock["word97Footnotes"]> = [];
+      let word97Comment: DocBlock["word97Comment"];
       let word97Fields: NonNullable<DocBlock["word97Fields"]> = [];
       let word97Bookmarks: NonNullable<DocBlock["word97Bookmarks"]> = [];
       const bookmarkStarts = new Map<string, {name: string; start: number}>();
@@ -874,10 +878,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; portionBoundaries = []; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; portionBoundaries = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -890,6 +894,25 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         let {run} = current;
         const {ruby} = current;
         let {word97Field} = current;
+        if (word97Annotation) {
+          if (run === word97Annotation.start) {
+            word97Comment = {start: text.length, end: -1, reference: -1, text: word97Annotation.text,
+              author: word97Annotation.author, initials: word97Annotation.initials, date: word97Annotation.date};
+            continue;
+          }
+          if (run === word97Annotation.end) {
+            if (!word97Comment) throw new Error("DOC comment range must stay in one body paragraph");
+            word97Comment.end = text.length;
+            continue;
+          }
+          if (run === word97Annotation.reference) {
+            if (!word97Comment || word97Comment.end !== text.length) throw new Error("Invalid DOCX comment range/reference order");
+            word97Comment.reference = text.length;
+            text += "\x05";
+            word97CommentHandled = true;
+            continue;
+          }
+        }
         if (outputFormat === "doc") {
           if (run.localName === "bookmarkStart") {
             const id = attribute(run, "id"), name = attribute(run, "name");
@@ -1196,6 +1219,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
     }
   }
   if (word97EndnoteBlocks?.size) throw new Error("Unsupported DOCX endnote reference location");
+  if (word97Annotation && !word97CommentHandled) throw new Error("Unsupported DOCX comment reference location");
   if (word97Notes?.size) throw new Error("Unsupported DOCX footnote reference location");
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);

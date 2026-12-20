@@ -5,6 +5,9 @@ import { imageMagickOptions, imageMagickReference, imageMagickGrammarRevision } 
 
 export type ImageMagickTool = keyof typeof imageMagickReference.executables;
 export interface ImageMagickDiscoveryContext {
+  /** Remaining advisory list capacity. Keep one excess member to establish
+   * overflow; native expansion and execution remain unbounded by this hint. */
+  filenameListNodes?: number;
   /** Native IsPathAccessible semantics, in the invocation's filesystem/cwd.
    * Omit or return undefined when unknown; existence alone is insufficient. */
   accessible?(path: Uint8Array): Promise<boolean | undefined>;
@@ -165,28 +168,28 @@ export async function discoverImageMagick(tool: string, args: readonly Uint8Arra
         if (lexed) {
           if (lexed.limited) defer(index, list, 'advisory prediction budget; native expands complete input');
           // StringToArgv is distinct from the magick-script grammar.
-          const members = lexed.tokens;
-          const directories: (boolean | undefined)[] = [];
-          for (const member of members) {
+          const members: Uint8Array[] = [];
+          let parameters = 0, expands = false, unknown = false;
+          for (const member of lexed.tokens) {
             let directory: boolean | undefined;
             try { directory = await context.isDirectory?.(member); } catch { /* Advisory probe only. */ }
-            directories.push(directory);
+            if (directory === undefined) unknown = true;
+            if (directory !== true) expands = true;
+            const name = byteText(member).toLowerCase();
+            const arity = Object.hasOwn(imageMagickOptions, name) ? imageMagickOptions[name].arity : 0;
+            if (parameters > 0 || arity > 0 || directory !== true) members.push(member);
+            if (parameters > 0) parameters--;
+            else parameters = arity;
+            // Retained option parameters alone cannot rule out all-directory
+            // fallback. Once expansion is certain, each member emits at least
+            // one reference; one excess lets the caller keep its budget error.
+            if (expands && members.length > (context.filenameListNodes ?? Infinity)) break;
           }
-          if (directories.some(directory => directory === undefined)) defer(index, source, 'filesystem-sensitive filename-list directory filtering');
+          if (unknown) defer(index, source, 'filesystem-sensitive filename-list directory filtering');
           // utility.c retains the original argv spelling if every member is a
           // directory. In mixed lists it filters directories, except parameters
           // transferred verbatim using the shared signed command table.
-          if (!directories.every(directory => directory === true)) {
-            let parameters = 0;
-            for (let memberIndex = 0; memberIndex < members.length; memberIndex++) {
-              const member = members[memberIndex];
-              const name = byteText(member).toLowerCase();
-              const arity = Object.hasOwn(imageMagickOptions, name) ? imageMagickOptions[name].arity : 0;
-              if (parameters > 0 || arity > 0 || directories[memberIndex] !== true) await add(member, access, index, list, 'image', raw, false);
-              if (parameters > 0) parameters--;
-              else parameters = arity;
-            }
-          }
+          if (expands) for (const member of members) await add(member, access, index, list, 'image', raw, false);
         }
       }
       // Empty/failed expansions retain the original operand in utility.c.

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "hidden-body-simple",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "inputSHA256": "343df521696179b2f32d99f1f51f9029f5396c327f9f060d24a3997b46116c5b"
+  },
+  {
+    "name": "hidden-body-complex",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "inputSHA256": "47e0a20ae18f3aa454ef54500d8601d0588149da60fe59466977f5317524ab35"
+  },
+  {
+    "name": "reassign-body-simple",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      },
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Grace Hopper",
+        "office:value-type": "string",
+        "office:string-value": "Grace Hopper"
+      }
+    ],
+    "inputSHA256": "67372f3f06889d6d3a268c38b8c6b10779cc474fc99a1936f46657bc4239f107"
+  },
+  {
+    "name": "reassign-body-complex",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      },
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Grace Hopper",
+        "office:value-type": "string",
+        "office:string-value": "Grace Hopper"
+      }
+    ],
+    "inputSHA256": "928e088bd71ec2b93f9ec82c97a97d4e3a715e4a23e5a180586658a12ae990e6"
+  }
+]

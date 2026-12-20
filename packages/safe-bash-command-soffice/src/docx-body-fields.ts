@@ -7,11 +7,39 @@ export interface DocxConditionalInstruction {
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "table-formula"; formula: string} |
+  {name: "variable-set"; variable: string; value: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
+
+/** SET assigns a hidden string; unsupported grammar keeps its cache opaque. */
+export function docxSetInstruction(instruction: string): {variable: string; value: string} | undefined {
+  if (instruction.length > 256) return;
+  const source = instruction.trim();
+  if (source.slice(0, 3).toUpperCase() !== "SET" || !source[3] || source[3]!.trim()) return;
+  let offset = 3;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  let variable = "";
+  while (offset < source.length && source[offset]!.trim()) {
+    const char = source[offset++]!;
+    if (char === '"' || char === "\\") return;
+    variable += char;
+  }
+  if (!variable) return;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  if (source[offset++] !== '"') return;
+  let value = "";
+  while (offset < source.length && source[offset] !== '"') {
+    if (source[offset] === "\\" && source[offset + 1] === '"') offset++;
+    value += source[offset++]!;
+  }
+  if (source[offset++] !== '"' || offset < source.length && source[offset]!.trim()) return;
+  const switches = docxFieldWords(source.slice(offset));
+  if (switches.length && !(switches.length === 2 && switches[0] === "\\*" && switches[1]!.toUpperCase() === "MERGEFORMAT")) return;
+  return {variable, value};
+}
 
 /** Retain bounded standalone arithmetic verbatim; never evaluate its presentation. */
 export function docxArithmeticInstruction(instruction: string): string | undefined {
@@ -243,6 +271,11 @@ export class DocxBodyFields {
   private id = 0;
   private fixed = false;
 
+  get stringAssignment(): Extract<DocxDocumentField, {name: "variable-set"}> | undefined {
+    const assignment = this.depth === 1 ? docxSetInstruction(this.instruction) : undefined;
+    return assignment === undefined ? undefined : {name: "variable-set", id: this.id, fixed: false, ...assignment};
+  }
+
   get arithmeticFormula(): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
     const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction) : undefined;
     return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula};
@@ -269,6 +302,8 @@ export class DocxBodyFields {
       else if (!this.result) this.instruction = " ".repeat(257);
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
+      const assignment = this.stringAssignment;
+      if (assignment) { this.document = assignment; this.suppress = true; return false; }
       const field = docxBodyField(this.instruction);
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
       if (field === "SEQ") { this.document = {name: "sequence", id: this.id, fixed: false, sequence: docxSequenceInstruction(this.instruction)!}; return false; }

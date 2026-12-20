@@ -4173,7 +4173,7 @@ async function applyVideoFilterChain(
       const interleavedRows = options.in === "irl" || options.in === "irr";
       const halfHeight = options.in === "ab2l" || options.in === "ab2r";
       const interleavedOutput = options.out === "irl" || options.out === "irr";
-      const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : undefined;
+      const leftChannel = options.out === "arcc" ? 0 : options.out === "agmc" ? 1 : options.out === "aybc" ? 2 : undefined;
       // FFmpeg n7.0.2 vf_stereo3d.c ana_coeff, in left RGB / right RGB order.
       const matrix = options.out === "agmh" ? [
         [0, 0, 0, 65536, 0, 0],
@@ -4201,8 +4201,8 @@ async function applyVideoFilterChain(
         [-2490, -11338, 1442, 6160, 12124, 59703]
       ] : undefined;
       if (interleavedRows || halfWidth || halfHeight ? !["ml", "mr"].includes(options.out ?? "") :
-          options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "abr", "irl", "irr", "arcc", "agmc"].includes(options.out ?? ""))) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, abr, irl, irr, arcc, agmc, agmh, arch, aybh, agmd, arcd or aybd, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
+          options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "abr", "irl", "irr", "arcc", "agmc", "aybc"].includes(options.out ?? ""))) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, abr, irl, irr, arcc, agmc, aybc, agmh, arch, aybh, agmd, arcd or aybd, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows || halfHeight) {
@@ -4230,7 +4230,7 @@ async function applyVideoFilterChain(
             halfHeight ? (row + ((options.in === "ab2l") === (options.out === "ml") ? 0 : height)) * f.width :
             sourceRow * f.width + (right ? width : 0);
           data.set(f.data.subarray(start * 4, (start + width) * 4), row * width * 4);
-          // Color anaglyphs take red (arcc) or green (agmc) from the left eye.
+          // Color anaglyphs take red (arcc), green (agmc), or blue (aybc) from the left eye.
           if (leftChannel !== undefined) {
             for (let column = 0; column < width; column++) {
               if (column > 0 && column % 4096 === 0) {

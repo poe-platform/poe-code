@@ -55,7 +55,7 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=sbs2l:out=ml` extracts the left half from half-width side-by-side input; `in=sbs2r` reverses eye order and `out=mr` selects the right eye. Samples and frame timing are preserved, and the sample aspect ratio is doubled (square pixels become 2:1) to retain the intended display width.
 
-`stereo3d=in=sbsl:out=arcc` produces red-cyan color anaglyphs from side-by-side eyes: red comes from the left eye, green and blue from the right. Use `out=agmc` for green-magenta: green comes from the left eye, red and blue from the right. Both halve the width while preserving height, frame timing, and RGB24/GBRP samples.
+`stereo3d=in=sbsl:out=arcc` produces red-cyan color anaglyphs from side-by-side eyes: red comes from the left eye, green and blue from the right. Use `out=agmc` for green-magenta: green comes from the left eye, red and blue from the right. Use `out=aybc` for yellow-blue: blue comes from the left eye, red and green from the right. These modes halve the width while preserving height, frame timing, sample aspect ratio, and RGB24/GBRP samples.
 
 `stereo3d=in=sbsl:out=arch`, `out=agmh`, and `out=aybh` produce red-cyan, green-magenta, and yellow-blue half-color anaglyphs. They put the left eye’s weighted luminance in red, green, or blue respectively and retain the other channels from the right eye, with half-width output and unchanged height and frame timing.
 

@@ -1254,9 +1254,14 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     }
     await tags.close();
   }
-  let result: MediaProbeSourceRecords = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits });
-  if (result.close) retain(result.close.bind(result));
-  if (records.findStreamInfo && (onAudio || plugin.formatName === "wav" && Object.keys(result.format?.tags ?? {}).length > 0 || plugin.formatName === "flac" || plugin.formatName === "mp3") && !(plugin.formatName === "wav" && result.format?.tags?.time_reference !== undefined)) {
+  // Ordinary MP3 audio rows need only the strict header scan below.
+  const mediaOptions = { ...records, filename, seekable: !isStdin(filename) && !filename.startsWith("data:"), signal: context.signal, budget, limits: budget.limits };
+  let result: MediaProbeSourceRecords | undefined;
+  if (!onAudio || plugin.formatName !== "mp3") {
+    result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
+    if (result.close) retain(result.close.bind(result));
+  }
+  if (records.findStreamInfo && (onAudio || plugin.formatName === "wav" && Object.keys(result?.format?.tags ?? {}).length > 0 || plugin.formatName === "flac" || plugin.formatName === "mp3") && !(plugin.formatName === "wav" && result?.format?.tags?.time_reference !== undefined)) {
     const initialTags = plugin.formatName === "flac" ? new FlacTags(source, context, { flac: true }) : new SourceAudioTags(source, context);
     retain(initialTags.close);
     let checkpoints = 0, hasReplayGain = false;
@@ -1265,7 +1270,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
         ? await probeFlacSource(source, { signal: context.signal, onComment: async span => {
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
-        : plugin.formatName === "mp3" ? await probeMp3Source(source, { signal: context.signal, checkpoint: async () => { if (++checkpoints % 256 === 0) await yieldTurn(context.signal); }, onTag: async span => {
+        : plugin.formatName === "mp3" ? await probeMp3Source(source, { signal: context.signal, checkpoint: async () => { budget.checkCpu(); if (++checkpoints % 256 === 0) await yieldTurn(context.signal); }, onTag: async span => {
           if (["replaygain_track_gain", "replaygain_album_gain"].includes(span.key.toLowerCase())) hasReplayGain = true;
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
@@ -1274,6 +1279,16 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
           if (!("encoding" in span) && records.readWavInfoValue?.(span.key) === false) span = { ...span, length: 0 };
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } });
+      if (!result) {
+        if (onAudio && !hasReplayGain) {
+          budget.checkCpu(); budget.checkStreams(audio.streams.length);
+          onAudio(audio, input.size, initialTags);
+          return { streams: [], chapters: [] };
+        }
+        // Replay Gain side data requires the media writer's stream schema.
+        result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
+        if (result.close) retain(result.close.bind(result));
+      }
       if (plugin.formatName === "mp3" && Array.isArray(result.streams)) {
         const bitrate = mp3HeaderBitrate(audio.nodes?.find(node => node.type === "MPEG")?.fields, audio.streams[0]!.sampleRate);
         if (bitrate !== undefined) result = { ...result,
@@ -1305,9 +1320,13 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
       onAudio(audio, input.size, tags);
     } catch (error) {
       context.signal.throwIfAborted();
-      if (sourceFailed) throw error;
+      if (sourceFailed || error instanceof MediaLimitExceededError) throw error;
       // Match the byte path: invalid strict audio structures retain the media schema.
     }
+  }
+  if (!result) {
+    result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
+    if (result.close) retain(result.close.bind(result));
   }
   return { ...result, ...(["wav", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }

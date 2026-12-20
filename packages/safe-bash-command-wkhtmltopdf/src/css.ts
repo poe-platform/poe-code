@@ -5,6 +5,7 @@ import type { CssNode, Declaration } from "css-tree";
 import type { DefaultTreeAdapterMap } from "parse5";
 import type { PdfRgbColor } from "@poe-code/pdf-ast";
 import { WkhtmltopdfError } from "./errors.js";
+import { PAGE_SIZES_PT } from "./page-sizes.js";
 
 type Element = DefaultTreeAdapterMap["element"];
 type Node = DefaultTreeAdapterMap["node"];
@@ -34,6 +35,14 @@ export interface CssTextStyle {
 
 export interface CssStyle extends CssTextStyle {
   box?: CssBox;
+}
+
+export interface CssPage {
+  size?: readonly [number, number] | "portrait" | "landscape";
+  marginTop?: number;
+  marginRight?: number;
+  marginBottom?: number;
+  marginLeft?: number;
 }
 
 // CSS basic named colors, plus the commonly used orange and rebeccapurple.
@@ -115,8 +124,13 @@ function points(node: CssNode): number {
 }
 
 /** Parse declarations and selectors once; retain the cascade's winning longhands. */
-export function* collectCss(document: Node, signal: AbortSignal): Generator<void, (element: Element) => Generator<void, CssStyle | undefined>> {
+export function* collectCss(document: Node, signal: AbortSignal): Generator<void, {
+  page: CssPage;
+  resolve: (element: Element) => Generator<void, CssStyle | undefined>;
+}> {
   const rules: Rule[] = [];
+  const page: CssPage = {};
+  const pageImportant = new Map<keyof CssPage, boolean>();
   const pending = [document];
   while (pending.length) {
     signal.throwIfAborted();
@@ -135,7 +149,60 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
       if (ast.type !== "StyleSheet") continue;
       for (const rule of ast.children) {
         yield;
-        if (rule.type === "Atrule") unsupported(`@${rule.name}`);
+        if (rule.type === "Atrule") {
+          if (ident.decode(rule.name).toLowerCase() !== "page" || rule.prelude || !rule.block) unsupported(generate(rule));
+          for (const declaration of rule.block.children) {
+            signal.throwIfAborted();
+            yield;
+            if (declaration.type !== "Declaration" || declaration.value.type !== "Value") unsupported(generate(declaration));
+            const property = ident.decode(declaration.property).toLowerCase();
+            const values = declaration.value.children.toArray();
+            const important = Boolean(declaration.important);
+            if (property === "size") {
+              let size: CssPage["size"];
+              if (values.every(value => value.type === "Identifier")) {
+                const names = values.map(value => ident.decode(value.name).toLowerCase());
+                const orientation = names.find(name => name === "portrait" || name === "landscape");
+                const paper = names.filter(name => name !== orientation);
+                const namedSize = ["A3", "A4", "A5", "B4", "B5", "Letter", "Legal"]
+                  .find(name => name.toLowerCase() === paper[0]);
+                if (names.length === 1 && names[0] === "auto") size = undefined;
+                else if (names.length === 1 && orientation) size = orientation;
+                else if (namedSize && paper.length === 1 && names.length === (orientation ? 2 : 1)) {
+                  const dimensions = PAGE_SIZES_PT[namedSize]!;
+                  size = orientation === "landscape" ? [Math.max(...dimensions), Math.min(...dimensions)]
+                    : orientation === "portrait" ? [Math.min(...dimensions), Math.max(...dimensions)] : dimensions;
+                } else unsupported(generate(declaration));
+              } else {
+                if (values.length < 1 || values.length > 2) unsupported(generate(declaration));
+                const width = points(values[0]!);
+                const height = values.length === 2 ? points(values[1]!) : width;
+                if (width <= 0 || height <= 0) unsupported(generate(declaration));
+                size = [width, height];
+              }
+              if (!pageImportant.get("size") || important) {
+                if (size === undefined) delete page.size;
+                else page.size = size;
+                pageImportant.set("size", important);
+              }
+            } else {
+              const sides = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
+              if (property !== "margin" && !sides.includes(property)) unsupported(generate(declaration));
+              if (!values.length || values.length > (property === "margin" ? 4 : 1)) unsupported(generate(declaration));
+              const lengths = values.map(points);
+              if (lengths.some(length => length < 0)) unsupported(generate(declaration));
+              const [top, right = top, bottom = top, left = right] = lengths;
+              for (const [i, key] of (["marginTop", "marginRight", "marginBottom", "marginLeft"] as const).entries()) {
+                if (property !== "margin" && property !== sides[i]) continue;
+                if (!pageImportant.get(key) || important) {
+                  page[key] = property === "margin" ? [top, right, bottom, left][i]! : top!;
+                  pageImportant.set(key, important);
+                }
+              }
+            }
+          }
+          continue;
+        }
         if (rule.type !== "Rule") continue;
         if (rule.prelude.type !== "SelectorList") unsupported(generate(rule.prelude));
         for (const selector of rule.prelude.children) {
@@ -155,7 +222,7 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
     // Template contents and scripts never contribute styles.
     if ("childNodes" in node && node.nodeName !== "template" && node.nodeName !== "script") pending.push(...node.childNodes.slice().reverse());
   }
-  return function* (element) {
+  return { page, resolve: function* (element) {
     const winning = new Map<string, { value: CssNode[]; important: boolean; specificity: Specificity }>();
     const apply = (declarations: Declaration[], specificity: Specificity) => {
       for (const declaration of declarations) {
@@ -227,5 +294,5 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
     }
     if (hasBox) style.box = box;
     return winning.size ? style : undefined;
-  };
+  } };
 }

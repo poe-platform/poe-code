@@ -1,6 +1,6 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { Parser, type DefaultTreeAdapterMap } from "parse5";
-import { collectCss, type CssBox, type CssTextStyle, type CssStyle } from "./css.js";
+import { collectCss, type CssBox, type CssTextStyle, type CssStyle, type CssPage } from "./css.js";
 import { layoutTextLines, type TextRun } from "./text-layout.js";
 import { WkhtmltopdfError } from "./errors.js";
 import { PAGE_SIZES_PT } from "./page-sizes.js";
@@ -102,7 +102,7 @@ function lengthToPoints(length: Length, dpi: number, fallbackPt: number): number
   }
 }
 
-function resolvePageBox(global: GlobalSettings): {
+function resolvePageBox(global: GlobalSettings, page: CssPage): {
   width: number;
   height: number;
   marginTop: number;
@@ -119,10 +119,16 @@ function resolvePageBox(global: GlobalSettings): {
     width = height;
     height = tmp;
   }
-  const marginTop = lengthToPoints(global.marginTop, global.dpi, 36);
-  const marginBottom = lengthToPoints(global.marginBottom, global.dpi, 36);
-  const marginLeft = lengthToPoints(global.marginLeft, global.dpi, 28.35);
-  const marginRight = lengthToPoints(global.marginRight, global.dpi, 28.35);
+  if (page.size === "portrait" || page.size === "landscape") {
+    [width, height] = page.size === "portrait" ? [Math.min(width, height), Math.max(width, height)] : [Math.max(width, height), Math.min(width, height)];
+  } else if (page.size) [width, height] = page.size;
+  const marginTop = page.marginTop ?? lengthToPoints(global.marginTop, global.dpi, 36);
+  const marginBottom = page.marginBottom ?? lengthToPoints(global.marginBottom, global.dpi, 36);
+  const marginLeft = page.marginLeft ?? lengthToPoints(global.marginLeft, global.dpi, 28.35);
+  const marginRight = page.marginRight ?? lengthToPoints(global.marginRight, global.dpi, 28.35);
+  if (Object.keys(page).length && (width <= marginLeft + marginRight || height <= marginTop + marginBottom)) {
+    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS page margins leave no positive content area");
+  }
   return { width, height, marginTop, marginBottom, marginLeft, marginRight };
 }
 
@@ -288,7 +294,7 @@ function replaceText(text: string, key: string, value: string, memoryBudget?: Pd
   return text.split(key).join(value);
 }
 
-function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; base: string; blocks: HtmlBlock[] }, void> {
+function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; base: string; blocks: HtmlBlock[]; page: CssPage }, void> {
   let html = rawHtml;
   for (const [key, value] of settings.replacements) {
     signal.throwIfAborted();
@@ -318,7 +324,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     pending.push(...children(node).slice().reverse());
   }
   const blocks: HtmlBlock[] = [];
-  const resolveCss = yield* collectCss(parser.document, signal);
+  const { resolve: resolveCss, page } = yield* collectCss(parser.document, signal);
   const styles = new WeakMap<HtmlElement, CssStyle>();
   const textStyles = new WeakMap<HtmlNode, CssTextStyle>();
   const defaultTextStyle: CssTextStyle = {};
@@ -537,7 +543,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
   }
   const htmlNode = children(parser.document).find(node => node.nodeName === "html");
   if (htmlNode) yield* visit([htmlNode]);
-  return { title, base, blocks };
+  return { title, base, blocks, page };
 }
 
 type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => Generator<void> | void;
@@ -1067,7 +1073,6 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
       yield;
       signal.throwIfAborted();
     }
-    const box = resolvePageBox(job.global);
     const grayscale = job.global.colorMode === "grayscale";
     const laidOutPerObject: LaidOutPageSpec[][] = [];
     const objectMeta: {
@@ -1076,6 +1081,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         settings: PageSettings;
         url: URL;
         base: URL;
+        box: ReturnType<typeof resolvePageBox>;
     }[] = [];
     let inferredDocumentTitle = job.global.documentTitle;
     const sections = ["", "", ""];
@@ -1094,6 +1100,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
         const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget));
+        const box = resolvePageBox(job.global, parsed.page);
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }
@@ -1111,7 +1118,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         url.pathname = resolvePath(request.cwd ?? "/", obj.input === "-" ? "." : obj.input ?? ".").split("/").map(encodeURIComponent).join("/");
         const base = URL.canParse(parsed.base, url) ? new URL(parsed.base, url) : url;
         objectMeta.push({
-            url, base,
+            url, base, box,
             title: parsed.title,
             webpage: obj.input ?? "-",
             settings: obj.settings,
@@ -1153,6 +1160,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         signal.throwIfAborted();
         const spec = laidOutPerObject[outPage.objectIndex]![outPage.pageIndex]!;
         const meta = objectMeta[outPage.objectIndex]!;
+        const box = meta.box;
         const page = doc.addPage({ width: box.width, height: box.height });
         outputPages.push(page);
         for (const anchor of [{ name: "", x: box.marginLeft, y: box.height - box.marginTop }, ...spec.anchors]) {

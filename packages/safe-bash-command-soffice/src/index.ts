@@ -2381,8 +2381,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               && !style.shadow && !style.characterSpacing && !style.autoKerning && !style.verticalAlign && !style.position
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
             // Round the cumulative layout on the 8640dpi grid before truncating
-            // to 720dpi. Isolated scripts keep their existing layout span.
-            const span = style.noteLabel ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
+            // to 720dpi. Isolated scripts use their unrounded layout-size span.
+            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
               : local && (deviceUnderline || !localUnderline && !style.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             page.drawLine({...options, x1: 0, x2: span, y1: options.y1 - baseline, y2: options.y2 - baseline});
             const content = page.getContentAst(), drawing = content.pop()!;

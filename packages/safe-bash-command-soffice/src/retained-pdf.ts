@@ -2230,8 +2230,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
           // Round the cumulative layout on the 8640dpi grid before truncating
-          // to 720dpi. Isolated scripts keep their existing layout span.
-          const span = active.noteLabel ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
+          // to 720dpi. Isolated scripts use their unrounded layout-size span.
+          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
             : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${span} ${offset} l\nS\n`);
         }

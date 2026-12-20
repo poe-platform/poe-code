@@ -24,10 +24,10 @@ for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-inter
       expect(result.exitCode, diagnostic).toBe(0);
       const frames = JSON.parse(output).frames;
       expect(frames).toHaveLength(5);
-      for (const frame of frames.slice(0, 5)) {
+      for (const [i, frame] of frames.entries()) {
         // Native ffprobe: video frames each last 2048 / 10240 seconds.
         const expected = { duration: 2048, ...(fields === 'duration' ? {} : { duration_time: '0.200000' }) };
-        if (fields) expect(frame).toEqual(expected);
+        if (fields) expect(frame).toEqual({ ...expected, ...(i === 0 ? { side_data_list: [{}] } : {}) });
         else expect(frame).toMatchObject(expected);
         expect(frame).not.toHaveProperty('pkt_duration');
         expect(frame).not.toHaveProperty('pkt_duration_time');

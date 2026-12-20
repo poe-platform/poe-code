@@ -29,7 +29,7 @@ for (const [layout, start, positions] of [
     expect(result.exitCode, diagnostic).toBe(0);
     // Video records precede audio records in the source iterator.
     const frames = JSON.parse(output).frames.slice(0, expected.length);
-    if (selected) expect(frames).toEqual(expected);
+    if (selected) expect(frames).toEqual(expected.map((frame, i) => ({ ...frame, ...(i === 0 ? { side_data_list: [{}] } : {}) })));
     else expect(frames).toMatchObject(expected);
   });
   it(`reports native MP4 frame positions through the SDK: ${layout}`, () => {

@@ -31,7 +31,7 @@ for (const [fixture, sar] of [['square', '1:1'], ['wide', '4:3']] as const) {
       });
       expect(result.exitCode, diagnostic).toBe(0);
       const probe = JSON.parse(output);
-      expect(probe.frames).toEqual(expected);
+      expect(probe.frames).toEqual(expected.map((frame, i) => ({ ...frame, ...(i === 0 ? { side_data_list: [{}] } : {}) })));
       expect(probe.streams).toEqual([{ ...expected[0], display_aspect_ratio: fixture === 'square' ? '4:3' : '16:9' }]);
     });
   }

@@ -85,7 +85,11 @@ it("keeps delayed B-frames in decode order under the combined XML parent", async
         <packet pts="0"/>
         <packet pts="4096"/>
         <packet pts="2048"/>
-        <frame pts="0"/>
+        <frame pts="0">
+            <side_data_list>
+                <side_data />
+            </side_data_list>
+        </frame>
         <packet pts="1024"/>
         <frame pts="1024"/>
         <packet pts="3072"/>

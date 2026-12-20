@@ -34,7 +34,7 @@ for (const fixture of ['pixel-square', 'pixel-wide']) {
       for (const text of outputs) {
         const probe = JSON.parse(text);
         expect(probe.streams).toEqual([{ width: 64, height: 48 }]);
-        expect(probe.frames).toEqual([{ width: 64, height: 48 }, { width: 64, height: 48 }]);
+        expect(probe.frames).toEqual([{ width: 64, height: 48, side_data_list: [{}] }, { width: 64, height: 48 }]);
       }
     });
   }

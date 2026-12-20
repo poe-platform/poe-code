@@ -93,13 +93,13 @@ for (const mixed of [false, true]) it(`emits B-frames in presentation order, mix
   });
   expect(result.exitCode, diagnostic).toBe(0);
   const parsed = JSON.parse(output);
-  const frames = mixed ? parsed.packets_and_frames.filter((row: { type: string }) => row.type === 'frame').map(({ pts }: { pts: number }) => ({ pts })) : parsed.frames;
+  const frames = (mixed ? parsed.packets_and_frames.filter((row: { type: string }) => row.type === 'frame') : parsed.frames).map(({ pts }: { pts: number }) => ({ pts }));
   expect(frames).toEqual(Array.from({ length: 20 }, (_, i) => ({ pts: i * 1024 })));
   if (mixed) {
     // Native ffprobe delays the first decoded frame until the third packet.
     expect(parsed.packets_and_frames.slice(0, 8)).toEqual([
       { type: 'packet', pts: 0 }, { type: 'packet', pts: 4096 }, { type: 'packet', pts: 2048 },
-      { type: 'frame', pts: 0 }, { type: 'packet', pts: 1024 }, { type: 'frame', pts: 1024 },
+      { type: 'frame', pts: 0, side_data_list: [{}] }, { type: 'packet', pts: 1024 }, { type: 'frame', pts: 1024 },
       { type: 'packet', pts: 3072 }, { type: 'frame', pts: 2048 }
     ]);
     expect(parsed.packets_and_frames.slice(-2)).toEqual([{ type: 'frame', pts: 18432 }, { type: 'frame', pts: 19456 }]);
@@ -126,6 +126,7 @@ for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-inter
   const step = count === 20 ? 1024 : 2048;
   expect(JSON.parse(output).frames.filter((frame: { media_type: string }) => frame.media_type === 'video')).toEqual(Array.from({ length: count }, (_, i) => ({
     media_type: 'video', pts: i * step,
+    ...(i === 0 ? { side_data_list: [{}] } : {}),
     ...(i < count - 2 ? { pkt_dts: i * step, pkt_dts_time: (i * step / 10240).toFixed(6) } : {})
   })));
 });

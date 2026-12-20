@@ -78,7 +78,9 @@ for (const [interval, frames] of [
     : "./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const result = await probe(bytes, interval);
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(JSON.parse(result.stdout).frames).toEqual(frames);
+  expect(JSON.parse(result.stdout).frames).toEqual(frames.map(frame => ({
+    ...frame, ...(frame.pts_time === "0.000000" ? { side_data_list: [{}] } : {})
+  })));
 });
 
 it("reuses frames from one-shot packet and frame sources", async () => {

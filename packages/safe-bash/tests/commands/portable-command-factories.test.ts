@@ -53,7 +53,7 @@ for (const [csv, sheet] of [[csvkit.csvkitCommands, ssconvert.ssconvertCommands]
       const fileXml = await shell.exec("xmllint --xpath 'count(/root/item)' input.xml");
       assert.equal(fileXml.exitCode, 0, fileXml.stderr); assert.equal(fileXml.stdout, "1\n");
       const invalid = await shell.exec("xmllint --noout", { stdin: "<root>" });
-      assert.equal(invalid.exitCode, 1); assert.ok(invalid.stderr.includes("xmllint:"));
+      assert.equal(invalid.exitCode, 4); assert.ok(invalid.stderr.includes("xmllint:"));
     } finally { await shell.dispose(); }
   });
 }

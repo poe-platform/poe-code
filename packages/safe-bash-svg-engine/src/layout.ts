@@ -90,5 +90,7 @@ export function svgLayout(naturalWidth: number, naturalHeight: number, options: 
     const pixels = Math.ceil(w!) * Math.ceil(h!);
     if (!(w! > 0 && h! > 0) || !Number.isFinite(pixels) || pixels > maxPixels) throw new RangeError("SVG pixel limit exceeded");
   }
-  return { width, height, pageWidth, pageHeight, left, top, dpiX, dpiY, backgroundColor: options.backgroundColor, scaleX: width / naturalWidth, scaleY: height / naturalHeight };
+  // Page backgrounds have no element color for currentColor to inherit.
+  const backgroundColor = options.backgroundColor?.trim().toLowerCase() === "currentcolor" ? undefined : options.backgroundColor;
+  return { width, height, pageWidth, pageHeight, left, top, dpiX, dpiY, backgroundColor, scaleX: width / naturalWidth, scaleY: height / naturalHeight };
 }

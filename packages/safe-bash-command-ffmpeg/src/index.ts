@@ -11120,6 +11120,7 @@ interface InputSpec {
   readonly guessLayoutMax?: number | undefined;
   readonly videoSize?: string | undefined;
   readonly pixelFormat?: string | undefined;
+  readonly colorRanges?: readonly [string, number][];
   readonly dumpAttachments?: readonly [string, string][];
   readonly sampleRate?: number | undefined;
   readonly channels?: number | undefined;
@@ -11266,6 +11267,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingFps: number | undefined;
       let pendingVideoSize: string | undefined;
       let pendingPixelFormat: string | undefined;
+      let pendingColorRanges: [string, number][] = [];
       let pendingStartNumber: number | undefined;
       let pendingStartNumberRange: number | undefined;
       let pendingPatternType: InputSpec["patternType"];
@@ -12692,6 +12694,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               videoDecoder: pendingVideoDecoder ?? pendingDecoder,
               subtitleDecoder: pendingSubtitleDecoder,
               pixelFormat: pendingPixelFormat,
+              colorRanges: pendingColorRanges,
               startNumber: pendingStartNumber,
               patternType: pendingPatternType,
               tsFromFile: pendingTsFromFile,
@@ -12738,6 +12741,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingVideoDecoder = undefined;
             pendingSubtitleDecoder = undefined;
             pendingPixelFormat = undefined;
+            pendingColorRanges = [];
             pendingStartNumber = undefined;
             pendingStartNumberRange = undefined;
             pendingPatternType = undefined;
@@ -13287,7 +13291,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (["-color_primaries", "-color_trc", "-colorspace", "-color_range", "-chroma_sample_location"].includes(arg.split(":")[0]!)) {
             try {
-              outputColors.push(parseOutputColorOption(arg, args[++i]));
+              const color = parseOutputColorOption(arg, args[++i]);
+              if (i < lastInputIndex && color[1] === "range") pendingColorRanges.push([color[0], color[2]]);
+              else outputColors.push(color);
             } catch (error) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: error instanceof RangeError ? 222 : 234 };
@@ -13859,7 +13865,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   videoSyncOptions.every(([specifier]) => specifier === "" || specifier === "v" || specifier === "v:0" || specifier === "0") &&
                   ["passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
                   ? maxVideoFrames : undefined;
-                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy", decodeFrames);
+                // A rawvideo input contains exactly one video stream.
+                let colorRange: number | undefined;
+                for (const [specifier, value] of input?.colorRanges ?? []) {
+                  if (["", "v", "v:0", "0"].includes(specifier)) colorRange = value;
+                }
+                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy", decodeFrames, colorRange);
                 // Retain only the readonly source; each output owns its filter state.
                 // Its decoded pixels remain charged to this execution's memory budget.
                 if (rawInput) rawInput[rawMode] = doc;

@@ -18,7 +18,7 @@ const gray10Dither = [
   [56, 8, 52, 4, 59, 11, 55, 7]
 ];
 
-export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true, decodeFrames = Infinity): MediaDocument {
+export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true, decodeFrames = Infinity, colorRange?: number): MediaDocument {
   const dimensions = size?.split("x").map(Number) ?? [];
   const [width = 0, height = 0] = dimensions;
   if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
@@ -46,6 +46,8 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   // AVPixelFormat IDs from the bundled FFmpeg; float gray uses limited-range luma.
   const floatFormat = pixelFormat === "grayf32le" ? 183 : pixelFormat === "gbrpf32le" ? 175
     : pixelFormat === "gbrapf32le" ? 177 : undefined;
+  const fullRange = colorRange === 2 || colorRange !== 1 &&
+    (yuvj || rgb16 || gray16 || gray || floatFormat === 175 || floatFormat === 177);
   if (floatFormat === undefined && !rgb16 && !rgb565 && !gray && pixelFormat !== "gbrp" && pixelFormat !== "gbrap" && pixelFormat !== "bgra" && pixelFormat !== "bgr24" && pixelFormat !== "rgb24" && pixelFormat !== "rgba" && !gray16 && !yuv && pixelFormat !== "ya8") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
   const ySize = width * height;
   const chromaSize = yuvj || (yuv16 && pixelFormat !== "yuv420p16le") || pixelFormat === "yuv444p" || pixelFormat === "yuva444p" ? ySize : Math.ceil(width / 2) * (pixelFormat === "yuv422p" || packed422 ? height : Math.ceil(height / 2));
@@ -128,10 +130,10 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
     // Full-range YUV444, YUVA444 and odd-width YUVA420 use swscale; even-width YUVA420 uses the unscaled conversion.
     const rgba = yuvj || floatFormat !== undefined || rgb16 || yuv10 || yuv16 || (yuva && (pixelFormat === "yuva444p" || width % 2 !== 0))
       ? scaleVideoPicture({ data, width, height, native: { rgba: data, pixels: data, width, height,
-        format: yuvj ? 14 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : rgb16Format ?? (yuv10 ? 62 : pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49)), colorspace: 5, fullRange: yuvj || rgb16 || floatFormat === 175 || floatFormat === 177 ? 1 : 0 } }, width, height)!
+        format: yuvj ? 14 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : rgb16Format ?? (yuv10 ? 62 : pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49)), colorspace: 5, fullRange: fullRange ? 1 : 0 } }, width, height)!
       : yuv
       ? yuv420pToRgba(data.subarray(0, ySize), data.subarray(ySize, ySize + chromaSize), data.subarray(ySize + chromaSize, ySize + chromaSize * 2), width, height,
-        pixelFormat === "yuv444p" ? 0 : 1, (yuva || pixelFormat === "yuv420p" || semiplanar) ? 1 : 0)
+        pixelFormat === "yuv444p" ? 0 : 1, (yuva || pixelFormat === "yuv420p" || semiplanar) ? 1 : 0, fullRange)
       : pixelFormat === "rgba" ? new Uint8Array(data) : new Uint8Array(width * height * 4);
     if (gbrDepth) budget.releaseMemory(frameBytes + ySize * 4 + 128);
     if (yuva) {
@@ -179,7 +181,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
     }
     const frame: MediaVideoFrame = { width, height, data: rgba, offset: index * frameBytes,
       ...(floatFormat !== undefined || rgb16 || yuv || gray16 || gray ? { native: { rgba, pixels: data, width, height,
-        format: floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: yuvj || rgb16 || gray16 || gray || floatFormat === 175 || floatFormat === 177 ? 1 : 0 } } : {}),
+        format: floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : yuv10 ? 62 : yuv16 ? (pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49) : rgb16Format ?? (gray ? 8 : gray16 ? (gray10 || pixelFormat === "gray16le" ? 30 : 29) : yuvj ? 14 : pixelFormat === "yuv444p" ? 5 : pixelFormat === "yuv422p" || packed422 ? 4 : 0)), colorspace: 5, fullRange: fullRange ? 1 : 0 } } : {}),
       ptsSeconds: index / timescale,
       durationSeconds: 1 / timescale, keyframe: true, pictureType: 1 };
     frames.push(frame);
@@ -190,7 +192,8 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
     byteLength: bytes.length, metadata: {}, tracks: [{
       id: 1, type: "video", handlerType: "vide", timescale, duration: count,
       language: "und", enabled: true, width, height,
-      codecDescriptions: [{ formatFourCC: "raw ", codecName: "rawvideo", width, height, pixFmt: pixelFormat, sarWidth: 0, sarHeight: 1 }],
+      codecDescriptions: [{ formatFourCC: "raw ", codecName: "rawvideo", width, height, pixFmt: pixelFormat, sarWidth: 0, sarHeight: 1,
+        ...(colorRange === 1 || colorRange === 2 ? { colorRange: colorRange === 2 ? "pc" : "tv", colorMetadata: { range: colorRange } } : {}) }],
       samples, decodedVideoFrames: frames
     }]
   };

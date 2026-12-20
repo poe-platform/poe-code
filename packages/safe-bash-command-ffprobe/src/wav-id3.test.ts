@@ -41,7 +41,7 @@ for (const [name, hex] of Object.entries(fixtures)) {
 
 for (const version of [3, 4] as const) {
   it(`reads long Unicode ID3v2.${version} text through bounded WAV ranges`, async () => {
-    const tags = { title: "日本語 café ".repeat(2000), artist: "Björk" };
+    const tags = { title: "日本語 café ".repeat(2000).trimEnd(), artist: "Björk" };
     const payload = encodeId3(tags, [], [], version);
     const chunk = Buffer.alloc(8 + payload.length + payload.length % 2);
     chunk.write("id3 "); chunk.writeUInt32LE(payload.length, 4); chunk.set(payload, 8);
@@ -50,7 +50,7 @@ for (const version of [3, 4] as const) {
     expect((await probeWavSource({ size: bytes.length, async read(offset, length) {
       expect(length).toBeLessThanOrEqual(16384);
       return bytes.subarray(offset, offset + length);
-    } })).format.tags).toEqual({ ...tags, title: tags.title.trimEnd() });
+    } })).format.tags).toEqual(tags);
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.wav", bytes);
     let output = "";
@@ -62,7 +62,7 @@ for (const version of [3, 4] as const) {
       stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }
     });
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(output).format.tags).toEqual({ ...tags, title: tags.title.trimEnd() });
+    expect(JSON.parse(output).format.tags).toEqual(tags);
     const malformed = bytes.slice();
     malformed.writeUInt32BE(0x7f7f7f7f, bytes.length - chunk.length + 14);
     expect(() => wavAst().probe(malformed)).toThrow();

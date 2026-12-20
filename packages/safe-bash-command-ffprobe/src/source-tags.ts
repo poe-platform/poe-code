@@ -117,7 +117,7 @@ export class SourceAudioTags {
       for await (const text of decoded(offset, length, encoding, unsynchronized, binary)) {
         if (binary) { kept += text.length; continue; }
         const zero = text.indexOf("\0"), part = zero < 0 ? text : text.slice(0, zero);
-        for (const unit of part) { units += unit.length; if (unit.trimEnd()) kept = units; }
+        for (const unit of part) { units += unit.length; if (encoding !== 255 || unit.trimEnd()) kept = units; }
         if (zero >= 0) break;
       }
       let remaining = kept;

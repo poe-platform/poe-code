@@ -22,7 +22,7 @@ it("replays private tags with long, case-sensitive owners and significant spaces
       for await (const chunk of entry.text()) text += chunk;
       values[entry.key] = text;
     }
-    expect(values).toEqual({ title: "Recording", ["id3v2_priv." + owners[0]]: "A\\x00\\x5c\\xff  ",
+    expect(values).toEqual({ title: "Recording  ", ["id3v2_priv." + owners[0]]: "A\\x00\\x5c\\xff  ",
       "id3v2_priv.com.example.Take": "B\\x00\\x5c\\xff  ", "id3v2_priv.com.example.take": "C\\x00\\x5c\\xff  ", "id3v2_priv.empty": "" });
     expect(tags.count).toBe(5);
   } finally { await tags.close(); }

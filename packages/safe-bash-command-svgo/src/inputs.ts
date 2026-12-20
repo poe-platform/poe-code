@@ -66,16 +66,16 @@ export async function collectInputs(
           }
         } else if (escaped === "d" || escaped === "D") {
           // JavaScript digit shorthands are ASCII, unlike jq's Unicode digits.
-          const ranges = escaped === "d" ? "0-9" : "\0-/:-\uffff\u{10000}-\u{10ffff}";
+          const ranges = escaped === "d" ? "0-9" : "\0-/:-\uffff";
           translated += bracket ? ranges : `[${ranges}]`;
         } else if (escaped === "s" || escaped === "S") {
           const ranges = escaped === "s"
             ? "\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-            : "\0-\b\u000e-\u001f!-\u009f\u00a1-\u167f\u1681-\u1fff\u200b-\u2027\u202a-\u202e\u2030-\u205e\u2060-\u2fff\u3001-\ufefe\uff00-\uffff\u{10000}-\u{10ffff}";
+            : "\0-\b\u000e-\u001f!-\u009f\u00a1-\u167f\u1681-\u1fff\u200b-\u2027\u202a-\u202e\u2030-\u205e\u2060-\u2fff\u3001-\ufefe\uff00-\uffff";
           translated += bracket ? ranges : `[${ranges}]`;
         } else if (escaped === "w" || escaped === "W") {
           const ranges = escaped === "w" ? "A-Za-z0-9_"
-            : "\0-/:-@[-^`{-\uffff\u{10000}-\u{10ffff}";
+            : "\0-/:-@[-^`{-\uffff";
           translated += bracket ? ranges : `[${ranges}]`;
         } else if (!bracket && (escaped === "b" || escaped === "B")) {
           // Zero-width assertions preserve captures and use the same work budget.
@@ -91,7 +91,7 @@ export async function collectInputs(
         translated += character;
       }
     }
-    return new Pattern(translated, true, false, "jq", "", {
+    return new Pattern(translated, true, false, "jq-utf16", "", {
       maxPatternInstructions: limits.maxLayoutCost
     });
   });

@@ -178,6 +178,9 @@ test.each([
   { pattern: "^a\\Sb", untouched: ["a\u0085b.svg"] },
   { pattern: "^a\\s", untouched: ["a b.svg", "a\ufeffb.svg", "a\u00a0b.svg"] },
   { pattern: "draft", untouched: ["draft.svg"] },
+  // Recorded SVGO CLI 4.0.0: a supplementary character consumes two dots.
+  { pattern: "^..\\.svg$", untouched: ["１２.svg", "11.svg", "🐱.svg"] },
+  { pattern: "^🐱\\.svg$", untouched: ["🐱.svg"] },
   { pattern: "^\\d+", untouched: ["11.svg"] },
   { pattern: "^\\D+\\.svg$", untouched: [
     "draft.svg", "café.svg", "１２.svg", "a b.svg", "🐱.svg", "keep.svg",

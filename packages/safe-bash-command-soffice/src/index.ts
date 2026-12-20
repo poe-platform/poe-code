@@ -4574,16 +4574,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
   return {blocks, stories: [stories]};
 }
 
-function buildDocxFromBlocks(blocks: readonly DocBlock[]): Uint8Array {
+function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Array {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
   for (const b of blocks) {
-    if (b.kind === "heading") {
-      bodyParts.push(
-        `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${esc(b.text ?? "")}</w:t></w:r></w:p>`
-      );
-    } else if (b.kind === "table" && b.rows) {
+    if (b.kind === "table" && b.rows) {
       const trs = b.rows
         .map(
           (r) =>
@@ -4592,7 +4588,21 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[]): Uint8Array {
         .join("");
       bodyParts.push(`<w:tbl>${trs}</w:tbl>`);
     } else {
-      bodyParts.push(`<w:p><w:r><w:t>${esc(b.text ?? "")}</w:t></w:r></w:p>`);
+      const text = b.text ?? "";
+      let runs = "";
+      if (rtf && b.styles?.some(style => style.bold)) {
+        let bold: boolean | undefined;
+        for (const style of b.styles) {
+          if (bold !== style.bold) {
+            if (bold !== undefined) runs += "</w:t></w:r>";
+            runs += `<w:r>${style.bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`;
+            bold = style.bold;
+          }
+          runs += esc(text.slice(style.start, style.end));
+        }
+        runs += "</w:t></w:r>";
+      } else runs = `<w:r><w:t>${esc(text)}</w:t></w:r>`;
+      bodyParts.push(`<w:p>${b.kind === "heading" ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : ""}${runs}</w:p>`);
     }
   }
   const enc = new TextEncoder();
@@ -4848,7 +4858,7 @@ function* runSofficeSteps(
         } else if (targetExt === "odt") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
-          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks);
+          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"));
         } else {
           outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
           if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {

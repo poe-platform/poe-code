@@ -11,9 +11,27 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
       signal.throwIfAborted();
-      yield encoder.encode(!(await text.isHeading(snapshot, block)) ? "<w:p><w:r><w:t>" : '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>');
+      yield encoder.encode(!(await text.isHeading(snapshot, block)) ? "<w:p>" : '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>');
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-      for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
+      // Table blocks retain their existing flattened text route; their styles use cell offsets.
+      let hasBold = false;
+      if (text.styles && !(await text.table?.(snapshot, block))) for await (const run of text.styles(snapshot, block)) {
+        if (run.bold) { hasBold = true; break; }
+      }
+      let bold: boolean | undefined;
+      if (hasBold) for await (const run of text.styles!(snapshot, block)) {
+        signal.throwIfAborted();
+        if (bold !== run.bold) {
+          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
+          yield encoder.encode(`<w:r>${run.bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`);
+          bold = run.bold;
+        }
+        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
+      }
+      if (bold === undefined) {
+        yield encoder.encode("<w:r><w:t>");
+        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
+      }
       yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p>");
     }
     yield encoder.encode(docxDocumentSuffix);

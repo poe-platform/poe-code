@@ -1,0 +1,86 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "00ebafe79e4f67e3c390bbd5c26439e1b3e8ad79490090a0dc2ae002587b446d",
+    "docxSHA256": "3dd96776571f75bba177c9b3c2403b05149f26477a660fb8f098bf1043377ff9",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.SECOND.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\b BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "13a6cb450a0ad82e753426168e9b7c20bb63dee12b47bffb2b606e4d7aaf18e1",
+    "docxSHA256": "97e42c555987d0665c55c85983f40c354ad5e8f75f3a9cdbc636b00c16fd6441",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "bold": true
+      },
+      {
+        "text": "SECOND.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\b0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "378c8c9b8adb3ad61642b9914c0ea498b2dc0fa50f7da8e7a487f373976abdd1",
+    "docxSHA256": "a86ba9777d48efc8fcfdf0a2dec38325b8f85f5a5af08bd3d3a509d1a7eccdd7",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.SECOND.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "mixed-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\b SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "9909c8c79e8001e924bf6a6cbeadb4bb738f546abbe4031bf973fd493233b081",
+    "docxSHA256": "e5c2fa55413525de76f169569667f16a352b855c15a81a9b713882e5372f5c5c",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "bold": false
+      },
+      {
+        "text": "SAMPLE",
+        "bold": true
+      },
+      {
+        "text": " AFTER.SECOND.",
+        "bold": false
+      }
+    ]
+  },
+  {
+    "name": "mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\b BEFORE {\\b0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "99f54f5a227c775cfe7f0aaaa20451d5c016f5e994de9f23c2d0e8fe62a6f11a",
+    "docxSHA256": "d9062c3cc009ba7054d482f02c6e71a2e3b254356e1665ef529e471dcc4eb562",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "bold": true
+      },
+      {
+        "text": "SAMPLE",
+        "bold": false
+      },
+      {
+        "text": " AFTER.",
+        "bold": true
+      },
+      {
+        "text": "SECOND.",
+        "bold": false
+      }
+    ]
+  }
+]

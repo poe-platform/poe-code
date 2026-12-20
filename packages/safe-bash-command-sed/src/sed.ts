@@ -1,3 +1,4 @@
+import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
@@ -421,7 +422,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
   if (groups.length) throw new ProgramError("unclosed sed group");
   for (const instruction of result) if (["b", "t", "T"].includes(instruction.kind)) {
     const target = instruction.text ? labels.get(instruction.text) : result.length;
-    if (target === undefined) throw new ProgramError(`undefined branch label '${instruction.text}'`);
+    if (target === undefined) throw new PublicDiagnostic(`can't find label for jump to \`${instruction.text}'`);
     instruction.jump = target;
   }
   return result;

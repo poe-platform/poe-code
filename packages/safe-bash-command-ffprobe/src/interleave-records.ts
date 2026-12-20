@@ -1,4 +1,4 @@
-import type { MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
+import type { ProbePacket as MediaProbePacket, ProbeFrame as MediaProbeFrame } from "./probe-types.js";
 
 type Rows<T> = Iterable<T> | AsyncIterable<T>;
 

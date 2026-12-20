@@ -1,3 +1,4 @@
+import type { ProbeResult as MediaProbeResult, ProbeRecords as MediaProbeRecords, ProbeSourceRecords as MediaProbeSourceRecords, ProbeStream as MediaProbeStream, ProbeSourceStream as MediaProbeSourceStream } from "./probe-types.js";
 import { formatProbeSections, includesEntries, parseEntryFilter, parseEntrySelections, probeSections } from "./sections.js";
 import { applyBitexact } from "./bitexact.js";
 import { parseProbeLogOptions } from "./loglevel.js";
@@ -46,7 +47,7 @@ import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSour
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
 import { probeNistSphereMetadata, parseMp4Boxes, wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
-  type MediaAstPlugin, type MediaProbeSource, type MediaFeatureOptions, type MediaProbeResult, type MediaProbeRecords, type MediaProbeSourceRecords, type MediaProbeStream, type MediaProbeSourceStream, type MediaProbeText, type MediaResourceLimits } from "@poe-code/mp4-ast";
+  type MediaAstPlugin, type MediaProbeSource, type MediaFeatureOptions, type MediaProbeText, type MediaResourceLimits } from "@poe-code/mp4-ast";
 
 export interface MediaCommandsOptions {
   /**
@@ -830,7 +831,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     const escape = paramMap.escape ?? (fmt === "csv" ? "csv" : "c");
     const mode = fmt === "flat" ? "flat" : escape === "none" ? "plain" : escape === "csv" ? "csv" : "compact";
     if (isProbeText(value)) return { text: value, mode, separator };
-    if (fmt === "flat" && typeof value === "number") return String(value);
+    if (fmt === "flat" && (typeof value === "number" || typeof value === "bigint")) return String(value);
     const text = String(value);
     if (mode === "plain") return text;
     if (mode === "csv") {
@@ -1641,7 +1642,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, showPackets, showFrames, exportPathMetadata, tsFromFile,
-            async filename => Number((await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n) / 1_000_000)
+            async filename => (await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n)
           : !options.asts && !ignoreLoop && (!explicitFormat || explicitFormat === "gif")
           ? await probeGifLoops(context, inputTarget, budget, { showPackets, showFrames, countPackets, countFrames }, retain)
           : undefined;

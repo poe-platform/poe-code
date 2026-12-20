@@ -1,7 +1,17 @@
 import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { MediaBudgetTracker, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
+import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import type { ProbePacket as MediaProbePacket, ProbeFrame as MediaProbeFrame } from "./probe-types.js";
+
+// Stored timestamp strings are private backing data; public JSON emits integer tokens.
+function restoreStoredTicks(key: string, value: unknown): unknown {
+  if (key !== "" || !value || typeof value !== "object") return value;
+  const row = value as Record<string, unknown>;
+  for (const field of ["pts", "dts", "pkt_dts", "best_effort_timestamp"])
+    if (typeof row[field] === "string") row[field] = BigInt(row[field]);
+  return row;
+}
 
 interface ReadInterval {
   start: number | undefined;
@@ -83,13 +93,13 @@ export async function readPacketIntervals(
     if (!position) return;
     await checkpoint();
     const bytes = await storage.read(position, 16), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    return { position, next: header.getFloat64(0, true), packet: JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true)))) as MediaProbePacket };
+    return { position, next: header.getFloat64(0, true), packet: JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true))), restoreStoredTicks) as MediaProbePacket };
   }
   let remainingPackets = prefixPackets;
   for await (const packet of packets) {
     await checkpoint();
     if (remainingPackets !== undefined && remainingPackets-- <= 0) break;
-    const body = encoder.encode(JSON.stringify(packet)), position = storage.allocate(16 + body.length);
+    const body = encoder.encode(JSON.stringify(packet, (_key, value) => typeof value === "bigint" ? String(value) : value)), position = storage.allocate(16 + body.length);
     const header = new Uint8Array(16);
     new DataView(header.buffer).setFloat64(8, body.length, true);
     await storage.write(position, header); await storage.write(position + 16, body);
@@ -128,11 +138,11 @@ export async function readPacketIntervals(
   let frameFirst = 0, frameLast = 0, outputFirst = 0, outputLast = 0;
   let intervalFrameFirst = 0, previousFrameFirst = 0, previousFrameLast = 0;
   let previousSelection: string | undefined;
-  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; untimed?: bigint; firstDts: number; lastDts: number }>();
+  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; untimed?: bigint; firstDts: number | bigint; lastDts: number | bigint }>();
   const frameCounts = new Map<number, number>();
   let intervalId = 1n;
   async function storeFrame(frame: MediaProbeFrame, previous: number): Promise<number> {
-    const body = encoder.encode(JSON.stringify(frame)), position = storage.allocate(16 + body.length);
+    const body = encoder.encode(JSON.stringify(frame, (_key, value) => typeof value === "bigint" ? String(value) : value)), position = storage.allocate(16 + body.length);
     const header = new Uint8Array(16);
     new DataView(header.buffer).setFloat64(8, body.length, true);
     await storage.write(position, header); await storage.write(position + 16, body);
@@ -146,7 +156,7 @@ export async function readPacketIntervals(
     for (let position = first; position;) {
       await checkpoint();
       const bytes = await storage.read(position, 16), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-      yield JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true)))) as MediaProbeFrame;
+      yield JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true))), restoreStoredTicks) as MediaProbeFrame;
       if (position === last) break;
       position = header.getFloat64(0, true);
     }
@@ -255,7 +265,7 @@ export async function readPacketIntervals(
         }
         if (!next) break;
         const packet = next[1].head!.packet;
-        next[1].head = pcm ? pcmHead(packet.pts! + Math.ceil(Number(packet.size) / pcm.blockAlign)) : await read(next[1].head!.next);
+        next[1].head = pcm ? pcmHead(Number(packet.pts!) + Math.ceil(Number(packet.size) / pcm.blockAlign)) : await read(next[1].head!.next);
         if (!selected.has(next[0])) continue;
         const timestamp = packet.pts_time ?? packet.dts_time;
         if (timestamp !== undefined) current = Number(timestamp);
@@ -276,8 +286,8 @@ export async function readPacketIntervals(
     const index = membership.get(packet.stream_index);
     if (!index) continue;
     if (packet.dts !== undefined) {
-      index.firstDts = Math.min(index.firstDts, packet.dts);
-      index.lastDts = Math.max(index.lastDts, packet.dts);
+      if (packet.dts < index.firstDts) index.firstDts = packet.dts;
+      if (packet.dts > index.lastDts) index.lastDts = packet.dts;
     }
     if (pcm) {
       for await (const template of storedFrames(frameFirst)) {

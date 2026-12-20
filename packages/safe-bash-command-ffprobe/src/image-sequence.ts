@@ -1,4 +1,5 @@
-import type { MediaAstPlugin, MediaBudgetTracker, MediaProbeResult, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
+import type { MediaAstPlugin, MediaBudgetTracker } from "@poe-code/mp4-ast";
+import type { ProbeResult, ProbePacket, ProbeFrame } from "./probe-types.js";
 
 export function imageSequenceFilename(pattern: string, number: number): string | undefined {
   let filename = "", numbered = false;
@@ -28,8 +29,8 @@ export function imagePathMetadata(filename: string) {
 export async function probeImageSequence(
   pattern: string, plugin: MediaAstPlugin, readInput: (path: string) => Promise<Uint8Array>,
   budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined,
-  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<number>
-): Promise<MediaProbeResult> {
+  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>
+): Promise<ProbeResult> {
   const rate = (frameRate ?? "25").split("/").map(Number);
   let numerator = rate[0]!, denominator = rate[1] ?? 1;
   if (rate.length > 2 || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0)
@@ -40,10 +41,10 @@ export async function probeImageSequence(
   denominator /= divisor;
   const fps = numerator / denominator;
   const numbered = imageSequenceFilename(pattern, 0) !== undefined;
-  let startPts = 0;
+  let startPts: number | bigint = 0;
   const ticksPerSecond = tsFromFile === 2 ? 1_000_000_000 : 1;
-  let first: MediaProbeResult | undefined, count = 0, size = 0;
-  const packets: MediaProbePacket[] = [], frames: MediaProbeFrame[] = [];
+  let first: ProbeResult | undefined, count = 0, size = 0;
+  const packets: ProbePacket[] = [], frames: ProbeFrame[] = [];
   for (let number = 0; ; number++) {
     signal.throwIfAborted();
     budget.checkCpu();
@@ -59,10 +60,10 @@ export async function probeImageSequence(
     budget.checkSamples(count + 1);
     const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });
     first ??= probe;
-    const mtime = tsFromFile ? await readMtime(filename) : 0;
-    const pts = tsFromFile === 1 ? Math.floor(mtime / 1000) : tsFromFile === 2 ? Math.round(mtime * 1_000_000) : count;
+    const mtime = tsFromFile ? await readMtime(filename) : 0n;
+    const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
     if (count === 0) startPts = pts;
-    const time = (tsFromFile ? pts / ticksPerSecond : count / fps).toFixed(6);
+    const time = (tsFromFile ? Number(pts) / ticksPerSecond : count / fps).toFixed(6);
     const durationTicks = tsFromFile === 2 ? Math.round(ticksPerSecond / fps) : 1;
     const duration = (tsFromFile ? durationTicks / ticksPerSecond : 1 / fps).toFixed(6);
     for (const packet of probe.packets ?? []) packets.push({ ...packet, ...(exportPathMetadata ? imagePathMetadata(filename) : {}), pts, pts_time: time, dts: pts, dts_time: time, duration: durationTicks, duration_time: duration });
@@ -81,10 +82,10 @@ export async function probeImageSequence(
       time_base: tsFromFile ? `1/${ticksPerSecond}` : `${denominator}/${numerator}`,
       duration_ts: tsFromFile ? undefined : count, duration: tsFromFile ? undefined : duration,
       nb_frames: tsFromFile ? undefined : String(count), nb_read_packets: String(count), nb_read_frames: String(count),
-      ...(tsFromFile ? { start_pts: startPts, start_time: (startPts / ticksPerSecond).toFixed(6) } : {}) })),
+      ...(tsFromFile ? { start_pts: startPts, start_time: (Number(startPts) / ticksPerSecond).toFixed(6) } : {}) })),
     format: { ...first.format, filename: pattern, duration: tsFromFile ? "N/A" : duration,
       size: tsFromFile ? "N/A" : String(size), bit_rate: tsFromFile ? "N/A" : String(Math.floor(size * 8 * fps / count)),
-      ...(tsFromFile ? { start_time: (startPts / ticksPerSecond).toFixed(6) } : {}) },
+      ...(tsFromFile ? { start_time: (Number(startPts) / ticksPerSecond).toFixed(6) } : {}) },
     packets, frames
   };
 }

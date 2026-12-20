@@ -5,18 +5,18 @@ import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=", "base64"));
 
-async function run(names: string[], target: string, extra: string[] = [], maxInputBytes?: number, mtimes?: number[]) {
+async function run(names: string[], target: string, extra: string[] = [], maxInputBytes?: number, mtimes?: bigint[]) {
   const fs = createMemoryFuseFileSystem();
   for (const [index, name] of names.entries()) {
     await writeFuseFile(fs, `/${name}`, png);
     if (mtimes) {
-      const timeNs = BigInt(mtimes[index]!) * 1_000_000n;
+      const timeNs = mtimes[index]!;
       await setattrFusePath(fs, `/${name}`, { atimeNs: timeNs, mtimeNs: timeNs });
     }
   }
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand({ limits: { maxInputBytes } }).execute({
-    command: "ffprobe", ...createCommandArguments(["-v", "error", ...extra, "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", "-of", "json", target]),
+    command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json", ...extra, "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", target]),
     cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -99,7 +99,7 @@ it("reports sequence duration, counts, and frame timestamps consistently", async
 });
 
 it.each([0, 1, 2])("uses image file mtimes in timestamp mode %i", async mode => {
-  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-f", "image2", "-ts_from_file", String(mode)], undefined, [1700000000000, 1700000002500]);
+  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-f", "image2", "-ts_from_file", String(mode)], undefined, [1700000000000000000n, 1700000002500000000n]);
   expect(result.exitCode, result.diagnostic).toBe(0);
   expect(JSON.parse(result.output).packets).toEqual(mode === 0
     ? [{ pts: 0, pts_time: "0.000000" }, { pts: 1, pts_time: "0.040000" }]
@@ -108,7 +108,7 @@ it.each([0, 1, 2])("uses image file mtimes in timestamp mode %i", async mode => 
 });
 
 it.each([1, 2])("uses literal image mtimes in timestamp mode %i", async mode => {
-  const result = await run(["in.png"], "in.png", ["-f", "image2", "-ts_from_file", String(mode)], undefined, [1700000002500]);
+  const result = await run(["in.png"], "in.png", ["-f", "image2", "-ts_from_file", String(mode)], undefined, [1700000002500000000n]);
   expect(result.exitCode, result.diagnostic).toBe(0);
   expect(JSON.parse(result.output).packets).toEqual([{ pts: mode === 1 ? 1700000002 : 1700000002500000000,
     pts_time: mode === 1 ? "1700000002.000000" : "1700000002.500000" }]);
@@ -123,7 +123,7 @@ it.each(["-1", "3", "1.5", "no"])("rejects invalid timestamp mode %s", async mod
 
 it.each([1, 2])("keeps stream and frame timing consistent with file timestamps in mode %i", async mode => {
   const result = await run(["in1.png", "in2.png"], "in%d.png", ["-ts_from_file", String(mode), "-show_entries",
-    "stream=time_base,start_pts,start_time,duration:frame=pts,pts_time:format=start_time,duration"], undefined, [1700000002500, 1700000000000]);
+    "stream=time_base,start_pts,start_time,duration:frame=pts,pts_time:format=start_time,duration"], undefined, [1700000002500000000n, 1700000000000000000n]);
   expect(result.exitCode, result.diagnostic).toBe(0);
   const probe = JSON.parse(result.output);
   const pts = mode === 1 ? 1700000002 : 1700000002500000000;
@@ -134,4 +134,50 @@ it.each([1, 2])("keeps stream and frame timing consistent with file timestamps i
     { type: "frame", pts, pts_time: time },
     { type: "frame", pts: mode === 1 ? 1700000000 : 1700000000000000000, pts_time: "1700000000.000000" }
   ]);
+});
+
+// Recorded with FFprobe 7.0.2; inspect integer tokens before JSON.parse can round them.
+it.each([0, 4])("preserves nanosecond image2 PTS and DTS starting at %i", async start => {
+  const names = Array.from({ length: 3 }, (_, index) => `shot${String(start + index).padStart(3, "0")}.png`);
+  const mtimes = [1600000000123456789n, 1600000000363456789n, 1600000000603456789n];
+  const result = await run(names, "shot%03d.png", ["-f", "image2", "-ts_from_file", "2", "-export_path_metadata", "1",
+    "-show_entries", "packet=dts"], undefined, mtimes);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  for (const timestamp of mtimes) {
+    expect(result.output).toContain(`"pts": ${timestamp},`);
+    expect(result.output).toContain(`"dts": ${timestamp},`);
+  }
+  expect(JSON.parse(result.output).packets.map(({ pts_time, tags }: { pts_time: string; tags: Record<string, string> }) => ({ pts_time, tags })))
+    .toEqual(["1600000000.123457", "1600000000.363457", "1600000000.603457"].map((pts_time, index) => ({
+      pts_time, tags: { "lavf.image2dec.source_path": names[index], "lavf.image2dec.source_basename": names[index] }
+    })));
+});
+
+it.each([false, true])("preserves nanoseconds in frame and stream output with intervals=%s", async intervals => {
+  const interval = intervals ? ["-read_intervals", "%+#1"] : [];
+  const result = await run(["shot000.png"], "shot%03d.png", ["-ts_from_file", "2", ...interval,
+    "-show_entries", "stream=start_pts,start_time:frame=pts,pkt_dts,best_effort_timestamp:packet=dts"], undefined, [1600000000123456789n]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  for (const field of ["pts", "dts", "start_pts", "pkt_dts", "best_effort_timestamp"])
+    expect(result.output).toContain(`"${field}": 1600000000123456789`);
+  expect(JSON.parse(result.output).streams[0].start_time).toBe("1600000000.123457");
+});
+
+it.each([
+  { mtime: 1600000000999999999n, pts: 1600000000, time: "1600000000.000000" },
+  { mtime: -1n, pts: -1, time: "-1.000000" }
+])("floors exact file timestamps to whole seconds for $mtime", async ({ mtime, pts, time }) => {
+  const result = await run(["in.png"], "in.png", ["-ts_from_file", "1"], undefined, [mtime]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts, pts_time: time }]);
+});
+
+it.each([
+  { writer: "json=compact=1", token: '"pts": 1600000000123456789,' },
+  { writer: "flat", token: "packets.packet.0.pts=1600000000123456789\n" },
+  { writer: "csv", token: "packet,1600000000123456789,1600000000.123457\n" }
+])("keeps exact integer timestamps in $writer output", async ({ writer, token }) => {
+  const result = await run(["in.png"], "in.png", ["-ts_from_file", "2", "-of", writer], undefined, [1600000000123456789n]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(result.output).toContain(token);
 });

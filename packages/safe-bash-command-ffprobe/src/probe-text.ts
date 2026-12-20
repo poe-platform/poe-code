@@ -11,6 +11,7 @@ export function isProbeText(value: unknown): value is MediaProbeText {
 /** Scalar rows stay small; text fields are yielded as replayable source tokens. */
 export function* probeJsonSteps(value: unknown, compact: boolean, depth: number): Generator<ProbeOutputPart> {
   if (isProbeText(value)) { yield { text: value, mode: 'json' }; return; }
+  if (typeof value === 'bigint') { yield String(value); return; }
   if (value === null || typeof value !== 'object') { yield JSON.stringify(value) ?? 'null'; return; }
   if ('toJSON' in value && typeof value.toJSON === 'function' || value instanceof Number || value instanceof String || value instanceof Boolean) {
     const text = JSON.stringify(value, null, compact ? undefined : 4) ?? 'null';

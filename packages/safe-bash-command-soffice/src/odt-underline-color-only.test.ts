@@ -5,6 +5,8 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
+import { odtPdfBlocks } from "./odt-blocks.js";
+
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties: string, parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
@@ -71,4 +73,11 @@ it(`clears inherited underline for color-only direct, named, span and nested sty
   assert.equal(actual.flatMap(page => page.glyphs).map(glyph => glyph.unicode).join(""), "ABC".repeat(20));
   assert.ok(expected.flatMap(page => page.paths).length > 0, "parent underline must remain on surrounding A/C");
   assert.deepEqual(actual, expected, "color-only declarations must match explicit none, including A/C restoration and glyph paint");
+});
+
+it("keeps presentation color-only inheritance outside Writer declaration resolution", () => {
+  const content = encode(`<office:document-content ${namespaces}><office:automatic-styles>${style("Parent", "paragraph", decorations[1]!)}${style("Color", "text", 'style:text-underline-color="#D02030"')}</office:automatic-styles><office:body><office:presentation><draw:page><text:p text:style-name="Parent">A<text:span text:style-name="Color">B</text:span>C</text:p></draw:page></office:presentation></office:body></office:document-content>`);
+  const [block] = odtPdfBlocks(content, new Map());
+  assert.equal(block?.text, "ABC");
+  assert.deepEqual(block?.styles?.map(run => run.underline), [1, 1, 1]);
 });

@@ -119,7 +119,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         overline: overlineStyle === "none" || overlineType === "none" ? false : overlineStyle === "solid" && (overlineType === undefined || overlineType === "single") && (overlineWidth === undefined || overlineWidth === "auto") ? true : undefined,
         underline: underlineStyle === "none" || underlineType === "none" ? 0 : (underlineStyle === "solid" || underlineStyle === undefined && (underlineType === "single" || underlineType === "double")) ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6
-        : underlineStyle === undefined && underlineType === undefined ? underlineWidth === "bold" ? 10 : underlineWidth === "auto" || underlineWidth === undefined && resolvedUnderlineColor !== undefined ? 0 : undefined : undefined,
+        : underlineStyle === undefined && underlineType === undefined ? underlineWidth === "bold" ? 10 : underlineWidth === "auto" || underlineWidth === undefined && word && resolvedUnderlineColor !== undefined ? 0 : undefined : undefined,
         underlineWords: underlineMode === "skip-white-space" ? true : underlineMode === "continuous" ? false : undefined,
         underlineColor: resolvedUnderlineColor,
         emboss: hasRelief ? relief === "embossed" : undefined, imprint: hasRelief ? relief === "engraved" : undefined, shadow: shadow ? shadow !== "none" : undefined, combine: combine === "lines" ? true : combine === "none" ? false : undefined, horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,

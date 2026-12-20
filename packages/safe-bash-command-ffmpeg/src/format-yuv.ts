@@ -99,7 +99,7 @@ export async function formatYuv(
     const rgba = scaleVideoPicture({ ...frame, native }, width, height)!;
     return { ...frame, data: rgba, native: { ...native, rgba } };
   }
-  if (source && [0, 4, 5, 12, 13, 14, 33, 62].includes(source.format) &&
+  if (source && [0, 4, 5, 12, 13, 14, 33, 62, 79].includes(source.format) &&
       ["yuv420p", "yuv422p", "yuv444p"].includes(format) &&
       source.rgba === data && source.width === width && source.height === height) {
     // Resample native planes without clipping luma/chroma through an RGB round trip.

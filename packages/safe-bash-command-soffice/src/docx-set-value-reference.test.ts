@@ -16,6 +16,7 @@ function document(body: string) {
 }
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
 function text(node: XmlElement): string {
+  if (node.name === "text:s") return " ".repeat(Number(node.attributes.find(attr => attr.name === "text:c")?.value ?? 1));
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 
@@ -25,11 +26,12 @@ function text(node: XmlElement): string {
 // All eight ODTs retain the authored formula/string-value and save-time REF cache.
 // DocumentFieldsManager.cxx:1086-1106 at d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1
 // captures a nonempty string-table lookup when SET executes.
-// A further 15 recorded whitespace cases (30 PDF/ODT exports) preserve the
+// A further 16 recorded whitespace cases (32 PDF/ODT exports) preserve the
 // formula/cache in ODT. docfld.cxx:369-375 at the same revision strips only U+0020
 // for LookString; DocumentFieldsManager.cxx:1088-1091 falls back to the original
 // formula. NBSP, numeric-reference tabs, missing names and case mismatches stay
-// literal. Complex literal-tab instruction decoding is outside this matrix.
+// literal. Literal tabs in complex instruction text match numeric references
+// in simple-field attributes, including the tab spacing in direct PDF output.
 for (const complex of [false, true]) for (const [value, reassign, expected] of [
   ["Customer", false, "Ada Lovelace"],
   ["customer", false, "customer"],
@@ -41,7 +43,7 @@ for (const complex of [false, true]) for (const [value, reassign, expected] of [
   ["\u00a0Customer\u00a0", false, "\u00a0Customer\u00a0"],
   [" Unassigned ", false, " Unassigned "],
   [" customer ", false, " customer "],
-  ...(!complex ? [["\tCustomer\t", false, "Customer"] as const] : [])
+  ["\tCustomer\t", false, "Customer"]
 ] as const) for (const format of ["pdf", "odt"]) it(`captures recorded SET value (${complex}, ${value}, reassign=${reassign}, ${format})`, async () => {
   const paragraph = (label: number, instruction: string, cache: string) => `<w:p>${run(`Field ${label}: `)}${field(instruction, run(cache), complex)}${run(" End.")}</w:p>`;
   const input = document(paragraph(1, 'SET Customer "Ada Lovelace"', "Old assignment")
@@ -65,6 +67,13 @@ for (const complex of [false, true]) for (const [value, reassign, expected] of [
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expectedPage);
       assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans" && glyph.fontSize === 12));
     }
+    if (value === "\tCustomer\t") {
+      // Recorded WASM origins: Field 4 at 90.1, Customer at 162.1, tail at 234.1.
+      const line = pdf.getPage(0).evaluateDisplayList().glyphs.slice(-22);
+      assert.ok(Math.abs(line[9]!.matrix[4] - line[0]!.matrix[4] - 72) < 0.02);
+      assert.ok(Math.abs(line[17]!.matrix[4] - line[0]!.matrix[4] - 144) < 0.02);
+      assert.ok(line.every(glyph => glyph.matrix[5] === line[0]!.matrix[5]));
+    }
   } else {
     const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
     const sets = [["Customer", "Ada Lovelace"], ["Alias", value], ...(reassign ? [["Customer", "Grace Hopper"]] : [])];
@@ -73,6 +82,39 @@ for (const complex of [false, true]) for (const [value, reassign, expected] of [
     assert.deepEqual(nodes.filter(node => node.name === "text:variable-get").map(node => ({attributes: Object.fromEntries(node.attributes.map(attr => [attr.name, attr.value])), cache: text(node)})),
       [["Customer", "Old customer"], ["Alias", "Old customer two"], ...(reassign ? [["Customer", "Old customer"]] : [])].map(([name, cache]) => ({attributes: {"text:name": name}, cache})));
   }
+});
+
+for (const [label, instructions, value] of [
+  ["numeric tabs", ['SET Alias &quot;&#9;Customer&#x9;&quot;'], "\tCustomer\t"],
+  ["split literal tabs", ['SET Ali', 'as &quot;', '\t', 'Cus', 'tomer', '\t', '&quot;'], "\tCustomer\t"],
+  ["split numeric tabs", ['SET Ali', 'as &quot;&#9;', 'Cus', 'tomer', '&#x9;&quot;'], "\tCustomer\t"],
+  ["split instruction at length limit", ['SET Alias &quot;\tCustomer\t&quot;', " ".repeat(234)], "\tCustomer\t"],
+  ["split instruction beyond length limit", ['SET Alias &quot;\tCustomer\t&quot;', " ".repeat(235)], undefined]
+] as const) it(`decodes bounded complex SET content (${label})`, async () => {
+  const input = document('<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+    + instructions.map(part => `<w:r><w:instrText xml:space="preserve">${part}</w:instrText></w:r>`).join("")
+    + '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("Old alias")
+    + '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>');
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
+  assert.deepEqual(nodes.filter(node => node.name === "text:variable-set").map(node => ({attributes: Object.fromEntries(node.attributes.map(attr => [attr.name, attr.value])), cache: text(node)})),
+    value === undefined ? [] : [{attributes: {"text:name": "Alias", "text:display": "none", "text:formula": `ooow:${value}`, "office:value-type": "string", "office:string-value": value}, cache: ""}]);
+  assert.deepEqual(nodes.filter(node => node.name === "text:p").map(text), [value === undefined ? "Old alias" : ""]);
+});
+
+it("keeps literal XML attribute whitespace normalized while preserving numeric references", async () => {
+  const input = document('<w:p><w:fldSimple w:instr="SET Literal &quot;A\tB\nC\r\nD&quot;"/>'
+    + '<w:fldSimple w:instr="SET Reference &quot;A&#9;B&#10;C&#13;D&quot;"/></w:p>');
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml"))))];
+  assert.deepEqual(nodes.filter(node => node.name === "text:variable-set").map(node => Object.fromEntries(node.attributes.map(attr => [attr.name, attr.value]))),
+    [["Literal", "A B C D"], ["Reference", "A\tB\nC\rD"]].map(([name, value]) => ({"text:name": name, "text:display": "none", "text:formula": `ooow:${value}`, "office:value-type": "string", "office:string-value": value})));
 });
 
 for (const complex of [false, true]) it(`keeps captured SET values and REF styles through repeated table layout (${complex})`, async () => {

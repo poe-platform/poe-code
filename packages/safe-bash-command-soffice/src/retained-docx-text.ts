@@ -463,9 +463,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let sequenceValues: IntegerTable | undefined;
   let sequenceCounters: SpanMap | undefined;
   let storySequenceValues: SpanMap | undefined;
-  const fieldValue = async (range: XmlRange | undefined) => {
+  const fieldValue = async (range: XmlRange | undefined, attribute = true) => {
     let value = range && range.length > 256 ? "\0" : "";
-    if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+    if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, attribute)) value += new TextDecoder().decode(bytes);
     return value;
   };
   const runText = async (owner: OfficeXml, element: OfficeElement): Promise<SofficeSnapshot> => {
@@ -712,7 +712,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let pageField: false | "PAGE" | "NUMPAGES" = false;
       let pageFieldFormat: string | undefined;
       let fieldEnd: typeof fields.document;
-      if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+      if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
       if (name === "fldChar") {
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
@@ -1292,7 +1292,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const variables = new SpanMap(storage, signal), masters = new SpanMap(storage, signal), fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
-        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
         let assignment: ReturnType<typeof docxSetInstruction>, variable: string | undefined, id = run.first;
         if (name === "fldSimple") {
           if (fields.suppress) continue;
@@ -1343,7 +1343,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const counters = sequenceCounters ??= new SpanMap(storage, signal), fields = sequenceFields;
       for await (const run of xml.elements(sequenceEnd, end, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
-        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
         let sequence: string | undefined, formula: string | undefined, numberFormat: string | undefined, id = run.first;
         if (name === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr")), restart = docxSequenceFormulaInstruction(instruction);
@@ -1404,7 +1404,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
-        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+        if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
         const field = name === "fldSimple" ? docxBodyField(await fieldValue(await xml.attribute(run, "instr"))) : fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         if (field !== "PAGE") continue;
         const layout = new RetainedOfficeBlocks(storage, signal);

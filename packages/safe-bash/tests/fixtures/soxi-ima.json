@@ -1,0 +1,41 @@
+{
+  "reference": "SoX 14.4.2, LC_ALL=C; only the executable directory is normalized.",
+  "files": [
+    {
+      "name": "clip.ima",
+      "hex": "fffffffa01110211222233343343343343fffd080000000001001011111212232342fffc008000000100101011121222233343fffd080000000000101011111212322342fffc008000000100101011121222233343fffd080000000000101011111212322342fffc008000000100101011121222233343fffd08000000000100",
+      "outputs": {
+        "": "\nInput File     : 'clip.ima'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.03 = 256 samples ~ 2.4 CDDA sectors\nFile Size      : 128\nBit Rate       : 32.0k\nSample Encoding: 4-bit IMA ADPCM\n\n",
+        "-t": "ima\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "256\n",
+        "-D": "0.032000\n",
+        "-d": "00:00:00.03\n",
+        "-b": "4\n",
+        "-B": "32.0k\n",
+        "-e": "IMA ADPCM\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.ima': sample rate not specified; trying 8kHz\n"
+    },
+    {
+      "name": "clip.ima",
+      "hex": "fffffffa01110211222233343343343343fffd080000000001001011111212232342fffc008000000100101011121222233343fffd080000000000101011111212322342fffc008000000100101011121222233343fffd080000000000101011111212322342fffc008000000100101011121222233343fffd080000000001001011111212232334fffc080000001000101011121222233343fffd080000000001001011111212232342fffc008000000100101011121222233335fffb080010000010110112122223334334fffc080000001000101011121222232432fffd080000000001001011112121322342fffc008000000100101011121222233343ff",
+      "outputs": {
+        "": "\nInput File     : 'clip.ima'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 13-bit\nDuration       : 00:00:00.06 = 512 samples ~ 4.8 CDDA sectors\nFile Size      : 256\nBit Rate       : 32.0k\nSample Encoding: 4-bit IMA ADPCM\n\n",
+        "-t": "ima\n",
+        "-r": "8000\n",
+        "-c": "1\n",
+        "-s": "512\n",
+        "-D": "0.064000\n",
+        "-d": "00:00:00.06\n",
+        "-b": "4\n",
+        "-B": "32.0k\n",
+        "-e": "IMA ADPCM\n",
+        "-a": ""
+      },
+      "stderr": "soxi WARN raw: `clip.ima': sample rate not specified; trying 8kHz\n"
+    }
+  ]
+}

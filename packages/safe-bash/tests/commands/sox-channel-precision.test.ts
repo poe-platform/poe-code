@@ -27,6 +27,12 @@ for (const source of ["/in.wav", "-"]) {
         // Quarter samples exercise both sides of the half-sample threshold.
         { channels: [[-1, 1, -2, 2, -3, 3]], args: ["/out.wav", "remix", "1v0.25"],
           expected: [[0, 0, -1, 1, -1, 1]] },
+        { channels: [[4, 8, 12], [-11, -23, -35]],
+          args: ["/out.wav", "remix", "2v0.25", "remix", "1v4"],
+          expected: [[-12, -24, -36]] },
+        { channels: [[65, -65, 128, -2], [65, -65, 128, -2]],
+          args: ["/out.wav", "remix", "1v0.5", "2v0.5"],
+          expected: [[33, -33, 64, -1], [33, -33, 64, -1]] },
         { channels: [[1, -3, 5]], args: ["/out.wav", "remix", "1v0.5", "remix", "1v2"],
           expected: [[2, -4, 6]] },
         { channels: [[1, -3, 5]],

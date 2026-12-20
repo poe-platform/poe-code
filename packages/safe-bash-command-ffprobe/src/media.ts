@@ -31,6 +31,7 @@ import { probeOggOpusRecords } from "./ogg-records.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
 import { canProbeFlacAudio } from "./flac-audio.js";
+import { probeAiffFields } from "./aiff-fields.js";
 import { SourceAudioTags } from "./source-tags.js";
 import { resolveFfprobeLimits } from "./options.js";
 import { formatTaggedAudio, formatTaggedRows, type TaggedAudioRow, type StoredAudioTags } from "./tag-format.js";
@@ -1265,6 +1266,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     plugin = plugins.find(candidate => candidate.detect(header, filename));
   }
   if (!plugin) return undefined;
+  if (plugin.id === "aiff" && !plugin.probeRecords && !plugin.probeMetadata) return probeAiffFields(source, context.signal, budget);
   if (plugin.id === "au" && !plugin.probeRecords && !plugin.probeMetadata) return probeAuHeader(source, budget);
   if (records.mp4Records && (plugin.id === "mp4" || plugin.id === "mov")) {
     const storage = new PagedStorage(context);
@@ -1588,15 +1590,16 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         const automaticPlugins = !explicitFormat
           ? astPlugins.filter(plugin => plugin.canDemux && (packetPlugins.includes(plugin) || plugin.probeRecords || plugin.probeMetadata || !options.asts && plugin === registry.findByFormatName("ogg")) && (!automaticAudio || ["wav", "flac", "mp3", "ogg"].some(format => plugin === registry.findByFormatName(format)))) : [];
         const explicitPlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : undefined;
-        const auHeaderPlugin = !options.asts && !inlineInput && !isStdin(inputTarget) && !showStreams && !showFormat && !showChapters && !showPrograms && !parsed.showStreamGroups &&
+        const audioHeaderOnly = !options.asts && !inlineInput && !isStdin(inputTarget) && !showStreams && !showFormat && !showChapters && !showPrograms && !parsed.showStreamGroups &&
           !showPackets && !showFrames && !countPackets && !countFrames && !showData && !showDataHash && !readIntervals && !selectStreams &&
           !!entryFilter.get("stream")?.size && [...entryFilter].every(([section, fields]) =>
             ["stream", "program_stream", "stream_group_stream"].includes(section) && fields !== null &&
-            [...fields].every(field => field === "sample_rate" || field === "channels"))
-          ? registry.findByFormatName("au") : undefined;
+            [...fields].every(field => field === "sample_rate" || field === "channels"));
+        const auHeaderPlugin = audioHeaderOnly ? registry.findByFormatName("au") : undefined;
+        const aiffFieldsPlugin = audioHeaderOnly && findStreamInfo ? registry.findByFormatName("aiff") : undefined;
         const retainedPlugins = explicitPlugin
-          ? (explicitPlugin.canDemux && (explicitPlugin === auHeaderPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
-          : auHeaderPlugin ? [...automaticPlugins, auHeaderPlugin] : automaticPlugins;
+          ? (explicitPlugin.canDemux && (explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
+          : [...automaticPlugins, ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (tsFromFile !== 0 || imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
@@ -1626,7 +1629,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
         if (!probeResult && !replay && !inlineInput && !concatProtocol && explicitPlugin && explicitPlugin.formatName !== "mp3" && !(validation.requested && ["wav", "flac"].includes(explicitPlugin.formatName)) && !showData && !showDataHash)
           probeResult = await probeStreamMetadata(context, explicitPlugin, inputTarget, budget, { oggRecords, findStreamInfo, showPackets, showFrames, ignoreLength, maxSize });
-        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== auHeaderPlugin) : automaticPlugins;
+        const streamPlugins = explicitPlugin ? retainedPlugins.filter(plugin => plugin !== auHeaderPlugin && plugin !== aiffFieldsPlugin) : automaticPlugins;
         if (!probeResult && !replay && !inlineInput && !concatProtocol && streamPlugins.length) {
           const source = await openProbeStream(context, isStdin(inputTarget) ? undefined : inputTarget);
           if (source) {

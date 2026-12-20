@@ -12234,6 +12234,7 @@ pub fn cmd_pdftoppm(
     let mut custom_paper = [false; 2];
     let mut named_paper = false;
     let mut original_sizes = false;
+    let mut no_center = false;
     let mut duplex = false;
     let mut level2 = false;
     let mut level3 = false;
@@ -12581,6 +12582,7 @@ pub fn cmd_pdftoppm(
                 i += 1;
             }
             "-origpagesizes" if is_cairo => original_sizes = true,
+            "-nocenter" if is_cairo => no_center = true,
             "-duplex" if is_cairo => duplex = true,
             "-level2" if is_cairo => level2 = true,
             "-level3" if is_cairo => level3 = true,
@@ -12756,6 +12758,7 @@ pub fn cmd_pdftoppm(
         let selected = (first_p - 1..end_p)
             .filter(|i| !(odd_only && i % 2 == 1 || even_only && i % 2 == 0));
         let layout = pdf_reader::CairoPdfLayout {
+            no_center,
             paper: (!original_sizes && paper[0] > 0. && paper[1] > 0.).then_some(paper),
             crop: has_crop.then_some([
                 crop_x.max(0.),

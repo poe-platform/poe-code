@@ -1621,7 +1621,15 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             // Metadata sources may be one-shot; replay them for stream output and counts.
             streams = metadata;
           }
-          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase);
+          // These PCM demuxers emit one frame per packet in source order. A
+          // forward packet prefix needs no descriptors from the remaining audio.
+          const interval = readIntervals[0]!;
+          const prefixPackets = !options.asts && !selectStreams && !showStreams && !countPackets && !countFrames &&
+            readIntervals.length === 1 && interval.start === undefined && interval.packets &&
+            ["wav", "ircam", "nistsphere"].includes(probeResult.format?.format_name ?? "") &&
+            Array.isArray(streams) && streams.length === 1 && streams[0]!.codec_name?.startsWith("pcm_")
+            ? interval.end : undefined;
+          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined, intervalTimeBase, prefixPackets);
           probeResult = { ...probeResult, packets: selection.packets, ...(showFrames ? { frames: selection.frames } : {}), streams: { async *[Symbol.asyncIterator]() {
             for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0),
               ...(showFrames ? { nb_read_frames: String(selection.frameCounts.get(stream.index) ?? 0) } : {}) };

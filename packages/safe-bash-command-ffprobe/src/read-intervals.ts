@@ -66,7 +66,7 @@ export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
   selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
-  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>, timeBase?: string
+  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>, timeBase?: string, prefixPackets?: number
 ): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number>; frames: AsyncIterable<MediaProbeFrame>; frameCounts: Map<number, number> }> {
   const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
@@ -84,8 +84,10 @@ export async function readPacketIntervals(
     const bytes = await storage.read(position, 16), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     return { position, next: header.getFloat64(0, true), packet: JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true)))) as MediaProbePacket };
   }
+  let remainingPackets = prefixPackets;
   for await (const packet of packets) {
     await checkpoint();
+    if (remainingPackets !== undefined && remainingPackets-- <= 0) break;
     const body = encoder.encode(JSON.stringify(packet)), position = storage.allocate(16 + body.length);
     const header = new Uint8Array(16);
     new DataView(header.buffer).setFloat64(8, body.length, true);
@@ -148,8 +150,10 @@ export async function readPacketIntervals(
       position = header.getFloat64(0, true);
     }
   }
+  let remainingFrames = prefixPackets;
   for await (const frame of frames ?? []) {
     await checkpoint();
+    if (remainingFrames !== undefined && remainingFrames-- <= 0) break;
     frameLast = await storeFrame(frame, frameLast);
     frameFirst ||= frameLast;
     if (!membership.has(frame.stream_index)) {

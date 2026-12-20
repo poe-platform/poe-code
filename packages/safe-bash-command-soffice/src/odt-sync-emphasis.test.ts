@@ -25,11 +25,12 @@ function convert(entries: Record<string, Uint8Array>) {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-it("preserves synchronous dot emphasis from automatic, named and span styles and explicit resets", () => {
-  const enabled = 'style:text-emphasize="dot above"', off = 'style:text-emphasize="none"';
+for (const spelling of ["dot above", "dot", "dot  above"])
+it(`preserves synchronous ${JSON.stringify(spelling)} emphasis from automatic, named and span styles and explicit resets`, () => {
+  const enabled = `style:text-emphasize="${spelling}"`, off = 'style:text-emphasize="none"';
   const plain = convert(document('<text:p>Test</text:p>', ""));
   for (const mode of ["direct", "inherited", "span", "reset", "off"]) {
-    const marked = ["direct", "inherited", "span"].includes(mode);
+    const marked = spelling !== "dot  above" && ["direct", "inherited", "span"].includes(mode);
     const named = style("Parent", "paragraph", mode === "inherited" ? enabled : "");
     const automatic = style("P", "paragraph", mode === "direct" || mode === "reset" ? enabled : mode === "off" ? off : "", "Parent") +
       style("T", "text", mode === "span" ? enabled : off);

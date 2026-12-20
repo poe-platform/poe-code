@@ -72,14 +72,36 @@ it(`retains direct, inherited, span and reset dot ${position} emphasis (${sample
   }
 });
 
-for (const [position, offset] of [["above", 20.6], ["below", -8]] as const)
+// Recorded WASM accepts omitted position, but rejects the two-space spelling.
+for (const spelling of ["dot", "dot  above"])
+it(`preserves dot emphasis grammar and inheritance for ${JSON.stringify(spelling)}`, async () => {
+  const base = 'fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"';
+  const plain = (await convert(document('<text:p text:style-name="Base">Test</text:p>', style("Base", "paragraph", base)))).getPage(0).evaluateDisplayList();
+  const canonical = (await convert(document('<text:p text:style-name="Base">Test</text:p>', style("Base", "paragraph", `${base} style:text-emphasize="dot above"`)))).getPage(0).evaluateDisplayList();
+  assert.equal(canonical.paths.length, 4);
+  close(plain.glyphs[0]!.baselineY - canonical.glyphs[0]!.baselineY, 5, "above line reserve", 0.051);
+  for (const mode of ["plain", "direct", "inherited", "span", "reset", "off", "sibling", "over-sibling", "sibling-reset"]) {
+    const enabled = `style:text-emphasize="${spelling}"`, off = 'style:text-emphasize="none"';
+    const styles = style("Base", "paragraph", `${base} ` + (mode === "inherited" || mode === "off" ? enabled : mode.includes("sibling") ? 'style:text-emphasize="dot above"' : off));
+    const automatic = style("P", "paragraph", ["direct", "reset", "over-sibling", "sibling-reset"].includes(mode) ? enabled : mode === "off" ? off : "", "Base") +
+      style("T", "text", mode === "span" ? enabled : mode === "sibling-reset" ? 'style:text-emphasize="dot above"' : off);
+    const body = `<text:p text:style-name="P">${["span", "reset", "sibling-reset"].includes(mode) ? '<text:span text:style-name="T">Test</text:span>' : "Test"}</text:p>`;
+    const actual = (await convert(document(body, styles, automatic))).getPage(0).evaluateDisplayList();
+    const marked = mode.includes("sibling") || spelling === "dot" && ["direct", "inherited", "span"].includes(mode);
+    const expected = marked ? canonical : plain;
+    assert.deepEqual(actual.glyphs, expected.glyphs, mode);
+    assert.deepEqual(actual.paths, expected.paths, mode);
+  }
+});
+
+for (const [emphasis, offset] of [["dot above", 20.6], ["dot below", -8], ["dot", 20.6]] as const)
 for (const route of ["command", "file", "async"] as const)
-it(`restores nested ${position} emphasis without marking spaces or adjacent runs (${route})`, async () => {
+it(`restores nested ${emphasis} emphasis without marking spaces or adjacent runs (${route})`, async () => {
   const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>' +
-    style("On", "text", `style:text-emphasize="dot ${position}"`) + style("Child", "text", "", "On") + style("Reset", "text", 'style:text-emphasize="none"');
+    style("On", "text", `style:text-emphasize="${emphasis}"`) + style("Child", "text", "", "On") + style("Reset", "text", 'style:text-emphasize="none"');
   const body = '<text:p>A<text:span text:style-name="On">B<text:s text:c="2"/>B<text:span text:style-name="Reset">C<text:span text:style-name="Child">D<text:span>D</text:span></text:span>C</text:span>B<text:tab/>B<text:line-break/>B</text:span>A</text:p><text:p>A</text:p>';
   const actual = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList();
-  const plain = (await convert(document(body, styles.replaceAll(`style:text-emphasize="dot ${position}"`, 'style:text-emphasize="none"')), route)).getPage(0).evaluateDisplayList();
+  const plain = (await convert(document(body, styles.replaceAll(`style:text-emphasize="${emphasis}"`, 'style:text-emphasize="none"')), route)).getPage(0).evaluateDisplayList();
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), plain.glyphs.map(g => g.unicode).join(""));
   assert.equal(actual.paths.length, actual.glyphs.filter(g => "BD".includes(g.unicode)).length);
   for (const [index, glyph] of actual.glyphs.entries()) {
@@ -134,11 +156,11 @@ it("retains emphasis and UTF-8 offsets across bounded storage chunks", async () 
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
 
-for (const position of ["above", "below"] as const)
+for (const emphasis of ["dot above", "dot below", "dot"] as const)
 for (const failure of ["input", "output", "cancel"] as const)
-it(`preserves source, previous PDF and cleanup on ${position} emphasis ${failure}`, async () => {
+it(`preserves source, previous PDF and cleanup on ${emphasis} emphasis ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<text:p text:style-name="Bold">Abc Def</text:p>', style("Bold", "paragraph", `style:text-emphasize="dot ${position}"`)), previous = encode("previous PDF");
+  const input = document('<text:p text:style-name="Bold">Abc Def</text:p>', style("Bold", "paragraph", `style:text-emphasize="${emphasis}"`)), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel emphasis conversion");

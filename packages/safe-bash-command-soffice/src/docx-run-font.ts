@@ -26,8 +26,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
       case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";
-      case "times new roman": return "Times New Roman";
-      case "times": case "times-roman": case "liberation serif": return "Times-Roman";
+      case "times new roman": case "liberation serif": return "Times New Roman";
+      case "times": case "times-roman": return "Times-Roman";
       default: throw new Error("Unsupported DOCX run font family");
     }
   };

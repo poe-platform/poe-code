@@ -1,0 +1,82 @@
+{
+  "serif-regular": [
+    {"text": "H", "x": 72.1, "y": 697.6, "size": 24, "outline": "92e2ed5fc2ecdffe21cbfc3389ae47421b9bc0d9f5100ef8842b423958c12884"},
+    {"text": "i", "x": 89.428, "y": 697.6, "size": 24, "outline": "cbb0a0de4ce8d8f579f3bd1e2eb4736b77e84516cdfd71eccee73489836a78c1"},
+    {"text": "M", "x": 96.076, "y": 697.6, "size": 24, "outline": "102385af464770932ec2c1bfe1aa2ecee7dc8a861ccab2035014b782154ce125"},
+    {"text": "m", "x": 117.41199999999999, "y": 697.6, "size": 24, "outline": "3fb8987137ef2ea2228a4ddacb0153fcde43c4bf4dd5b2fb47c6101bd373957b"},
+    {"text": "0", "x": 136.06, "y": 697.6, "size": 24, "outline": "6258b7f1fbb223e68a519d0d811640b39fbd8c4eb78f864e1749d2dd110ffe39"},
+    {"text": "1", "x": 148.06, "y": 697.6, "size": 24, "outline": "ded5cb9ca43304ab21f9c0bc03fc238b488378d4b9f4b75e6e8130caee3ec3d2"},
+    {"text": "2", "x": 160.06, "y": 697.6, "size": 24, "outline": "d33d9f772e6a35bc60ce42afab4c46e5bbcdac18fcff4105762c297924af4660"},
+    {"text": "3", "x": 172.06, "y": 697.6, "size": 24, "outline": "0bcfa96f6cf1314001e20e787c6e3e97c1832f5cd22993ec5330b6f9052cfc6c"}
+  ],
+  "serif-bold": [
+    {"text": "H", "x": 72.1, "y": 697.6, "size": 24, "outline": "6ccce8af8e4aa0962cb208dd57ccf1b99e9b085f837df8ea6893e5dd8886ff22"},
+    {"text": "i", "x": 90.74799999999999, "y": 697.6, "size": 24, "outline": "c7c2777a908b861e9eccbc3b27a2484bc0f73ba1748c7a93bc48d8acbe68c993"},
+    {"text": "M", "x": 97.39599999999999, "y": 697.6, "size": 24, "outline": "4a8c4281688423ad56a152dba1d0b6e5e53b1448c9fd579e4829028a176bb3f1"},
+    {"text": "m", "x": 120.02799999999999, "y": 697.6, "size": 24, "outline": "b1a795a55e0b4bcb0931c06be28b2d463c8c57b7ef01044493a60bb9404e13c7"},
+    {"text": "0", "x": 140.01999999999998, "y": 697.6, "size": 24, "outline": "1f62e904378fd73cf7351db038c2167c698f5ea0707bdf6afaef2255bbc9487a"},
+    {"text": "1", "x": 152.01999999999998, "y": 697.6, "size": 24, "outline": "df6d26d7afcc0238083c07395ee1364f6d312c8ef59f713f71fb5c0f3a86efea"},
+    {"text": "2", "x": 164.01999999999998, "y": 697.6, "size": 24, "outline": "fbb778f8cc5af42c0b68bc5f78dcfd3f2177fb84a4eb467113bbec1396a8bf43"},
+    {"text": "3", "x": 176.01999999999998, "y": 697.6, "size": 24, "outline": "934389d4330257fa1580477352c0fc35ef5d3afb41d5d55ef125df429e3fdd64"}
+  ],
+  "serif-italic": [
+    {"text": "H", "x": 72.1, "y": 697.6, "size": 24, "outline": "7c4a3ac1e2cec72ae0a3a5ffc35f0ddaffec9cc9ae3be38a4b3af696c6a75dba"},
+    {"text": "i", "x": 89.428, "y": 697.6, "size": 24, "outline": "9e7bbfbf4275fa18175e2b6faaab5d7161b965211a5488a780a2e449e2a4f5cf"},
+    {"text": "M", "x": 96.076, "y": 697.6, "size": 24, "outline": "5756a4b1b1befd1d8481c1f49490c740631df6e71c261d72a4ee11770c0651a8"},
+    {"text": "m", "x": 116.068, "y": 697.6, "size": 24, "outline": "da9a0112ee9ec1ee289ebc9b95602ec5950309ab314f53b1e803ca172048bdb3"},
+    {"text": "0", "x": 133.396, "y": 697.6, "size": 24, "outline": "5ec14f19d6070356f2a14ad12db86165db05692bf3af6d58cd3e648a107d8401"},
+    {"text": "1", "x": 145.396, "y": 697.6, "size": 24, "outline": "cff9fe125a21374616682f46595b4c18e20c512f683d43b992aec02a0e66a740"},
+    {"text": "2", "x": 157.396, "y": 697.6, "size": 24, "outline": "b2caba7d7b8a53a66e339bb9557eb448b7a681a81fab3cc414cfa1a44dacc74e"},
+    {"text": "3", "x": 169.396, "y": 697.6, "size": 24, "outline": "2029ad5e5bd7a26787a637278926f295e6ebded5a56555122f669149b56c812a"}
+  ],
+  "serif-bolditalic": [
+    {"text": "H", "x": 72.1, "y": 697.6, "size": 24, "outline": "d32a5e8f947f398b0ce0b7b03cf2bc877b8d5b5986866af696ff581fd48ce04b"},
+    {"text": "i", "x": 90.74799999999999, "y": 697.6, "size": 24, "outline": "88025bed6cb3edc8082aa02d31b3cad6c37c14daa0e8a1fe3a10be810ff0ad8e"},
+    {"text": "M", "x": 97.39599999999999, "y": 697.6, "size": 24, "outline": "c2a6f923aebafb55662886252f372b7e4f51be13e8b5ac0158bad799ad6b4bbe"},
+    {"text": "m", "x": 118.73199999999999, "y": 697.6, "size": 24, "outline": "db8923a44222eb15ce777d336eb6d1792839e471906f21eba601411089557b3b"},
+    {"text": "0", "x": 137.38, "y": 697.6, "size": 24, "outline": "fdbfceaa137da7216b9ddfc68a60ae0f0afa6b6bcd1fc5b89a9bf0577da81e2c"},
+    {"text": "1", "x": 149.38, "y": 697.6, "size": 24, "outline": "1a07550918cf910c51b819c2edfe58339c66e3b4c1d6f3eae9d93cea99dea7e1"},
+    {"text": "2", "x": 161.38, "y": 697.6, "size": 24, "outline": "25b67a3dea07adff07d785fdc3c413ac391c77c9087a98ffc6f684805d9ab9d6"},
+    {"text": "3", "x": 173.38, "y": 697.6, "size": 24, "outline": "313aa09fbf4c7a83c92c27c8a776cfdc896ebcd820de6586e8e21d42f8a9e3e0"}
+  ],
+  "mono-regular": [
+    {"text": "H", "x": 72.1, "y": 700, "size": 24, "outline": "53069033f19b7726b6147e1074f5f95af3296b74584002057799549463716808"},
+    {"text": "i", "x": 86.5, "y": 700, "size": 24, "outline": "ca63a3dd557bd09f5608d97e2413c026c39a7e3f9b4d4d85439d39ed2cedb801"},
+    {"text": "M", "x": 100.9, "y": 700, "size": 24, "outline": "36591e000edf98ca91a036b1acb9a9401301e127deeb9a78a5a91e279cc00abd"},
+    {"text": "m", "x": 115.30000000000001, "y": 700, "size": 24, "outline": "900faf1c953de71b99a0163bf648d306df2127b75a395177064d222dc10e1283"},
+    {"text": "0", "x": 129.70000000000002, "y": 700, "size": 24, "outline": "5c25841f9706e2f0ee14b631d0c2ca6827c05ea980d848285f6fbe1c49e72063"},
+    {"text": "1", "x": 144.10000000000002, "y": 700, "size": 24, "outline": "2643b1704d756168598e3c336364f10bb6c06c1af73f4effd17022219653f679"},
+    {"text": "2", "x": 158.50000000000003, "y": 700, "size": 24, "outline": "6b0efd1092fd48c8c54a95ae42a9ca29641a2a211ae539b2b40c890900afe235"},
+    {"text": "3", "x": 172.90000000000003, "y": 700, "size": 24, "outline": "5d0f0ce294500796da7072f2c6a40284c5739182daf868ff0eec3616cd75a6ed"}
+  ],
+  "mono-bold": [
+    {"text": "H", "x": 72.1, "y": 700, "size": 24, "outline": "5ed93aa797655b4db9bc19c7566aebcf6db3d1b66dfbf0b40043a2bdb1718b7c"},
+    {"text": "i", "x": 86.5, "y": 700, "size": 24, "outline": "a56566a93ee22dfa463f73aec26138bb54166e12eb58ce9cb27fab76c746e02d"},
+    {"text": "M", "x": 100.9, "y": 700, "size": 24, "outline": "79d510e033f6c221cb52ccf8887ac6e5f52ff95cceec6375255e59b51de229e7"},
+    {"text": "m", "x": 115.30000000000001, "y": 700, "size": 24, "outline": "3c07a7ad7e60be3f388495490edc3ddedeec454cce757e6719b40668c5b256db"},
+    {"text": "0", "x": 129.70000000000002, "y": 700, "size": 24, "outline": "6be6ff1d89b37231d498dcdaa4b56e10fc12f411eeb2a48567b4dd1cff55f258"},
+    {"text": "1", "x": 144.10000000000002, "y": 700, "size": 24, "outline": "dba15e1a198ad8af72a0136659694597f472a63b7c608e622fc7450b7c5f95d5"},
+    {"text": "2", "x": 158.50000000000003, "y": 700, "size": 24, "outline": "bb51acb3553bf28f7ed556a24a5238f2743faa0e12feec4a051f98231fbce80f"},
+    {"text": "3", "x": 172.90000000000003, "y": 700, "size": 24, "outline": "16f26f1ac8650027672950ca8b62cd9fad464f6b019936932707d7f9ee38629a"}
+  ],
+  "mono-italic": [
+    {"text": "H", "x": 72.1, "y": 700, "size": 24, "outline": "377518fd9b6ae9aa556d262c3199fb760979857ff52f0178b04b539ba160217d"},
+    {"text": "i", "x": 86.5, "y": 700, "size": 24, "outline": "df1e8eb5828f23c5c84c5e62e3c4cc0959787b9fe63babc25df3b54b38eb232f"},
+    {"text": "M", "x": 100.9, "y": 700, "size": 24, "outline": "e6b299f3587d92f7e8f3781d9c2a7f36b881dd6a768acfc35e43f7116e5063f2"},
+    {"text": "m", "x": 115.30000000000001, "y": 700, "size": 24, "outline": "340fc206022d2accf3845400cb04a6f04b96f8ba4dd4d56c4b4d4595b00b8b81"},
+    {"text": "0", "x": 129.70000000000002, "y": 700, "size": 24, "outline": "e4e50743b209d02a9c042276b37c3f1cee32cbda04d35d4a98feed7511e1127b"},
+    {"text": "1", "x": 144.10000000000002, "y": 700, "size": 24, "outline": "f5abb1fbf6adf4afea349c6a3ef7bef5c85684df6e0f2a9f906e9960fdd97070"},
+    {"text": "2", "x": 158.50000000000003, "y": 700, "size": 24, "outline": "c1e8ce3c1c69498530acfa25bbf117ca1dbd0e4d4f70300f66d90863025cf035"},
+    {"text": "3", "x": 172.90000000000003, "y": 700, "size": 24, "outline": "f7c7bbb8b3848d208200d036b770ec265e481c476b80bacddaf4975fbd5838e3"}
+  ],
+  "mono-bolditalic": [
+    {"text": "H", "x": 72.1, "y": 700, "size": 24, "outline": "11e6661cbefaad25c48f772ce9cd5879dcab3a3a50df082b1f2454f3cdb2057d"},
+    {"text": "i", "x": 86.5, "y": 700, "size": 24, "outline": "16b934564b89ccf1761f5e25918968e438291934258d98a3cb3e77fc401d2ad5"},
+    {"text": "M", "x": 100.9, "y": 700, "size": 24, "outline": "a4bc71780581abb8c1cdb2b389db47dd45c668eb0ac917bd1e882c12086f2c3c"},
+    {"text": "m", "x": 115.30000000000001, "y": 700, "size": 24, "outline": "9ae58f6e468d2fdb2fefbd68b8d0d3059955745c18202a841d6bb51e03fa59e1"},
+    {"text": "0", "x": 129.70000000000002, "y": 700, "size": 24, "outline": "49cea681d30fd6e3ad054c5f4228a572e5679404dd4ab2ebb92cfae9aaabc2bb"},
+    {"text": "1", "x": 144.10000000000002, "y": 700, "size": 24, "outline": "04665042ac59dde15b93727845415fbc0818ac1d79f963345373cea7833642bd"},
+    {"text": "2", "x": 158.50000000000003, "y": 700, "size": 24, "outline": "7d12de76d9a86195fd1e7a17c901a3d4d91f7e8afc408ea86ab5d431d2728a15"},
+    {"text": "3", "x": 172.90000000000003, "y": 700, "size": 24, "outline": "e763a7df07b4deca8f2a17b7227f613096d338d1b8be48c0d3cfa5813c5ea37a"}
+  ]
+}

@@ -36,9 +36,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
   const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
-    const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined} => {
+    const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined; sizeDelta: number | undefined} => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const fontSize = text && attribute(text, "font-size");
+      const relative = text && attribute(text, "font-size-rel");
+      const sizeDelta = relative === undefined ? undefined : odtLength(relative);
       let size: number | undefined, sizePercent: number | undefined;
       if (fontSize) {
         const percent = fontSize.endsWith("%");
@@ -75,7 +77,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const strikeWidth = text && attribute(text, "text-line-through-width");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
-      return {size, sizePercent, strikeWords: strikeMode === "skip-white-space" ? true : strikeMode === "continuous" ? false : undefined, turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true : undefined,
+      return {size, sizePercent, sizeDelta, strikeWords: strikeMode === "skip-white-space" ? true : strikeMode === "continuous" ? false : undefined, turkishCase: language === undefined ? undefined : language.toLowerCase() === "tr", characterSpacing, strike: strikeStyle === "none" || strikeType === "none" ? false : strikeStyle === "solid" ? strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true : undefined,
         underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : underlineWidth === "bold" ? 10 : 1
         : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
         underlineWords: underlineMode === "skip-white-space" ? true : underlineMode === "continuous" ? false : undefined,
@@ -86,7 +88,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         smallCaps: variant === "small-caps" ? true : variant === "normal" ? false : undefined};
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
-    let size: number | undefined, sizeScale = 1;
+    let size: number | undefined, sizeScale = 1, sizeDelta = 0;
     let strikeWords: boolean | undefined;
     let strike: boolean | "double" | "bold" | undefined, underlineColor: string | undefined;
     let underlineWords: boolean | undefined;
@@ -97,16 +99,19 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (!style) break;
       const resolved = properties(style);
       if (size === undefined) {
-        if (resolved.size !== undefined) size = resolved.size * sizeScale;
-        else if (family === "paragraph" && namedStyles.has(style) && resolved.sizePercent !== undefined) sizeScale *= resolved.sizePercent / 100;
-        if (!Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
+        if (resolved.size !== undefined) size = resolved.size * sizeScale + sizeDelta;
+        else if (family === "paragraph" && namedStyles.has(style)) {
+          if (resolved.sizeDelta !== undefined) sizeDelta += resolved.sizeDelta * sizeScale;
+          else if (resolved.sizePercent !== undefined) sizeScale *= resolved.sizePercent / 100;
+        }
+        if (!Number.isFinite(sizeDelta) || !Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
       }
       strikeWords ??= resolved.strikeWords; turkishCase ??= resolved.turkishCase; strike ??= resolved.strike; underline ??= resolved.underline; underlineWords ??= resolved.underlineWords; underlineColor ??= resolved.underlineColor; emboss ??= resolved.emboss; imprint ??= resolved.imprint; shadow ??= resolved.shadow; combine ??= resolved.combine; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; outline ??= resolved.outline; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
       name = attribute(style, "parent-style-name");
     }
     const defaults = family === "paragraph" ? properties(styles.get("paragraph:")) : undefined;
     const baseSize = inherited?.size ?? defaults?.size;
-    size ??= baseSize === undefined && sizeScale === 1 ? undefined : (baseSize ?? 11) * sizeScale;
+    size ??= baseSize === undefined && sizeScale === 1 && sizeDelta === 0 ? undefined : (baseSize ?? 11) * sizeScale + sizeDelta;
     if (size !== undefined && (!Number.isFinite(size) || size <= 0)) throw new Error("Invalid ODT font size");
     return {size, strikeWords: strikeWords ?? inherited?.strikeWords ?? defaults?.strikeWords, turkishCase: turkishCase ?? inherited?.turkishCase ?? defaults?.turkishCase, strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, underlineWords: underlineWords ?? inherited?.underlineWords ?? defaults?.underlineWords, underlineColor: underlineColor ?? inherited?.underlineColor ?? defaults?.underlineColor, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
       shadow: shadow ?? inherited?.shadow ?? defaults?.shadow, combine: combine ?? inherited?.combine ?? defaults?.combine, horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,

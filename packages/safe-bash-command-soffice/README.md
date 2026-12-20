@@ -94,6 +94,7 @@ headers, images, tables, styles, relationships, and content types.
 Asynchronous ODT PDF export applies Writer’s 0.1pt glyph paint offset to ordinary LTR body text,
 independently of margins, wrapping and decoration geometry. Shaped text and documents
 declaring other writing modes retain their existing rendering.
+Synchronous ODT PDF export resolves signed `style:font-size-rel` adjustments in named paragraph styles, including inherited parents and absolute-size resets; automatic styles and text spans keep their inherited size.
 Asynchronous ODT PDF export preserves outlined text from paragraph and span styles,
 including inherited defaults and explicit resets, with the authored font, size, and contour color.
 ODT `style:text-combine="lines"` keeps words in two reduced rows, while unbreakable text stays on the first row.

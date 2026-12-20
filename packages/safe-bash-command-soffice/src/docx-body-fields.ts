@@ -43,7 +43,7 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
 }
 
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
-export function docxArithmeticInstruction(instruction: string, listSeparator = ","): string | undefined {
+export function docxArithmeticInstruction(instruction: string, listSeparator = ",", decimalSymbol = "."): string | undefined {
   if (instruction.length > 256) return;
   const command = instruction.trim();
   if (!command.startsWith("=")) return;
@@ -76,6 +76,13 @@ export function docxArithmeticInstruction(instruction: string, listSeparator = "
         const digit = formula[offset]!;
         if (digit >= "0" && digit <= "9") digits++;
         else if (digit === "." && !point) point = true;
+        // Word configures decimal and list symbols independently. Consume only
+        // a comma between digits, after honoring the list separator's priority.
+        else if (digit === "," && decimalSymbol === "," && listSeparator !== "," && !point && digits &&
+          formula[offset + 1] !== undefined && formula[offset + 1]! >= "0" && formula[offset + 1]! <= "9") {
+          translated[offset] = ".";
+          point = true;
+        }
         else break;
         offset++;
       }
@@ -333,8 +340,8 @@ export class DocxBodyFields {
     return assignment === undefined ? undefined : {name: "variable-set", id: this.id, fixed: false, ...assignment};
   }
 
-  arithmeticFormula(listSeparator = ","): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
-    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction, listSeparator) : undefined;
+  arithmeticFormula(listSeparator = ",", decimalSymbol = "."): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
+    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction, listSeparator, decimalSymbol) : undefined;
     return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula};
   }
 

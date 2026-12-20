@@ -199,11 +199,68 @@ for (const complex of [false, true]) it(`bounds document-separated argument list
   assert.equal(body, "7777" + "Cache;".repeat(unsupported.length));
   assert.equal((await convert(field("= SUM(2;3)", run("77"), complex))).fields.length, 0, "an absent setting uses Word's comma default");
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)"])
+// Recorded WASM decimal-literals and decimal-dot-control inputs use en-US,
+// list separator ;, and independently configured decimal symbols. Both field
+// encodings export ooow: 2.5 + 3.5 / N0 / 77; fresh ODT-to-DOCX rereads
+// restore =2.5 + 3.5. These compact in-memory cases preserve that stale cache.
+for (const complex of [false, true]) for (const symbol of [",", "."])
+it(`retains recorded configured decimal operands (${symbol}, ${complex})`, async () => {
+  const {fields, body} = await convert(run("Answer: ") + field(`= 2${symbol}5 + 3${symbol}5`, run("7") + run("7"), complex) + run(" End."),
+    `<w:decimalSymbol w:val="${symbol}"/><w:listSeparator w:val=";"/>`);
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), [["ooow: 2.5 + 3.5", "N0", "77"]]);
+  assert.equal(body, "Answer: 77 End.");
+});
+for (const complex of [false, true]) it(`normalizes configured decimals independently of argument separators (${complex})`, async () => {
+  const formulas = [
+    [" SUM(2,5;3,5)", " SUM(2.5|3.5)"],
+    [" SUM(ABS(-2,5);3,5)", " SUM(ABS(-2.5)|3.5)"],
+    [" ROUND(2,125;2)", " ((2.125) ROUND (2))"],
+    [" AND(2,5<3,5;3,5>2,5)", " ((2.5 L 3.5) AND (3.5 G 2.5))"],
+    [" -2,50 + +3,500", " -2.50 + +3.500"],
+    [" 2.5 + 3.5", " 2.5 + 3.5"]
+  ];
+  const {fields, nodes, body} = await convert(run("Before 2,5; ") + formulas.map(([source]) => field(`=${source}`, run("77"), complex)).join("") +
+    field('FILLIN "Prompt 2,5; unchanged"', run("answer 3,5;"), complex), '<w:decimalSymbol w:val="&#44;"/><w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), formulas.map(([, writer]) => [`ooow:${writer}`, "N0", "77"]));
+  assert.equal(body, "Before 2,5; " + "77".repeat(formulas.length) + "answer 3,5;");
+  assert.equal(attr(nodes.find(node => node.name === "text:text-input")!, "text:description"), "Prompt 2,5; unchanged");
+});
+for (const complex of [false, true]) it(`bounds decimal operands and leaves unsupported syntax opaque (${complex})`, async () => {
+  const unsupported = ["= ,5 + 2", "= 2, + 3", "= 2,,5 + 3", "= 2,5,6", "= 2.5,6", "= 2,5.6", "= 2, 5", "= 2,5e2", '= 2,5 + 3,5 \\# "0.00"', "= 2,5 + 3,5".padEnd(257)];
+  const settings = '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>';
+  const {fields, body} = await convert(field("= 2,5 + 3,5".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache 2,5;"), complex)).join(""), settings);
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2.5 + 3.5", "77"]]);
+  assert.equal(body, "77" + "Cache 2,5;".repeat(unsupported.length));
+});
+it("passes decimal settings to simple header and complex footer formulas", async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="h"/><w:footerReference w:type="default" r:id="f"/></w:sectPr></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h" Type="${r}/header" Target="header.xml"/><Relationship Id="f" Type="${r}/footer" Target="footer.xml"/></Relationships>`),
+    "word/settings.xml": encode(`<w:settings xmlns:w="${w}"><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>`),
+    "word/header.xml": encode(`<w:hdr xmlns:w="${w}"><w:p>${field("= 2,5 + 3,5", run("77"), false)}</w:p></w:hdr>`),
+    "word/footer.xml": encode(`<w:ftr xmlns:w="${w}"><w:p>${field("= SUM(2,5;3,5)", run("77"), true)}</w:p></w:ftr>`)
+  });
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const styles = parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("styles.xml")), {retainContent: true});
+  const fields = [...elements(styles)].filter(node => node.name === "text:table-formula");
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2.5 + 3.5", "77"], ["ooow: SUM(2.5|3.5)", "77"]]);
+});
+it("requires the declared decimal comma and preserves list-separator precedence", async () => {
+  for (const symbol of ["", '<w:decimalSymbol w:val="."/>', '<w:decimalSymbol w:val="x"/>']) {
+    const {fields, body} = await convert(field("= 2,5 + 3,5", run("77"), false), symbol + '<w:listSeparator w:val=";"/>');
+    assert.equal(fields.length, 0); assert.equal(body, "77");
+  }
+  const {fields} = await convert(field("= SUM(2,3)", run("77"), false), '<w:decimalSymbol w:val=","/>');
+  assert.deepEqual(fields.map(node => attr(node, "text:formula")), ["ooow: SUM(2|3)"]);
+});
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)", "= 2,5 + 3,5", "= SUM(2,5;3,5)"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field(formula, run("77"), true), formula.includes(";") ? '<w:listSeparator w:val=";"/>' : "");
+  const input = document(field(formula, run("77"), true), formula.includes("2,5") ? '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>' : formula.includes(";") ? '<w:listSeparator w:val=";"/>' : "");
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -250,8 +307,8 @@ for (const complex of [false, true]) it(`keeps empty formulas and existing numbe
   assert.equal(body, "777777Title cache");
 });
 
-it("bounds the document separator setting before replacing output", async () => {
-  const input = document(field("= SUM(2;3)", run("77"), true), `<w:listSeparator w:val="${";".repeat(4097)}"/>`);
+for (const setting of ["listSeparator", "decimalSymbol"]) it(`bounds the document ${setting} setting before replacing output`, async () => {
+  const input = document(field("= SUM(2;3)", run("77"), true), `<w:${setting} w:val="${";".repeat(4097)}"/>`);
   const saved = encode("previous ODT"), files = new Map([["/source.docx", input], ["/source.odt", saved]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 1);

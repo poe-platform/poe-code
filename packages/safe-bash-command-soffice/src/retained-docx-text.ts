@@ -117,7 +117,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
   });
   let customProperties: SpanMap | undefined;
-  let listSeparator = ",";
+  let listSeparator = ",", decimalSymbol = ".";
   if (documentBlocks) {
     documentBlocks.writerPageGeometry = true;
     documentBlocks.bodyTextOriginOffset = 0.1;
@@ -593,7 +593,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const arithmetic = !table && documentBlocks ? docxArithmeticInstruction(instruction, listSeparator) : undefined;
+          const arithmetic = !table && documentBlocks ? docxArithmeticInstruction(instruction, listSeparator, decimalSymbol) : undefined;
           if (arithmetic !== undefined) {
             const previous = simpleDocument;
             simpleDocument = {name: "table-formula", id: run.first, fixed: false, formula: arithmetic};
@@ -666,7 +666,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator) : undefined;
+        const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
         if (arithmetic) fields.document = arithmetic;
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
@@ -1358,8 +1358,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (settings) {
           const owner = await open(settings);
           try {
-            for await (const setting of owner.elements(0, owner.count, ["listSeparator"], true))
-              listSeparator = await value(owner, setting, "val") ?? ",";
+            for await (const setting of owner.elements(0, owner.count, ["listSeparator", "decimalSymbol"], true)) {
+              if (await owner.name(setting.name) === "decimalSymbol") decimalSymbol = await value(owner, setting, "val") ?? ".";
+              else listSeparator = await value(owner, setting, "val") ?? ",";
+            }
             for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", "doNotUseHTMLParagraphAutoSpacing", "displayBackgroundShape", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
               if (["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) continue;
               if (await owner.name(setting.name) === "noColumnBalance") noColumnBalance = true;
@@ -1512,7 +1514,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator);
+                content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol);
                 const part = content.parts.at(-1);
                 if (type === "end" && pdf && part && "text" in part && part.formulaFromCache) {
                   // Format the completed, page-bounded cache without advancing AutoNr.

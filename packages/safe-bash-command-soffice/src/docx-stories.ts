@@ -180,7 +180,7 @@ export class DocxStoryContent<Image = never> {
     const property = this.field && docxPropertyInstruction(this.field.instruction);
     return property === undefined ? undefined : {property, fixed: this.field!.fixed};
   }
-  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula?: string; formulaFromCache?: true; numberFormat?: string}, listSeparator = ","): void {
+  marker(type: string | undefined, style?: DocxStoryStyle, fixed = false, custom?: Extract<DocxDocumentField, {name: "user-defined"}>, sequence?: {sequence: string; formula?: string; formulaFromCache?: true; numberFormat?: string}, listSeparator = ",", decimalSymbol = "."): void {
     if (type === "begin" && !this.field) this.field = {fixed, instruction: "", result: false, style: {...style}, styled: false, cache: ""};
     else if (type === "separate" && this.field && !this.field.result) {
       this.field.result = true;
@@ -189,7 +189,7 @@ export class DocxStoryContent<Image = never> {
       this.field.mergefield = docxMergefieldInstruction(this.field.instruction);
       this.field.fillin = docxFillinInstruction(this.field.instruction);
       this.field.sequence = sequence?.sequence ?? docxSequenceInstruction(this.field.instruction);
-      this.field.formula = sequence?.formula ?? docxArithmeticInstruction(this.field.instruction, listSeparator);
+      this.field.formula = sequence?.formula ?? docxArithmeticInstruction(this.field.instruction, listSeparator, decimalSymbol);
       this.field.formulaFromCache = sequence?.formulaFromCache;
       this.field.numberFormat = sequence?.numberFormat;
     } else if (type === "end" && this.field) {

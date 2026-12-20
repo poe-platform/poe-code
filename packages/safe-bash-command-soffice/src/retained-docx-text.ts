@@ -1469,7 +1469,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
                 const autoNum = content.autoNum;
-                content.marker(type, style, fixed, custom, !pdf || autoNum?.numberFormat === undefined ? autoNum ?? sequence : sequence);
+                content.marker(type, style, fixed, custom, !pdf || autoNum?.numberFormat === undefined || autoNum.numberFormat === "1" ? autoNum ?? sequence : sequence);
                 const part = content.parts.at(-1);
                 if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
                 // Story caches are page-bounded; compare against the shared retained

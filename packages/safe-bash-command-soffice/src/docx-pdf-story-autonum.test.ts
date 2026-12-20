@@ -29,7 +29,8 @@ async function convert(input: Uint8Array) {
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
-// Direct PDF repeats authored 91/92/93 in the original story on both pages.
+// Direct PDF repeats authored 91/92/93 in the original story on both pages,
+// including the explicit case-sensitive Arabic numeric switch.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx:6698–6720,7702–7705 attaches all three aliases to AutoNr.
 // This is source context, not independent exact-build attestation. No live oracle in CI.
@@ -75,11 +76,12 @@ function document(story: string, kind = "header", body = run("Body")) {
 }
 
 // Derived invariants supplement the recorded simple-header/complex-footer cases.
+for (const suffix of ["", " \\* Arabic"])
 for (const complex of [false, true]) for (const kind of ["header", "footer"])
-it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kind}, ${complex})`, async () => {
-  const story = run("A/") + field("AUTONUM", ["9", "1"], complex) + run("/")
-    + field("SEQ AutoNr", ["stale"], complex) + run("/") + field("AUTONUMLGL", ["9", "2"], complex) + run("/")
-    + field("SEQ AutoNr", ["stale"], complex) + run("/") + field("AUTONUMOUT", ["9", "3"], complex) + run("/Z");
+it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kind}, ${complex}, ${suffix || "bare"})`, async () => {
+  const story = run("A/") + field("AUTONUM" + suffix, ["9", "1"], complex) + run("/")
+    + field("SEQ AutoNr", ["stale"], complex) + run("/") + field("AUTONUMLGL" + suffix, ["9", "2"], complex) + run("/")
+    + field("SEQ AutoNr", ["stale"], complex) + run("/") + field("AUTONUMOUT" + suffix, ["9", "3"], complex) + run("/Z");
   const pdf = await convert(document(story, kind));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const text = glyphs.map(glyph => glyph.unicode).join("");
@@ -89,26 +91,28 @@ it(`keeps split story AUTONUM caches and named SEQ evaluation independent (${kin
     assert.equal(glyph.fontSize, 10);
     assert.deepEqual(glyph.color, {r: 0.4, g: 0.2, b: 0.6});
   }
-  const empty = await convert(document(run("A/") + field("AUTONUM", [], complex) + field("AUTONUMLGL", ["9007199254740993"], complex) + run("/Z"), kind));
+  const empty = await convert(document(run("A/") + field("AUTONUM" + suffix, [], complex) + field("AUTONUMLGL" + suffix, ["9007199254740993"], complex) + run("/Z"), kind));
   assert.equal(empty.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").split("Body").join(""), "A/9007199254740993/Z");
 });
 
 for (const complex of [false, true]) it(`rejects unsupported story AUTONUM switches and oversized caches atomically (${complex})`, async () => {
-  for (const instruction of ['AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* Arabic', 'AUTONUM \\* ROMAN', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), "AUTONUM"]) {
-    const input = document(field(instruction, [instruction === "AUTONUM" ? "cache ".repeat(10000) : "91"], complex));
+  for (const instruction of ['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM \\* Arabic \\* MERGEFORMAT', 'AUTONUM \\* MERGEFORMAT \\* Arabic', 'AUTONUM \\* ROMAN', 'AUTONUM \\* roman', 'AUTONUM \\* Arabic extra', 'AUTONUMLGL \\r 7', 'AUTONUMOUT \\* UNKNOWN', 'AUTONUM'.padEnd(257), 'AUTONUM \\* Arabic'.padEnd(257), "AUTONUM", 'AUTONUM \\* Arabic']) {
+    const oversizedCache = instruction === "AUTONUM" || instruction === 'AUTONUM \\* Arabic';
+    const input = document(field(instruction, [oversizedCache ? "cache ".repeat(10000) : "91"], complex));
     const saved = encode("previous PDF"), files = new Map([["/source.docx", input], ["/source.pdf", saved]]);
     const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
     assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes(instruction === "AUTONUM" ? "header/footer does not fit on the page" : "field instruction"), result.stderr);
+    assert.ok(result.stderr.includes(oversizedCache ? "header/footer does not fit on the page" : "field instruction"), result.stderr);
     assert.deepEqual(files.get("/source.docx"), input);
     assert.deepEqual(files.get("/source.pdf"), saved);
   }
 });
 
+for (const suffix of ["", " \\* Arabic"])
 for (const mode of ["storage", "cancel retention", "cancel publication", "output limit"] as const)
-it(`keeps story AUTONUM PDF bounded and output atomic (${mode})`, async t => {
+it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bare"})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("AUTONUM", ["9", "1"], true), "footer"), saved = encode("previous PDF");
+  const input = document(field("AUTONUM" + suffix, ["9", "1"], true), "footer"), saved = encode("previous PDF");
   const scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

@@ -318,13 +318,32 @@ export function encodePngImage(
   // Only reduce exact samples when HDRI values already fit the output range.
   if (bitDepth === undefined && data16?.every(value => value % 257 === 0)
       && !img.evaluateSamples?.some((value, index) => (index % 4 !== 3 || hasAlpha) && !(value >= 0 && value <= 255))) data16 = undefined;
+  let grayKey: number | undefined;
+  if (isBw && hasAlpha && !coder && requestedColor === undefined && options?.pngBitDepth === undefined && !options?.pngPreserveColormap && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
+    const samples = data16 ?? data;
+    const opaque = data16 ? 65535 : 255;
+    const opaqueGrays = new Uint8Array((opaque + 1) / 8);
+    let compatible = true;
+    for (let i = 0; compatible && i < samples.length; i += 4) {
+      const gray = samples[i]!;
+      if (samples[i + 3] === opaque) {
+        opaqueGrays[gray >>> 3]! |= 1 << (gray & 7);
+        compatible = gray !== grayKey;
+      } else if (samples[i + 3] === 0) {
+        grayKey ??= gray;
+        compatible = gray === grayKey && (opaqueGrays[gray >>> 3]! & (1 << (gray & 7))) === 0;
+      } else compatible = false;
+    }
+    if (compatible && grayKey !== undefined) hasAlpha = false;
+    else grayKey = undefined;
+  }
   let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !isBw && !data16 ? new PngPalette() : undefined;
   if (options?.pngPreserveColormap && !options.forceOpaque && img.pngPalette && !coder && requestedColor === undefined && !bitDepth && !data16) exactPalette = new PngPalette(img.pngPalette);
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;
   const colorType = exactPalette || palette ? 3 : isBw ? (hasAlpha ? 4 : 0) : (hasAlpha ? 6 : 2);
   const channels = isBw ? (hasAlpha ? [0, 3] : [0]) : (hasAlpha ? [0, 1, 2, 3] : [0, 1, 2]);
   // Grayscale PNG keeps the image's output depth after Q16 raster operations.
-  if (colorType === 0 && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
+  if (colorType === 0 && grayKey === undefined && bitDepth === undefined && (img.depth === "uchar" || img.depth === "bit")) data16 = undefined;
   let grayDepth = bitDepth !== undefined && bitDepth < 8 && colorType === 0 ? bitDepth : 8;
   if (colorType === 0 && bitDepth === undefined && !data16) {
     grayDepth = 1;
@@ -334,7 +353,7 @@ export function encodePngImage(
   }
   const packedGray = colorType === 0 && grayDepth < 8;
   let transparency: Uint8Array | undefined;
-  if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
+  if ((grayKey !== undefined || requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options?.forceOpaque && !excludePngChunk("tRNS", options?.pngExcludeChunks)) {
     const samples = data16 ?? data;
     const opaque = data16 ? 65535 : 255;
     // A rejected sub-byte grayscale request leaves the key in Q16 units.

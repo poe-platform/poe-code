@@ -284,7 +284,6 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
       for (let i = 0; gray && i < samples.length; i += 4) gray = samples[i] === samples[i + 1] && samples[i] === samples[i + 2];
     }
   }
-  const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   let bitDepth = options.pngBitDepth ?? (requestedColor === undefined ? undefined : defaultDepth);
   let packGrayBytes = false;
   if (!coder && !palette && bitDepth !== undefined && bitDepth < 8) {
@@ -318,6 +317,31 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     }
     if (reducible) sampleBytes = 1;
   }
+  let grayKey: number | undefined;
+  if (gray && alpha && !coder && requestedColor === undefined && options.pngBitDepth === undefined && !options.pngPreserveColormap && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
+    const source = sampleBytes === 2 ? image.storedData16 : undefined;
+    const sourceBytes = source ? 2 : 1;
+    const opaque = source ? 65535 : 255;
+    const opaqueGrays = new Uint8Array((opaque + 1) / 8);
+    let compatible = true;
+    for (let offset = 0; compatible && offset < width * height * 4; offset += 4096 / sourceBytes) {
+      const bytes = await read((source?.position ?? position) + offset * sourceBytes, Math.min(4096, (width * height * 4 - offset) * sourceBytes));
+      const samples = source ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2) : bytes;
+      for (let i = 0; compatible && i < samples.length; i += 4) {
+        const value = samples[i]!;
+        if (samples[i + 3] === opaque) {
+          opaqueGrays[value >>> 3]! |= 1 << (value & 7);
+          compatible = value !== grayKey;
+        } else if (samples[i + 3] === 0) {
+          grayKey ??= value;
+          compatible = value === grayKey && (opaqueGrays[value >>> 3]! & (1 << (value & 7))) === 0;
+        } else compatible = false;
+      }
+    }
+    if (compatible && grayKey !== undefined) alpha = false;
+    else grayKey = undefined;
+  }
+  const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
   if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !bitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {
@@ -342,7 +366,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   header[12] = options.pngInterlace ? 1 : 0;
   yield new Uint8Array(PNG_SIGNATURE);
   signal.throwIfAborted(); yield makeChunk("IHDR",header);
-  if ((requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
+  if ((grayKey !== undefined || requestedColor === 0 || requestedColor === 2 || coder === "png24" || coder === "png48") && !options.forceOpaque && !excludePngChunk("tRNS", options.pngExcludeChunks)) {
     let transparency: Uint8Array | undefined;
     let found = false;
     // A rejected sub-byte grayscale request leaves the key in Q16 units.

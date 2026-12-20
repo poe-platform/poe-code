@@ -1,0 +1,12 @@
+[
+  {
+    "file": "htk-1-32.htk",
+    "hex": "00000020000004e200020000e890e9f1eb52ecb3ee14ef75f0d6f237f398f4f9f65af7bbf91cfa7dfbdefd3ffea00001016202c30424058506e6084709a80b090c6a0dcb0f2c108d11ee134f",
+    "report": "\nInput File     : 'htk-1-32.htk'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 76\nBit Rate       : 152k\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "file": "htk-1-128.htk",
+    "hex": "00000080000004e200020000e890e9f1eb52ecb3ee14ef75f0d6f237f398f4f9f65af7bbf91cfa7dfbdefd3ffea00001016202c30424058506e6084709a80b090c6a0dcb0f2c108d11ee134f14b01611e891e9f2eb53ecb4ee15ef76f0d7f238f399f4faf65bf7bcf91dfa7efbdffd40fea10002016302c40425058606e7084809a90b0a0c6b0dcc0f2d108e11ef135014b11612e892e9f3eb54ecb5ee16ef77f0d8f239f39af4fbf65cf7bdf91efa7ffbe0fd41fea20003016402c50426058706e8084909aa0b0b0c6c0dcd0f2e108f11f0135114b21613e893e9f4eb55ecb6ee17ef78f0d9f23af39bf4fcf65df7bef91ffa80fbe1fd42fea30004016502c60427058806e9084a09ab0b0c",
+    "report": "\nInput File     : 'htk-1-128.htk'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.02 = 128 samples ~ 1.2 CDDA sectors\nFile Size      : 268\nBit Rate       : 134k\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  }
+]

@@ -1,4 +1,5 @@
 import {docxWord97Deletions} from "./docx-word97-deletions.js";
+import {docxTableAboveSync} from "./docx-table-above-sync.js";
 import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
@@ -609,6 +610,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
         return row.children.filter(child => child.localName === "tc").map((cell, column) => {
+          const above = pdf ? docxTableAboveSync(element, cell, column) : undefined;
           const automaticColor = docxCellTextColor(cellFills?.[rowIndex]?.[column]);
           let text = "", paragraphCount = 0;
           const spans: NonNullable<DocBlock["styles"]> = [];
@@ -630,6 +632,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             paragraphCount++;
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
+            let simpleFormula: typeof fields.document, evaluatedFormula: typeof fields.document;
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
               if (part.localName === "pPr" || part.localName === "rPr") return;
@@ -654,16 +657,31 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               const lineBreak = part.localName === "br" || part.localName === "cr";
               if (pdf && part.localName === "instrText") { fields.addInstruction(part.text); return; }
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
+              const previousFormula = simpleFormula;
+              if (above && part.localName === "fldSimple") {
+                const formula = docxArithmeticInstruction(attribute(part, "instr") ?? "", undefined, undefined, above.range);
+                simpleFormula = formula === undefined ? undefined : {name: "table-formula", id: 0, fixed: false, formula, result: above.result};
+              }
+              if (above && part.localName === "fldChar" && attribute(part, "fldCharType") === "separate")
+                fields.document ??= fields.arithmeticFormula(undefined, undefined, above);
+              const activeFormula = simpleFormula ?? fields.document;
               if (lineBreak || pageField || (part.localName === "t" || part.localName === "noBreakHyphen" || pdf && part.localName === "tab") && !fields.suppress) {
                 color ??= automaticColor;
                 if (pdf) size ??= styleFonts(root, root).size ?? 11;
-                const value = lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text;
+                let result: string | undefined;
+                if (activeFormula?.name === "table-formula" && activeFormula.result !== undefined) {
+                  if (evaluatedFormula === activeFormula) return;
+                  evaluatedFormula = activeFormula;
+                  result = activeFormula.result;
+                }
+                const value = result ?? (lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text);
                 if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 text += value;
                 return;
               }
               for (const child of part.children) visit(child, bold, italic, size, fontFamily, highlight, verticalAlign, position, characterSpacing, horizontalScale, outline, color, emphasis, shadow, emboss, imprint, strike, border, smallCaps, caps, turkishCase, underline, underlineColor, autoKerning);
+              simpleFormula = previousFormula;
             };
             visit(paragraph);
             if (nested || horizontal) {

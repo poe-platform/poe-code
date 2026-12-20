@@ -547,6 +547,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let hiddenAssignment = false, variableReference = false, formText = false;
     let evaluatedReference: number | undefined;
     let evaluatedConditional: number | undefined;
+    let evaluatedFormula: number | undefined;
     let evaluatedSequence: number | undefined;
     let autoNumberDisplay: SofficeSnapshot | undefined;
     let customCache: {id: number; size: number; matches: boolean} | undefined;
@@ -789,6 +790,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (evaluatedReference === documentField.id) continue;
         evaluatedReference = documentField.id;
         span = await pdfStringReferences.get(await literal(String(documentField.id)));
+      }
+      else if (pdf && documentField?.name === "table-formula" && documentField.result !== undefined) {
+        if (evaluatedFormula === documentField.id) continue;
+        evaluatedFormula = documentField.id;
+        span = await literal(documentField.result);
       }
       else if (pdf && documentField?.name === "conditional-text") {
         if (evaluatedConditional === documentField.id) continue;
@@ -3035,7 +3041,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   cellBackground = docxShading(value, background, color, themed, "cell", cellBackground);
                 }
               }
-              const above = documentBlocks.preserveTextCase ? await docxTableAbove(xml, block, cell, cells) : undefined;
+              const above = documentBlocks.preserveTextCase || pdf ? await docxTableAbove(xml, block, cell, cells) : undefined;
               const paragraphs = new RetainedSpans(storage, signal);
               let cellTextOffset = 0;
               const retainParagraph = async (paragraph: OfficeElement) => {

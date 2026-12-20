@@ -176,7 +176,10 @@ export function rtfSuperscript(size: number, bold: boolean, italic: boolean, fam
 export function rtfSubscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily) {
   const font = metrics(bold, italic, family);
   const reduced = Math.round(size * 0.58 * 10) / 10;
-  const descent = font.height - font.ascent - font.leading;
+  // LibreOffice's Carlito keeps its Writer descent in hhea; the bundled
+  // Google face carries it in OS/2. Leave the global metrics unchanged.
+  const typo = font.font["OS/2"] as typeof font.font["OS/2"] & {typoDescender: number};
+  const descent = font.font.familyName === "Carlito" ? -typo.typoDescender / font.font.unitsPerEm : font.height - font.ascent - font.leading;
   return {size: reduced, baselineRise: (Math.round(reduced * descent * 10) - Math.round(size * descent * 10)) / 10};
 }
 

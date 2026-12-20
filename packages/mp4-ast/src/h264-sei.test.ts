@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { escapeRbsp } from './binary.js';
-import { h264UnregisteredSei } from './h264-sei.js';
+import { h264UnregisteredSei, h264UnregisteredSeiSteps } from './h264-sei.js';
+import { consumeMp4SampleSteps } from './mp4-sample-source.js';
 import { MediaBudgetTracker } from './types.js';
 
 const sideData = { side_data_type: 'H.26[45] User Data Unregistered SEI message' };
@@ -48,4 +49,26 @@ it('charges side data to the memory budget and checks CPU while scanning long SE
     override checkCpu() { if (++this.checks > 1) throw new Error('expired'); }
   }
   assert.throws(() => h264UnregisteredSei(nal(new Array<number>(2048).fill(255)), 4, new ExpiredBudget()), /expired/);
+});
+
+it('streams SEI across bounded pages with short reads and releases pages on cancellation', async () => {
+  const size = 32768;
+  const bytes = nal([5, ...new Array<number>(Math.floor(size / 255)).fill(255), size % 255,
+    ...new Array<number>(size).fill(42), 128]);
+  for (const cancel of [false, true]) {
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: 17000 });
+    const controller = new AbortController();
+    let reads = 0;
+    const source = { size: bytes.length, async read(offset: number, length: number) {
+      assert.ok(length <= 16384);
+      if (cancel && ++reads === 2) controller.abort(new Error('cancelled SEI'));
+      return bytes.subarray(offset, offset + Math.min(length, 101));
+    } };
+    const steps = consumeMp4SampleSteps(source, h264UnregisteredSeiSteps({
+      payloadOffset: 0, payloadSize: bytes.length
+    }, 4, budget), { budget, signal: controller.signal });
+    if (cancel) await assert.rejects(steps.next(), /cancelled SEI/);
+    else assert.deepEqual(await steps.next(), { done: true, value: [sideData] });
+    assert.equal(budget.getStats().currentMemoryBytes, cancel ? 0 : 64);
+  }
 });

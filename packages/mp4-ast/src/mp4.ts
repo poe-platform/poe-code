@@ -1,3 +1,4 @@
+import { h264UnregisteredSei } from './h264-sei.js';
 import { mp4SphericalSteps } from './mp4-spherical.js';
 import { opusPacketDuration } from "./opus.js";
 import { mkvBlockAdditionSideData } from "./mkv-block-additions.js";
@@ -2634,6 +2635,7 @@ export function buildProbeResultFromDoc(
   const streams: MediaProbeStream[] = [];
   const packets: MediaProbePacket[] = [];
   const frames: MediaProbeFrame[] = [];
+  const budget = options.budget ?? new MediaBudgetTracker();
   let formatStart = Infinity, formatEnd = -Infinity;
 
   for (let idx = 0; idx < doc.tracks.length; idx++) {
@@ -2780,6 +2782,9 @@ export function buildProbeResultFromDoc(
           const ptsTime = (frame.pts / Math.max(1, track.timescale)).toFixed(6);
           const dtsTime = (frame.dts / Math.max(1, track.timescale)).toFixed(6);
           const durTime = (frame.duration / Math.max(1, track.timescale)).toFixed(6);
+          const sideData = track.type === 'video' && desc?.codecName === 'h264' &&
+            (doc.containerFormat === 'mp4' || doc.containerFormat === 'mov')
+            ? h264UnregisteredSei(frame.data, (desc.avcC?.lengthSizeMinusOne ?? 3) + 1, budget) : undefined;
           // AVSubtitle uses microsecond PTS and millisecond display bounds.
           if (track.type === "subtitle" && (doc.containerFormat === "matroska" || doc.containerFormat === "webm" || doc.containerFormat === "webvtt")) {
             frames.push({
@@ -2795,6 +2800,7 @@ export function buildProbeResultFromDoc(
             });
           } else frames.push({
             media_type: track.type,
+            ...(sideData?.length ? { side_data_list: sideData } : {}),
             stream_index: idx,
             key_frame: frame.isKeyframe ? 1 : 0,
             pts: frame.pts / probeTickDuration,

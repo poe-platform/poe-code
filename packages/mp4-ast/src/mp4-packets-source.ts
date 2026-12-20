@@ -1,3 +1,4 @@
+import { h264UnregisteredSeiSteps } from './h264-sei.js';
 import { opusPacketDuration } from "./opus.js";
 import { composeDisplayMatrices } from "./display-matrix.js";
 import { probeMp4TimecodeSource } from "./mp4-timecode-reference.js";
@@ -26,6 +27,7 @@ export interface Mp4PacketScanOptions extends Omit<Mp4SampleScanOptions, 'type' 
 type ProbeSample = {
   sample: Pick<Mp4SampleSpan, 'pts' | 'dts' | 'duration' | 'size' | 'isKeyframe' | 'offset'>;
   frameDts?: number | undefined;
+  sideData?: MediaProbeFrame['side_data_list'];
   discard?: boolean;
   unknownPacketDuration?: boolean;
   skipSamples?: number;
@@ -51,7 +53,8 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
     const { sample, track, frameDts } = record;
     if (track.type === 'data') continue;
     const scale = Math.max(1, track.timescale), ptsTime = (sample.pts / scale).toFixed(6);
-    yield { media_type: track.type, stream_index: track.index, key_frame: sample.isKeyframe ? 1 : 0,
+    yield { ...(record.sideData?.length ? { side_data_list: record.sideData } : {}),
+      media_type: track.type, stream_index: track.index, key_frame: sample.isKeyframe ? 1 : 0,
       pts: sample.pts, pts_time: ptsTime,
       ...(frameDts === undefined ? {} : { pkt_dts: frameDts, pkt_dts_time: (frameDts / scale).toFixed(6) }),
       best_effort_timestamp: sample.pts, best_effort_timestamp_time: ptsTime,
@@ -372,7 +375,18 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
         // Advance decoder DTS even for preroll; only visible pictures are reported.
         if (mode === 'frames' && hiddenVideo) continue;
-        if (mode !== 'streams') yield row;
+        if (mode === 'frames' && type === 'video' && codec?.codecName === 'h264') {
+          const sei = consumeMp4SampleSteps(source, h264UnregisteredSeiSteps({
+            payloadOffset: rawSample.offset, payloadSize: rawSample.size
+          }, codec.nalLengthSize ?? 4, budget), sampleOptions);
+          const result = await sei.next();
+          if (result.done) row.sideData = result.value;
+        }
+        try {
+          if (mode !== 'streams') yield row;
+        } finally {
+          budget.releaseMemory((row.sideData?.length ?? 0) * 64);
+        }
       }
     } finally {
       if (frameRate) budget.releaseMemory(Mp4FrameRate.memoryBytes);

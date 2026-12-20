@@ -19,7 +19,10 @@ function layout(image: Pick<RgbaImage, "width" | "height" | "pageHeight" | "loop
   return { height, frames, chunks: [new Uint8Array([138, 77, 78, 71, 13, 10, 26, 10]), makeChunk("MHDR", header), makeChunk("TERM", term)] };
 }
 
-function frameControl(delay: number): Uint8Array {
+function frameControl(delay: number, first: boolean): Uint8Array {
+  // Native ImageMagick retains an initial zero delay as one centisecond.
+  // Explicit zero delays on later frames (including the last) stay unchanged.
+  if (first && delay === 0) delay = 10;
   const bytes = new Uint8Array(10);
   bytes.set([3, 0, 2, 0, 0, 0]); // Clear canvas; change default interframe delay.
   new DataView(bytes.buffer).setUint32(6, Math.max(0, Math.round(delay)));
@@ -31,7 +34,7 @@ export function encodeMngImage(image: RgbaImage, options: OutputEncodeOptions): 
   const size = image.width * height * 4;
   for (let frame = 0; frame < frames; frame++) {
     const delay = typeof options.delay === "number" ? options.delay : options.delay?.[frame] ?? image.delay?.[frame] ?? 0;
-    chunks.push(frameControl(delay), encodePngImage({ format: "png", space: "srgb", channels: 4, depth: "uchar", density: image.density, hasAlpha: true, width: image.width, height, data: image.data.subarray(frame * size, (frame + 1) * size) }, { pngCoder: "png32" }).subarray(8));
+    chunks.push(frameControl(delay, frame === 0 && frames > 1), encodePngImage({ format: "png", space: "srgb", channels: 4, depth: "uchar", density: image.density, hasAlpha: true, width: image.width, height, data: image.data.subarray(frame * size, (frame + 1) * size) }, { pngCoder: "png32" }).subarray(8));
   }
   chunks.push(makeChunk("MEND", new Uint8Array()));
   const result = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
@@ -48,7 +51,7 @@ export async function* encodeMngFromStorage(image: StoredRgbaImage, storage: Ima
   yield* chunks;
   for (let frame = 0; frame < frames; frame++) {
     const delay = typeof options.delay === "number" ? options.delay : options.delay?.[frame] ?? await image.storedDelay?.at(frame, { signal }) ?? image.delay?.[frame] ?? 0;
-    yield frameControl(delay);
+    yield frameControl(delay, frame === 0 && frames > 1);
     let signature = true;
     for await (const chunk of encodePngFromStorage({ format: "png", space: "srgb", channels: 4, depth: "uchar", density: image.density, hasAlpha: true, width: image.width, height, position: image.position + frame * image.width * height * 4 }, storage, signal, { pngCoder: "png32" })) {
       if (signature) { signature = false; continue; }

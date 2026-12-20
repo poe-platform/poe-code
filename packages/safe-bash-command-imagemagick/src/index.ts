@@ -6424,12 +6424,12 @@ function* compositeMaskPixelSteps(image: Pick<RgbaImage, "width" | "height">, ma
     }
 }
 
-function* applyMagickCompositeLayerSteps(dst: RgbaImage, src: RgbaImage, modeRaw: string, left: number, top: number, composeArgs?: string, signal?: AbortSignal, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], tile = false, clamp?: string, sync?: string): Generator<void, RgbaImage, void> {
+function* applyMagickCompositeLayerSteps(dst: RgbaImage, src: RgbaImage, modeRaw: string, left: number, top: number, composeArgs?: string, signal?: AbortSignal, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], tile = false, clamp?: string, sync?: string, mask?: RgbaImage): Generator<void, RgbaImage, void> {
     const { name, preservesAlpha } = magickCompositeMode(modeRaw);
-    if (name === "dst" || name === "dest") return dst;
+    if (!mask && (name === "dst" || name === "dest")) return dst;
     const hasAlpha = dst.hasAlpha || !preservesAlpha;
-    return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync), signal,
-        { ...dst, hasAlpha }, [dst, src]);
+    return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync, mask), signal,
+        { ...dst, hasAlpha }, mask ? [dst, src, mask] : [dst, src]);
 }
 
 function rgbaToCss(c: RgbaColor): string {
@@ -18025,8 +18025,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 // Standalone composite ignores its third-image mask when tiling.
                 const mask = analysis.composite && state.composeTile ? undefined : stack[2];
                 const maskedCopy = mask && ["copyred", "copygreen", "copyblue"].includes(magickCompositeMode(state.composeRaw).name);
-                const origOverlay = mask && !maskedCopy ? yield* applyMagickRasterSteps(stack[1]!, compositeMaskPixelSteps(stack[1]!, mask), signal, { ...stack[1]!, hasAlpha: true }, [stack[1]!, mask]) : stack[1]!;
-                if (mask && !maskedCopy) { detachRgbaBuffer(stack[1]!.data); detachRgbaBuffer(mask.data); }
+                const origOverlay = stack[1]!;
                 let overlay = origOverlay;
                 let gx = 0;
                 let gy = 0;
@@ -18045,7 +18044,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const pos = state.composeTile ? { x: 0, y: 0 }
                     : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, state.gravity);
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
-                let composed = (yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, pos.x, pos.y, state.composeArgs, signal, state.alphaFuzz, false, channels, state.composeTile, state.optionProperties?.["compose:clamp"], state.optionProperties?.["compose:sync"]));
+                let composed = (yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, pos.x, pos.y, state.composeArgs, signal, state.alphaFuzz, false, channels, state.composeTile, state.optionProperties?.["compose:clamp"], state.optionProperties?.["compose:sync"], !maskedCopy ? mask : undefined));
+                if (mask && !maskedCopy) detachRgbaBuffer(mask.data);
                 if (maskedCopy) {
                     // Native channel copies apply the mask to the completed canvas.
                     const masked = yield* applyMagickCompositeLayerSteps(composed, mask!, "CopyAlpha", 0, 0, undefined, signal);
@@ -18745,16 +18745,16 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
         ...(virtualCanvas ? { virtualCanvas } : {}) };
 }
 
-async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], clamp?: string, sync?: string): Promise<StoredRgbaImage> {
+async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], clamp?: string, sync?: string, mask?: StoredRgbaImage): Promise<StoredRgbaImage> {
     const compositeMode = magickCompositeMode(mode);
-    if (!generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
+    if (!mask && !generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
     let hasAlpha = base.hasAlpha || (!generic && !compositeMode.preservesAlpha);
     if (!generic && (channels || !montageRounding || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
         if (clamp === undefined && inPlace && clipToOverlay && !tile && !channels && compositeMode.name === "over" && base.storedHueSamples === undefined && base.space !== "b-w" && base.space !== "grey16")
             return compositeStoredView(base, overlay, backend.storage, left, top, hasAlpha);
         return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
-            composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync), signal,
-            { ...base, hasAlpha }, [base, overlay]);
+            composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels, undefined, clamp, sync, mask), signal,
+            { ...base, hasAlpha }, mask ? [base, overlay, mask] : [base, overlay]);
     }
     const position = inPlace ? base.position : backend.storage.allocate(base.width * base.height * 4);
     for (let start = 0; !inPlace && start < base.width * base.height * 4; start += 16384) {
@@ -20286,7 +20286,6 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     // Standalone composite ignores its third-image mask when tiling.
                     const mask = analysis.composite && settings.composeTile ? undefined : await stack.get(2);
                     const maskedCopy = mask && ["copyred", "copygreen", "copyblue"].includes(magickCompositeMode(settings.composeRaw).name);
-                    if (mask && !maskedCopy) overlay = await transformStoredMagickRaster(overlay, backend, compositeMaskPixelSteps(overlay, mask), signal, { ...overlay, hasAlpha: true }, [overlay, mask]);
                     let boxWidth: number | undefined, boxHeight: number | undefined;
                     if (overlay.geometry && !settings.composeTile) {
                         const geometry = parseMagickGeometry(overlay.geometry); gx = geometry.x; gy = geometry.y;
@@ -20297,7 +20296,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     }
                     const offset = settings.composeTile ? { x: 0, y: 0 } : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, settings.gravity);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
-                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"]);
+                    result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels, settings.optionProperties?.["compose:clamp"], settings.optionProperties?.["compose:sync"], !maskedCopy ? mask : undefined);
                     if (maskedCopy) {
                         result = await compositeStoredMagick(result, mask!, backend, signal, 0, 0, "CopyAlpha");
                         result = await compositeStoredMagick(base, result, backend, signal, 0, 0, "Over");

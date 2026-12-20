@@ -14,7 +14,7 @@ type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples
 // Use the shared compose formulas on bounded spans, retaining working samples and all 16 source bits.
 // Meta planes take alpha from their parent images, supplied as raster sources 2 and 3.
 export function* composite16PixelSteps(base: Raster, overlay: Raster, left: number, top: number, mode: string,
-    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[], range?: readonly [number, number], clamp?: string, sync?: string): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+    args?: string, tile = false, fuzz = 0, clipToOverlay = false, alphaSources?: readonly [Raster, Raster], copyChannels = false, channels?: readonly boolean[], range?: readonly [number, number], clamp?: string, sync?: string, mask?: Raster): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const highDepth = !!(base.data16 || overlay.data16 || base.storedData16 || overlay.storedData16);
     const baseHue = base.space !== "cmyk" && (!!base.hueSamples || base.storedHueSamples !== undefined);
     const overlayHue = baseHue && (!!overlay.hueSamples || overlay.storedHueSamples !== undefined);
@@ -23,6 +23,8 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     left = Math.round(left);
     top = Math.round(top);
     const { name } = magickCompositeMode(mode);
+    // A third image masks one composed canvas; compose:tile does not repeat it.
+    if (mask) tile = false;
     const interpolation = base[magickInput]?.interpolation ?? "bilinear";
     // Skip displacement sampling and clearing when the map misses the canvas.
     const outsideCanvas = !tile
@@ -63,6 +65,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
         const position = (y * base.width + x) * 4;
         const bytes = (yield { kind: "read", highDepth: true, hue: baseHue, evaluate: !baseHue && baseEvaluate, position, length: count * 4 })!;
         const samples = baseHue ? new Float64Array(bytes.slice().buffer).map(value => value * 255) : baseEvaluate ? new Float64Array(bytes.slice().buffer) : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
+        const original = mask ? samples.slice() : undefined;
         let inks: Float64Array | undefined;
         if (copyChannels && base.space === "cmyk") {
             const bytes = (yield { kind: "read", hue: true, position, length: count * 4 })!;
@@ -157,6 +160,29 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
             }
             for (let i = 0; i < samples.length; i++)
                 if (!channels || channels[i % 4]) samples[i] = Math.fround(result[i]! * 257) / 257;
+        }
+        if (mask) {
+            // The third image replaces alpha on the composed canvas at its origin.
+            // Blend goes straight Over the original; other modes first composite
+            // Over a destination clone. All intermediate pixels stay in this span.
+            const masked = y < mask.height ? Math.max(0, Math.min(count, mask.width - x)) : 0;
+            if (masked) {
+                const evaluate = !!mask.evaluateSamples || mask.storedEvaluateSamples !== undefined;
+                const bytes = (yield { kind: "read", image: 2, highDepth: true, evaluate,
+                    position: (y * mask.width + x) * 4, length: masked * 4 })!;
+                const pixels = evaluate ? new Float64Array(bytes.slice().buffer)
+                    : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
+                yield* compositePixelsSteps({ width: count, height: 1, hasAlpha: true, data: samples },
+                    { width: masked, height: 1, hasAlpha: mask.hasAlpha, data: pixels }, samples, "CopyAlpha", 0, 0);
+            }
+            const destination = { width: count, height: 1, hasAlpha: base.hasAlpha, data: original! };
+            const result = new Float64Array(samples.length);
+            for (let pass = 0; pass < (name === "blend" ? 1 : 2); pass++) {
+                for (let i = 0; i < samples.length; i++) samples[i] = Math.fround(samples[i]! * 257) / 257;
+                yield* compositePixelsSteps(destination, { width: count, height: 1, hasAlpha: true, data: samples }, result, "Over", 0, 0);
+                samples.set(result);
+            }
+            for (let i = 0; i < samples.length; i++) samples[i] = Math.fround(samples[i]! * 257) / 257;
         }
         if (inks) {
             for (let i = 0; i < samples.length; i += 4) for (let c = 0; c < 3; c++) {

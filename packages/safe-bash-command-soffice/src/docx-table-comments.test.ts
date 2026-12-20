@@ -9,8 +9,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
-const run = (text: string) => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (id = 1, before = "Before ", after = " after.", anchor = "range") => `<w:p>${run(before)}${anchor === "range" ? `<w:commentRangeStart w:id="${id}"/>` : ""}${run("MARKER")}${anchor === "range" ? `<w:commentRangeEnd w:id="${id}"/>` : ""}${anchor !== "none" ? `<w:r><w:commentReference w:id="${id}"/></w:r>` : ""}${run(after)}</w:p>`;
+const run = (text: string, family = "Arial", size = 12) => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const paragraph = (id = 1, before = "Before ", after = " after.", anchor = "range", family = "Arial", size = 12) => `<w:p>${run(before, family, size)}${anchor === "range" ? `<w:commentRangeStart w:id="${id}"/>` : ""}${run("MARKER", family, size)}${anchor === "range" ? `<w:commentRangeEnd w:id="${id}"/>` : ""}${anchor !== "none" ? `<w:r><w:commentReference w:id="${id}"/></w:r>` : ""}${run(after, family, size)}</w:p>`;
 const table = (cells: string[][]) => `<w:tbl><w:tblPr><w:tblW w:w="8640" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cells[0]!.map(() => `<w:gridCol w:w="${8640 / cells[0]!.length}"/>`).join("")}</w:tblGrid>${cells.map(row => `<w:tr>${row.map(cell => `<w:tc>${cell}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
 async function document(body: string, content = "COMMENT MARKER", author = "Review Author") {
   const parts = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/docx-note-comment.docx", import.meta.url))));
@@ -58,9 +58,17 @@ function body(output: Uint8Array) {
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: moving the same paragraph into
 // one fixed-width cell retains one COMMENT MARKER on page 1 for default/true,
 // none for false. Author/date are preserved separately by our PDF writer.
+const recorded = [
+  ["Arial", 12, [180.05, 706.2, 180.1, 720]],
+  ["Courier New", 24, [277.25, 692.8, 277.3, 720]],
+  ["Courier New", 12, [183.6, 706.4, 183.65, 720]],
+  ["Times New Roman", 18, [220.5, 699.3, 220.55, 720]]
+] as const;
 for (const route of ["sync", "command"] as const) for (const placement of ["table", "body"])
-it(`retains recorded ${placement} comments and option suppression (${route})`, async () => {
-  const source = await document(placement === "table" ? table([[paragraph()]]) : paragraph());
+for (const [family, size, expected] of recorded)
+it(`retains recorded ${family} ${size}pt ${placement} comments and option suppression (${route})`, async () => {
+  const content = paragraph(1, "Before ", " after.", "range", family, size);
+  const source = await document(placement === "table" ? table([[content]]) : content);
   const control = await convert(source, route, {ExportNotes: false});
   for (const enabled of [undefined, true, false]) {
     const output = await convert(source, route, enabled === undefined ? {} : {ExportNotes: {type: "boolean", value: String(enabled)}});
@@ -70,10 +78,9 @@ it(`retains recorded ${placement} comments and option suppression (${route})`, a
     if (!annotations.length) continue;
     const {rect, ...metadata} = annotations[0]!;
     assert.deepEqual(metadata, {page: 0, contents: "COMMENT MARKER", author: "Review Author", date: "D:20260101000000Z"});
-    assert.ok(Math.abs(rect[0]! - 180.05) < 0.2);
-    assert.ok(rect[1]! < 708.75 && rect[3]! > 708.75, "owns the recorded cell line");
+    assert.deepEqual(rect, expected, "uses the physical Writer cursor, including the one-twip width");
   }
-  if (placement === "table") assert.deepEqual(body(control), body(await convert(await document(table([[paragraph(1, "Before ", " after.", "none")]])), route)));
+  if (placement === "table") assert.deepEqual(body(control), body(await convert(await document(table([[paragraph(1, "Before ", " after.", "none", family, size)]])), route)));
 });
 for (const route of ["sync", "command"] as const)
 it(`keeps point/range endpoints with their cell, paragraph and selected page (${route})`, async () => {

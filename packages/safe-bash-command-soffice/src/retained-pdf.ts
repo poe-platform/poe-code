@@ -3,7 +3,7 @@ import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
-import { docxEmbeddedFont, docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
+import { docxEmbeddedFont, docxCursorWidth, docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
@@ -882,7 +882,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
-          let portionWidth = 0, portionFit = 0;
+          let portionWidth = 0, portionFit = 0, commentFit = 0, commentCorrection = 0;
           let paintedX: number | undefined, paintedSize = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousCharacter = "";
@@ -1042,6 +1042,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Keep its painted endpoint separately from the decoration/layout grid.
               paintedX = runX; paintedSize = size;
               const layoutX = startX + width;
+              // Keep the physical annotation cursor independent of glyph painting.
+              commentFit += docxComments && !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+                && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField && !image && !math
+                ? docxCursorWidth(chunk, size, bold, italic, family) : NaN;
               portionWidth += width;
               portionFit += !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
                 ? docxFitWidth(chunk, size, bold, italic, family) + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : 0) : NaN;
@@ -1090,10 +1094,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await flush();
               await finishLocalUnderline();
               if (Number.isFinite(portionFit)) {
+                if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
-              portionFit = portionWidth = 0; paintedX = undefined;
+              portionFit = portionWidth = commentFit = 0; paintedX = undefined;
             };
             for (const character of value) {
               if (characterPosition === nextLine) {
@@ -1103,7 +1108,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
-                portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
+                portionFit = portionWidth = commentFit = commentCorrection = 0; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
@@ -1113,7 +1118,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const prefix = docxRunWidth(chunk, size, bold, italic, family, kerning) * scale + docxTextTracking(chunk, spacing)
                   + (chunk && kerning ? runKerning(previousCharacter, chunk[0]!, bold, italic, family) * size * scale : 0)
                   + (chunk && spacing < 0 && previousSpacing === characterSpacing ? docxPortionTracking(previousCharacter, chunk[0]!, spacing) : 0);
-                await emitDocxComments(characterPosition, () => transform[4]! + runX + prefix, size, bold, italic, family);
+                const physical = Number.isFinite(commentFit) && !characterSpacing && !border && !position && !smallCaps && !escapementSize
+                  && horizontalScale === 100 && !kerning && !previousStyle?.rotation && !previousStyle?.pageField && !image && !math;
+                await emitDocxComments(characterPosition, () => transform[4]! + runX + commentCorrection + (physical
+                  ? commentFit - portionWidth + docxCursorWidth(chunk, size, bold, italic, family) : prefix), size, bold, italic, family);
               }
               if (comment && !comment.done && comment.value.offset <= characterPosition) {
                 await flush(); await emitComments(characterPosition, size);
@@ -1153,7 +1161,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // Complete the layout position so paint rounding cannot reuse the previous stop.
                 runX = nextDocxTab(paragraph.tabStops ?? [], Math.round((origin + runX) * 20) / 20, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
-                portionWidth = portionFit = 0; trackedGlyphs = undefined; paintedX = undefined;
+                portionWidth = portionFit = commentFit = commentCorrection = 0; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
                 const uppercase = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
@@ -1230,10 +1238,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     // Complete formatting and field portions in Writer layout units.
                     // Accumulate across equivalent XML runs and bounded storage chunks,
                     // keeping the painted glyph advances within each portion unchanged.
+                    if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }
-                  portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
+                  portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
                   previousCharacter = "";
                 }
                 previousStyle = active;
@@ -1257,7 +1266,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishLocalUnderline();
           await finishCellBorder();
           await emitComments(Infinity, 10);
-          await emitDocxComments(Infinity, () => transform[4]! + runX, commentFont.size, commentFont.bold, commentFont.italic, commentFont.family);
+          await emitDocxComments(Infinity, () => transform[4]! + runX + commentCorrection + (Number.isFinite(commentFit) ? commentFit - portionWidth : 0), commentFont.size, commentFont.bold, commentFont.italic, commentFont.family);
           await pdf.append("ET\nQ\n");
           }
           if (pdf.tags) await pdf.append(pdf.tags.end());

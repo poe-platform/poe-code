@@ -145,3 +145,15 @@ export function docxFitWidth(text: string, size: number, bold: boolean, italic: 
   }
   return width;
 }
+
+/** GetCharRect measures the physical face even when Courier paints as Standard 14. */
+export function docxCursorWidth(text: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
+  if (family !== "Courier") return docxFitWidth(text, size, bold, italic, family);
+  const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
+  let width = 0;
+  for (const character of text) {
+    const glyph = font.getGlyphId(character.codePointAt(0)!);
+    width += glyph ? font.getAdvanceWidthUnits(glyph) * size / font.unitsPerEm : docxFitWidth(character, size, bold, italic, family);
+  }
+  return width;
+}

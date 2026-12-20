@@ -28,5 +28,15 @@
     "directory": "libvorbis-1.3.7",
     "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz",
     "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
+  },
+  {
+    "directory": "lame-3.100",
+    "url": "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz",
+    "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e"
+  },
+  {
+    "directory": "mad-0.16.5-source",
+    "url": "https://codeberg.org/tenacityteam/libmad/releases/download/0.16.5/libmad-0.16.5.tar.gz",
+    "sha256": "f401b2ccf49c26ad0c3a6ef0179b1cbbff2406338b0603bb2033e6dcaf706114"
   }
 ]

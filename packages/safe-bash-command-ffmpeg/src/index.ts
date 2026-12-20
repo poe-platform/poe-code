@@ -4671,8 +4671,8 @@ async function applyVideoFilterChain(
         const width = named.w ?? named.width ?? (positional[0]?.includes("=") ? undefined : positional[0]) ?? String(iw);
         const height = named.h ?? named.height ?? (positional[1]?.includes("=") ? undefined : positional[1]) ?? String(ih);
         const format = frame.native?.format;
-        const hsub = format === 0 || format === 12 || format === 4 || format === 13 ? 2 : 1;
-        const vsub = format === 0 || format === 12 ? 2 : 1;
+        const hsub = format !== undefined && [0, 4, 12, 13, 45, 62].includes(format) ? 2 : 1;
+        const vsub = format !== undefined && [0, 12, 45, 62].includes(format) ? 2 : 1;
         const dimensions = {
           iw, ih, in_w: iw, in_h: ih, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN,
           a: iw / ih, sar: sar || 1, dar: iw / ih * (sar || 1), hsub, vsub
@@ -4764,8 +4764,8 @@ async function applyVideoFilterChain(
         }
         const planar = f.native;
         if (planar && planar.rgba === f.data && planar.width === f.width && planar.height === f.height &&
-            [0, 4, 5, 12, 13, 14, 49, 68].includes(planar.format)) {
-          const depth = planar.format === 49 ? 16 : planar.format === 68 ? 10 : 8;
+            [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(planar.format)) {
+          const depth = [45, 49].includes(planar.format) ? 16 : [62, 68].includes(planar.format) ? 10 : 8;
           const sampleBytes = depth > 8 ? 2 : 1;
           const size = (pw * ph + 2 * Math.ceil(pw / hsub) * Math.ceil(ph / vsub)) * sampleBytes;
           budget.recordFrame(pw, ph);

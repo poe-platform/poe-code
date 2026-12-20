@@ -65,6 +65,10 @@ for file output; `+synchronize` clears it. Unsupported requests fail before
 replacing the destination, and synchronization failures produce a nonzero exit
 status. Memory filesystems synchronize their in-memory state.
 
+`montage` writes 16-bit MIFF samples as half-floats by default, matching
+ImageMagick Q16-HDRI. Use `-define quantum:format=unsigned` for integer samples;
+`+define quantum:format` restores the default.
+
 
 `magick -debug Coder -log '%d: %e' /input.png /output.png` writes local image
 read/write events to stderr, preserving binary stdout. `-debug None` and `+debug`

@@ -43,7 +43,7 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
 }
 
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
-export function docxArithmeticInstruction(instruction: string): string | undefined {
+export function docxArithmeticInstruction(instruction: string, listSeparator = ","): string | undefined {
   if (instruction.length > 256) return;
   const command = instruction.trim();
   if (!command.startsWith("=")) return;
@@ -94,8 +94,8 @@ export function docxArithmeticInstruction(instruction: string): string | undefin
           for (let at = start; at < formula.length && !formula[at]!.trim(); at++) translated[at] = "";
       }
     }
-    else if ((char === "," || char === "|") && groups.at(-1)?.name) {
-      if (char === ",") groups.at(-1)!.separator ??= offset - 1;
+    else if ((char === listSeparator || char === "|") && groups.at(-1)?.name) {
+      if (char === listSeparator) groups.at(-1)!.separator ??= offset - 1;
       translated[offset - 1] = "|";
       operand = true;
     }
@@ -333,8 +333,8 @@ export class DocxBodyFields {
     return assignment === undefined ? undefined : {name: "variable-set", id: this.id, fixed: false, ...assignment};
   }
 
-  get arithmeticFormula(): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
-    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction) : undefined;
+  arithmeticFormula(listSeparator = ","): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
+    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction, listSeparator) : undefined;
     return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula};
   }
 

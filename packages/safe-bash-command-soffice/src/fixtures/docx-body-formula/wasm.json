@@ -240,5 +240,27 @@
     "size": "12pt",
     "txt": "Answer: 77 End.\nBody page two.\n",
     "rereadInstruction": "=2 NEQ 3"
+  },
+  {
+    "name": "sum-semicolon-simple",
+    "inputSHA256": "714a013c9cec28f6d3824aa290027d738efb54af6addb2291d730336def4bdcd",
+    "formula": "ooow: SUM(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=SUM(2|3)"
+  },
+  {
+    "name": "sum-semicolon-complex",
+    "inputSHA256": "469b285948d24caa82a1d640f660ccc1733ca06b0a4e06bb6b06f8e9e1885677",
+    "formula": "ooow: SUM(2|3)",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=SUM(2|3)"
   }
 ]

@@ -17,7 +17,9 @@
     "equal-simple": "a0844b50b6da5ab09919e6afbafc58405f89de7d88f639896bec9fe0bb310cb3",
     "equal-complex": "5a92f6cff312084e56bfe4d87bb83e0cbb6eb4f4391781b2135338fee749a165",
     "not-equal-simple": "0e6615233cd0b2ae4cabff538cc17b629dae30faab3ba0e2ac9646ff40cdcedd",
-    "not-equal-complex": "e6abf455b3a3a46203369e4c03788e63a868f3517c3fafc5a144227c73456b97"
+    "not-equal-complex": "e6abf455b3a3a46203369e4c03788e63a868f3517c3fafc5a144227c73456b97",
+    "sum-semicolon-simple": "08fe1ef10d77b63918f3765f84c40262f26fe79903d6cd430925fbb5935b6df2",
+    "sum-semicolon-complex": "742a687ea3abf905fef4d53329395c6c5a1be9a2ebc7ddc11ac65ad857d030e5"
   },
   "pages": [
     {

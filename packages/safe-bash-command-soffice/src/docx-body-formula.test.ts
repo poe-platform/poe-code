@@ -92,11 +92,11 @@ function field(instruction: string, cache: string, complex: boolean) {
   return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 4))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(4))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cache}<w:r><w:rPr><w:b/><w:color w:val="224466"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
     : `<w:fldSimple w:instr="${escape(instruction)}">${cache}</w:fldSimple>`;
 }
-function document(body: string) {
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p></w:body></w:document>`)});
+function document(body: string, settings = "") {
+  return createStoredZipArchive({...(settings ? {"word/settings.xml": encode(`<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${settings}</w:settings>`)} : {}), "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p></w:body></w:document>`)});
 }
-async function convert(body: string) {
-  const files = new Map([["/source.docx", document(body)]]);
+async function convert(body: string, settings = "") {
+  const files = new Map([["/source.docx", document(body, settings)]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   return inspect(files.get("/source.odt")!);
@@ -174,11 +174,36 @@ for (const complex of [false, true]) it(`bounds argument lists and keeps malform
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(2|3)", "77"], [`ooow:${deep.slice(1).replaceAll(",", "|")}`, "77"]]);
   assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3"])
+for (const complex of [false, true]) it(`uses the document list separator for function arguments and infix conversion (${complex})`, async () => {
+  const formulas = [
+    [" SUM(2;3)", " SUM(2|3)"], [" SUM(2|3)", " SUM(2|3)"],
+    [" SUM(ABS(-2);3+4; SUM(.5;6))", " SUM(ABS(-2)|3+4| SUM(.5|6))"],
+    [" ROUND(2.125;2)", " ((2.125) ROUND (2))"],
+    [" round ( 2.125 ; 2 )", " ((2.125 ) round (2 ))"],
+    [" AND(2<3;NOT(3=2))", " ((2 L 3) AND (NOT(3 EQ 2)))"],
+    [" OR(2<=3;3>=2)", " ((2 LEQ 3) OR (3 GEQ 2))"],
+    [" SUM(2>3;2<>3)", " SUM(2 G 3|2 NEQ 3)"]
+  ];
+  const {fields, body, nodes} = await convert(run("Before; ") + formulas.map(([source]) => field(`=${source}`, run("7") + run("7"), complex)).join("") +
+    field('FILLIN "Prompt; unchanged"', run("answer;"), complex) + run(" After;"), '<w:listSeparator w:val="&#59;"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), formulas.map(([, writer]) => [`ooow:${writer}`, "N0", "77"]));
+  assert.equal(body, "Before; " + "77".repeat(formulas.length) + "answer; After;");
+  const input = nodes.find(node => node.name === "text:text-input")!;
+  assert.equal(attr(input, "text:description"), "Prompt; unchanged");
+});
+for (const complex of [false, true]) it(`bounds document-separated argument lists without changing opaque caches (${complex})`, async () => {
+  const unsupported = ["= SUM(2;3)".padEnd(257), "= SUM(;2)", "= SUM(2;)", "= SUM(2;;3)", "= SUM(2;+)", "= 2;3", "= (2;3)", "= SUM((2;3))", "= SUM(2;3", "= SUM(2;3))", "= SUM(2;3)4", "= SUM(2;A1)"];
+  const deep = "= " + "SUM(1;".repeat(35) + "2" + ")".repeat(35);
+  const {fields, body} = await convert(field("= SUM(2;3)".padEnd(256), run("77"), complex) + field(deep, run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache;"), complex)).join(""), '<w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(2|3)", "77"], [`ooow:${deep.slice(1).replaceAll(";", "|")}`, "77"]]);
+  assert.equal(body, "7777" + "Cache;".repeat(unsupported.length));
+  assert.equal((await convert(field("= SUM(2;3)", run("77"), complex))).fields.length, 0, "an absent setting uses Word's comma default");
+});
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field(formula, run("77"), true));
+  const input = document(field(formula, run("77"), true), formula.includes(";") ? '<w:listSeparator w:val=";"/>' : "");
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -223,4 +248,14 @@ for (const complex of [false, true]) it(`keeps empty formulas and existing numbe
   assert.deepEqual(nodes.filter(node => node.name === "text:sequence").map(node => [attr(node, "style:num-format"), text(node)]), [["I", "77"], ["a", "77"], ["1", "77"]]);
   assert.equal(text(nodes.find(node => node.name === "text:title")!), "Title cache");
   assert.equal(body, "777777Title cache");
+});
+
+it("bounds the document separator setting before replacing output", async () => {
+  const input = document(field("= SUM(2;3)", run("77"), true), `<w:listSeparator w:val="${";".repeat(4097)}"/>`);
+  const saved = encode("previous ODT"), files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("attribute"), result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  assert.deepEqual(files.get("/source.odt"), saved);
 });

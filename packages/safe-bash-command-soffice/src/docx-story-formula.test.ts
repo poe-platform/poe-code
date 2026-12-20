@@ -95,12 +95,13 @@ for (const reference of references) it(`retains arithmetic story identity, cache
 
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const run = (content: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr>${content}</w:r>`;
-function source(complex: boolean, instruction = "= (2 + 3) * 4", cache = "77") {
+function source(complex: boolean, instruction = "= (2 + 3) * 4", cache = "77", settings = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const cached = run(`<w:t xml:space="preserve">${escape(cache.slice(0, 1))}</w:t>`, "<w:b/>") + run(`<w:t xml:space="preserve">${escape(cache.slice(1))}</w:t>`, "<w:b/>");
   const field = complex ? run('<w:fldChar w:fldCharType="begin"/>') + run(`<w:instrText>${escape(instruction.slice(0, 4))}</w:instrText>`) + run(`<w:instrText>${escape(instruction.slice(4))}</w:instrText>`) + run('<w:fldChar w:fldCharType="separate"/>') + cached + run('<w:fldChar w:fldCharType="end"/>', "<w:i/>")
     : `<w:fldSimple w:instr="${escape(instruction)}">${cached}</w:fldSimple>`;
   return createStoredZipArchive({
+    ...(settings ? {"word/settings.xml": encode(`<w:settings ${ns}>${settings}</w:settings>`)} : {}),
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("<w:t>Body</w:t>")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="story"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="story.xml"/></Relationships>'),
     "word/story.xml": encode(`<w:hdr ${ns}><w:p>${run('<w:t xml:space="preserve">Before </w:t>')}${field}${field}${run('<w:t xml:space="preserve"> After</w:t>', complex ? "<w:i/>" : "<w:b/>")}<w:fldSimple w:instr="PAGE">${run("<w:t>99</w:t>")}</w:fldSimple></w:p></w:hdr>`)
@@ -206,4 +207,15 @@ for (const format of ["odt", "pdf"]) it(`bounds arithmetic story caches during c
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("header/footer does not fit on the page"), result.stderr);
   assert.equal(files.has(`/source.${format}`), false);
+});
+
+for (const complex of [false, true]) it(`shares the document list separator with story fields (${complex})`, async () => {
+  const input = source(complex, "= SUM(2;3)", "77", '<w:listSeparator w:val=";"/>');
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {story, fields} = inspect(files.get("/source.odt")!, "header");
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), [["ooow: SUM(2|3)", "N0", "77"], ["ooow: SUM(2|3)", "N0", "77"]]);
+  assert.equal(text(story), "Before 7777 After1");
+  assert.deepEqual(files.get("/source.docx"), input);
 });

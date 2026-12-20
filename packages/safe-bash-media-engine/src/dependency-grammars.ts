@@ -280,6 +280,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
       // Only this already observed wrapper has content. Its entries do not
       // undergo another list/glob expansion in the pinned native reader.
       const result = await discoverImageMagick('identify', [textBytes('@__observed_list__')], {
+        filenameListNodes: limits.nodes,
         accessible: async path => byteText(path) === '@__observed_list__' ? false : imageAccessible(path),
         exists: imageExists,
         isDirectory: async path => filesystem.directory?.(resolveLocation(path, cwdBase, true)),
@@ -287,6 +288,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
       });
       diagnostics = [...frontendIssues(result.deferred)];
       if (diagnostics.some(issue => issue.reason === 'syntax')) incomplete = true;
+      let source: string | undefined;
       for (const reference of imageMagickAccessReferences(result).references.slice(1)) {
         // Empty/all-directory lists retain the original native @operand. This
         // wrapper has no original spelling: never invent a filesystem resource
@@ -295,7 +297,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
           issues.push('Native filename-list fallback requires the original runtime operand');
           continue;
         }
-        add(reference.value, { ...reference, base: cwdBase, source: byteText(location) });
+        add(reference.value, { ...reference, base: cwdBase, source: source ??= byteText(location) });
       }
     } else {
       const document = xml(content, limits.depth, grammar === 'dash' || grammar === 'magick-config');

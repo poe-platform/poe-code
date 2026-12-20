@@ -366,6 +366,12 @@ fn expanded_unicode_obeys_output_limits_before_publication() {
 #[test]
 fn shared_fonts_are_admitted_once_across_a_long_generated_pdf() {
     let (mut sh, fs) = shell();
+    // This 420-paragraph fixture retains text geometry across the PDF operation.
+    // Keep it within a finite budget now that extraction uses the caller's scope.
+    sh.set_limits(safe_bash_rust::ShellLimits {
+        max_memory_bytes: 128 * 1024 * 1024,
+        ..Default::default()
+    });
     let source = (0..420)
         .map(|i| {
             format!(

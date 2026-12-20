@@ -36,6 +36,16 @@ export function docxTableAboveSync(table: XmlElement, target: XmlElement, column
         }
       }
       value = value.trim();
+      // Writer accepts the integer prefix for range classification, but the
+      // complete word label contributes zero to numeric evaluation.
+      const words = value.split(" "), prefix = words[0]!;
+      const integer = prefix.startsWith("+") || prefix.startsWith("-") ? prefix.slice(1) : prefix;
+      if (words.length === 2 && integer && [...integer].every(char => char >= "0" && char <= "9") &&
+        Math.abs(Number(prefix)) <= Number.MAX_SAFE_INTEGER && words[1] &&
+        [...words[1]].every(char => char >= "A" && char <= "Z" || char >= "a" && char <= "z")) {
+        numeric = 0;
+        continue;
+      }
       const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
       const parsed = Number(digits);
       if (digits && [...digits].every(char => "0123456789+-".includes(char) || percentage && char === ".") && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);

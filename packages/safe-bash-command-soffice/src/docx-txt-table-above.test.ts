@@ -69,6 +69,14 @@ it(`uses the owning column/table, replaces split caches once and preserves stand
     run(" Standalone: ") + field(complex, "= 2 + 3") + run(" / ") + field(complex, "= (2 + 3) * 4") + run(" / ") + field(complex), true);
   assert.equal(await convert(input, sync), `\ufeff100\t10\n200\t3\nLiteral 77\tAnswer: 13 End.\nBetween tables\n2\n3\n5\nBody page two. Standalone: 77 / 77 / 77\n`);
 });
+for (const sync of [false, true]) it(`sums integer-prefix word labels as zero in command and true-sync TXT (${sync})`, async () => {
+  // Same recorded arithmetic as the ODT range matrix; TXT has no live formula.
+  for (const value of ["1 Item", "-1 Item", "0 Item", "12 Item", "10"]) {
+    const input = document(table(row(cell(run(value.slice(0, 2)) + run(value.slice(2)))) + row(cell(run("2"))) +
+      row(cell(run("3"))) + row(cell(run("Answer: ") + field(true) + run(" End.")))));
+    assert.equal(await convert(input, sync), `\ufeff${value}\n2\n3\nAnswer: ${value === "10" ? "15" : "5"} End.\nBody page two.\n`);
+  }
+});
 for (const sync of [false, true]) it(`keeps unsupported formula and input spellings opaque (${sync})`, async () => {
   const instructions = ["= SUM(ABOVE)".padEnd(257), "= SUM(ABOVE)+1", "=SUM(LEFT)", "=SUM(A1:A2)", "=2+3"];
   const body = table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(instructions.map(instruction => field(true, instruction)).join("")))) +

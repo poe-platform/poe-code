@@ -1,0 +1,161 @@
+[
+  {
+    "name": "nonuniform-flat",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 24
+    }
+  },
+  {
+    "name": "nonuniform-top-bottom",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Stereo 3D",
+          "type": "top and bottom",
+          "inverted": 0
+        },
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 24
+    }
+  },
+  {
+    "name": "nonuniform-left-right",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Stereo 3D",
+          "type": "side by side",
+          "inverted": 0
+        },
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 24
+    }
+  },
+  {
+    "name": "movie-rotation-flat",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Display Matrix",
+          "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+          "rotation": 90
+        },
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 16
+    }
+  },
+  {
+    "name": "movie-rotation-top-bottom",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Display Matrix",
+          "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+          "rotation": 90
+        },
+        {
+          "side_data_type": "Stereo 3D",
+          "type": "top and bottom",
+          "inverted": 0
+        },
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 16
+    }
+  },
+  {
+    "name": "movie-rotation-left-right",
+    "expected": {
+      "index": 0,
+      "side_data_list": [
+        {
+          "side_data_type": "Display Matrix",
+          "displaymatrix": "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n",
+          "rotation": 90
+        },
+        {
+          "side_data_type": "Stereo 3D",
+          "type": "side by side",
+          "inverted": 0
+        },
+        {
+          "side_data_type": "Spherical Mapping",
+          "projection": "equirectangular",
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0
+        }
+      ]
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 16
+    }
+  },
+  {
+    "name": "nonuniform-unstitched",
+    "expected": {
+      "index": 0
+    },
+    "dimensions": {
+      "width": 32,
+      "height": 24
+    }
+  }
+]

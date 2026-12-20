@@ -11544,6 +11544,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let mut first_p = 1.0;
     let mut last_p = 0.0;
     let mut zoom = 1.5f64;
+    let mut word_break_threshold = 0.1;
     let mut image_fmt = "png";
     let mut pos: Vec<String> = Vec::new();
     let mut after_dd = false;
@@ -11565,7 +11566,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         if a == "-h" || a == "-help" || a == "--help" || a == "-?" {
             return ok_out(
-                "Usage: pdftohtml [options] <PDF-file> [<html-file>|<xml-file>]\n  -xml / -stdout / -s / -i / -noframes / -c / -f <int> / -l <int>\n",
+                "Usage: pdftohtml [options] <PDF-file> [<html-file>|<xml-file>]\n  -xml / -stdout / -s / -i / -noframes / -c / -f <int> / -l <int>\n  -wbt <fp> : word break threshold percent (default 10)\n",
             );
         }
         match a {
@@ -11594,6 +11595,14 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 {
                     zoom = z;
                 }
+            }
+            "-wbt" => {
+                i += 1;
+                let threshold = args.get(i).map_or(f64::NAN, |s| parse_float_prefix(s));
+                if !threshold.is_finite() {
+                    return err_out("Command Line Error: Invalid word break threshold\n", 99);
+                }
+                word_break_threshold = threshold / 100.;
             }
             "-fmt" => {
                 i += 1;
@@ -11900,7 +11909,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         let image_count = if data_urls { 0 } else { markup.len() };
         if let Some(source) = source.as_mut() {
-            let layout = source.text_lines(pno, Some(0.7), false, include_hidden)
+            let layout = source.text_lines(pno, Some(word_break_threshold), false, include_hidden)
                 .ok_or("PDF Error: Invalid, unsupported or oversized PDF text\n")?;
             let links = source.page_links(pno, budget.limits.max_input_bytes, convert_pdf_links)
                 .ok_or("PDF link limit exceeded\n")?;

@@ -988,7 +988,7 @@ impl<'a> PageSource<'a> {
     pub(in crate::commands::archive) fn text_lines(
         &mut self,
         pno: usize,
-        spacing: Option<f64>,
+        word_break_threshold: Option<f64>,
         discard_diagonal: bool,
         include_hidden: bool,
     ) -> Option<Vec<TextLine>> {
@@ -1070,11 +1070,15 @@ impl<'a> PageSource<'a> {
                     corners.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max),
                 ];
                 if let Some(run) = runs.last_mut()
-                    && (spacing.is_none() || (run.color == color && run.family == *family && run.size == size))
+                    && (word_break_threshold.is_none() || (run.color == color && run.family == *family && run.size == size))
                     && run.direction[0] * ux + run.direction[1] * uy > 0.85
                     && (run.baseline - y).abs() < 1e-6
                     && x >= run.along[0]
-                    && x - run.along[1] <= size * 0.22
+                    // HTML's threshold is a fraction of character height;
+                    // retain the existing maximum gap between separate runs.
+                    && x - run.along[1] <= word_break_threshold.map_or(size * 0.22, |threshold| {
+                        ((ascent - descent).abs() * threshold).min(size * 4.)
+                    })
                     && !space
                 {
                     run.text.push_str(&decoded);
@@ -1106,15 +1110,14 @@ impl<'a> PageSource<'a> {
         let mut lines: Vec<TextLine> = vec![];
         for run in runs {
             if let Some(last) = lines.last_mut()
-                && (spacing.is_none() || (run.color == last.color
+                && (word_break_threshold.is_none() || (run.color == last.color
                     && run.family == last.family && run.size == last.size
                     && (run.baseline - last.baseline).abs() < 1e-6
                     && run.along[0] >= last.along[1] - 1e-6))
                 && run.direction[0] * last.direction[0] + run.direction[1] * last.direction[1] > 0.85
                 && (run.baseline - last.baseline).abs() <= run.size.max(last.size) * 0.45
-                && spacing.is_none_or(|s| {
-                    run.along[0] - last.along[1] <= run.size.max(last.size) * 4. * (s / 0.7)
-                })
+                && (word_break_threshold.is_none()
+                    || run.along[0] - last.along[1] <= run.size.max(last.size) * 4.)
             {
                 last.text.push(' ');
                 last.text.push_str(&run.text);

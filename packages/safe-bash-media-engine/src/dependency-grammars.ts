@@ -8,7 +8,7 @@ import { discoverContent, presetDependencies } from './content.js';
 import { presetAssignments } from './preset.js';
 import { filterOptions } from './discover.js';
 import { filterResources, filterValueResource } from './resources.js';
-import { discoverImageMagick, imageMagickScriptTokens } from './imagemagick.js';
+import { discoverImageMagick } from './imagemagick.js';
 import { protocol, resolveLocation } from './resolution-path.js';
 import { parseFilenameExpression } from './filename-expression.js';
 import { imageMagickPropertyReference, imageMagickReaderReferences } from './imagemagick-operand.js';
@@ -249,9 +249,8 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
       }
       issues.push('Playlist selection, protocol policy, byte ranges and reloads are native live accesses');
     } else if (grammar === 'magick-script') {
-      const parsed = imageMagickScriptTokens(content);
-      // The existing frontend owns incremental script option grammar. Supplying
-      // tokens as script mode avoids reserving an implicit final output.
+      // The frontend owns script tokenization and option grammar. Script mode
+      // avoids reserving an implicit final output.
       const result = await discoverImageMagick('magick-script', [textBytes('__observed_script__')], {
         accessible: imageAccessible,
         exists: imageExists,
@@ -273,7 +272,9 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
           if (!resources.complete) { incomplete = true; issues.push('MVG command expansion remains unresolved'); }
         }
       }
-      if (parsed.incomplete) { incomplete = true; issues.push('Incomplete script token; earlier operations remain ordered'); }
+      if (result.deferred.some(issue => issue.reason === 'incomplete script token')) {
+        incomplete = true; issues.push('Incomplete script token; earlier operations remain ordered');
+      }
     } else if (grammar === 'magick-list') {
       // Reuse ExpandFilenames/StringToArgv and image operand semantics together.
       // Only this already observed wrapper has content. Its entries do not

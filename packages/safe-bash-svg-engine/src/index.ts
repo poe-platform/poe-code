@@ -8,8 +8,7 @@ import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
 import { lexer } from "css-tree";
-import parse from "css-tree/parser";
-import generate from "css-tree/generator";
+import { normalizeColor } from "./color.js";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
@@ -151,23 +150,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   }
   const color = (value: string, current = "black") => {
     if (value.trim().toLowerCase() === "currentcolor") value = current;
-    value = value.trim().toLowerCase();
-    if (["rgb", "rgba", "hsl", "hsla"].includes(value.slice(0, value.indexOf("(")))) {
-      const parsed = parse(value, { context: "value" });
-      const fn = parsed.type === "Value" ? parsed.children.first : undefined;
-      const alpha = fn?.type === "Function" && fn.children.size === 7 ? fn.children.last : undefined;
-      if (fn?.type === "Function" && ["rgb", "rgba"].includes(fn.name)) {
-        if (!lexer.matchType("color", parsed).matched) throw new SyntaxError("Invalid SVG color");
-        fn.children.forEach((channel, item) => {
-          if (channel.type === "Percentage" && channel !== alpha) {
-            item.data = { type: "Number", value: String(Math.max(0, Math.min(100, Number(channel.value))) * 255 / 100) };
-          }
-        });
-      }
-      // SVG uses CSS alpha, while the shared image parser also accepts byte alpha.
-      if (alpha?.type === "Number") alpha.value = String(Math.max(0, Math.min(1, Number(alpha.value))));
-      value = generate(parsed);
-    }
+    value = normalizeColor(value);
     const c = parseColor(Object.hasOwn(namedColors, value) ? namedColors[value]! : value);
     return { r: c.r / 255, g: c.g / 255, b: c.b / 255, alpha: c.a / 255 };
   };

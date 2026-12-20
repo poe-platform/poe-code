@@ -2,6 +2,7 @@ import { svgLength, type svgLayout } from "./layout.js";
 import type { XmlElement } from "@poe-code/xml-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { inheritedStyle } from "./style.js";
+import { normalizeColor } from "./color.js";
 import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** Select the full renderer before drawing anything; never retry malformed input. */
@@ -59,6 +60,7 @@ function serialize(node: XmlElement, width?: number, height?: number, dpiX = 96,
   const attributes = node.attributes.filter(attribute => width === undefined || !["width", "height", "xmlns", "overflow", ...(bounds ? ["viewBox"] : [])].includes(attribute.name))
     .map(attribute => {
       let value = attribute.value;
+      if (["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"].includes(attribute.localName) && ["hsl(", "hsla("].some(prefix => value.trim().toLowerCase().startsWith(prefix))) value = normalizeColor(value);
       const horizontal = ["x", "x1", "x2", "cx", "rx", "width"].includes(attribute.localName);
       const vertical = ["y", "y1", "y2", "cy", "ry", "height"].includes(attribute.localName);
       if ((horizontal || vertical || ["r", "font-size", "stroke-width"].includes(attribute.localName)) && ["in", "cm", "mm", "pt", "pc"].includes(value.slice(-2))) value = String(svgLength(value, 0, vertical ? dpiY : dpiX));
@@ -80,7 +82,7 @@ export async function renderArtwork(root: XmlElement, width: number, height: num
   // Each invocation owns its instance, so a trap cannot poison the next document.
   renderer.budget(100_000_000);
   try {
-    const background = layout.backgroundColor && layout.backgroundColor !== "none" ? `<rect width="100%" height="100%" fill="${escape(layout.backgroundColor)}"/>` : "";
+    const background = layout.backgroundColor && layout.backgroundColor !== "none" ? `<rect width="100%" height="100%" fill="${escape(normalizeColor(layout.backgroundColor))}"/>` : "";
     const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(layout.pageWidth)}" height="${Math.ceil(layout.pageHeight)}">${background}<g transform="translate(${layout.left} ${layout.top}) scale(${layout.scaleX} ${layout.scaleY})">${serialize(root, width, height, layout.dpiX, layout.dpiY, bounds)}</g></svg>`;
     const svg = new renderer.Resvg(source, {
       dpi: 96,

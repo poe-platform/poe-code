@@ -71,7 +71,7 @@ export async function readPacketIntervals(
   const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
   type Head = { position: number; next: number; packet: MediaProbePacket };
-  const streams = new Map<number, { first: number; last: number; type: string; head: Head | undefined }>();
+  const streams = new Map<number, { first: number; last: number; type: string; head: Head | undefined; seek?: { target: number; position: number } }>();
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let steps = 0;
   async function checkpoint() {
@@ -183,6 +183,10 @@ export async function readPacketIntervals(
       stream.head = pcmHead(Math.max(0, Math.round(target * pcm.sampleRate)));
       return;
     }
+    if (stream.seek?.target === target) {
+      stream.head = await read(stream.seek.position);
+      return;
+    }
     let chosen = await read(stream.first);
     let ticks: number | undefined;
     if (timeBase) {
@@ -198,6 +202,9 @@ export async function readPacketIntervals(
         : head.packet.pts !== undefined && head.packet.pts <= ticks;
       if (beforeTarget && head.packet.flags.includes("K")) chosen = head;
     }
+    // One saved position per stream bounds memory independently of the number
+    // of targets. Reuse it across counting and output without assuming sorted PTS.
+    stream.seek = { target, position: chosen?.position ?? 0 };
     stream.head = chosen;
   }
   async function* scan(finishInterval?: () => Promise<void>): AsyncGenerator<MediaProbePacket> {

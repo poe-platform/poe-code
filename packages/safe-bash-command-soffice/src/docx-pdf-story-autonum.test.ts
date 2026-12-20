@@ -114,7 +114,8 @@ for (const mode of ["storage", "cancel retention", "cancel publication", "output
 if (mode !== "expansion limit" || suffix.endsWith("ROMAN") || suffix.endsWith("roman"))
 it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bare"})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field("AUTONUM" + suffix, mode === "expansion limit" ? ["999999999"] : ["9", "1"], true), "footer"), saved = encode("previous PDF");
+  const decimal = suffix === "" || suffix.endsWith("Arabic");
+  const input = document(field("AUTONUM" + suffix, mode === "expansion limit" ? ["999999999"] : decimal ? ["-", "1"] : ["9", "1"], true), "footer"), saved = encode("previous PDF");
   const scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -122,6 +123,8 @@ it(`keeps story AUTONUM PDF bounded and output atomic (${mode}, ${suffix || "bar
     assert.ok(bytes.length <= 16384);
     if (decode(bytes).includes('"formulaFromCache":true')) {
       reached = true;
+      if (decimal)
+        assert.ok(decode(bytes).includes('"sequenceValue":0'), "negative decimal display normalized before publication");
       if (mode === "storage") throw failure;
       if (mode === "cancel retention") controller.abort(failure);
     }

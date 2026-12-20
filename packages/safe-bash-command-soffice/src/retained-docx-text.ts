@@ -1477,13 +1477,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const autoNum = content.autoNum;
                 content.marker(type, style, fixed, custom, autoNum ?? sequence);
                 const part = content.parts.at(-1);
-                if (type === "end" && pdf && part && "text" in part && part.formulaFromCache && part.numberFormat !== undefined && part.numberFormat !== "1") {
+                if (type === "end" && pdf && part && "text" in part && part.formulaFromCache) {
                   // Format the completed, page-bounded cache without advancing AutoNr.
+                  const decimal = part.numberFormat === undefined || part.numberFormat === "1";
                   const value = Number(part.text);
                   const digits = part.text.startsWith("-") ? part.text.slice(1) : part.text;
-                  if (!digits || !Number.isSafeInteger(value) || [...digits].some(character => character < "0" || character > "9"))
-                    throw new Error("Unsupported DOCX header/footer AUTONUM cache");
-                  part.sequenceValue = value;
+                  if (!digits || !Number.isSafeInteger(value) || [...digits].some(character => character < "0" || character > "9")) {
+                    if (!decimal) throw new Error("Unsupported DOCX header/footer AUTONUM cache");
+                  } else if (!decimal || value < 0) part.sequenceValue = decimal ? 0 : value;
                 }
                 if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
                 // Story caches are page-bounded; compare against the shared retained

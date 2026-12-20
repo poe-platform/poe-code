@@ -39,6 +39,7 @@ export class JpegImage {
   width: number;
   height: number;
   numComponents: number;
+  readonly components: readonly { output: number | Int16Array; blocksPerLine: number; blocksPerColumn: number }[];
   parse(data: Uint8Array): void;
   parseSteps(data: {readonly length: number}): Generator<JpegReadRequest, void, JpegReadResult>;
   getDataSteps(options: { width: number; height: number; forceRGB?: boolean; forceRGBA?: boolean; isSourcePDF?: boolean; rowStart?: number; rowCount?: number }): Generator<JpegReadRequest, Uint8ClampedArray, JpegReadResult>;

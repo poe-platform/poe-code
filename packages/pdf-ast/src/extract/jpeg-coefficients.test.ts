@@ -13,11 +13,11 @@ it.each(['jpeg-L-0-0-17','jpeg-L-1-0-17','jpeg-RGB-0-0-17','jpeg-RGB-1-0-17','jp
  const source=await PdfFileSource.open(fs,'/input',{chunkBytes:64}),storage=new PagedStorage({fs:fs,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
  try{const image=await PdfRetainedJpeg.open(source,{coefficientStorage:storage}),actual=[];await source.close();for await(const row of image.rows())actual.push(...row);expect(actual).toEqual([...expected.data]);image.close();}finally{await source.close();await storage.close();expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);}
 });
-it.each([64,256])('uses fixed decoder scratch as JPEG height grows to %i',async height=>{
+it.each([64,256])('uses width-bounded decoder scratch as JPEG height grows to %i',async height=>{
  const width=257,data=new Uint8Array(width*height*4);for(let i=0;i<data.length;i++)data[i]=(i*31)%256;
  const bytes=encodeJpeg({width,height,data}),expected=decodeJpegToRgba(bytes),fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');await writeFuseFile(fs, '/input',bytes);
  const source=await PdfFileSource.open(fs,'/input',{chunkBytes:512}),storage=new PagedStorage({fs:fs,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
- try{let peak=0;const image=await PdfRetainedJpeg.open(source,{coefficientStorage:storage,onDecoderAllocation(size){peak=Math.max(peak,size);if(size>4096)throw Error('resident coefficient plane');}});let y=0;for await(const row of image.rows()){expect(row).toEqual(expected.data.slice(y*width*4,++y*width*4));}expect(y).toBe(height);expect(peak).toBeLessThanOrEqual(4096);image.close();}finally{await storage.close();await source.close();expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);}
+ try{const rowAllowance=Math.ceil(width/8)*2*(128+8)+256;let peak=0;const image=await PdfRetainedJpeg.open(source,{coefficientStorage:storage,onDecoderAllocation(size){peak=Math.max(peak,size);if(size>rowAllowance)throw Error('resident coefficient plane');}});let y=0;for await(const row of image.rows()){expect(row).toEqual(expected.data.slice(y*width*4,++y*width*4));}expect(y).toBe(height);expect(peak).toBeLessThanOrEqual(rowAllowance);image.close();}finally{await storage.close();await source.close();expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);}
 });
 
 it.each(['read','write','cancel'])('preserves caller coefficient %s failures',async mode=>{

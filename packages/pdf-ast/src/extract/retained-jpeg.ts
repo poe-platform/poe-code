@@ -28,7 +28,7 @@ function limit(value: number | undefined, name: string) {
 export class PdfRetainedJpeg {
   private constructor(private readRow: ((y: number) => Promise<Uint8Array>) | undefined,
     readonly width: number, readonly height: number, readonly components: number,
-    /** Conservative admitted parse allocation, before output row scratch. */
+    /** Conservative admitted decoder allocation, before output row scratch. */
     readonly decoderBytes: number, private readonly signal: AbortSignal, private readonly controller: AbortController) {}
 
   static async open(source: PdfFileSource, options: PdfRetainedJpegOptions = {}): Promise<PdfRetainedJpeg> {
@@ -80,6 +80,7 @@ export class PdfRetainedJpeg {
     }
     const length=source.size-start;
     let samplePosition=-1,sampleBlock:Int16Array|undefined;
+    const sampleRows = new Map<number, { columns: number; blocks: Float64Array; values: Int16Array }>();
     async function drive<T>(program:Generator<JpegReadRequest,T,JpegReadResult>):Promise<T>{
     let step=program.next(),requests=0;
     try{while(!step.done){options.signal?.throwIfAborted();if(++requests%65536===0){await new Promise<void>(resolve=>setTimeout(resolve,0));options.signal?.throwIfAborted();}
@@ -102,9 +103,23 @@ export class PdfRetainedJpeg {
           const position=request.kind==="sample"?request.position+Math.floor(request.index/64)*128:request.position;
           let block=sampleBlock;
           if(request.kind==="block-read"||samplePosition!==position){
-            const bytes=await backing.read(position,128,selected);if(bytes.length!==128)throw new PdfError("E_PARSE","Incomplete JPEG coefficient read");
-            block=new Int16Array(64);new Uint8Array(block.buffer).set(bytes);
-            if(request.kind==="sample"){samplePosition=position;sampleBlock=block;}
+            if (request.kind === "sample") {
+              const row = sampleRows.get(request.position)!;
+              const index = Math.floor(request.index / 64), stride = row.columns + 1;
+              const slot = (Math.floor(index / stride) * row.columns + index % stride) % row.blocks.length;
+              block = row.values.subarray(slot * 64, (slot + 1) * 64);
+              if (row.blocks[slot] !== index) {
+                const bytes = await backing.read(position, 128, selected);
+                options.signal?.throwIfAborted();
+                if (bytes.length !== 128) throw new PdfError("E_PARSE", "Incomplete JPEG coefficient read");
+                new Uint8Array(block.buffer, block.byteOffset, block.byteLength).set(bytes);
+                row.blocks[slot] = index;
+              }
+              samplePosition = position; sampleBlock = block;
+            } else {
+              const bytes=await backing.read(position,128,selected);if(bytes.length!==128)throw new PdfError("E_PARSE","Incomplete JPEG coefficient read");
+              block=new Int16Array(64);new Uint8Array(block.buffer).set(bytes);
+            }
           }
           step=program.next(request.kind==="sample"?block![request.index%64]:block);
         }
@@ -121,6 +136,19 @@ export class PdfRetainedJpeg {
     const { width, height, numComponents: components } = decoder;
     if (![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG component count");
     if (options.color && options.color.components !== components) throw new PdfError("E_PARSE", "JPEG color component mismatch");
+    // Samples are immutable only after parse. Keep the current and adjacent
+    // block row per component for chroma interpolation, never a height-sized plane.
+    // Include block tags and conservative cache metadata in caller admission.
+    for (const component of decoder.components) {
+      if (typeof component.output !== "number") continue;
+      const blocks = component.blocksPerLine * Math.min(2, component.blocksPerColumn);
+      charge(blocks * (128 + 8) + 256);
+      sampleRows.set(component.output, {
+        columns: component.blocksPerLine,
+        blocks: new Float64Array(blocks).fill(-1),
+        values: new Int16Array(blocks * 64),
+      });
+    }
     const base = allocated; parsing = false;
     async function readRow(y: number) {
       allocated = base;

@@ -32,6 +32,36 @@ const fixtures = [
     intermediate: [[1, -1, -1, 2, -2, 3, -3, -2], [3, -2, 3, -4, -2, 1, 0, 1]],
     expected: [[1, -1, -1, 2, -2, 3, -3, -1], [3, -2, 3, -4, -1, 2, 0, 1]]
   },
+  // SoX 14.4.2 coefficient/recurrence fixtures, retaining unrounded feedback.
+  // At these amplitudes gain 6 and remix v2 produce the same exact PCM32 samples.
+  ...[
+    {
+      first: ["lowpass", "-1", "1000"],
+      intermediate: [[1, 0, 1, -1, 3, -2, 9, -6, -2, -2, 1, -1, 3, -2, 9, -6, -2],
+        [-1, 1, -1, 3, -2, 9, -6, -2, -2, 1, -1, 3, -2, 9, -6, -2, -2]]
+    },
+    {
+      first: ["lowpass", "-2", "1142.857142857143", ".5q"],
+      intermediate: [[0, 0, 0, 0, 1, 1, 2, 2, 0, -3, -1, -1, 0, 1, 2, 2, 0],
+        [0, 0, 0, 1, 1, 2, 2, 0, -3, -1, -1, 0, 1, 2, 2, 0, -3]]
+    },
+    {
+      first: ["highpass", "-1", "1000"],
+      intermediate: [[1, -1, 2, -3, 6, -8, 15, -21, 5, 1, 3, -3, 6, -7, 16, -21, 5],
+        [-1, 3, -3, 6, -8, 15, -21, 5, 1, 3, -3, 6, -7, 16, -21, 5, 1]]
+    },
+    {
+      first: ["highpass", "-2", "1142.857142857143", ".5q"],
+      intermediate: [[0, -1, 2, -3, 5, -7, 13, -19, 11, 0, 2, -4, 5, -7, 13, -19, 11],
+        [0, 2, -3, 5, -7, 13, -19, 11, 0, 2, -4, 5, -7, 13, -19, 11, 0]]
+    }
+  ].flatMap(({ first, intermediate }) => [["gain", "6"], ["remix", "1v2", "2v2"]].map(second => ({
+    name: `stereo ${first.join(" ")} to ${second[0]}`,
+    input: [[1, -1, 3, -3, 7, -7, 19, -19, 1, -1, 3, -3, 7, -7, 19, -19, 1],
+      [-1, 3, -3, 7, -7, 19, -19, 1, -1, 3, -3, 7, -7, 19, -19, 1, -1]],
+    first, second, intermediate,
+    expected: intermediate.map(channel => channel.map(sample => sample * 2))
+  }))),
   // Recorded SoX 14.4.2 responses. Gain 60 amplifies a missing PCM32 boundary.
   ...[
     { first: ["allpass", "1000", "2q"], samples: [1, -1, 3, -3, 6, -7, 16, -19, 8, 3, 1, -7, 2, -9, 17, -17, 10] },

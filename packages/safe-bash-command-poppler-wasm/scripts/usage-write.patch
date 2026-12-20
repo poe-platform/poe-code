@@ -1,0 +1,49 @@
+--- a/utils/parseargs.cc
++++ b/utils/parseargs.cc
+@@ -78,14 +78,18 @@
+         }
+     }
+ 
+-    fprintf(stderr, "Usage: %s [options]", program);
++    std::string usage = "Usage: ";
++    usage += program;
++    usage += " [options]";
+     if (otherArgs) {
+-        fprintf(stderr, " %s", otherArgs);
+-    }
+-    fprintf(stderr, "\n");
++        usage += ' ';
++        usage += otherArgs;
++    }
++    usage += '\n';
+ 
+     for (arg = args; arg->arg; ++arg) {
+-        fprintf(stderr, "  %s", arg->arg);
++        usage += "  ";
++        usage += arg->arg;
+         w1 = 9 + w - strlen(arg->arg);
+         switch (arg->kind) {
+         case argInt:
+@@ -106,12 +110,17 @@
+             typ = "";
+             break;
+         }
+-        fprintf(stderr, "%-*s", w1, typ);
++        usage += typ;
++        if (w1 > static_cast<int>(strlen(typ))) {
++            usage.append(w1 - strlen(typ), ' ');
++        }
+         if (arg->usage) {
+-            fprintf(stderr, ": %s", arg->usage);
+-        }
+-        fprintf(stderr, "\n");
+-    }
++            usage += ": ";
++            usage += arg->usage;
++        }
++        usage += '\n';
++    }
++    fwrite(usage.data(), 1, usage.size(), stderr);
+ }
+ 
+ static const ArgDesc *findArg(const ArgDesc *args, char *arg)

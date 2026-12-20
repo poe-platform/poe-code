@@ -1979,14 +1979,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const textHeight = natural;
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
       const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
-      if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
+      if ((extraAbove || extraBelow) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const leadingHeight = Math.max(bodyFit && !hasImage ? textHeight : natural, blankHeight);
       const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
       // Writer's inter-line leading uses the tallest portion, while spacing to
       // the next paragraph still uses the final line's combined font box.
       const advance = spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
         : frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
-      if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+      if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
       const topInset = firstLine ? inset("top") : 0, bottomInset = end === count ? inset("bottom") : 0;
@@ -1994,11 +1994,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       // y is the default-font baseline, not the top of the line box. Reserve
       // the painted descent after shifting to this line's actual baseline.
+      // Small fonts can end above that cursor, so the requirement may be negative.
       // Exact spacing also reserves the complete authored line box.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight + topInset + bottomInset;
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
+      if (!frame && measuredLines && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
       // A forced oversized text portion ends its line before the authored
       // break. Writer tests the whole portion rounded to twips, so an exact
       // rounded fit still consumes the break on this line.

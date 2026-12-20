@@ -1023,7 +1023,9 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   // the DOCX story gap reserves that spacing twice and breaks pages early.
   const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + Math.max(footerHeight, stories.footerMinHeight ?? 0)
     + (stories.footerDescent === undefined ? 8 : 0) : 3);
-  if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
+  // top is a baseline cursor. Validate the physical body rectangle here;
+  // each renderer checks its resolved line metrics before advancing pages.
+  if (top + baselineInset <= bottom || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left, contentWidth: columns?.[stories.columnRtl ? columns.length - 1 : 0]?.width ?? contentWidth, columns, top, baselineInset, bottom, headerY, footerY, header, footer};
 }

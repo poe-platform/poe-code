@@ -2444,7 +2444,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         else natural = Math.max(natural, ascent - ascentOffset + descent);
         // Page layouts anchor the line independently of the semantic heading size.
         const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
-        if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
+        if ((equations.length || sized) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
         const leadingHeight = Math.max(graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural, blankHeight);
@@ -2454,14 +2454,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const advance = spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
-        if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
+        if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lastLine ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
+        // Measure below the default baseline: small fonts can end above it.
         // Exact spacing reserves the authored box as well as the painted descent.
-        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
+        const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : -Infinity, border ? advance + (heading ? 2 : 1) : -Infinity) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
+        if ((block.pageSize || spacingRule) && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
         return {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };
       for (let lineIndex = 0; ; lineIndex++) {

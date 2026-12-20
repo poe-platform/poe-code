@@ -156,7 +156,8 @@ for (const route of [runSofficeCliSync, runSofficeCli]) it(`preserves original $
 
 }
 
-it("keeps lowercase word context and UTF-8 offsets across storage chunks", async () => {
+for (const turkishCase of [false, true])
+it(`keeps lowercase word context and UTF-8 offsets across storage chunks (Turkish: ${turkishCase})`, async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");
   const { SpanMap } = await import("./retained-office-xml.js");
@@ -164,15 +165,15 @@ it("keeps lowercase word context and UTF-8 offsets across storage chunks", async
   const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const text = "A".repeat(16382) + "ΣΑ " + "A".repeat(16379) + "Σ " + "İÉẞ " + "AΣ" + "\u0301".repeat(16384) + "A ΟΣ Σ";
-  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "text", 'fo:text-transform="lowercase"')}</styles><text:p><text:span text:style-name="On">${text}</text:span>TAIL</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
+  const text = (turkishCase ? "I" : "A").repeat(16382) + "ΣΑ " + "A".repeat(16379) + "Σ " + "İÉẞ " + "AΣ" + "\u0301".repeat(16384) + "A ΟΣ Σ";
+  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "text", `fo:text-transform="lowercase"${turkishCase ? ' fo:language="tr" fo:country="TR"' : ""}`)}</styles><text:p><text:span text:style-name="On">${text}</text:span>TAIL</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
   try {
     const blocks = new RetainedOfficeBlocks(storage, signal);
     await retainOdtBlocks(xml, storage, signal, blocks, new SpanMap(storage, signal));
     const decoder = new TextDecoder(); let actual = "";
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
     actual += decoder.decode();
-    assert.equal(actual, text.toLowerCase() + "TAIL");
+    assert.equal(actual, (turkishCase ? text.toLocaleLowerCase("tr") : text.toLowerCase()) + "TAIL");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
 
@@ -217,9 +218,10 @@ it("keeps capitalize context and UTF-8 offsets across bounded storage chunks", a
 });
 
 // Recorded LibreOffice WASM 2.7.2: Turkish uppercase is İZMİR ISTANBUL;
-// absent/English language gives IZMIR ISTANBUL. Untransformed ASCII is unchanged.
+// Turkish lowercase is izmir ıstanbul; absent/English gives izmir istanbul.
+// Absent/English uppercase gives IZMIR ISTANBUL. Untransformed ASCII is unchanged.
 for (const route of ["command", "sync"] as const)
-for (const transform of ["uppercase", "none"] as const)
+for (const transform of ["uppercase", "lowercase", "none"] as const)
 for (const language of ["absent", "english", "turkish", "inherited", "span", "reset"] as const)
 it(`honors ${language} language for ODT ${transform} (${route})`, async () => {
   const turkish = 'fo:language="tr" fo:country="TR"', english = 'fo:language="en" fo:country="US"';
@@ -230,7 +232,8 @@ it(`honors ${language} language for ODT ${transform} (${route})`, async () => {
   const text = "izmir ISTANBUL";
   const body = `<text:p text:style-name="Paragraph">${language === "span" || language === "reset" ? `<text:span text:style-name="Span">${text}</text:span>` : text}</text:p>`;
   const glyphs = (await convert(document(body, styles, automatic), route)).getPage(0).evaluateDisplayList().glyphs;
-  const expected = transform === "none" ? text : ["turkish", "inherited", "span"].includes(language) ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL";
+  const turkishCase = ["turkish", "inherited", "span"].includes(language);
+  const expected = transform === "none" ? text : transform === "lowercase" ? (turkishCase ? "izmir ıstanbul" : "izmir istanbul") : turkishCase ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL";
   assert.equal(glyphs.map(g => g.unicode).join(""), expected);
   assert.ok(glyphs.every(g => g.fontSize === 11), JSON.stringify(glyphs.map(g => [g.unicode, g.fontSize, g.fontName])));
   assert.ok(glyphs.every(g => ["Helvetica", "LiberationSans"].includes(g.fontName)), JSON.stringify(glyphs.map(g => [g.unicode, g.fontName])));
@@ -268,4 +271,18 @@ it("keeps Turkish uppercase UTF-8 offsets across bounded storage chunks", async 
     actual += decoder.decode();
     assert.equal(actual, "İ".repeat(16383) + "FFIİ I IZMIRİ");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
+});
+
+for (const route of ["command", "sync"] as const)
+it(`restores Turkish lowercase defaults after nested English spans (${route})`, async () => {
+  const defaults = '<style:default-style style:family="paragraph"><style:text-properties fo:language="tr" fo:country="TR" fo:text-transform="lowercase"/></style:default-style>';
+  const styles = defaults + style("English", "text", 'fo:language="en" fo:country="US"') +
+    style("Turkish", "text", 'fo:language="tr"') + style("Child", "text", "", "Turkish") +
+    style("Tail", "text", 'fo:text-transform="none" fo:font-size="12pt" fo:color="#A33466"');
+  const body = '<text:p>I<text:span text:style-name="English">I<text:span text:style-name="Child">I<text:span>I</text:span></text:span>I</text:span>I<text:span text:style-name="Tail"> TAIL</text:span></text:p><text:p>I</text:p>';
+  const actual = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(actual.map(g => g.unicode).join(""), "ıiııiı TAILı");
+  const tail = actual.slice(-5, -1);
+  const plain = (await convert(document('<text:p><text:span text:style-name="Tail">TAIL</text:span></text:p>', styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(tail.map(g => [g.fontSize, g.fontName, g.color]), plain.map(g => [g.fontSize, g.fontName, g.color]));
 });

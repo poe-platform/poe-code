@@ -129,7 +129,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           } else if (part.kind === "text" || part.kind === "cdata") {
             const {strike, turkishCase, ...font} = format;
             const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart) : undefined;
-            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text);
+            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? (turkishCase ? part.text.toLocaleLowerCase("tr") : part.text.toLowerCase()) : part.text);
             if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
             if (strike !== undefined || format.underline !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...font, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;

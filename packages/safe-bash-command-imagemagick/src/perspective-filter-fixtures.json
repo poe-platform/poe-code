@@ -1,0 +1,370 @@
+{
+  "input": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+  "cases": [
+    {
+      "name": "transforms/perspective/Edge",
+      "args": [
+        "-background",
+        "#12345680",
+        "-virtual-pixel",
+        "Edge",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "000000920700107d2800563c88273f3c0412058d111c1f656154cd7e99736da015521f7e2c694c428ba0d0afaeaf72a7",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "transforms/perspective/Mirror",
+      "args": [
+        "-background",
+        "#12345680",
+        "-virtual-pixel",
+        "Mirror",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "0000009407000f7d2800563c88243a3a0312048e111c1f656154cd7e99756fa515521f7e2c6a4c418da4cfae888a99a6",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "transforms/perspective/Tile",
+      "args": [
+        "-background",
+        "#12345680",
+        "-virtual-pixel",
+        "Tile",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "2d211099000d127225015034905078582213099a00111a635e4ec97d7a66618f2f5b24841f6c5442847db49f67657b8d",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "transforms/perspective/Transparent",
+      "args": [
+        "-background",
+        "#12345680",
+        "-virtual-pixel",
+        "Transparent",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "000000570700106b23004d33872a384404120579101b1e725e51c6839066747b15521f6e2d684f4f8096da83928c9e30",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "transforms/perspective/Background",
+      "args": [
+        "-background",
+        "#12345680",
+        "-virtual-pixel",
+        "Background",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "05111e8b09071a7d1f0b5045772b3c4f06160f8b101716646252cd7c7a5d6f95154e267e32704e446c85c39e3e526f8d",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/identity/default",
+      "args": [
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 3,0 0,2 0,2 3,2 3,2"
+      ],
+      "rgba": "0001018d270351416635c5168f271cb913471d7d454d86417266e1e49d6a46b9258c396d59a9a02983a5fbe5b3b65da1",
+      "meta": "4x3+0+0:sRGB;",
+      "maxChannelError": 3
+    },
+    {
+      "name": "projection/identity/Point",
+      "args": [
+        "-filter",
+        "Point",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 3,0 0,2 0,2 3,2 3,2"
+      ],
+      "rgba": "0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/identity/Box",
+      "args": [
+        "-filter",
+        "Box",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 3,0 0,2 0,2 3,2 3,2"
+      ],
+      "rgba": "0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/identity/Triangle",
+      "args": [
+        "-filter",
+        "Triangle",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 3,0 0,2 0,2 3,2 3,2"
+      ],
+      "rgba": "0000008d2f0d61495f1cbf058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;",
+      "maxChannelError": 3
+    },
+    {
+      "name": "projection/identity/Robidoux",
+      "args": [
+        "-filter",
+        "Robidoux",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 3,0 0,2 0,2 3,2 3,2"
+      ],
+      "rgba": "0001018d270351416635c5168f271cb913471d7d454d86417266e1e49d6a46b9258c396d59a9a02983a5fbe5b3b65da1",
+      "meta": "4x3+0+0:sRGB;",
+      "maxChannelError": 3
+    },
+    {
+      "name": "projection/warp/default",
+      "args": [
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "000000920700107d2800563c88273f3c0412058d111c1f656154cd7e99736da015521f7e2c694c428ba0d0afaeaf72a7",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/warp/Point",
+      "args": [
+        "-filter",
+        "Point",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "0000008d090212782f0d6244872536230615098816222a666054bd6d9c6b4bb51650217b336d5a4585a8f7e2b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/warp/Box",
+      "args": [
+        "-filter",
+        "Box",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "0000008d0000008d2f0d61498c2727630000008d0000008d5d4fb87d95787a9913471d7d2b5a4d4a8da2b395a9a36baa",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/warp/Triangle",
+      "args": [
+        "-filter",
+        "Triangle",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "0000008d07020f7b2f0d61458124323e05120789162229666052be7c967268a01652217a2e665248889eccaeaaaa6ea7",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/warp/Robidoux",
+      "args": [
+        "-filter",
+        "Robidoux",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 3,2"
+      ],
+      "rgba": "000000920700107d2800563c88273f3c0412058d111c1f656154cd7e99736da015521f7e2c694c428ba0d0afaeaf72a7",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/scale/default",
+      "args": [
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 4,3"
+      ],
+      "rgba": "0000009115022c6420007221890d3413081f0b88191f2f555544bd507559c9851553207d1e5132446865d77c786edbf5",
+      "meta": "4x3+0+0:sRGB;",
+      "maxChannelError": 1
+    },
+    {
+      "name": "projection/scale/Point",
+      "args": [
+        "-filter",
+        "Point",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 4,3"
+      ],
+      "rgba": "0000008d16062d63310e653086253b1d09210e851e26395b5648aa58775cc0851652217a2a564a506768c97d786dd5ea",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/scale/Box",
+      "args": [
+        "-filter",
+        "Box",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 4,3"
+      ],
+      "rgba": "0000008d1004216b320e67275e1ac20509210e85372c6e41372c6e417160de7d13471d7d224b3b5b685fcd977161dff5",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/scale/Triangle",
+      "args": [
+        "-filter",
+        "Triangle",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 4,3"
+      ],
+      "rgba": "0000008d17063060310d64328425401809210e851f273c595446a7567160de7d1650217b29504b4f635fc378776cd7ec",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "projection/scale/Robidoux",
+      "args": [
+        "-filter",
+        "Robidoux",
+        "-distort",
+        "Perspective",
+        "0,0 0,0 3,0 4,0 0,2 0,3 3,2 4,3"
+      ],
+      "rgba": "0000009115022c6420007221890d3413081f0b88191f2f555544bd507559c9851553207d1e5132446865d77c786edbf5",
+      "meta": "4x3+0+0:sRGB;",
+      "maxChannelError": 1
+    },
+    {
+      "name": "coeff/identity/default",
+      "args": [
+        "-distort",
+        "PerspectiveProjection",
+        "1,0,0,0,1,0,0,0"
+      ],
+      "rgba": "0001018d270351416535c7158f271cb913471d7d454d86417266e1e59d6a46b9258d396d59a9a12983a5fce5b3b65da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/identity/Point",
+      "args": [
+        "-filter",
+        "Point",
+        "-distort",
+        "PerspectiveProjection",
+        "1,0,0,0,1,0,0,0"
+      ],
+      "rgba": "0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/identity/Box",
+      "args": [
+        "-filter",
+        "Box",
+        "-distort",
+        "PerspectiveProjection",
+        "1,0,0,0,1,0,0,0"
+      ],
+      "rgba": "0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/identity/Triangle",
+      "args": [
+        "-filter",
+        "Triangle",
+        "-distort",
+        "PerspectiveProjection",
+        "1,0,0,0,1,0,0,0"
+      ],
+      "rgba": "0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/identity/Robidoux",
+      "args": [
+        "-filter",
+        "Robidoux",
+        "-distort",
+        "PerspectiveProjection",
+        "1,0,0,0,1,0,0,0"
+      ],
+      "rgba": "0001018d270351416535c7158f271cb913471d7d454d86417266e1e59d6a46b9258d396d59a9a12983a5fce5b3b65da1",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/scale/default",
+      "args": [
+        "-distort",
+        "PerspectiveProjection",
+        "1.3333333333333333,0,0,0,1.5,0,0,0"
+      ],
+      "rgba": "0000009115022c6420007221890d3413081f0b88191f2f555544bd507559c9851553207d1e5132446865d77c786edbf5",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/scale/Point",
+      "args": [
+        "-filter",
+        "Point",
+        "-distort",
+        "PerspectiveProjection",
+        "1.3333333333333333,0,0,0,1.5,0,0,0"
+      ],
+      "rgba": "0000008d16062d63310e653086253b1d09210e851e26395b5648aa58775cc0851652217a2a564a506768c97d786dd5ea",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/scale/Box",
+      "args": [
+        "-filter",
+        "Box",
+        "-distort",
+        "PerspectiveProjection",
+        "1.3333333333333333,0,0,0,1.5,0,0,0"
+      ],
+      "rgba": "0000008d1004216b320e67275e1ac20509210e85372c6e41372c6e417160de7d13471d7d224b3b5b685fcd977161dff5",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/scale/Triangle",
+      "args": [
+        "-filter",
+        "Triangle",
+        "-distort",
+        "PerspectiveProjection",
+        "1.3333333333333333,0,0,0,1.5,0,0,0"
+      ],
+      "rgba": "0000008d17063060310d64328425401809210e851f273c595446a7567160de7d1650217b29504b4f635fc378776cd7ec",
+      "meta": "4x3+0+0:sRGB;"
+    },
+    {
+      "name": "coeff/scale/Robidoux",
+      "args": [
+        "-filter",
+        "Robidoux",
+        "-distort",
+        "PerspectiveProjection",
+        "1.3333333333333333,0,0,0,1.5,0,0,0"
+      ],
+      "rgba": "0000009115022c6420007221890d3413081f0b88191f2f555544bd507559c9851553207d1e5132446865d77c786edbf5",
+      "meta": "4x3+0+0:sRGB;"
+    }
+  ]
+}

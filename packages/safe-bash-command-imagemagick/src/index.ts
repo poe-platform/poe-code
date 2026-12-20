@@ -5051,7 +5051,9 @@ function magickWarpPlan(img: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "
         const corners = [-0.5, w - 0.5].flatMap(x => [-0.5, h - 0.5].map(y => forward(x, y)));
         const x = Math.floor(Math.min(...corners.map(point => point[0]!))), y = Math.floor(Math.min(...corners.map(point => point[1]!)));
         const width = Math.ceil(Math.max(...corners.map(point => point[0]!))) - x + 1, height = Math.ceil(Math.max(...corners.map(point => point[1]!))) - y + 1;
-        return { ...plan, width, height, map: (px, py) => plan.map(px + x, py + y), virtualCanvas: { width, height, x, y } };
+        return { ...plan, width, height, map: (px, py) => plan.map(px + x, py + y),
+            ...(plan.derivatives ? { derivatives: (px: number, py: number) => plan.derivatives!(px + x, py + y) } : {}),
+            virtualCanvas: { width, height, x, y } };
     };
     if (token === "-swirl") {
         const centerX = w / 2, centerY = h / 2, radius = Math.max(w, h) / 2, radians = ((parseMagickGeometry(spec).aspectRatio ?? Number.parseFloat(spec)) * Math.PI) / 180;
@@ -5418,7 +5420,13 @@ function magickWarpPlan(img: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "
             const px = x + 0.5, py = y + 0.5, denominator = g * px + i * py + j || 1e-9;
             return [(a * px + b * py + c) / denominator - 0.5, (d * px + e * py + f) / denominator - 0.5];
         });
-        return bestFit(plan, (x, y) => {
+        return bestFit({ ...plan, derivatives(x, y) {
+            const px = x + 0.5, py = y + 0.5, denominator = g * px + i * py + j || 1e-9;
+            const u = a * px + b * py + c, v = d * px + e * py + f, scale = (1 / denominator) ** 2;
+            // Differentiate the inverse homography at the sampled pixel center.
+            return [(denominator * a - u * g) * scale, (denominator * b - u * i) * scale,
+                (denominator * d - v * g) * scale, (denominator * e - v * i) * scale];
+        } }, (x, y) => {
             // Invert the sampling homography and transform physical pixel edges.
             const px = x + 0.5, py = y + 0.5;
             const denominator = (d * i - e * g) * px + (b * g - a * i) * py + a * e - b * d;

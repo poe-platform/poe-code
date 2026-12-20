@@ -123,6 +123,8 @@ export async function readPacketIntervals(
   // for one-shot sources. Replaying each interval preserves presentation order
   // and duplicates without retaining all selected frames in working memory.
   let frameFirst = 0, frameLast = 0, outputFirst = 0, outputLast = 0;
+  let intervalFrameFirst = 0, previousFrameFirst = 0, previousFrameLast = 0;
+  let previousSelection: string | undefined;
   const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; untimed?: bigint; firstDts: number; lastDts: number }>();
   const frameCounts = new Map<number, number>();
   let intervalId = 1n;
@@ -137,11 +139,12 @@ export async function readPacketIntervals(
     }
     return position;
   }
-  async function* storedFrames(first: number): AsyncGenerator<MediaProbeFrame> {
+  async function* storedFrames(first: number, last = 0): AsyncGenerator<MediaProbeFrame> {
     for (let position = first; position;) {
       await checkpoint();
       const bytes = await storage.read(position, 16), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       yield JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true)))) as MediaProbeFrame;
+      if (position === last) break;
       position = header.getFloat64(0, true);
     }
   }
@@ -157,10 +160,15 @@ export async function readPacketIntervals(
   async function appendFrame(frame: MediaProbeFrame) {
     outputLast = await storeFrame(frame, outputLast);
     outputFirst ||= outputLast;
+    intervalFrameFirst ||= outputLast;
     frameCounts.set(frame.stream_index, (frameCounts.get(frame.stream_index) ?? 0) + 1);
   }
-  async function finishFrames() {
-    if (!pcm) for await (const frame of storedFrames(frameFirst)) {
+  async function finishFrames(selection: string) {
+    // The same starting packet heads and boundary rules select the same frames,
+    // including their flushed DTS. Keep only the last selection's backed span.
+    if (!pcm && selection === previousSelection) {
+      for await (const frame of storedFrames(previousFrameFirst, previousFrameLast)) await appendFrame(frame);
+    } else if (!pcm) for await (const frame of storedFrames(frameFirst)) {
       const index = membership.get(frame.stream_index)!;
       // Subtitle packet ticks and AVSubtitle microseconds differ; use their
       // shared presentation time for membership without changing public fields.
@@ -175,6 +183,10 @@ export async function readPacketIntervals(
         await appendFrame(flushed);
       } else await appendFrame(frame);
     }
+    previousSelection = selection;
+    previousFrameFirst = intervalFrameFirst;
+    previousFrameLast = outputLast;
+    intervalFrameFirst = 0;
     for (const index of membership.values()) { index.firstDts = Infinity; index.lastDts = -Infinity; }
     intervalId++;
   }
@@ -207,7 +219,7 @@ export async function readPacketIntervals(
     stream.seek = { target, position: chosen?.position ?? 0 };
     stream.head = chosen;
   }
-  async function* scan(finishInterval?: () => Promise<void>): AsyncGenerator<MediaProbePacket> {
+  async function* scan(finishInterval?: (selection: string) => Promise<void>): AsyncGenerator<MediaProbePacket> {
     for (const [, stream] of ordered) stream.head = pcm ? pcmHead(0) : await read(stream.first);
     let current = primary?.[1].head ? Number(primary[1].head.packet.pts_time) : 0;
     for (const interval of intervals) {
@@ -216,6 +228,9 @@ export async function readPacketIntervals(
         const target = primary[1].head ? Number(primary[1].head.packet.dts_time) : 0;
         for (const [, stream] of ordered) if (stream !== primary[1]) await seek(stream, target);
       }
+      const selection = finishInterval && !pcm ? JSON.stringify([
+        ordered.map(([, stream]) => stream.head?.position ?? 0), interval.end, interval.relativeEnd, interval.packets
+      ]) : "";
       let count = 0, end = interval.end;
       let first = true;
       while (true) {
@@ -239,7 +254,7 @@ export async function readPacketIntervals(
         count++;
         yield packet;
       }
-      await finishInterval?.();
+      await finishInterval?.(selection);
     }
   }
   // Counts and output replay the same selection, without collecting packet rows.

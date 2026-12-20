@@ -86,14 +86,35 @@ function parseCaf(bytes: Uint8Array, options: ParseMediaOptions = {}) {
       const tag = view.getUint32(start);
       // Core Audio's low 18 bitmap bits match the WAVE speaker positions.
       // A pipe cannot seek back to apply a layout found after the audio data.
-      const bitmap = tag === 0x10000 ? view.getUint32(start + 4) : 0;
-      const speakers = ["FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC", "BC", "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"]
-        .filter((_, bit) => (bitmap & (1 << bit)) !== 0);
-      channelMask = bitmap > 0 && bitmap < 0x40000 && speakers.length === channels ? bitmap : undefined;
+      let bitmap = tag === 0x10000 ? view.getUint32(start + 4) : 0;
+      const speakerNames = ["FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC", "BC", "SL", "SR", "TC", "TFL", "TFC", "TFR", "TBL", "TBC", "TBR"];
+      const speakers = speakerNames.filter((_, bit) => (bitmap & (1 << bit)) !== 0);
+      let nativeOrder = true;
+      const count = view.getUint32(start + 8);
+      if (tag === 0 && count === channels && count <= (size - 12) / 20) {
+        budget.allocateMemory(count * 8);
+        let previousLabel = 0;
+        for (let index = 0; index < count; index++) {
+          budget.checkCpu();
+          const label = view.getUint32(start + 12 + index * 20);
+          if (label < 1 || label > speakerNames.length) {
+            speakers.length = 0;
+            break;
+          }
+          speakers.push(speakerNames[label - 1]!);
+          bitmap |= 1 << (label - 1);
+          // A mask implies native speaker order; never reorder the PCM to fit it.
+          nativeOrder &&= label > previousLabel;
+          previousLabel = label;
+        }
+      }
+      channelMask = nativeOrder && bitmap > 0 && bitmap < 0x40000 && speakers.length === channels ? bitmap : undefined;
       const layouts: Record<number, string> = {
         0x00640001: "mono", 0x00650002: "stereo", 0x00730004: "4.0", 0x006c0004: "quad", 0x00840004: "quad(side)"
       };
-      channelLayout = (tag & 0xffff) === channels ? layouts[tag] : undefined;
+      channelLayout = tag === 0 && speakers.length === channels
+        ? `${channels} channels (${speakers.join("+")})`
+        : (tag & 0xffff) === channels ? layouts[tag] : undefined;
       if (channelMask !== undefined) {
         const bitmapLayouts: Record<number, string> = {
           4: "mono", 3: "stereo", 11: "2.1", 7: "3.0", 259: "3.0(back)",

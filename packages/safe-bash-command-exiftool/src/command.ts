@@ -452,8 +452,20 @@ Limits:
                     continue;
                   }
                   const sourceFile = source.file === "@" ? file : source.file.includes("%") ? outputPath(source.file, file, 0, resources).path : source.file;
-                  const input = sourceFile === file ? { bytes } : await acquire(sourceFile);
-                  const srcTags = inspectMetadata(input.bytes, sourceFile, resources, invocation.composite);
+                  let sourceBytes = bytes;
+                  if (sourceFile !== file) {
+                    try { sourceBytes = (await acquire(sourceFile)).bytes; }
+                    catch (error) {
+                      if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+                      await output("File '" + sourceFile + "' does not exist for -tagsFromFile option\n", true);
+                      return await finish(1);
+                    }
+                  }
+                  if (!sourceBytes.length) {
+                    if (invocation.quiet < 2) await output("Warning: File is empty - " + sourceFile + "\nWarning: No writable tags set from " + sourceFile + "\n", true);
+                    continue;
+                  }
+                  const srcTags = inspectMetadata(sourceBytes, sourceFile, resources, invocation.composite);
                   if (source.tags.length || !source.mappings.length) {
                     const values = selected(srcTags, source.tags, invocation.excludedTags, false, resources, invocation.listItem);
                     resources.admit("work", values.length * exiftoolRegistry.tags.length * 16);

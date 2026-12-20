@@ -383,23 +383,24 @@ describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & ex
   });
 
   it("19. exiftool -tagsFromFile missing source, directory source, and empty source diagnostics", async () => {
-    await withE2EHarness(async (h) => {
+    await withE2EHarness({ plugins: [exiftoolCommands({ replace: true })] }, async (h) => {
       await h.exec("mkdir -p /workspace/srcdir && : > /workspace/emptysrc.png && magick -size 8x8 xc:white /workspace/dst.png");
-      await h.expectFail(
-        "exiftool -tagsFromFile /workspace/no_such_src.png /workspace/dst.png",
-        1,
-        "Error: File not found - /workspace/dst.png\n"
-      );
+      const before = await h.snapshotTree();
+      const missing = await h.exec("exiftool -tagsFromFile /workspace/no_such_src.png /workspace/dst.png");
+      assert.equal(missing.exitCode, 1);
+      assert.equal(missing.stdout, "");
+      assert.equal(missing.stderr, "File '/workspace/no_such_src.png' does not exist for -tagsFromFile option\n");
+      assert.deepEqual(await h.snapshotTree(), before);
       await h.expectFail(
         "exiftool -tagsFromFile /workspace/srcdir /workspace/dst.png",
         1,
         "Error: Only regular VFS files are admitted - /workspace/dst.png\n"
       );
-      await h.expectFail(
-        "exiftool -tagsFromFile /workspace/emptysrc.png /workspace/dst.png",
-        1,
-        "Error: Not a PNG file - /workspace/dst.png\n"
-      );
+      const empty = await h.exec("exiftool -tagsFromFile /workspace/emptysrc.png /workspace/dst.png");
+      assert.equal(empty.exitCode, 0);
+      assert.equal(empty.stdout, "    0 image files updated\n    1 image files unchanged\n");
+      assert.equal(empty.stderr, "Warning: File is empty - /workspace/emptysrc.png\nWarning: No writable tags set from /workspace/emptysrc.png\n");
+      assert.deepEqual(await h.snapshotTree(), before);
     });
   });
 

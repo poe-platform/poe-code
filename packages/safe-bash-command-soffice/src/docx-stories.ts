@@ -1,5 +1,5 @@
 import type {SofficeSnapshot} from "./retained-input.js";
-import {docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
+import {docxArithmeticInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
 import type { DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -114,7 +114,7 @@ export const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic
   return width;
 };
 
-/** Pagination fields stay live; custom, conditional, merge and sequence fields retain identity and cache. */
+/** Pagination fields stay live; custom, conditional, merge, sequence and arithmetic fields retain identity and cache. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
   private field: { fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
@@ -144,7 +144,7 @@ export class DocxStoryContent<Image = never> {
         this.field.style = {...style};
         this.field.styled = true;
       }
-      if (this.field.result && (this.field.custom || this.field.conditional || this.field.mergefield || this.field.sequence)) {
+      if (this.field.result && (this.field.custom || this.field.conditional || this.field.mergefield || this.field.sequence || this.field.formula !== undefined)) {
         this.bounds.add(text, style);
         this.field.cache += text;
       }
@@ -153,7 +153,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && !last.custom && !last.conditional && !last.mergefield && !last.sequence && !last.paragraphEnd && !last.bookmarks && last.storyHref === style.storyHref && last.inheritedFamily === style.inheritedFamily && last.inheritedSize === style.inheritedSize && last.baselineReset === style.baselineReset && last.hidden === style.hidden && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.borderNone === style.borderNone && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && !last.custom && !last.conditional && !last.mergefield && !last.sequence && last.formula === undefined && !last.paragraphEnd && !last.bookmarks && last.storyHref === style.storyHref && last.inheritedFamily === style.inheritedFamily && last.inheritedSize === style.inheritedSize && last.baselineReset === style.baselineReset && last.hidden === style.hidden && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.borderNone === style.borderNone && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -188,7 +188,7 @@ export class DocxStoryContent<Image = never> {
       this.field.conditional = docxConditionalInstruction(this.field.instruction);
       this.field.mergefield = docxMergefieldInstruction(this.field.instruction);
       this.field.sequence = sequence?.sequence ?? docxSequenceInstruction(this.field.instruction);
-      this.field.formula = sequence?.formula;
+      this.field.formula = sequence?.formula ?? docxArithmeticInstruction(this.field.instruction);
       this.field.formulaFromCache = sequence?.formulaFromCache;
       this.field.numberFormat = sequence?.numberFormat;
     } else if (type === "end" && this.field) {
@@ -198,6 +198,7 @@ export class DocxStoryContent<Image = never> {
       else if (field.conditional) this.parts.push({text: field.cache, conditional: field.conditional, ...style ?? field.style});
       else if (field.mergefield) this.parts.push({text: field.cache, mergefield: field.mergefield, ...style ?? field.style});
       else if (field.sequence) this.parts.push({text: field.cache, sequence: field.sequence, ...(field.formula === undefined ? {} : {formula: field.formula}), ...(field.formulaFromCache ? {formulaFromCache: true} : {}), ...(field.numberFormat ? {numberFormat: field.numberFormat} : {}), ...style ?? field.style});
+      else if (field.formula !== undefined) this.parts.push({text: field.cache, formula: field.formula, ...style ?? field.style});
       else this.simple(field.instruction, style ?? field.style);
     } else throw new Error("Invalid or nested DOCX header/footer field");
   }

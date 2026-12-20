@@ -626,6 +626,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const format = part.numberFormat ?? (part.formulaFromCache ? undefined : "1");
           const formula = part.formulaFromCache ? part.text : part.formula ?? `${part.sequence}+1`;
           await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}"${format ? ` style:num-format="${escape(format)}"` : ""}>${part.formulaFromCache ? "" : escape(part.text)}</text:sequence>`);
+        } else if (part.formula !== undefined) {
+          dataStyles.add("N0");
+          await append(masters, `<text:table-formula text:formula="ooow:${escape(part.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">${escape(part.text)}</text:table-formula>`);
         } else await append(masters, text(part.text));
       }
       else if ("field" in part) {

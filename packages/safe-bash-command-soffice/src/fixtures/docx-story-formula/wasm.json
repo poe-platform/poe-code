@@ -1,0 +1,54 @@
+[
+  {
+    "name": "sum-header-simple",
+    "story": "header",
+    "inputSHA256": "15b1a413416ab197f538ff76a2dd7a606010b3070fda9fd823bd36727eebf095",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "storyText": "Answer: 77 End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Body page one.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "sum-footer-complex",
+    "story": "footer",
+    "inputSHA256": "d5be663c74f5a9f213de1323ca05ff0cf8e91e950ccc89da389425a76cbc187a",
+    "formula": "ooow: 2 + 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "storyText": "Answer: 77 End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Body page one.\nBody page two.\n",
+    "rereadInstruction": "=2 + 3"
+  },
+  {
+    "name": "precedence-header-simple",
+    "story": "header",
+    "inputSHA256": "8832c018e3537ba6247169669187ff746f9c2bdd353af17ef55733882d25a42c",
+    "formula": "ooow: (2 + 3) * 4",
+    "dataStyle": "N0",
+    "cache": "77",
+    "storyText": "Answer: 77 End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Body page one.\nBody page two.\n",
+    "rereadInstruction": "=(2 + 3) * 4"
+  },
+  {
+    "name": "precedence-footer-complex",
+    "story": "footer",
+    "inputSHA256": "b5d32a206f8f7b8d633f34665c9f11fb7411b0effa05a5b755ec1931de8075af",
+    "formula": "ooow: (2 + 3) * 4",
+    "dataStyle": "N0",
+    "cache": "77",
+    "storyText": "Answer: 77 End.",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Body page one.\nBody page two.\n",
+    "rereadInstruction": "=(2 + 3) * 4"
+  }
+]

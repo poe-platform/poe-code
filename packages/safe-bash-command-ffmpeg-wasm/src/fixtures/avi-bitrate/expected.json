@@ -1,0 +1,50 @@
+[
+  {
+    "file": "4x2-3frames-constant.avi",
+    "expected": {
+      "duration": "0.750000",
+      "size": "5830",
+      "bit_rate": "62186"
+    }
+  },
+  {
+    "file": "4x2-3frames-variable.avi",
+    "expected": {
+      "duration": "1.250000",
+      "size": "5878",
+      "bit_rate": "37619"
+    }
+  },
+  {
+    "file": "32x24-3frames-constant.avi",
+    "expected": {
+      "duration": "0.750000",
+      "size": "12670",
+      "bit_rate": "135146"
+    }
+  },
+  {
+    "file": "32x24-3frames-variable.avi",
+    "expected": {
+      "duration": "1.250000",
+      "size": "12718",
+      "bit_rate": "81395"
+    }
+  },
+  {
+    "file": "32x24-8frames-constant.avi",
+    "expected": {
+      "duration": "2.000000",
+      "size": "24310",
+      "bit_rate": "97240"
+    }
+  },
+  {
+    "file": "32x24-8frames-variable.avi",
+    "expected": {
+      "duration": "12.500000",
+      "size": "25318",
+      "bit_rate": "16203"
+    }
+  }
+]

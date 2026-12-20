@@ -132,6 +132,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     const alignment = block.alignment === "center" ? 1 : block.alignment === "right" ? 2 : block.alignment === "both" ? 3 : 0;
     // sprmPJc80 applies to this paragraph, including its terminating mark.
     const properties = alignment ? [0x03, 0x24, alignment] : [];
+    const before = Math.round((block.spaceBefore ?? 0) * 20);
+    if (!Number.isSafeInteger(before) || before < 0 || before > 0xffff)
+      throw new Error("DOC paragraph before-spacing exceeds the Word97 unsigned 16-bit twip range");
+    if (before) properties.push(0x13, 0xa4, before & 255, before >>> 8); // sprmPDyaBefore.
     const previous = paragraphRuns.at(-1);
     if (!properties.length && previous?.properties.length === 0) previous.end = position;
     else paragraphRuns.push({end: position, properties});

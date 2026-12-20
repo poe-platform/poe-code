@@ -106,11 +106,26 @@ it(`keeps cell ${effect} aligned with embedded glyph advances (${route})`, async
   const {glyphs, paths} = await convert(input(run("tttttttt", "Arial", 11, `<w:${effect}/>`)), route);
   const foreground = glyphs.filter(g => g.actualText !== ""), shadows = glyphs.filter(g => g.actualText === "");
   assert.equal(foreground.length, 8);
-  const origins = effect === "shadow" ? paths.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])))
-    : shadows.map(glyph => glyph.matrix[4]);
-  assert.equal(origins.length, 8);
+  assert.equal(shadows.length, 8);
+  assert.equal(paths.length, 0);
+  assert.equal(glyphs.map(g => g.actualText ?? g.unicode).join(""), "tttttttt", "one semantic copy");
+  // Recorded 11pt Arial shadow: 0.5pt right/down, with the same embedded advances.
+  const offset = effect === "shadow" ? 0.5 : effect === "imprint" ? -0.3 : 0.3;
   for (let index = 0; index < 8; index++) {
-    close(foreground[index]!.matrix[4] - foreground[0]!.matrix[4], index * 3.047, "foreground advance");
-    close(origins[index]! - origins[0]!, index * 3.047, "shadow follows foreground");
+    const glyph = foreground[index]!, shadow = shadows[index]!;
+    close(glyph.matrix[4] - foreground[0]!.matrix[4], index * 3.047, "foreground advance");
+    close(shadow.matrix[4] - shadows[0]!.matrix[4], index * 3.047, "shadow follows foreground");
+    close(glyph.matrix[4], 95.1 + index * 3.047, "foreground origin");
+    close(glyph.baselineY, 704.7, "foreground baseline");
+    close(shadow.matrix[4] - glyph.matrix[4], offset, "shadow horizontal offset");
+    close(shadow.baselineY - glyph.baselineY, -offset, "shadow vertical offset");
+    for (const painted of [glyph, shadow]) {
+      assert.equal(painted.unicode, "t");
+      assert.equal(painted.fontName, "LiberationSans");
+      assert.equal(painted.fontSize, 11);
+      close(painted.advanceWidth, 3.047, "embedded glyph width");
+    }
+    assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+    assert.ok(glyphs.indexOf(shadow) < glyphs.indexOf(glyph), "shadow paints before foreground");
   }
 });

@@ -510,6 +510,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const endnoteAnchorBold = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "b") : undefined;
     const footnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, anchorStyles.footnote, "rPr"), "i") : undefined;
     const endnoteAnchorItalic = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "i") : undefined;
+    const footnoteAnchorStrike = definitions ? await child(definitions, await child(definitions, anchorStyles.footnote, "rPr"), "strike") : undefined;
+    const endnoteAnchorStrike = definitions ? await child(definitions, await child(definitions, anchorStyles.endnote, "rPr"), "strike") : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
@@ -730,6 +732,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const anchorItalic = footnoteAnchorItalic && await word(document, node, "footnoteReference") ? footnoteAnchorItalic
           : endnoteAnchorItalic && await word(document, node, "endnoteReference") ? endnoteAnchorItalic : undefined;
         if (anchorItalic) properties = await enabled(definitions!, anchorItalic) ? properties | 4n : properties & ~4n;
+        const anchorStrike = footnoteAnchorStrike && await word(document, node, "footnoteReference") ? footnoteAnchorStrike
+          : endnoteAnchorStrike && await word(document, node, "endnoteReference") ? endnoteAnchorStrike : undefined;
+        if (anchorStrike) {
+          properties = await enabled(definitions!, anchorStrike) ? properties | (1n << 42n) : properties & ~(1n << 42n);
+          activeDoubleStrike = false;
+        }
         await runProperties.set(BigInt(node.name.start), properties | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);

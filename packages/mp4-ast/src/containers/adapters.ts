@@ -1,3 +1,4 @@
+import { jpegIccSize } from "./jpeg-icc.js";
 import { pngPixelFormat } from "./png-pixel-format.js";
 import { pngSignificantBits } from "./png-significant-bits.js";
 import { pngFrameTags } from "./png-text.js";
@@ -2630,6 +2631,8 @@ export function image2Ast(): MediaAstPlugin {
         formatLongName: "image2 sequence"
       });
       if (result.frames?.length && isJpegSignature(bytes)) {
+        const size = jpegIccSize(bytes, budget);
+        const sideData: Record<string, unknown>[] = [];
         const orientation = readImageMetadata(bytes).orientation ?? 1;
         // MJPEG frame matrices retain EXIF reflections without transforming pixels.
         const coefficients = [
@@ -2640,14 +2643,17 @@ export function image2Ast(): MediaAstPlugin {
         if (coefficients) {
           const [a, b, c, d] = coefficients;
           const matrix = [a, b, 0, c, d, 0, 0, 0, 1073741824];
-          const sideData = {
+          sideData.push({
             side_data_type: "3x3 displaymatrix",
             displaymatrix: "\n" + [0, 1, 2].map(row =>
               `${String(row).padStart(8, "0")}:  ${matrix.slice(row * 3, row * 3 + 3).map(value => String(value).padStart(11, " ")).join(" ")}\n`
             ).join(""),
             rotation: Math.round(-Math.atan2(b!, a!) * 180 / Math.PI) || 0
-          };
-          return { ...result, frames: result.frames.map(frame => ({ ...frame, side_data_list: [sideData] })) };
+          });
+        }
+        if (size !== undefined) sideData.push({ side_data_type: "ICC profile", size });
+        if (sideData.length) {
+          return { ...result, frames: result.frames.map(frame => ({ ...frame, side_data_list: sideData })) };
         }
       }
       const tags = png && options?.showFrames ? pngFrameTags(bytes, budget) : undefined;

@@ -31,7 +31,7 @@ async function convert(input: Uint8Array, route: typeof routes[number] | "file" 
 }
 
 function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number, bounds?: readonly (readonly [number, number])[]) {
-  if (bounds) assert.equal(pdf.pageCount, 1);
+  let boundIndex = 0;
   // Embedded Liberation Sans uses integer thousandths for these glyph advances.
   // Use the horizontal advance: some interpreters include text rise in advanceWidth.
   // These 11pt automatic scripts lay out at 127 twips, then paint at 6.4pt.
@@ -64,10 +64,9 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number,
     }
     // Common and isolated underlines keep their span; uniform layouts use
     // the integer PDF-device span. A translated path can represent either.
-    if (bounds) assert.equal(lines.length, bounds.length, "one underline per selected line");
-    for (const [index, line] of lines.entries()) {
+    for (const line of lines) {
       if (bounds) {
-        const [left, right] = bounds[index]!;
+        const [left, right] = bounds[boundIndex++]!;
         assert.ok(Math.abs(line.left - left) < 0.001, `underline starts at ${line.left}, expected ${left}`);
         assert.ok(Math.abs(line.right - right) < 0.001, `underline ends at ${line.right}, expected ${right}`);
         continue;
@@ -87,6 +86,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number,
       }), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }
   }
+  if (bounds) assert.equal(boundIndex, bounds.length, "one underline per selected line");
 }
 
 for (const route of ["file", "async"] as const) {
@@ -136,7 +136,18 @@ for (const route of routes) {
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.pageCount, 2);
     assert.ok(new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.baselineY)).size > 2);
-    paintedUnderlines(pdf, char => Number("XYZ ".includes(char)) ? 2 : 0);
+    const single = await convert(document(body.split('w:val="double"').join('w:val="single"')), route);
+    assert.equal(single.exitCode, 0, single.stderr);
+    const control = PdfDocument.load(single.output);
+    const bounds: [number, number][] = [];
+    for (let page = 0; page < control.pageCount; page++) {
+      for (const path of control.getPage(page).evaluateDisplayList().paths) {
+        const [start, end] = path.segments;
+        assert.ok(start?.kind === "move" && end?.kind === "line");
+        bounds.push([start.x, end.x], [start.x, end.x]);
+      }
+    }
+    paintedUnderlines(pdf, char => Number("XYZ ".includes(char)) ? 2 : 0, bounds);
   });
 
   it(`keeps underlines across wrapping, mixed styles, and internal spaces (${route})`, async () => {

@@ -78,7 +78,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
             seenOptions.add(identity);
             const value = attached ? arg.slice(2) : equals < 0 ? args[++i] : arg.slice(equals + 1);
             if (value === undefined || value === "") return diagnostic(`missing value for ${name}`);
-            if (name === "-f" || name === "--format") format = value;
+            if (name === "-f" || name === "--format") format = value.toLowerCase();
             else if (name === "-o" || name === "--output") output = value;
             else if (name === "-s" || name === "--stylesheet") stylesheet = value;
             else if (Object.hasOwn(strings, name)) renderOptions[strings[name as keyof typeof strings]] = value;

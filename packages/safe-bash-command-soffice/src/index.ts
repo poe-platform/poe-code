@@ -2770,7 +2770,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                 }
               }
-              if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
+              if (!active?.strikeWords && (active?.strike === "double" || (active?.strike && active.underline !== 3))) {
                 drawStrike(active, x, next, next - x, paintSize, rise,
                   paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
                 finishStrike();
@@ -2910,7 +2910,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else drawUnderline({x1: x - underlineGap + (singleSpace && !localUnderline ? textOriginOffset : 0), x2: x + advance + (singleSpace && !localUnderline ? textOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05}, y + rise, active!, spaceSize, localUnderline, advance + spaceLayoutLoss);
               }
-              if (active?.strike) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
+              if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
               if (rotation && rotationPaint) {
                 const content = rotationContent!, drawing = page.getContentAst();
                 content.push({kind: "graphics-group", ops: [
@@ -3197,7 +3197,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     }
                   }
                   underlineGap = 0;
-                  if (active?.strike && (!deviceStrike || !quantizedTracking || end === decorationEnd)) {
+                  if (active?.strikeWords && active.strike) {
+                    for (const [left, right] of wordUnderlineRanges(segment.text, value => font.widthOfTextAtSize(value, segment.size) * (active.horizontalScale ?? 100) / 100)) {
+                      drawStrike(active, x + left, x + right, right - left, segment.size, rise,
+                        paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);
+                    }
+                  } else if (active?.strike && (!deviceStrike || !quantizedTracking || end === decorationEnd)) {
                     drawStrike(active, deviceStrike && quantizedTracking ? decorationLeft : x, x + advance,
                       deviceStrike && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss, segment.size, rise,
                       paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);

@@ -2,14 +2,14 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline character runs. */
+/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike character runs. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): Uint8Array {
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean}[] = [];
   let position = start;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -24,15 +24,30 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
       const bold = i < source.length && style !== undefined && style.start <= i && style.bold;
       const italic = i < source.length && style !== undefined && style.start <= i && style.italic;
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
+      const strike = i < source.length && style !== undefined && style.start <= i && style.strike === true;
       position += 2;
       const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline) previous.end = position;
-      else runs.push({end: position, bold, italic, underline});
+      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike) previous.end = position;
+      else runs.push({end: position, bold, italic, underline, strike});
     }
   }
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false});
-  // 92 FC/offset entries fit before the seven shared character-property payloads.
-  const characterPages = Math.ceil(runs.length / 92);
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false});
+  // Share the fifteen non-default property combinations in each 512-byte FKP.
+  // Payloads grow backward; FC/offset entries grow forward, leaving byte 511 for the count.
+  const properties = [{offset: 0, bytes: [0]}];
+  let propertyStart = 510;
+  for (let flags = 1; flags < 16; flags++) {
+    const bytes = [0];
+    if (flags & 1) bytes.push(0x35, 0x08, 1); // sprmCFBold.
+    if (flags & 2) bytes.push(0x36, 0x08, 1); // sprmCFItalic.
+    if (flags & 4) bytes.push(0x3e, 0x2a, 1); // sprmCKul: single underline.
+    if (flags & 8) bytes.push(0x37, 0x08, 1); // sprmCFStrike: single strikethrough.
+    bytes[0] = bytes.length - 1;
+    propertyStart -= Math.ceil(bytes.length / 2) * 2;
+    properties.push({offset: propertyStart, bytes});
+  }
+  const runsPerPage = Math.floor((propertyStart - 4) / 5);
+  const characterPages = Math.ceil(runs.length / runsPerPage);
   const chp = Math.ceil(end / 512), pap = chp + characterPages;
   const word = new Uint8Array((pap + 1) * 512), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
@@ -43,21 +58,16 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
   for (let i = 0; i < text.length; i++) { if (i % 4096 === 0) signal.throwIfAborted(); fib.setUint16(start + i * 2, text.charCodeAt(i), true); }
   for (let page = 0; page < characterPages; page++) {
     signal.throwIfAborted();
-    const offset = (chp + page) * 512, first = page * 92, count = Math.min(92, runs.length - first);
+    const offset = (chp + page) * 512, first = page * runsPerPage, count = Math.min(runsPerPage, runs.length - first);
     fib.setUint32(offset, first ? runs[first - 1]!.end : start, true);
     for (let i = 0; i < count; i++) {
       const run = runs[first + i]!;
       fib.setUint32(offset + (i + 1) * 4, run.end, true);
-      if (run.bold || run.italic || run.underline) {
-        const flags = Number(run.bold) | Number(run.italic) << 1 | Number(run.underline) << 2;
-        const property = [0, 494, 498, 502, 464, 468, 476, 484][flags]!;
-        word[offset + (count + 1) * 4 + i] = property / 2;
-        const bytes = [0];
-        if (run.bold) bytes.push(0x35, 0x08, 1); // sprmCFBold.
-        if (run.italic) bytes.push(0x36, 0x08, 1); // sprmCFItalic.
-        if (run.underline) bytes.push(0x3e, 0x2a, 1); // sprmCKul: single underline.
-        bytes[0] = bytes.length - 1;
-        word.set(bytes, offset + property);
+      const flags = Number(run.bold) | Number(run.italic) << 1 | Number(run.underline) << 2 | Number(run.strike) << 3;
+      if (flags) {
+        const property = properties[flags]!;
+        word[offset + (count + 1) * 4 + i] = property.offset / 2;
+        word.set(property.bytes, offset + property.offset);
       }
       // A zero CHPX pointer restores default formatting on adjacent plain runs.
     }
@@ -78,7 +88,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
     const bte = new Uint8Array(count * 8 + 4), value = new DataView(bte.buffer);
     value.setUint32(0, start, true);
     for (let i = 0; i < count; i++) {
-      value.setUint32((i + 1) * 4, index === 12 ? runs[Math.min((i + 1) * 92, runs.length) - 1]!.end : end, true);
+      value.setUint32((i + 1) * 4, index === 12 ? runs[Math.min((i + 1) * runsPerPage, runs.length) - 1]!.end : end, true);
       value.setUint32((count + 1) * 4 + i * 4, page! + i, true);
     }
     pair(index!, bte);

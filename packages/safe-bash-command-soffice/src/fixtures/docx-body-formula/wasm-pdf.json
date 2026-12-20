@@ -1,0 +1,61 @@
+{
+  "sourcePDFSHA256": {
+    "sum-body-simple": "292d98285bc2c7c3120b162506f6aedfe6745e84241d6a797239ca8a6fc9df41",
+    "sum-body-complex": "401b97dab7ce569c0e08e11826d56517a2662c5d55a350ecbaff5507df05d05c",
+    "precedence-body-simple": "ab543398dec9d20e6e83281b5961d0b8a5726f5ddd213f477281aed0cc90df91",
+    "precedence-body-complex": "4bcc175bb75e9450daf2f88ae13767126ee80279f35c5260443260ca1230c517",
+    "abs-simple": "49138d9adb0e644b4cc50350f240cd5cd23b64d9c04ce863dd092bd9a343716f",
+    "abs-complex": "488d6ff622157fc2869f2605e56f00d15b157cc83da96b57f5ae8c830c3152bf"
+  },
+  "pages": [
+    {
+      "width": 612,
+      "height": 792,
+      "text": "Answer: 77 End.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        110.764,
+        119.428,
+        126.1,
+        130.096,
+        133.42000000000002,
+        136.8,
+        143.472,
+        150.15,
+        153.47400000000002,
+        161.466,
+        168.138,
+        174.81
+      ]
+    },
+    {
+      "width": 612,
+      "height": 792,
+      "text": "Body page two.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        111.43599999999999,
+        117.43599999999999,
+        120.75999999999999,
+        127.43199999999999,
+        134.10399999999998,
+        140.77599999999998,
+        147.44799999999998,
+        150.772,
+        154.096,
+        162.76,
+        169.432
+      ]
+    }
+  ]
+}

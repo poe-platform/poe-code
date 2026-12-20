@@ -592,7 +592,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const arithmetic = !pdf && !table && documentBlocks ? docxArithmeticInstruction(instruction) : undefined;
+          const arithmetic = !table && documentBlocks ? docxArithmeticInstruction(instruction) : undefined;
           if (arithmetic !== undefined) {
             const previous = simpleDocument;
             simpleDocument = {name: "table-formula", id: run.first, fixed: false, formula: arithmetic};
@@ -665,7 +665,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "separate" && !pdf && !table && documentBlocks && fields.arithmeticFormula) fields.document = fields.arithmeticFormula;
+        if (type === "separate" && !table && documentBlocks && fields.arithmeticFormula) fields.document = fields.arithmeticFormula;
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
         if (type === "separate" && (documentBlocks || pdf && !table) && fields.autoNumber()) {

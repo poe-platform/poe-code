@@ -9,6 +9,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import references from "./fixtures/docx-body-formula/wasm.json" with {type: "json"};
+import pdfReference from "./fixtures/docx-body-formula/wasm-pdf.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -30,7 +31,9 @@ function inspect(output: Uint8Array) {
 // restore the recorded instructions. Text assertions do not establish PDF pixel parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl::convertFieldFormula/handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
-// No live oracle runs in these tests.
+// All six actual WASM PDFs have the same recorded glyph metrics. Formula fields
+// create separate Writer portions: their cache and following text have their own
+// origins, even though the visible cache is unchanged. No live oracle runs here.
 for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-formula/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
@@ -64,6 +67,20 @@ for (const reference of references) it(`retains standalone arithmetic identity a
     assert.equal(decode(files.get("/source.txt")), reference.txt);
     const pdf = PdfDocument.load(files.get("/source.pdf")!);
     assert.deepEqual(Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).extractText().trim()), reference.txt.trim().split("\n"));
+    assert.equal(pdf.pageCount, pdfReference.pages.length);
+    for (const [index, expected] of pdfReference.pages.entries()) {
+      const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
+      assert.equal(page.width, expected.width); assert.equal(page.height, expected.height);
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text);
+      assert.equal(glyphs.length, expected.x.length);
+      for (const [at, glyph] of glyphs.entries()) {
+        assert.equal(glyph.fontName.split("+").at(-1), expected.font);
+        assert.equal(glyph.fontSize, expected.size);
+        assert.ok(Math.abs(glyph.baselineY - expected.baselineY) < 0.0001, `page ${index + 1}, glyph ${at}: baseline`);
+        assert.ok(Math.abs(glyph.matrix[4] - expected.x[at]!) < 0.0001,
+          `page ${index + 1}, glyph ${at}: x ${glyph.matrix[4]} vs WASM ${expected.x[at]}`);
+      }
+    }
   } finally {await fs.destroy();}
 });
 
@@ -82,19 +99,6 @@ async function convert(body: string) {
   assert.equal(result.exitCode, 0, result.stderr);
   return inspect(files.get("/source.odt")!);
 }
-for (const instruction of ["= ABS(-2)", "= 2 + 3"])
-for (const complex of [false, true]) it(`keeps formula cache PDF layout identical to literal text (${instruction}, ${complex})`, async () => {
-  const properties = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
-  const cache = run("77", properties);
-  const hashes: string[] = [];
-  for (const content of [field(instruction, cache, complex), cache]) {
-    const files = new Map([["/source.docx", document(run("Before ", properties) + content + run(" After", properties))]]);
-    const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
-    assert.equal(result.exitCode, 0, result.stderr);
-    hashes.push(createHash("sha256").update(files.get("/source.pdf")!).digest("hex"));
-  }
-  assert.equal(hashes[0], hashes[1]);
-});
 for (const formula of [" (2 + 3) * 4", " ABS(-2)"])
 for (const complex of [false, true]) it(`preserves split caches, closure style and distinct adjacent fields (${formula}, ${complex})`, async () => {
   const cache = "a".repeat(16383) + "🚀 & <old>  tail";

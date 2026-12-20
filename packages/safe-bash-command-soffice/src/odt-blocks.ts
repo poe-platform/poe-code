@@ -18,8 +18,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const namedStyles = new Set<XmlElement>();
   const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
   let word = false;
+  let firstParagraph: XmlElement | undefined, firstMaster: XmlElement | undefined;
   const collect = (element: XmlElement, faces = new Map<string, XmlElement>()) => {
     if (element.localName === "text") word = true;
+    if (word && (element.localName === "p" || element.localName === "h")) firstParagraph ??= element;
+    if (element.localName === "master-page") firstMaster ??= element;
+    if (element.localName === "master-page" || element.localName === "page-layout") styles.set(`${element.localName}:${attribute(element, "name") ?? ""}`, element);
     if (element.localName === "font-face") faces.set(attribute(element, "name") ?? "", element);
     if (element.localName === "text-properties") faceScopes.set(element, faces);
     if (element.localName === "styles") for (const child of element.children) if (child.localName === "style") namedStyles.add(child);
@@ -224,5 +228,31 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     for (const child of element.children) visit(child);
   };
   visit(root);
-  return blocks.length ? blocks : [{kind: "paragraph", text: root.text.trim()}];
+  if (!blocks.length) blocks.push({kind: "paragraph", text: root.text.trim()});
+  if (word) {
+    let name = firstParagraph && attribute(firstParagraph, "style-name"), selected: string | undefined, remaining = styles.size + 1;
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
+      const style = styles.get(`paragraph:${name}`);
+      if (!style) break;
+      selected = attribute(style, "master-page-name");
+      if (selected) break;
+      name = attribute(style, "parent-style-name");
+    }
+    const master = selected ? styles.get(`master-page:${selected}`) : firstMaster;
+    const layoutName = master && attribute(master, "page-layout-name");
+    const properties = layoutName ? styles.get(`page-layout:${layoutName}`)?.children.find(child => child.localName === "page-layout-properties") : undefined;
+    if (properties) {
+      const pageSize = {width: 612, height: 792};
+      for (const dimension of ["width", "height"] as const) {
+        const value = attribute(properties, `page-${dimension}`);
+        if (value === undefined) continue;
+        const points = odtLength(value);
+        if (points <= 0 || points > 14400) throw new Error("Invalid ODT page dimension");
+        pageSize[dimension] = points;
+      }
+      for (const block of blocks) block.pageSize = pageSize;
+    }
+  }
+  return blocks;
 }

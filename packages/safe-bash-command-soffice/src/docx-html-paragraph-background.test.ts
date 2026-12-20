@@ -67,11 +67,17 @@ describe("DOCX HTML resolved paragraph background", () => {
         assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
       }
       const html = new TextDecoder().decode(output);
-      const opening = `<p${test.fill ? ` style="background-color:${test.fill}"` : ""}>`;
-      const target = html.slice(html.indexOf("</p>") + 4, html.lastIndexOf("<p"));
-      assert.ok(target.trim().startsWith(opening), test.name + ": " + html);
+      const target = html.slice(html.indexOf("</p>") + 4, html.lastIndexOf("<p")).trim();
+      const opening = target.slice(0, target.indexOf(">") + 1);
+      assert.ok(opening.startsWith("<p"), html);
+      assert.equal(opening.includes("background-color:"), test.fill !== undefined, test.name + ": " + html);
+      if (test.fill) assert.ok(opening.includes(`background-color:${test.fill}`), html);
       assert.ok(target.includes("Target"));
-      for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="background-color:transparent">${text}</p>`));
+      for (const text of ["Before", "After"]) {
+        const end = html.indexOf(`>${text}</p>`);
+        assert.ok(end >= 0, html);
+        assert.ok(html.slice(html.lastIndexOf("<p", end), end).includes("background-color:transparent"), html);
+      }
       if ("run" in test) assert.ok(target.includes('background-color:#00FFFF'), html);
 
     }

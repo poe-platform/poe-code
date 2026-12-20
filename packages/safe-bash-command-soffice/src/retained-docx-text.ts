@@ -924,16 +924,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !table && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
+          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, ruby?.size ?? size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
-          // Preserve resolved normal weight separately from the legacy heading paint fallback.
           // Editable exports keep authored letters and the resolved uppercase display setting.
-          bytes[119] = (caps ? 128 : 0) | (heading && !bold ? 64 : 0) | (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
+          bytes[119] = (caps ? 128 : 0) | (combine ? 32 : 0) | (rotation ? 16 : 0) | Number(emboss) | (name === "footnoteReference" ? 2 : 0);
           bytes[118] = Number(outline);
           if (imprint) bytes[118] |= 8;
           if (shadow) bytes[118] |= 4;

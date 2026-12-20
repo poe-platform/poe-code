@@ -829,8 +829,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const flush = (empty = false) => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (empty || value || pdf && text === " ") {
-          // Resolve the legacy DOCX heading face before sharing the run renderer.
-          if (kind === "heading") for (const style of styles) style.bold = true;
           const trimmedStyles: NonNullable<DocBlock["styles"]> = [];
           if (!pdf && styles.length) {
             let sourceOffset = 0, outputOffset = 0;

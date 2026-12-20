@@ -1,0 +1,158 @@
+[
+  {
+    "name": "autonum-header-simple",
+    "story": "header",
+    "inputSHA256": "16217c0effbb8c7d7f009bce3eaf678c06644862e36e3840c133bf9b95c9bd3b",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "autonum-footer-complex",
+    "story": "footer",
+    "inputSHA256": "fd17368625a9a37d4913fe97475aa2e38c44b9d67b915fe721419c0f2e0d7a09",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "autonumlgl-header-simple",
+    "story": "header",
+    "inputSHA256": "03d0c28e5bf7033175e820b3e2b88ef61f16c358e2808527fc094e12e0755189",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "autonumlgl-footer-complex",
+    "story": "footer",
+    "inputSHA256": "b2ad510d522268e2ecf95a49605ec795a3ba7a7098cb7988d37adfcd9ad09113",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "autonumout-header-simple",
+    "story": "header",
+    "inputSHA256": "98108269e55b1309d09a8c995ddc5f7326b5a10cc5cf483d14d42ea66fbaec92",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  },
+  {
+    "name": "autonumout-footer-complex",
+    "story": "footer",
+    "inputSHA256": "86969b3882bc1e7bcac135fcc753b9f9a53e6ff03ba53ef9ffff21f2b47d21ae",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ],
+    "storyText": "Decision:  End.Decision:  End.Decision:  End."
+  }
+]

@@ -608,7 +608,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         } else if (part.mergefield) {
           await append(masters, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(part.mergefield)}">${escape(part.text)}</text:database-display>`);
         } else if (part.sequence) {
-          await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(part.formula ?? `${part.sequence}+1`)}" style:num-format="${escape(part.numberFormat ?? "1")}">${escape(part.text)}</text:sequence>`);
+          const format = part.numberFormat ?? (part.formulaFromCache ? undefined : "1");
+          const formula = part.formulaFromCache ? part.text : part.formula ?? `${part.sequence}+1`;
+          await append(masters, `<text:sequence text:name="${escape(part.sequence)}" text:formula="ooow:${escape(formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}"${format ? ` style:num-format="${escape(format)}"` : ""}>${part.formulaFromCache ? "" : escape(part.text)}</text:sequence>`);
         } else await append(masters, text(part.text));
       }
       else if ("field" in part) {

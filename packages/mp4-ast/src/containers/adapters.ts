@@ -1836,7 +1836,7 @@ function flacDocument(bytes: Uint8Array, byteLength: number, data: Uint8Array = 
 
 function flacProbe(scanner: FlacFrameScanner, options: MediaSourceProbeOptions = {}): MediaProbeResult {
   const doc = flacDocument(scanner.header.subarray(0, Math.min(42, scanner.size)), scanner.size);
-  const samples = scanner.packets.map(packet => ({ ...packet, dts: packet.pts, cts: 0,
+  const samples = scanner.packets.map(packet => ({ ...packet, offset: packet.pos, dts: packet.pts, cts: 0,
     data: new Uint8Array(), isKeyframe: true, sampleDescriptionIndex: 1 }));
   const tracks: MediaTrack[] = [{ ...doc.tracks[0]!, samples }];
   if (scanner.pictureBlocks.length) {
@@ -1858,9 +1858,7 @@ function flacProbe(scanner: FlacFrameScanner, options: MediaSourceProbeOptions =
     streams: result.streams.map(stream => stream.index === 0 ? { ...stream, nb_frames: undefined,
       ...(doc.duration === 0 ? { duration_ts: undefined, duration: undefined, bit_rate: undefined } : {}),
       ...(scanner.hasReplayGain ? { side_data_list: [{ side_data_type: "Replay Gain" }] } : {}),
-      nb_read_packets: String(samples.length), nb_read_frames: String(samples.length) } : stream),
-    packets: result.packets?.map((packet, index) => packet.stream_index === 0
-      ? { ...packet, pos: String(scanner.packets[index]!.pos) } : packet) };
+      nb_read_packets: String(samples.length), nb_read_frames: String(samples.length) } : stream) };
 }
 
 export function flacAst(): MediaAstPlugin {

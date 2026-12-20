@@ -89,6 +89,7 @@ export async function psychoacousticClip(
   const real = new Float64Array(size), imaginary = new Float64Array(size);
   for (const [c, channel] of channels.entries()) {
     let nextCommand = 0;
+    let clip = options.clip;
     let levelIn = options.level_in, levelOut = options.level_out, diff = options.diff;
     input.fill(0); overlap.fill(0);
     for (let start = 0; start < length; start += hop) {
@@ -102,6 +103,7 @@ export async function psychoacousticClip(
         if (action === "level_in" && number >= ranges.level_in[0]! && number <= ranges.level_in[1]!) levelIn = number;
         else if (action === "level_out" && number >= ranges.level_out[0]! && number <= ranges.level_out[1]!) levelOut = number;
         else if (action === "diff" && (number === 0 || number === 1)) diff = number;
+        else if (action === "clip" && number >= ranges.clip[0]! && number <= ranges.clip[1]!) clip = number;
       }
       input.copyWithin(0, hop); overlap.copyWithin(0, hop); overlap.fill(0, delay);
       for (let i = 0; i < hop; i++) input[delay + i] = (channel[start + i] ?? 0) * levelIn;
@@ -116,14 +118,14 @@ export async function psychoacousticClip(
       for (let i = 0; i < mask.length; i++) mask[i] = mask[i]! / margin[i]!;
       let originalPeak = 0;
       for (let i = 0; i < size; i++) originalPeak = Math.max(originalPeak, Math.abs(framed[i]! * inverse[i]!));
-      originalPeak /= options.clip;
+      originalPeak /= clip;
       let peak = originalPeak;
       delta.fill(0);
       for (let iteration = 0; iteration < options.iterations; iteration++) {
         const finalRounds = options.iterations - Math.floor(options.iterations / 3);
         const boost = iteration >= finalRounds && peak < 2 ? 2 : 1;
         for (let i = 0; i < size; i++) {
-          const limit = options.clip * window[i]!;
+          const limit = clip * window[i]!;
           const value = Math.fround(framed[i]! + delta[i]!);
           delta[i] = delta[i]! + (Math.max(-limit, Math.min(limit, value)) - value) * boost;
         }
@@ -142,7 +144,7 @@ export async function psychoacousticClip(
           delta[i] = real[i]! / size;
           peak = Math.max(peak, Math.abs((framed[i]! + delta[i]!) * inverse[i]!));
         }
-        peak /= options.clip;
+        peak /= clip;
         let shift = 1.122;
         if (originalPeak > 1 && peak > 1) {
           const achieved = originalPeak - peak;
@@ -160,7 +162,7 @@ export async function psychoacousticClip(
         }
         let value = Math.fround(overlap[i]! / 1.5);
         if (!diff) value = Math.fround(value + input[i]!);
-        if (options.level) value = Math.fround(value / options.clip);
+        if (options.level) value = Math.fround(value / clip);
         output[c]![start + i] = value * levelOut;
       }
     }

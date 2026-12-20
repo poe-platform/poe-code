@@ -3,9 +3,10 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createStoredZipArchive, evalSyncSoffice} from "../src/commands/soffice/index.js";
 
-test("bundled soffice restores thin overlines after an off span", () => {
+for (const width of ["thin", "medium"])
+test(`bundled soffice restores ${width} overlines after an off span`, () => {
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-overline-style="solid" style:text-overline-type="single" style:text-overline-width="thin"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C</text:p></office:text></office:body></office:document-content>`)
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-overline-style="solid" style:text-overline-type="single" style:text-overline-width="${width}"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C</text:p></office:text></office:body></office:document-content>`)
   });
   const original = input.slice(), files = new Map([["/input.odt", input]]);
   assert.notEqual(evalSyncSoffice(["--headless", "--convert-to", "pdf", "/input.odt"],

@@ -197,7 +197,8 @@ it(`wraps capitalize expansions without moving adjacent styles (${route})`, asyn
   assert.deepEqual(actual.glyphs, expected.glyphs);
 });
 
-it("keeps capitalize context and UTF-8 offsets across bounded storage chunks", async () => {
+for (const turkishCase of [false, true])
+it(`keeps capitalize context and UTF-8 offsets across bounded storage chunks (Turkish: ${turkishCase})`, async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");
   const { SpanMap } = await import("./retained-office-xml.js");
@@ -205,23 +206,25 @@ it("keeps capitalize context and UTF-8 offsets across bounded storage chunks", a
   const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const text = "a".repeat(16383) + "éb " + "c".repeat(16380) + " ﬃé e\u0301F";
-  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "paragraph", 'fo:text-transform="capitalize"')}</styles><text:p text:style-name="On">${text}<text:span>dE</text:span><text:tab/>fG<text:s text:c="2"/>hI</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
+  const text = "i".repeat(16383) + "éb " + "i".repeat(16380) + " ﬃé i\u0301F";
+  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "paragraph", `fo:text-transform="capitalize"${turkishCase ? ' fo:language="tr" fo:country="TR"' : ""}`)}</styles><text:p text:style-name="On">${text}<text:span>dE</text:span><text:tab/>fG<text:s text:c="2"/>hI</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
   try {
     const blocks = new RetainedOfficeBlocks(storage, signal);
     await retainOdtBlocks(xml, storage, signal, blocks, new SpanMap(storage, signal));
     const decoder = new TextDecoder(); let actual = "";
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
     actual += decoder.decode();
-    assert.equal(actual, "A" + "a".repeat(16382) + "éb C" + "c".repeat(16379) + " FFIé E\u0301FdE\tFG  HI");
+    const initial = turkishCase ? "İ" : "I";
+    assert.equal(actual, initial + "i".repeat(16382) + "éb " + initial + "i".repeat(16379) + " FFIé " + initial + "\u0301FdE\tFG  HI");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
 
 // Recorded LibreOffice WASM 2.7.2: Turkish uppercase is İZMİR ISTANBUL;
 // Turkish lowercase is izmir ıstanbul; absent/English gives izmir istanbul.
-// Absent/English uppercase gives IZMIR ISTANBUL. Untransformed ASCII is unchanged.
+// Absent/English uppercase gives IZMIR ISTANBUL. Turkish capitalize gives İzmir
+// ISTANBUL; absent/English gives Izmir ISTANBUL. Untransformed ASCII is unchanged.
 for (const route of ["command", "sync"] as const)
-for (const transform of ["uppercase", "lowercase", "none"] as const)
+for (const transform of ["uppercase", "lowercase", "capitalize", "none"] as const)
 for (const language of ["absent", "english", "turkish", "inherited", "span", "reset"] as const)
 it(`honors ${language} language for ODT ${transform} (${route})`, async () => {
   const turkish = 'fo:language="tr" fo:country="TR"', english = 'fo:language="en" fo:country="US"';
@@ -233,7 +236,7 @@ it(`honors ${language} language for ODT ${transform} (${route})`, async () => {
   const body = `<text:p text:style-name="Paragraph">${language === "span" || language === "reset" ? `<text:span text:style-name="Span">${text}</text:span>` : text}</text:p>`;
   const glyphs = (await convert(document(body, styles, automatic), route)).getPage(0).evaluateDisplayList().glyphs;
   const turkishCase = ["turkish", "inherited", "span"].includes(language);
-  const expected = transform === "none" ? text : transform === "lowercase" ? (turkishCase ? "izmir ıstanbul" : "izmir istanbul") : turkishCase ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL";
+  const expected = transform === "none" ? text : transform === "capitalize" ? (turkishCase ? "İzmir ISTANBUL" : "Izmir ISTANBUL") : transform === "lowercase" ? (turkishCase ? "izmir ıstanbul" : "izmir istanbul") : turkishCase ? "İZMİR ISTANBUL" : "IZMIR ISTANBUL";
   assert.equal(glyphs.map(g => g.unicode).join(""), expected);
   assert.ok(glyphs.every(g => g.fontSize === 11), JSON.stringify(glyphs.map(g => [g.unicode, g.fontSize, g.fontName])));
   assert.ok(glyphs.every(g => ["Helvetica", "LiberationSans"].includes(g.fontName)), JSON.stringify(glyphs.map(g => [g.unicode, g.fontName])));
@@ -284,5 +287,19 @@ it(`restores Turkish lowercase defaults after nested English spans (${route})`, 
   assert.equal(actual.map(g => g.unicode).join(""), "ıiııiı TAILı");
   const tail = actual.slice(-5, -1);
   const plain = (await convert(document('<text:p><text:span text:style-name="Tail">TAIL</text:span></text:p>', styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(tail.map(g => [g.fontSize, g.fontName, g.color]), plain.map(g => [g.fontSize, g.fontName, g.color]));
+});
+
+for (const route of ["command", "sync"] as const)
+it(`restores Turkish capitalize defaults and word context after nested English spans (${route})`, async () => {
+  const defaults = '<style:default-style style:family="paragraph"><style:text-properties fo:language="tr" fo:country="TR" fo:text-transform="capitalize"/></style:default-style>';
+  const styles = defaults + style("English", "text", 'fo:language="en" fo:country="US"') +
+    style("Turkish", "text", 'fo:language="tr"') + style("Child", "text", "", "Turkish") +
+    style("Tail", "text", 'fo:text-transform="none" fo:font-size="12pt" fo:color="#A33466"');
+  const body = '<text:p>i<text:span text:style-name="English">i i<text:span text:style-name="Child">i i<text:span>i</text:span></text:span>i i</text:span>i i ﬃ<text:span text:style-name="Tail"> tail</text:span></text:p><text:p>i</text:p>';
+  const actual = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(actual.map(g => g.unicode).join(""), "İi Ii İii Ii İ FFI tailİ");
+  const tail = actual.slice(-5, -1);
+  const plain = (await convert(document('<text:p><text:span text:style-name="Tail">tail</text:span></text:p>', styles), route)).getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(tail.map(g => [g.fontSize, g.fontName, g.color]), plain.map(g => [g.fontSize, g.fontName, g.color]));
 });

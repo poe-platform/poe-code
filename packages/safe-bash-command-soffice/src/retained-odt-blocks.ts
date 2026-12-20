@@ -679,7 +679,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             await yieldTurn(signal);
             const chunk = await storage.read(source.position + offset, Math.min(16384, source.size - offset));
             const text = decoder.decode(chunk, {stream: offset + 16384 < source.size});
-            const capitalized: ReturnType<typeof odtCapitalize> | undefined = textTransform === "capitalize" ? odtCapitalize(text, wordStart) : undefined;
+            const capitalized: ReturnType<typeof odtCapitalize> | undefined = textTransform === "capitalize" ? odtCapitalize(text, wordStart, turkishCase) : undefined;
             if (capitalized) wordStart = capitalized.wordStart;
             const bytes = encoder.encode(capitalized?.text ?? (textTransform === "uppercase" ? docxDisplayUppercase(text, turkishCase) : turkishCase ? text.toLocaleLowerCase("tr") : text.toLowerCase()));
             await storage.append(bytes);

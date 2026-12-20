@@ -23,6 +23,8 @@ export interface NodeLimits {
   sourceBytes: number;
   outputBytes: number;
   fileBytes: number;
+  /** Stdin allowance, defaulting to fileBytes. */
+  inputBytes?: number;
   operations: number;
   /** Optional wall-clock deadline in milliseconds. Omitted means no deadline. */
   timeoutMs?: number;
@@ -34,6 +36,8 @@ export interface NodeCommandsOptions {
   readonly limits?: Partial<NodeLimits>;
   readonly replace?: boolean;
   readonly libraries?: readonly NodeLibrary[];
+  /** Host-only batch boundary. Renews time, operation and stream allowances; retains heap and module limits. */
+  readonly onExecution?: (resetLimits: () => void) => void;
 }
 const defaults: NodeLimits = { memoryBytes: 64 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000 };
 const encoder = new TextEncoder();
@@ -55,14 +59,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   }
   const limits = { ...defaults, ...options.limits };
   for (const [key, value] of Object.entries(limits)) {
-    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
+    if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs' && key !== 'inputBytes') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
   }
   return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
-    const timeout = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
-    const deadline = limits.timeoutMs === undefined ? undefined : Date.now() + limits.timeoutMs;
+    let timeout = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
+    let deadline = limits.timeoutMs === undefined ? undefined : Date.now() + limits.timeoutMs;
     let closeRequested = false;
+    let finished = false;
     let completed!: () => void;
     const completion = new Promise<void>(resolve => { completed = resolve; });
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
@@ -163,6 +168,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (!failed && failure?.status === 'rejected') throw failure.reason;
     };
     const dispose = async () => {
+      finished = true;
       try {
         for (const child of children.values()) { child.controller.abort(); child.wake?.(); }
         await Promise.allSettled([...children.values()].map(child => child.task));
@@ -190,7 +196,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         check();
         if (next.done) return inputChunk;
         inputBytes += next.value.length;
-        bound(inputBytes, source ? limits.sourceBytes : limits.fileBytes, source ? 'source' : 'input');
+        bound(inputBytes, source ? limits.sourceBytes : (limits.inputBytes ?? limits.fileBytes), source ? 'source' : 'input');
         inputChunk = next.value;
       }
       const bytes = inputChunk.subarray(inputOffset, inputOffset + size);
@@ -203,7 +209,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         if (!bytes.length) return;
         yield bytes;
       }
-    } }, { signal, maxBytes: source ? limits.sourceBytes : limits.fileBytes });
+    } }, { signal, maxBytes: source ? limits.sourceBytes : (limits.inputBytes ?? limits.fileBytes) });
     const read = async (name: unknown, source = false) => {
       check();
       const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes }).catch(error => {
@@ -233,6 +239,21 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       check();
     };
     try {
+      options.onExecution?.(() => {
+        if (finished) throw new Error('Node execution finished');
+        check();
+        cpuTime = 0;
+        if (cpuStarted !== undefined) cpuStarted = performance.now();
+        operations = 0;
+        inputBytes = 0;
+        outputBytes = 0;
+        childOutputBytes = 0;
+        if (limits.timeoutMs !== undefined) {
+          clearTimeout(timeout);
+          deadline = Date.now() + limits.timeoutMs;
+          timeout = setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
+        }
+      });
       const selected = nodeInvocation(context.args, { version: DEFAULT_NODE_VERSION }, false);
       if (selected.help || selected.output !== undefined) {
         await emit(selected.help ? NODE_HELP_TEXT : selected.output!, false);

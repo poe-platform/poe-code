@@ -1,0 +1,20 @@
+[
+  {"name": "files/[\"-i\", \"p\", \"-\"]","args": ["-i","p","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "files/[\"-n\", \"-i\", \"p\", \"-\"]","args": ["-n","-i","p","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "dash/[\"-i\", \"s/a/z/\", \"-\"]","args": ["-i","s/a/z/","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "dash/[\"-n\", \"-i\", \"s/a/z/\", \"-\"]","args": ["-n","-i","s/a/z/","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "dash/[\"-i\", \"s/a/z/\", \"-\", \"input\"]","args": ["-i","s/a/z/","-","input"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "z\nb\n","dash": null},
+  {"name": "dash/[\"-n\", \"-i\", \"s/a/z/\", \"-\", \"input\"]","args": ["-n","-i","s/a/z/","-","input"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "","dash": null},
+  {"name": "dash/[\"-i\", \"s/a/z/\", \"input\", \"-\"]","args": ["-i","s/a/z/","input","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "z\nb\n","dash": null},
+  {"name": "dash/[\"-n\", \"-i\", \"s/a/z/\", \"input\", \"-\"]","args": ["-n","-i","s/a/z/","input","-"],"code": 2,"stdout": "","stderr": "sed: can't read -: No such file or directory\n","input": "","dash": null},
+  {"name": "dash/[\"-i\", \"s/a/z/\", \"./-\"]","args": ["-i","s/a/z/","./-"],"code": 2,"stdout": "","stderr": "sed: can't read ./-: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "dash/[\"-n\", \"-i\", \"s/a/z/\", \"./-\"]","args": ["-n","-i","s/a/z/","./-"],"code": 2,"stdout": "","stderr": "sed: can't read ./-: No such file or directory\n","input": "a\nb\n","dash": null},
+  {"name": "literal/[\"-i\", \"s/a/z/\", \"-\"]","args": ["-i","s/a/z/","-"],"code": 0,"stdout": "","stderr": "","input": "a\nb\n","dash": "z literal\n"},
+  {"name": "literal/[\"-n\", \"-i\", \"s/a/z/\", \"-\"]","args": ["-n","-i","s/a/z/","-"],"code": 0,"stdout": "","stderr": "","input": "a\nb\n","dash": ""},
+  {"name": "literal/[\"-i\", \"s/a/z/\", \"-\", \"input\"]","args": ["-i","s/a/z/","-","input"],"code": 0,"stdout": "","stderr": "","input": "z\nb\n","dash": "z literal\n"},
+  {"name": "literal/[\"-n\", \"-i\", \"s/a/z/\", \"-\", \"input\"]","args": ["-n","-i","s/a/z/","-","input"],"code": 0,"stdout": "","stderr": "","input": "","dash": ""},
+  {"name": "literal/[\"-i\", \"s/a/z/\", \"input\", \"-\"]","args": ["-i","s/a/z/","input","-"],"code": 0,"stdout": "","stderr": "","input": "z\nb\n","dash": "z literal\n"},
+  {"name": "literal/[\"-n\", \"-i\", \"s/a/z/\", \"input\", \"-\"]","args": ["-n","-i","s/a/z/","input","-"],"code": 0,"stdout": "","stderr": "","input": "","dash": ""},
+  {"name": "literal/[\"-i\", \"s/a/z/\", \"./-\"]","args": ["-i","s/a/z/","./-"],"code": 0,"stdout": "","stderr": "","input": "a\nb\n","dash": "z literal\n"},
+  {"name": "literal/[\"-n\", \"-i\", \"s/a/z/\", \"./-\"]","args": ["-n","-i","s/a/z/","./-"],"code": 0,"stdout": "","stderr": "","input": "a\nb\n","dash": ""}
+]

@@ -1461,7 +1461,7 @@ Apply a sed program to standard input or virtual files.
       await assertPathRequirements(context, sedRequirements, ["script-output"], outputFiles);
     }
     if (inPlace !== undefined || outputFiles.length > 0) {
-      await assertPathRequirements(context, sedRequirements, ["file"], files.filter(file => file !== "-"));
+      await assertPathRequirements(context, sedRequirements, ["file"], inPlace !== undefined ? files : files.filter(file => file !== "-"));
       if (readFiles.length > 0) {
         await assertPathRequirements(context, sedRequirements, ["script-read"], readFiles);
       }
@@ -1480,7 +1480,6 @@ Apply a sed program to standard input or virtual files.
           await writeText(context.stderr, "sed: no input files\n");
           return 4;
         }
-        if (files.includes("-")) throw new ProgramError("in-place editing requires named files");
         if (inPlace.includes("\0")) throw new ProgramError("backup suffix cannot contain NUL");
         await assertPathRequirements(context, sedRequirements, ["in-place"], files);
         const targets = await prepareInPlace(context, files, inPlace, followSymlinks);

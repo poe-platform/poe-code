@@ -1,4 +1,4 @@
-import { MediaBudgetTracker, type MediaAstPlugin, type ParseMediaOptions } from "../types.js";
+import { MediaBudgetTracker, type MediaAstPlugin, type ParseMediaOptions, type MediaProbeSource } from "../types.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
 import { rawAudioAsts } from "./raw-audio.js";
 
@@ -10,7 +10,7 @@ function isWhitespace(byte: number): boolean {
   return byte === 32 || (byte >= 9 && byte <= 13);
 }
 
-function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, probe = false) {
+function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, probe = false, size = bytes.length) {
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   budget.checkInputBytes(bytes.length);
   const decoder = new TextDecoder();
@@ -78,7 +78,8 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, pro
   if (!ended) throw new Error("Missing NIST SPHERE end_head");
   const sampleRate = Number(fields.get("sample_rate"));
   const channels = Number(fields.get("channel_count"));
-  const duration = Number(fields.get("sample_count"));
+  const duration = fields.has("sample_count") ? Number(fields.get("sample_count"))
+    : Math.floor((size - offset) / (channels * 2));
   const order = fields.get("sample_byte_format") ?? "01";
   const bits = fields.has("sample_sig_bits")
     ? Number(fields.get("sample_sig_bits")) : Number(fields.get("sample_n_bytes")) * 8;
@@ -95,11 +96,41 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, pro
     budget.checkCpu();
     return [name, values.join("")];
   }));
-  return { ...doc, containerFormat: "nistsphere", byteLength: bytes.length,
+  return { ...doc, containerFormat: "nistsphere", byteLength: size,
     duration, durationSeconds: duration / sampleRate, metadata: { custom },
     tracks: doc.tracks.map(track => ({ ...track, duration,
       samples: track.samples.map(sample => ({ ...sample, offset: sample.data.byteOffset - bytes.byteOffset }))
     })) };
+}
+
+/** Probe the header using the complete file size, without reading PCM samples. */
+export async function probeNistSphereMetadata(source: MediaProbeSource, options: ParseMediaOptions = {}) {
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  budget.checkInputBytes(source.size);
+  const prefix = await source.read(0, Math.min(16, source.size));
+  const headerSize = Number(new TextDecoder().decode(prefix.subarray(8, 16)).trim());
+  if (prefix.length < 16 || !Number.isSafeInteger(headerSize) || headerSize < 1024 || headerSize > source.size) {
+    throw new Error("Invalid NIST SPHERE header length");
+  }
+  const doc = parseNistSphere(await source.read(0, headerSize),
+    { ...options, budget, decodeAudio: false }, true, source.size);
+  const result = buildProbeResultFromDoc(doc, source.size, options.filename,
+    { ...options, budget, formatName: "nistsphere", formatLongName: "NIST SPeech HEader REsources" });
+  const stream = result.streams[0]!;
+  const sampleRate = Number(stream.sample_rate);
+  const frameBytes = stream.channels! * 2;
+  const payloadBytes = source.size - headerSize;
+  const packetFrames = 2 ** Math.floor(Math.log2(Math.max(1, Math.min(
+    Math.floor(sampleRate / 10), Math.floor(0x7fffffff / frameBytes)
+  ))));
+  budget.checkDuration(Math.floor(payloadBytes / frameBytes) / sampleRate);
+  budget.checkSamples(Math.ceil(payloadBytes / (packetFrames * frameBytes)));
+  const duration = Number(stream.duration_ts) / sampleRate;
+  return { ...result,
+    streams: [{ ...stream, bit_rate: duration > 0 ? String(Math.round((source.size - headerSize) * 8 / duration)) : "0" }],
+    format: { ...result.format, size: String(source.size),
+      bit_rate: duration > 0 ? String(Math.round(source.size * 8 / duration)) : "0" }
+  };
 }
 
 export function nistSphereAst(): MediaAstPlugin {

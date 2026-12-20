@@ -144,9 +144,10 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         dictSet(form.value, "Fields", cosArray([])); await store.set(form.owner);
       }
     }
+    const q = await number(dictGet(form.value, "Q"), 0);
     const need = await resolve(dictGet(form.value, "NeedAppearances")); force = need?.kind === "boolean" && need.value;
     const fields = await locate(child(form.location, "Fields"));
-    if (fields?.value.kind === "array") for (let i = fields.value.items.length - 1; i >= 0; i--) { await checkpoint(); await push({ location: itemLocation(fields.location, i, fields.value.items[i]!), named: "", ft: "", ff: 0, q: 0, depth: 0 }); }
+    if (fields?.value.kind === "array") for (let i = fields.value.items.length - 1; i >= 0; i--) { await checkpoint(); await push({ location: itemLocation(fields.location, i, fields.value.items[i]!), named: "", ft: "", ff: 0, q, depth: 0 }); }
   }
   async function walk(indexing = false) {
     while (head !== -1) {

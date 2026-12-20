@@ -982,6 +982,13 @@ pub(super) fn apply<'a>(
             .and_then(text)
             .unwrap_or_default();
         fill.default_dr = fill.attr(&form, b"DR");
+        let defaults = Attributes {
+            align: fill
+                .attr(&form, b"Q")
+                .and_then(|v| v.number())
+                .unwrap_or(0.),
+            ..Attributes::default()
+        };
         let force = fill
             .attr(&form, b"NeedAppearances")
             .is_some_and(|v| v.word() == Some(b"true"));
@@ -991,7 +998,7 @@ pub(super) fn apply<'a>(
             for item in &mut items {
                 fill.field(
                     item,
-                    &Attributes::default(),
+                    &defaults,
                     &mut FieldEdit::Generate { force },
                     &mut BTreeSet::new(),
                     0,
@@ -1107,6 +1114,13 @@ impl<'a> Fill<'_, 'a> {
             .and_then(text)
             .unwrap_or_default();
         self.default_dr = self.attr(&form, b"DR");
+        let defaults = Attributes {
+            align: self
+                .attr(&form, b"Q")
+                .and_then(|v| v.number())
+                .unwrap_or(0.),
+            ..Attributes::default()
+        };
         if !updates.is_empty() {
             set(&mut form, b"NeedAppearances", word(b"true"));
             let (fid, mut fields) = match get(&form, b"Fields").and_then(|v| self.resolve(v)) {
@@ -1118,7 +1132,7 @@ impl<'a> Fill<'_, 'a> {
             for field in &mut fields {
                 self.field(
                     field,
-                    &Attributes::default(),
+                    &defaults,
                     &mut FieldEdit::Index(&mut index),
                     &mut BTreeSet::new(),
                     0,

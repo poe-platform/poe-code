@@ -224,9 +224,10 @@ export function getDocumentFormFields(doc: ParsedCosDocument): PdfFormFieldInfo[
   const fieldsArr = doc.resolveArray(dictGet(acroForm, "Fields"));
   if (!fieldsArr) return [];
 
+  const q = doc.resolve(dictGet(acroForm, "Q"));
   const all: CollectedFieldEntry[] = [];
   for (const item of fieldsArr.items) {
-    collectFieldDicts(doc, item, "", all);
+    collectFieldDicts(doc, item, "", all, "", 0, q?.kind === "number" ? q.value : 0);
   }
 
   return all.map(({ fullName, dict, inheritedFt, inheritedFf, inheritedQ, inheritedMaxLen }) => {
@@ -427,9 +428,10 @@ export function setDocumentFormField(
     dictSet(acroForm, "Fields", fieldsArr);
   }
 
+  const q = doc.resolve(dictGet(acroForm, "Q"));
   const all: CollectedFieldEntry[] = [];
   for (const item of fieldsArr.items) {
-    collectFieldDicts(doc, item, "", all);
+    collectFieldDicts(doc, item, "", all, "", 0, q?.kind === "number" ? q.value : 0);
   }
 
   const matching = all.filter(f => f.fullName === fieldName);
@@ -584,11 +586,12 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
   const forceAll = needAppearancesNode?.kind === "boolean" && needAppearancesNode.value;
   const fieldsArr = doc.resolveArray(dictGet(acroForm, "Fields"));
   if (fieldsArr) {
+    const q = doc.resolve(dictGet(acroForm, "Q"));
     const all: CollectedFieldEntry[] = [];
     for (const item of fieldsArr.items) {
       if (++work % 16 === 0) yield;
 
-      (yield* collectFieldDictsSteps(doc, item, "", all));
+      (yield* collectFieldDictsSteps(doc, item, "", all, "", 0, q?.kind === "number" ? q.value : 0));
     }
     for (const entry of all) {
       if (++work % 16 === 0) yield;

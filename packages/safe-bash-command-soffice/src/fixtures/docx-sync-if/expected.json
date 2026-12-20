@@ -1,0 +1,224 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "name": "lt-true-simple",
+      "inputSHA256": "8e543d46d6157f3e5903d325321de291d8d835254f0b1aadce5f2ba82159e5f2",
+      "referenceSHA256": "4263e479ca4aa89e9812f3bcb60ad947db28de3060800ae83375e06377fc317a",
+      "layout": "approved"
+    },
+    {
+      "name": "lt-false-simple",
+      "inputSHA256": "4d7cf7c7ce421fdcac1845b4672dca22f4a6394433fd1b3e67c48e3097823d78",
+      "referenceSHA256": "ec96262fec8ee8fb2ab70baa4b3c7feaa9ebce30733261c6ad9a92c526b09bb5",
+      "layout": "rejected"
+    },
+    {
+      "name": "lt-true-complex",
+      "inputSHA256": "a41fdddd89a261d84f935f1ee25de93f834f2813eef32f8f3babb4b8cc5e4d09",
+      "referenceSHA256": "f84e0ca04420bd86e757cbd0eadd5f0fc3eac2a7a3f71b04281685a7035bb502",
+      "layout": "approved"
+    },
+    {
+      "name": "lt-false-complex",
+      "inputSHA256": "d3b22522423e5e2b169bfd20ebe153ce20d50c77a7d2aeee88dd0090ae6c7587",
+      "referenceSHA256": "c1d03ca8287825005714ce59fb1de4620f669fef38719b72f5490fa8f9aae419",
+      "layout": "rejected"
+    },
+    {
+      "name": "literal-simple",
+      "inputSHA256": "393af871e9a4300d58c6c4336ec4bba59d112a705d19b1e7f3002b1a774502ab",
+      "referenceSHA256": "462e9ad12568027ead1f0f9f010ab850f164882c92fb469dbfae458e8cd5ffce",
+      "layout": "literal"
+    },
+    {
+      "name": "literal-complex",
+      "inputSHA256": "8a094303a2f1d097e06045df9076a67bb64a98da8c7d120f1086d7d5614f1499",
+      "referenceSHA256": "322304e633e58cb72f52a33860459868bdbb048129a5109bfa1bd34bafa1e123",
+      "layout": "literal"
+    }
+  ],
+  "layouts": {
+    "approved": [
+      {
+        "text": "Decision: Approved branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          150.792,
+          157.464,
+          164.136,
+          168.132,
+          174.804,
+          180.804,
+          187.476,
+          194.148,
+          197.472,
+          204.144,
+          208.14,
+          214.812,
+          221.484,
+          227.484,
+          234.2,
+          237.524,
+          245.516,
+          252.188,
+          258.86
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      }
+    ],
+    "rejected": [
+      {
+        "text": "Decision: Rejected branch End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.8,
+          151.464,
+          158.136,
+          160.8,
+          167.472,
+          173.472,
+          176.796,
+          183.468,
+          190.14,
+          193.464,
+          200.136,
+          204.132,
+          210.804,
+          217.476,
+          223.476,
+          230.2,
+          233.524,
+          241.516,
+          248.188,
+          254.86
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      }
+    ],
+    "literal": [
+      {
+        "text": "Decision: Old result End.",
+        "x": [
+          90.1,
+          98.764,
+          105.436,
+          111.436,
+          114.1,
+          120.1,
+          122.764,
+          129.436,
+          136.108,
+          139.432,
+          142.756,
+          152.08,
+          154.744,
+          161.416,
+          164.74,
+          168.736,
+          175.408,
+          181.408,
+          188.08,
+          190.744,
+          194.068,
+          197.392,
+          205.384,
+          212.056,
+          218.728
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      },
+      {
+        "text": "Body page two.",
+        "x": [
+          90.1,
+          98.092,
+          104.764,
+          111.436,
+          117.436,
+          120.76,
+          127.432,
+          134.104,
+          140.776,
+          147.448,
+          150.772,
+          154.096,
+          162.76,
+          169.432
+        ],
+        "y": 708.75,
+        "fontSize": 12,
+        "fontName": "LiberationSans"
+      }
+    ]
+  }
+}

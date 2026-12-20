@@ -1,0 +1,809 @@
+[
+  {
+    "file": "8x6-6.mov",
+    "expected": {
+      "packets": [
+        {
+          "stream_index": 0,
+          "pts": 0,
+          "dts": 0,
+          "duration": 4096,
+          "size": "144",
+          "pos": "36"
+        },
+        {
+          "stream_index": 1,
+          "pts": 0,
+          "dts": 0,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "180"
+        },
+        {
+          "stream_index": 1,
+          "pts": 1024,
+          "dts": 1024,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "2228"
+        },
+        {
+          "stream_index": 0,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 4096,
+          "size": "144",
+          "pos": "4276"
+        },
+        {
+          "stream_index": 1,
+          "pts": 2048,
+          "dts": 2048,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "4420"
+        },
+        {
+          "stream_index": 1,
+          "pts": 3072,
+          "dts": 3072,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "6468"
+        },
+        {
+          "stream_index": 0,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 4096,
+          "size": "144",
+          "pos": "8516"
+        },
+        {
+          "stream_index": 1,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "8660"
+        },
+        {
+          "stream_index": 1,
+          "pts": 5120,
+          "dts": 5120,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "10708"
+        },
+        {
+          "stream_index": 0,
+          "pts": 12288,
+          "dts": 12288,
+          "duration": 4096,
+          "size": "144",
+          "pos": "12756"
+        },
+        {
+          "stream_index": 1,
+          "pts": 6144,
+          "dts": 6144,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "12900"
+        },
+        {
+          "stream_index": 1,
+          "pts": 7168,
+          "dts": 7168,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "14948"
+        },
+        {
+          "stream_index": 0,
+          "pts": 16384,
+          "dts": 16384,
+          "duration": 4096,
+          "size": "144",
+          "pos": "16996"
+        },
+        {
+          "stream_index": 1,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "17140"
+        },
+        {
+          "stream_index": 1,
+          "pts": 9216,
+          "dts": 9216,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "19188"
+        },
+        {
+          "stream_index": 0,
+          "pts": 20480,
+          "dts": 20480,
+          "duration": 4096,
+          "size": "144",
+          "pos": "21236"
+        },
+        {
+          "stream_index": 1,
+          "pts": 10240,
+          "dts": 10240,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "21380"
+        },
+        {
+          "stream_index": 1,
+          "pts": 11264,
+          "dts": 11264,
+          "duration": 736,
+          "size": "1472",
+          "pos": "23428"
+        }
+      ],
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "index": 0,
+          "codec_type": "video",
+          "time_base": "1/16384",
+          "start_pts": 0,
+          "duration_ts": 24576,
+          "nb_frames": "6",
+          "nb_read_packets": "6"
+        },
+        {
+          "index": 1,
+          "codec_type": "audio",
+          "time_base": "1/8000",
+          "start_pts": 0,
+          "duration_ts": 12000,
+          "nb_frames": "12000",
+          "nb_read_packets": "12"
+        }
+      ]
+    }
+  },
+  {
+    "file": "32x24-6.mov",
+    "expected": {
+      "packets": [
+        {
+          "stream_index": 0,
+          "pts": 0,
+          "dts": 0,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "36"
+        },
+        {
+          "stream_index": 1,
+          "pts": 0,
+          "dts": 0,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "2340"
+        },
+        {
+          "stream_index": 1,
+          "pts": 1024,
+          "dts": 1024,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "4388"
+        },
+        {
+          "stream_index": 0,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "6436"
+        },
+        {
+          "stream_index": 1,
+          "pts": 2048,
+          "dts": 2048,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "8740"
+        },
+        {
+          "stream_index": 1,
+          "pts": 3072,
+          "dts": 3072,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "10788"
+        },
+        {
+          "stream_index": 0,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "12836"
+        },
+        {
+          "stream_index": 1,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "15140"
+        },
+        {
+          "stream_index": 1,
+          "pts": 5120,
+          "dts": 5120,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "17188"
+        },
+        {
+          "stream_index": 0,
+          "pts": 12288,
+          "dts": 12288,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "19236"
+        },
+        {
+          "stream_index": 1,
+          "pts": 6144,
+          "dts": 6144,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "21540"
+        },
+        {
+          "stream_index": 1,
+          "pts": 7168,
+          "dts": 7168,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "23588"
+        },
+        {
+          "stream_index": 0,
+          "pts": 16384,
+          "dts": 16384,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "25636"
+        },
+        {
+          "stream_index": 1,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "27940"
+        },
+        {
+          "stream_index": 1,
+          "pts": 9216,
+          "dts": 9216,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "29988"
+        },
+        {
+          "stream_index": 0,
+          "pts": 20480,
+          "dts": 20480,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "32036"
+        },
+        {
+          "stream_index": 1,
+          "pts": 10240,
+          "dts": 10240,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "34340"
+        },
+        {
+          "stream_index": 1,
+          "pts": 11264,
+          "dts": 11264,
+          "duration": 736,
+          "size": "1472",
+          "pos": "36388"
+        }
+      ],
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "index": 0,
+          "codec_type": "video",
+          "time_base": "1/16384",
+          "start_pts": 0,
+          "duration_ts": 24576,
+          "nb_frames": "6",
+          "nb_read_packets": "6"
+        },
+        {
+          "index": 1,
+          "codec_type": "audio",
+          "time_base": "1/8000",
+          "start_pts": 0,
+          "duration_ts": 12000,
+          "nb_frames": "12000",
+          "nb_read_packets": "12"
+        }
+      ]
+    }
+  },
+  {
+    "file": "32x24-18.mov",
+    "expected": {
+      "packets": [
+        {
+          "stream_index": 0,
+          "pts": 0,
+          "dts": 0,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "36"
+        },
+        {
+          "stream_index": 1,
+          "pts": 0,
+          "dts": 0,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "2340"
+        },
+        {
+          "stream_index": 1,
+          "pts": 1024,
+          "dts": 1024,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "4388"
+        },
+        {
+          "stream_index": 0,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "6436"
+        },
+        {
+          "stream_index": 1,
+          "pts": 2048,
+          "dts": 2048,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "8740"
+        },
+        {
+          "stream_index": 1,
+          "pts": 3072,
+          "dts": 3072,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "10788"
+        },
+        {
+          "stream_index": 0,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "12836"
+        },
+        {
+          "stream_index": 1,
+          "pts": 4096,
+          "dts": 4096,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "15140"
+        },
+        {
+          "stream_index": 1,
+          "pts": 5120,
+          "dts": 5120,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "17188"
+        },
+        {
+          "stream_index": 0,
+          "pts": 12288,
+          "dts": 12288,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "19236"
+        },
+        {
+          "stream_index": 1,
+          "pts": 6144,
+          "dts": 6144,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "21540"
+        },
+        {
+          "stream_index": 1,
+          "pts": 7168,
+          "dts": 7168,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "23588"
+        },
+        {
+          "stream_index": 0,
+          "pts": 16384,
+          "dts": 16384,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "25636"
+        },
+        {
+          "stream_index": 1,
+          "pts": 8192,
+          "dts": 8192,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "27940"
+        },
+        {
+          "stream_index": 1,
+          "pts": 9216,
+          "dts": 9216,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "29988"
+        },
+        {
+          "stream_index": 0,
+          "pts": 20480,
+          "dts": 20480,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "32036"
+        },
+        {
+          "stream_index": 1,
+          "pts": 10240,
+          "dts": 10240,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "34340"
+        },
+        {
+          "stream_index": 1,
+          "pts": 11264,
+          "dts": 11264,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "36388"
+        },
+        {
+          "stream_index": 0,
+          "pts": 24576,
+          "dts": 24576,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "38436"
+        },
+        {
+          "stream_index": 1,
+          "pts": 12288,
+          "dts": 12288,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "40740"
+        },
+        {
+          "stream_index": 1,
+          "pts": 13312,
+          "dts": 13312,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "42788"
+        },
+        {
+          "stream_index": 0,
+          "pts": 28672,
+          "dts": 28672,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "44836"
+        },
+        {
+          "stream_index": 1,
+          "pts": 14336,
+          "dts": 14336,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "47140"
+        },
+        {
+          "stream_index": 1,
+          "pts": 15360,
+          "dts": 15360,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "49188"
+        },
+        {
+          "stream_index": 0,
+          "pts": 32768,
+          "dts": 32768,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "51236"
+        },
+        {
+          "stream_index": 1,
+          "pts": 16384,
+          "dts": 16384,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "53540"
+        },
+        {
+          "stream_index": 1,
+          "pts": 17408,
+          "dts": 17408,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "55588"
+        },
+        {
+          "stream_index": 0,
+          "pts": 36864,
+          "dts": 36864,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "57636"
+        },
+        {
+          "stream_index": 1,
+          "pts": 18432,
+          "dts": 18432,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "59940"
+        },
+        {
+          "stream_index": 1,
+          "pts": 19456,
+          "dts": 19456,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "61988"
+        },
+        {
+          "stream_index": 0,
+          "pts": 40960,
+          "dts": 40960,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "64036"
+        },
+        {
+          "stream_index": 1,
+          "pts": 20480,
+          "dts": 20480,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "66340"
+        },
+        {
+          "stream_index": 1,
+          "pts": 21504,
+          "dts": 21504,
+          "duration": 512,
+          "size": "1024",
+          "pos": "68388"
+        },
+        {
+          "stream_index": 0,
+          "pts": 45056,
+          "dts": 45056,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "69412"
+        },
+        {
+          "stream_index": 1,
+          "pts": 22016,
+          "dts": 22016,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "71716"
+        },
+        {
+          "stream_index": 1,
+          "pts": 23040,
+          "dts": 23040,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "73764"
+        },
+        {
+          "stream_index": 0,
+          "pts": 49152,
+          "dts": 49152,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "75812"
+        },
+        {
+          "stream_index": 1,
+          "pts": 24064,
+          "dts": 24064,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "78116"
+        },
+        {
+          "stream_index": 1,
+          "pts": 25088,
+          "dts": 25088,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "80164"
+        },
+        {
+          "stream_index": 0,
+          "pts": 53248,
+          "dts": 53248,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "82212"
+        },
+        {
+          "stream_index": 1,
+          "pts": 26112,
+          "dts": 26112,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "84516"
+        },
+        {
+          "stream_index": 1,
+          "pts": 27136,
+          "dts": 27136,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "86564"
+        },
+        {
+          "stream_index": 0,
+          "pts": 57344,
+          "dts": 57344,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "88612"
+        },
+        {
+          "stream_index": 1,
+          "pts": 28160,
+          "dts": 28160,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "90916"
+        },
+        {
+          "stream_index": 1,
+          "pts": 29184,
+          "dts": 29184,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "92964"
+        },
+        {
+          "stream_index": 0,
+          "pts": 61440,
+          "dts": 61440,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "95012"
+        },
+        {
+          "stream_index": 1,
+          "pts": 30208,
+          "dts": 30208,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "97316"
+        },
+        {
+          "stream_index": 1,
+          "pts": 31232,
+          "dts": 31232,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "99364"
+        },
+        {
+          "stream_index": 0,
+          "pts": 65536,
+          "dts": 65536,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "101412"
+        },
+        {
+          "stream_index": 1,
+          "pts": 32256,
+          "dts": 32256,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "103716"
+        },
+        {
+          "stream_index": 1,
+          "pts": 33280,
+          "dts": 33280,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "105764"
+        },
+        {
+          "stream_index": 0,
+          "pts": 69632,
+          "dts": 69632,
+          "duration": 4096,
+          "size": "2304",
+          "pos": "107812"
+        },
+        {
+          "stream_index": 1,
+          "pts": 34304,
+          "dts": 34304,
+          "duration": 1024,
+          "size": "2048",
+          "pos": "110116"
+        },
+        {
+          "stream_index": 1,
+          "pts": 35328,
+          "dts": 35328,
+          "duration": 672,
+          "size": "1344",
+          "pos": "112164"
+        }
+      ],
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "index": 0,
+          "codec_type": "video",
+          "time_base": "1/16384",
+          "start_pts": 0,
+          "duration_ts": 73728,
+          "nb_frames": "18",
+          "nb_read_packets": "18"
+        },
+        {
+          "index": 1,
+          "codec_type": "audio",
+          "time_base": "1/8000",
+          "start_pts": 0,
+          "duration_ts": 36000,
+          "nb_frames": "36000",
+          "nb_read_packets": "36"
+        }
+      ]
+    }
+  }
+]

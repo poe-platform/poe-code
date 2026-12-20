@@ -3043,7 +3043,7 @@ async function applyVideoFilterChain(
   frames: MediaVideoFrame[],
   filterChainStr: string,
   budget: MediaBudgetTracker,
-  diagnostics: { sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
+  diagnostics: { commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
   readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
@@ -3184,9 +3184,10 @@ async function applyVideoFilterChain(
               filter === "median" && action === "percentile" ||
               filter === "lagfun" && ["decay", "planes"].includes(action) ||
               filter === "drawbox" && ["x", "y", "c", "color"].includes(action) ||
+              filter === "overlay" && ["x", "y"].includes(action) ||
               (filter === "hflip" || filter === "vflip" || filter === "framestep") && action === "enable" ||
               filter === "crop" && ["w", "out_w", "h", "out_h", "x", "y"].includes(action))) {
-          throw new Error("sendcmd: expected TIME hflip[@NAME]|vflip[@NAME]|framestep[@NAME] enable EXPR or TIME negate[@NAME] components FLAGS or TIME tmix[@NAME] COMMAND VALUE or TIME tblend[@NAME] all_mode MODE or TIME crop[@NAME] w|out_w|h|out_h|x|y EXPR or TIME drawbox[@NAME] x|y|c|color VALUE or TIME deband[@NAME] 1thr|2thr|3thr|4thr VALUE or TIME median[@NAME] percentile VALUE or TIME lagfun[@NAME] decay|planes VALUE");
+          throw new Error("sendcmd: expected TIME hflip[@NAME]|vflip[@NAME]|framestep[@NAME] enable EXPR or TIME negate[@NAME] components FLAGS or TIME tmix[@NAME] COMMAND VALUE or TIME tblend[@NAME] all_mode MODE or TIME crop[@NAME] w|out_w|h|out_h|x|y EXPR or TIME drawbox[@NAME] x|y|c|color VALUE or TIME deband[@NAME] 1thr|2thr|3thr|4thr VALUE or TIME median[@NAME] percentile VALUE or TIME lagfun[@NAME] decay|planes VALUE or TIME overlay[@NAME] x|y EXPR");
         }
         budget.allocateMemory(64);
         scheduled.push({ time, target, action, expression });
@@ -8441,6 +8442,7 @@ async function applyVideoFilterChain(
   diagnostics.frameDuration = frameDuration;
   diagnostics.frameRateKnown = frameRateKnown;
   diagnostics.frameRateScale = frameRateScale;
+  for (const command of videoCommands) diagnostics.commands?.push(command);
   return current;
 }
 
@@ -14459,9 +14461,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const inputTracks: MediaTrack[] = [];
                 const branches = new Map<string, { input: string; expression: string; shared: boolean }>();
                 const sharedPixels = new WeakSet<Uint8Array>();
-                const prefix = graph.slice(0, graph.indexOf(filter));
-                let branchStart = 0;
+                // Find the filter itself, skipping command targets inside quoted schedules.
+                let filterStart = -1;
                 let quoted = false;
+                for (let pos = 0; pos < graph.length; pos++) {
+                  const char = graph[pos];
+                  if (char === "'") quoted = !quoted;
+                  else if (!quoted && char === "\\") pos++;
+                  else if (!quoted && graph.startsWith(filter, pos) &&
+                      (!graph.slice(0, pos).trimEnd() || "];,".includes(graph.slice(0, pos).trimEnd().at(-1)!)) &&
+                      (pos + filter.length === graph.length || "=@[,; ".includes(graph[pos + filter.length]!))) {
+                    filterStart = pos;
+                    break;
+                  }
+                }
+                if (filterStart < 0) throw new Error(`${filter}: filter is unavailable`);
+                const prefix = graph.slice(0, filterStart);
+                const filterSpec = parseFilterChain(graph.slice(filterStart).split("[")[0]!.split(";")[0]!)[0]!;
+                let branchStart = 0;
+                quoted = false;
                 for (let pos = 0; pos < prefix.length; pos++) {
                   const char = prefix[pos];
                   if (char === "'") quoted = !quoted;
@@ -14515,6 +14533,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const description = source.track.codecDescriptions[0];
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
                       sharedPixels,
+                      commands: graphCommands,
                       frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
                       timescale: 1 / source.timebase,
                       sarWidth: description?.sarWidth ?? 1,
@@ -14586,7 +14605,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   inputTimebases.push(timebase);
                 }
                 if (pads) throw new Error(`${filter}: unsupported input labels ${pads}`);
-                return { inputs: videoInputs, inputTracks, inputTimebases };
+                return { inputs: videoInputs, inputTracks, inputTimebases, filterSpec };
               };
               const concat = filterComplex.includes("concat=") ? parseConcatOptions(
                 parseFilterChain(filterComplex.slice(filterComplex.indexOf("concat=")).split("[", 1)[0]!.split(";", 1)[0]!)[0]!
@@ -15245,18 +15264,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                 }
               } else if (filterComplex.includes("overlay")) {
-                const { inputs, inputTracks } = await resolveVideoInputs(filterComplex, "overlay", 2);
+                const { inputs, inputTracks, filterSpec } = await resolveVideoInputs(filterComplex, "overlay", 2);
                 const [f0, f1] = [inputs[0]!, inputs[1]!];
-                const overlaySpec = parseFilterChain(filterComplex.slice(filterComplex.indexOf("overlay") + "overlay".length)
-                  .split("[")[0]!.split(";")[0]!)[0] ?? "";
-                const positional = (overlaySpec.startsWith("=") ? overlaySpec.slice(1) : "").split(":");
+                const equals = filterSpec.indexOf("=");
+                const instance = equals < 0 ? filterSpec : filterSpec.slice(0, equals);
+                const positional = (equals < 0 ? "" : filterSpec.slice(equals + 1)).split(":");
+                const commands = graphCommands.filter(command => command.target === "overlay" || command.target === instance);
+                commands.sort((a, b) => a.time - b.time);
+                let nextCommand = 0;
                 const named: Record<string, string> = {};
                 for (const part of positional) {
                   const eqIdx = part.indexOf("=");
                   if (eqIdx >= 0) named[part.slice(0, eqIdx).trim()] = part.slice(eqIdx + 1).trim();
                 }
-                const xExpression = named.x ?? (positional[0] && !positional[0].includes("=") ? positional[0] : "0");
-                const yExpression = named.y ?? (positional[1] && !positional[1].includes("=") ? positional[1] : "0");
+                let xExpression = named.x ?? (positional[0] && !positional[0].includes("=") ? positional[0] : "0");
+                let yExpression = named.y ?? (positional[1] && !positional[1].includes("=") ? positional[1] : "0");
                 const format = named.format ?? "yuv420";
                 const horizontalGrid = format.startsWith("yuv420") || format.startsWith("yuv422") ? 2 : 1;
                 const verticalGrid = format.startsWith("yuv420") ? 2 : 1;
@@ -15267,6 +15289,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const repeatLast = named.eof_action !== "pass" && named.repeatlast !== "0";
                 const overlaid: MediaVideoFrame[] = [];
                 let overlayIndex = 0;
+                let ox: number | undefined;
+                let oy: number | undefined;
                 for (let idx = 0; idx < f0.length || !stopAtShortest && repeatLast && overlayIndex < f1.length - 1; idx++) {
                   const main = f0[idx];
                   const a = main ?? f0.at(-1);
@@ -15283,11 +15307,30 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const variables = {
                     main_w: a.width, main_h: a.height, overlay_w: b.width, overlay_h: b.height,
                     pos: a.offset !== undefined && a.offset >= 0 ? a.offset : NaN,
-                    W: a.width, H: a.height, w: b.width, h: b.height, t: timing.ptsSeconds
+                    W: a.width, H: a.height, w: b.width, h: b.height,
+                    t: named.eval === "init" ? NaN : timing.ptsSeconds
                   };
-                  // FFmpeg rounds integer positions down to the output chroma grid, including negatives.
-                  const ox = Math.floor(Math.trunc(parseFilterExpression(xExpression, "overlay", variables)) / horizontalGrid) * horizontalGrid;
-                  const oy = Math.floor(Math.trunc(parseFilterExpression(yExpression, "overlay", variables)) / verticalGrid) * verticalGrid;
+                  let changed = false;
+                  while (nextCommand < commands.length && commands[nextCommand]!.time <= timing.ptsSeconds) {
+                    await yieldTurn(context.signal);
+                    context.signal.throwIfAborted();
+                    budget.checkCpu();
+                    const command = commands[nextCommand++]!;
+                    try {
+                      parseFilterExpression(command.expression, "overlay", variables);
+                    } catch {
+                      // A rejected command preserves the previously parsed expression.
+                      continue;
+                    }
+                    if (command.action === "x") xExpression = command.expression;
+                    else yExpression = command.expression;
+                    changed = true;
+                  }
+                  if (named.eval !== "init" || changed || ox === undefined || oy === undefined) {
+                    // FFmpeg rounds integer positions down to the output chroma grid, including negatives.
+                    ox = Math.floor(Math.trunc(parseFilterExpression(xExpression, "overlay", variables)) / horizontalGrid) * horizontalGrid;
+                    oy = Math.floor(Math.trunc(parseFilterExpression(yExpression, "overlay", variables)) / verticalGrid) * verticalGrid;
+                  }
                   budget.recordFrame(a.width, a.height);
                   const source = b.native;
                   if (ox === 0 && oy === 0 && b.width === a.width && b.height === a.height &&

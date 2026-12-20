@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {DocxCellLines} from "./docx-cell-lines.js";
-import {docxRunWidth} from "./docx-run-size.js";
+import {docxCharacterSpacing, docxRunWidth} from "./docx-run-size.js";
 
-function layout(parts: {text: string; color?: string}[], maximum = 200) {
+function layout(parts: {text: string; color?: string; characterSpacing?: number}[], maximum = 200, size = 12) {
   const lines = new DocxCellLines(maximum), spans = [];
   let start = 0;
   for (const part of parts) {
-    const style = {start, length: part.text.length, color: part.color};
+    const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing};
     for (const character of part.text) spans.push(...lines.add(character, 1,
-      docxRunWidth(character, 12, false, false, "Arial"), 12, false, false, "Arial",
-      undefined, undefined, 0, 0, undefined, undefined, 0, 0, style));
+      docxRunWidth(character, size, false, false, "Arial"), size, false, false, "Arial",
+      undefined, undefined, docxCharacterSpacing(part.characterSpacing, size), 0, undefined, undefined, 0, 0, style));
     start += part.text.length;
   }
   spans.push(lines.finish());
@@ -40,4 +40,54 @@ it("restarts alignment measurement on carried words, hard wraps and explicit bre
   const carried = layout(parts, 15);
   assert.deepEqual(carried.map(line => line.text), ["A", "11"]);
   assert.equal(carried[1]!.alignment, layout([{text: "1", color: "FF0000"}, {text: "1", color: "0000FF"}])[0]!.alignment);
+});
+
+// Writer measures hmtx widths plus inter-glyph kern, then its final kern
+// portion becomes -kern (negative spacing) or zero (positive spacing).
+// These widths are in twips; painting remains in PDF font units.
+for (const [characterSpacing, expected] of [[-40, 429], [-20, 447], [0, 507], [40, 667]] as const)
+it(`measures terminal kern independently of paint: ${characterSpacing}`, () => {
+  const whole = layout([{text: "HH HH", characterSpacing}], 200, 8);
+  const split = layout([{text: "HH ", characterSpacing}, {text: "HH", characterSpacing}], 200, 8);
+  assert.deepEqual(split, whole);
+  assert.equal(whole[0]!.alignment, expected);
+});
+
+it("completes only the last condensed portion with a terminal kern", () => {
+  const whole = layout([{text: "HH", characterSpacing: -40}], 200, 8);
+  const styled = layout([{text: "H", color: "FF0000", characterSpacing: -40},
+    {text: "H", color: "0000FF", characterSpacing: -40}], 200, 8);
+  assert.equal(whole[0]!.alignment, 231);
+  assert.equal(styled[0]!.alignment, 258);
+  assert.equal(layout([{text: "H", characterSpacing: -40}], 200, 8)[0]!.alignment, 142);
+  assert.equal(layout([{text: "H", characterSpacing: 40}], 200, 8)[0]!.alignment, 116);
+});
+
+for (const characterSpacing of [-40, 0, 40])
+it(`restarts tracked layout after spaces, hard wraps and breaks: ${characterSpacing}`, () => {
+  const standalone = layout([{text: "HH", characterSpacing}], 200, 8)[0]!;
+  for (const text of ["HH HH", "HHHH", "HH\nHH"]) {
+    const wrapped = layout([{text, characterSpacing}], standalone.width + 0.1, 8);
+    assert.deepEqual(wrapped.map(line => [line.text, line.alignment]),
+      [["HH", standalone.alignment], ["HH", standalone.alignment]]);
+  }
+  const styled = [{text: "HH H", color: "FF0000", characterSpacing}, {text: "H", color: "0000FF", characterSpacing}];
+  const last = layout(styled, 16, 8).at(-1)!;
+  const fresh = layout([{...styled[0]!, text: "H"}, styled[1]!], 200, 8)[0]!;
+  assert.deepEqual([last.text, last.alignment], [fresh.text, fresh.alignment]);
+});
+
+it("uses font-height contraction limits and the final resolved style", () => {
+  assert.equal(layout([{text: "HH HH", characterSpacing: -40}], 200, 12)[0]!.alignment, 640);
+  assert.equal(layout([{text: "HH HH", characterSpacing: -40}], 200, 18)[0]!.alignment, 1020);
+  assert.equal(layout([{text: "HH HH", characterSpacing: -200}], 200, 18)[0]!.alignment, 960);
+  assert.equal(layout([{text: "HH HH", characterSpacing: 40}], 200, 12)[0]!.alignment, 920);
+  for (const characterSpacing of [0, 40])
+    assert.equal(layout([{text: "HH", characterSpacing: -40}, {text: "H", characterSpacing}], 200, 8)[0]!.alignment, 321);
+  for (const [characterSpacing, expected] of [[0, 232], [40, 272]] as const)
+    assert.equal(layout([{text: "H", color: "FF0000", characterSpacing}, {text: "H", color: "0000FF", characterSpacing}], 200, 8)[0]!.alignment, expected);
+});
+
+it("keeps specialized tracked hard blanks on their separate alignment path", () => {
+  assert.ok(Number.isNaN(layout([{text: "HH\u00a0HH", characterSpacing: -40}], 200, 8)[0]!.alignment));
 });

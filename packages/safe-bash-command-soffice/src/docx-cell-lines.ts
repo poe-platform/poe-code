@@ -2,7 +2,7 @@ import {nextDocxTab, type DocxTabStop} from "./docx-tab-stops.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
-import {docxPortionTracking, sameDocxRunProperties} from "./docx-run-size.js";
+import {docxFitSpacing, docxPortionTracking, sameDocxRunProperties} from "./docx-run-size.js";
 import {docxEmbeddedFont, docxFitWidth} from "./docx-pdf-font.js";
 import type {DocxDocumentField} from "./docx-body-fields.js";
 import {sameRunBorder} from "./docx-run-border.js";
@@ -97,7 +97,7 @@ export class DocxCellLines {
     this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, alignmentWidth, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: {documentField?: DocxDocumentField | undefined; start?: number; length?: number; end?: number; autoKerning?: boolean | undefined; smallCaps?: boolean | undefined; rotation?: boolean | undefined; escapementSize?: number | undefined; horizontalScale?: number | undefined; math?: unknown; image?: unknown; pageField?: unknown}) {
+  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: {documentField?: DocxDocumentField | undefined; start?: number; length?: number; end?: number; characterSpacing?: number | undefined; autoKerning?: boolean | undefined; smallCaps?: boolean | undefined; rotation?: boolean | undefined; escapementSize?: number | undefined; horizontalScale?: number | undefined; math?: unknown; image?: unknown; pageField?: unknown}) {
     const lineBreak = character === "\n" || character === "\r";
     // A break without a run size keeps the preceding run's metrics, or the
     // paragraph mark's metrics when there has not been any text.
@@ -124,13 +124,16 @@ export class DocxCellLines {
       this.portionFit = this.portionWidth = this.breakPortionFit = this.breakPortionWidth = 0;
     }
     this.field = field;
-    const fit = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !tracking && !border && !position
+    const measured = !font && !style?.math && !style?.image && !style?.pageField && imageHeight === undefined && !border && !position
       && !style?.autoKerning && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
-    // Only measured layout advances qualify for the twip-grid adjustment.
-    // Specialized shaping/tracking/image portions keep their existing contract.
-    let alignmentAdvance = fit;
-    if (Number.isFinite(fit) && family === "Courier") {
+    // Field fitting retains its existing untracked contract. Ordinary tracked
+    // text can align on the layout grid; specialized characters (including
+    // hard blanks) still need their separate portion/paint rules.
+    const fit = tracking ? NaN : measured;
+    const kern = docxFitSpacing(style?.characterSpacing ?? tracking * 20, size);
+    let alignmentAdvance = kern && (character < " " || character > "~") ? NaN : measured;
+    if (Number.isFinite(alignmentAdvance) && family === "Courier") {
       // Courier paints through Standard 14, but Writer lays it out with the
       // bundled metric-compatible face's unrounded hmtx advances.
       const layout = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
@@ -254,12 +257,20 @@ export class DocxCellLines {
       this.portionFit += fit;
       if (space) {this.breakPortionWidth = this.portionWidth; this.breakPortionFit = this.portionFit;}
     }
+    // Writer measures inter-glyph kern in layout twips, not PDF tracking units.
+    // Positive kern also occupies a portion after the text; negative kern does
+    // not. A carried word starts a fresh portion without its leading contraction.
+    const leadingKern = kern < 0 && this.position - length > this.portionStart ? kern : 0;
+    alignmentAdvance += Math.max(0, kern) + leadingKern;
     this.alignmentWidth += alignmentAdvance;
     this.alignmentPortion += alignmentAdvance;
     if (!space) {
-      this.wordAlignmentWidth += alignmentAdvance;
-      this.wordAlignmentPortion += alignmentAdvance;
-      this.inkAlignmentWidth = this.alignmentWidth + Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion;
+      const wordAdvance = alignmentAdvance - (this.position - length === this.breakEnd ? leadingKern : 0);
+      this.wordAlignmentWidth += wordAdvance;
+      this.wordAlignmentPortion += wordAdvance;
+      // SwKernPortion::FormatEOL clears positive kern and gives negative kern
+      // its absolute width. Only the terminal portion receives this adjustment.
+      this.inkAlignmentWidth = this.alignmentWidth + Math.round(this.alignmentPortion * 20) / 20 - this.alignmentPortion - kern;
     }
     this.width += advance;
     if (!space) {this.end = this.position; this.inkWidth = this.width;}

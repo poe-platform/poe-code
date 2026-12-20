@@ -504,6 +504,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let evaluatedSequence: number | undefined;
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
+    let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
@@ -613,6 +614,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
           if (custom) { fields.document = custom; fields.suppress = false; }
+        }
+        if (type === "end" && previous?.name === "user-defined" && !fields.document && customPdfStyles?.id === previous.id) {
+          // PopFieldContext inherits the final empty run. PDF changes only size;
+          // keep cache paint and completed-field boundaries in their own records.
+          const inherited = await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n;
+          const bytes = new Uint8Array(8);
+          new DataView(bytes.buffer).setFloat64(0, Number((inherited >> 5n) & 2047n) / 2);
+          for (let index = 0; index < customPdfStyles.count; index++) {
+            signal.throwIfAborted();
+            await storage.write(Number(await customPdfStyles.positions.get(BigInt(index))) + 72, bytes);
+          }
+          customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "sequence" || previous?.name === "user-defined") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
@@ -906,6 +919,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await storage.write(fixedStyle.position, bytes);
           } else {
             const stylePosition = storage.allocate(120); await storage.write(stylePosition, bytes); await styles.add({position: stylePosition, size: 120});
+            if (pdf && !table && !simpleDocument && fields.document?.name === "user-defined") {
+              if (customPdfStyles?.id !== fields.document.id) customPdfStyles = {id: fields.document.id, positions: new IntegerTable(storage), count: 0};
+              await customPdfStyles.positions.set(BigInt(customPdfStyles.count++), BigInt(stylePosition));
+            }
           }
         }
       }

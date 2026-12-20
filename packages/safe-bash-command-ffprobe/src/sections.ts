@@ -103,7 +103,8 @@ export function* parseEntrySelections(input: string): Generator<{ section: strin
       fields = [];
       while (at < input.length && input[at] !== ":") {
         const field = readProbeToken(input, at, ",:");
-        fields.push(field.text);
+        // Field names are case insensitive; section names remain case sensitive.
+        fields.push(field.text.toLowerCase());
         at = field.at;
         if (input[at] !== ",") break;
         at++;
@@ -120,7 +121,7 @@ export function parseEntryFilter(showEntries: string | readonly string[] | undef
     if (fields === null) entries.set(section, null);
     else {
       const selected = entries.get(section) ?? new Set<string>();
-      for (const field of fields) selected.add(section.endsWith("_tags") ? field.toLowerCase() : field);
+      for (const field of fields) selected.add(field);
       entries.set(section, selected);
     }
     if (fields === null) for (const child of children[section] ?? []) select(child, null);

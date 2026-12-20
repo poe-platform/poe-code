@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import startNumberCases from "./fixtures/image-start-number.json" with { type: "json" };
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=", "base64"));
 
@@ -180,4 +181,43 @@ it.each([
   const result = await run(["in.png"], "in.png", ["-ts_from_file", "2", "-of", writer], undefined, [1600000000123456789n]);
   expect(result.exitCode, result.diagnostic).toBe(0);
   expect(result.output).toContain(token);
+});
+
+// Recorded with FFprobe 7.0.2; unrelated side-data formatting is not compared.
+it.each(startNumberCases)("matches recorded image2 start number $name", async ({ args, files, packets }) => {
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, [hex, mtime]] of Object.entries(files)) {
+    await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
+    await setattrFusePath(fs, `/${name}`, { mtimeNs: BigInt(mtime!) });
+  }
+  let output = "", diagnostic = "";
+  const result = await createFfprobeCommand().execute({
+    command: "ffprobe", ...createCommandArguments(args),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: { async *[Symbol.asyncIterator]() {} },
+    stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
+    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
+  });
+  expect(result.exitCode, diagnostic).toBe(0);
+  expect(JSON.parse(output).packets.map(({ pts, dts, pts_time, tags }: typeof packets[number]) => ({ pts, dts, pts_time, tags }))).toEqual(packets);
+});
+
+it.each([5, 120])("bounds the initial image search relative to %i", async start => {
+  const extra = ["-f", "image2", "-start_number", String(start)];
+  const result = await run([`in${start + 4}.png`, `in${start + 6}.png`], "in%d.png", extra);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets).toEqual([{ pts: 0, pts_time: "0.000000" }]);
+  expect((await run([`in${start + 5}.png`], "in%d.png", extra)).exitCode).toBe(1);
+});
+
+it("accounts for cumulative input bytes with an explicit start number", async () => {
+  const result = await run(["in120.png", "in121.png"], "in%d.png", ["-start_number", "120"], png.length);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("EFBIG");
+});
+
+it.each(["-1", "2147483648", "1.5", "no", ""])("rejects invalid start number %s", async start => {
+  const result = await run(["in0.png"], "in%d.png", ["-start_number", start]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("-start_number requires an integer from 0 to 2147483647");
 });

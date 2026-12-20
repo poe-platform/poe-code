@@ -4850,7 +4850,9 @@ function* runSofficeSteps(
             const value = option?.value ?? option;
             skipEmptyPages = value !== false && value !== "false";
           } catch { /* Malformed filters retain the default PDF export settings. */ }
+          const margins = lowerIn.endsWith(".odt") ? blocks[0]?.pageSize?.margins : undefined;
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
+            ...(margins ? {stories: [{header: [], footer: [], margins}]} : {}),
             writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));

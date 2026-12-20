@@ -243,13 +243,22 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const layoutName = master && attribute(master, "page-layout-name");
     const properties = layoutName ? styles.get(`page-layout:${layoutName}`)?.children.find(child => child.localName === "page-layout-properties") : undefined;
     if (properties) {
-      const pageSize = {width: 612, height: 792};
+      const pageSize: NonNullable<DocBlock["pageSize"]> = {width: 612, height: 792};
       for (const dimension of ["width", "height"] as const) {
         const value = attribute(properties, `page-${dimension}`);
         if (value === undefined) continue;
         const points = odtLength(value);
         if (points <= 0 || points > 14400) throw new Error("Invalid ODT page dimension");
         pageSize[dimension] = points;
+      }
+      const all = attribute(properties, "margin");
+      for (const side of ["top", "bottom", "left", "right"] as const) {
+        const value = attribute(properties, `margin-${side}`) ?? all;
+        if (value === undefined) continue;
+        const points = odtLength(value);
+        if (points < 0 || points > 14400) throw new Error("Invalid ODT page margin");
+        pageSize.margins ??= {top: 72, bottom: 54, left: 54, right: 54, header: 0, footer: 0};
+        pageSize.margins[side] = points;
       }
       for (const block of blocks) block.pageSize = pageSize;
     }

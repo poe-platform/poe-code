@@ -596,6 +596,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
+          if (pdf && docxAskInstruction(instruction)) continue;
           const input = stringVariables ? docxAskInstruction(instruction) : undefined;
           if (input) {
             const key = await literal(stringVariableKey(input.variable));
@@ -727,6 +728,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);
         }
+        if (type === "separate" && pdf && fields.stringInput) fields.suppress = true;
         if (type === "separate" && stringVariables && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
@@ -1295,19 +1297,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const name = await xml.name(run.name);
         if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
         let cache: SofficeSnapshot | undefined;
-        let assignment: ReturnType<typeof docxSetInstruction>, variable: string | undefined, id = run.first;
+        let assignment: ReturnType<typeof docxSetInstruction> | ReturnType<typeof docxAskInstruction>, variable: string | undefined, id = run.first;
         if (name === "fldSimple") {
           if (fields.suppress) continue;
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
-          assignment = docxSetInstruction(instruction);
-          if (assignment?.value === "") cache = await setCache(run.open + 1, run.end);
+          assignment = docxSetInstruction(instruction) ?? docxAskInstruction(instruction);
+          if (assignment && (!("value" in assignment) || assignment.value === "")) cache = await setCache(run.open + 1, run.end);
           variable = docxReferenceInstruction(instruction);
         } else {
           const type = await fieldValue(await xml.attribute(run, "fldCharType"));
-          const previous = type === "end" ? fields.stringAssignment : undefined;
+          const previous = type === "end" ? fields.stringAssignment ?? fields.stringInput : undefined;
           const previousDocument = fields.document;
           fields.marker(type, run.first);
-          if (type === "separate" && !previousDocument && fields.document?.name === "variable-set" && fields.document.value === "")
+          if (type === "separate" && fields.stringInput) { fields.document = fields.stringInput; fields.suppress = true; }
+          if (type === "separate" && !previousDocument && (fields.document?.name === "variable-input" || fields.document?.name === "variable-set" && fields.document.value === ""))
             cacheStart = run.end + 1;
           if (previous && !fields.document) {
             assignment = previous;
@@ -1318,9 +1321,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (reference) { variable = reference.variable; id = reference.id; }
         }
         if (assignment) {
-          // Exactly empty SET Content adopts the complete saved result. Keep it
-          // in caller storage, including across runs and XML decoding chunks.
-          const formula = cache ?? await literal(assignment.value);
+          // ASK uses its saved answer; only exactly empty SET Content adopts
+          // the saved result. Keep both in the same bounded variable evaluator.
+          const formula = cache ?? await literal("value" in assignment ? assignment.value : "");
           let first = -1, last = 0, offset = 0;
           for await (const bytes of read(formula)) for (const byte of bytes) {
             if (byte !== 32) { if (first < 0) first = offset; last = offset + 1; }

@@ -1,0 +1,92 @@
+{
+  "sourcePDFSHA256": {
+    "prompt-header-simple": "c3137cde9fb502cabb2c4172ce45a4bb7892d2936b23f5f27f757e3c134a190e",
+    "prompt-footer-complex": "db458a26b16a14039a2053c11947d5d12d1edacd9a6c61878cb2a30174f7572f",
+    "default-header-simple": "4d3d22cc9b54ea9fdcfd76d820f2bd91bf457247fb0d6228d4d363fbc580533f",
+    "default-footer-complex": "4b4cf6a7f1ee8f321fd055f2b9e59adbbfab4fb969ddc9eaaa11fb6400f2d762"
+  },
+  "width": 612,
+  "height": 792,
+  "story": {
+    "text": "Answer: Grace Hopper End.",
+    "font": "LiberationSans",
+    "size": 12,
+    "baselineY": {
+      "header": 744.75,
+      "footer": 50.6
+    },
+    "x": [
+      90.1,
+      98.092,
+      104.764,
+      110.764,
+      119.428,
+      126.1,
+      130.096,
+      133.42,
+      136.8,
+      146.124,
+      150.12,
+      156.792,
+      162.792,
+      169.464,
+      172.788,
+      181.452,
+      188.124,
+      194.796,
+      201.468,
+      208.14,
+      212.15,
+      215.474,
+      223.466,
+      230.138,
+      236.81
+    ]
+  },
+  "body": [
+    {
+      "text": "Body page one.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        111.436,
+        117.436,
+        120.76,
+        127.432,
+        134.104,
+        140.776,
+        147.448,
+        150.772,
+        157.444,
+        164.116,
+        170.788
+      ]
+    },
+    {
+      "text": "Body page two.",
+      "font": "LiberationSans",
+      "size": 12,
+      "baselineY": 708.75,
+      "x": [
+        90.1,
+        98.092,
+        104.764,
+        111.436,
+        117.436,
+        120.76,
+        127.432,
+        134.104,
+        140.776,
+        147.448,
+        150.772,
+        154.096,
+        162.76,
+        169.432
+      ]
+    }
+  ]
+}

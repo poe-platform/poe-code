@@ -1,0 +1,306 @@
+[
+  {
+    "args": [
+      "sox-1-32.sox"
+    ],
+    "stdout": "\nInput File     : 'sox-1-32.sox'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 32-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 176\nBit Rate       : 352k\nSample Encoding: 32-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "sox-1-32.sox"
+    ],
+    "stdout": "sox\n"
+  },
+  {
+    "args": [
+      "-r",
+      "sox-1-32.sox"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "sox-1-32.sox"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "sox-1-32.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-D",
+      "sox-1-32.sox"
+    ],
+    "stdout": "0.004000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "sox-1-32.sox"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "sox-1-32.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-B",
+      "sox-1-32.sox"
+    ],
+    "stdout": "352k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "sox-1-32.sox"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "sox-1-32.sox"
+    ],
+    "stdout": "Processed by SoX\n"
+  },
+  {
+    "args": [
+      "sox-1-128.sox"
+    ],
+    "stdout": "\nInput File     : 'sox-1-128.sox'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 32-bit\nDuration       : 00:00:00.02 = 128 samples ~ 1.2 CDDA sectors\nFile Size      : 560\nBit Rate       : 280k\nSample Encoding: 32-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "sox-1-128.sox"
+    ],
+    "stdout": "sox\n"
+  },
+  {
+    "args": [
+      "-r",
+      "sox-1-128.sox"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "sox-1-128.sox"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "sox-1-128.sox"
+    ],
+    "stdout": "128\n"
+  },
+  {
+    "args": [
+      "-D",
+      "sox-1-128.sox"
+    ],
+    "stdout": "0.016000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "sox-1-128.sox"
+    ],
+    "stdout": "00:00:00.02\n"
+  },
+  {
+    "args": [
+      "-b",
+      "sox-1-128.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-B",
+      "sox-1-128.sox"
+    ],
+    "stdout": "280k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "sox-1-128.sox"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "sox-1-128.sox"
+    ],
+    "stdout": "Processed by SoX\n"
+  },
+  {
+    "args": [
+      "sox-2-32.sox"
+    ],
+    "stdout": "\nInput File     : 'sox-2-32.sox'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 32-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 304\nBit Rate       : 608k\nSample Encoding: 32-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "sox-2-32.sox"
+    ],
+    "stdout": "sox\n"
+  },
+  {
+    "args": [
+      "-r",
+      "sox-2-32.sox"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "sox-2-32.sox"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "sox-2-32.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-D",
+      "sox-2-32.sox"
+    ],
+    "stdout": "0.004000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "sox-2-32.sox"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "sox-2-32.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-B",
+      "sox-2-32.sox"
+    ],
+    "stdout": "608k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "sox-2-32.sox"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "sox-2-32.sox"
+    ],
+    "stdout": "Processed by SoX\n"
+  },
+  {
+    "args": [
+      "sox-2-128.sox"
+    ],
+    "stdout": "\nInput File     : 'sox-2-128.sox'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 32-bit\nDuration       : 00:00:00.02 = 128 samples ~ 1.2 CDDA sectors\nFile Size      : 1.07k\nBit Rate       : 536k\nSample Encoding: 32-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "sox-2-128.sox"
+    ],
+    "stdout": "sox\n"
+  },
+  {
+    "args": [
+      "-r",
+      "sox-2-128.sox"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "sox-2-128.sox"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "sox-2-128.sox"
+    ],
+    "stdout": "128\n"
+  },
+  {
+    "args": [
+      "-D",
+      "sox-2-128.sox"
+    ],
+    "stdout": "0.016000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "sox-2-128.sox"
+    ],
+    "stdout": "00:00:00.02\n"
+  },
+  {
+    "args": [
+      "-b",
+      "sox-2-128.sox"
+    ],
+    "stdout": "32\n"
+  },
+  {
+    "args": [
+      "-B",
+      "sox-2-128.sox"
+    ],
+    "stdout": "536k\n"
+  },
+  {
+    "args": [
+      "-e",
+      "sox-2-128.sox"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "sox-2-128.sox"
+    ],
+    "stdout": "Processed by SoX\n"
+  }
+]

@@ -66,8 +66,16 @@ for (const script of ["v", "v 4.0", "v 4.9", "1v 4.0"]) test(`sed version requir
   assert.equal(result.stderr, "");
 });
 
-for (const version of ["999", "4.9.0"]) test(`sed rejects version ${version} before file writes`, async () => {
-  const result = await run([`v ${version}\nW /out`], "a\n", {}, undefined, { "/out": "old" });
+// GNU sed 4.9 compares version strings, including digit runs and suffixes.
+for (const version of ["4.09.1", "4.8a", "3.8a", "4.9", "4.09", "04.99", "4.0999999999999999999999999", "3.9999999999999999999999999"]) test(`sed accepts version ${version}`, async () => {
+  const result = await run([`v ${version};s/a/b/`], "a\n");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "b\n");
+  assert.equal(result.stderr, "");
+});
+
+for (const version of ["999", "4.9.0", "4.10", "4.9a", "40", "4.9007199254740993", "4a"]) test(`sed rejects version ${version} before file writes`, async () => {
+  const result = await run([`W /out\n2v ${version}`], "a\n", {}, undefined, { "/out": "old" });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /newer version/);
   assert.equal(result.stdout, "");

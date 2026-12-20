@@ -324,15 +324,28 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       instruction.file = fileArgument();
     } else if (kind === "v") {
       const version = label() || "4.0";
-      const required = version.split(".");
-      const supported = [4, 9];
+      const supported = "4.9";
       let comparison = 0;
-      for (let i = 0; i < required.length; i++) {
-        const part = required[i]!;
-        if (!part || [...part].some(character => character < "0" || character > "9")) throw new ProgramError("expected newer version of sed");
-        if (!comparison) comparison = Number(part) - (supported[i] ?? 0);
+      for (let index = 0; !comparison && (index < version.length || index < supported.length);) {
+        const required = version[index] ?? "", current = supported[index] ?? "";
+        if (required >= "0" && required <= "9" && current >= "0" && current <= "9") {
+          // GNU orders zero-prefixed runs below the nonzero runs in 4.9.
+          if (required === "0") { comparison = -1; break; }
+          let requiredEnd = index + 1, currentEnd = index + 1;
+          while (version.charCodeAt(requiredEnd) >= 48 && version.charCodeAt(requiredEnd) <= 57) requiredEnd++;
+          while (supported.charCodeAt(currentEnd) >= 48 && supported.charCodeAt(currentEnd) <= 57) currentEnd++;
+          comparison = requiredEnd - currentEnd;
+          if (!comparison) {
+            const requiredRun = version.slice(index, requiredEnd), currentRun = supported.slice(index, currentEnd);
+            comparison = requiredRun === currentRun ? 0 : requiredRun < currentRun ? -1 : 1;
+          }
+          index = requiredEnd;
+        } else {
+          comparison = required === current ? 0 : required < current ? -1 : 1;
+          index++;
+        }
       }
-      if (comparison > 0 || comparison === 0 && required.length > supported.length) throw new ProgramError("expected newer version of sed");
+      if (comparison > 0) throw new ProgramError("expected newer version of sed");
     } else if (kind === "e") {
       horizontal();
       let text = "";

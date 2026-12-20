@@ -192,6 +192,10 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           return { exitCode: 0 };
         }
         const selectedInputs = inputs.length ? inputs : operands;
+        if (selectedInputs[0] === "-") {
+          selectedInputs.splice(1);
+          outputs.splice(1);
+        }
         if (selectedInputs.length && literal !== undefined)
           throw new UsageError("choose input or string");
         const jobs = await collectInputs(

@@ -10,7 +10,7 @@ import {
   writeFuseFile
 } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createSvgoCommand, type SvgoCommandsOptions } from "./index.js";
 
 // SVGO 4.0.0 coa.js: variadic input/output, unmatched outputs stay in place,
@@ -142,6 +142,30 @@ test("input and output byte limits apply across a batch", async () => {
     expect(await contents(result.fs, "/a.svg")).toBe(optimized);
     expect(await contents(result.fs, "/b.svg")).toBe(source);
   }
+});
+
+// SVGO 4.0.0 selects stdin exclusively when the first input is a dash.
+test.each([
+  ["-", "a.svg"],
+  ["-i", "-", "a.svg"],
+  ["-", "a.svg", "-o", "-", "extra.svg"]
+])("leading stdin ignores later files and outputs: %j", async (...args) => {
+  const fs = createMemoryFuseFileSystem();
+  const file = "<svg><!-- remove --><text>file</text></svg>";
+  await writeFuseFile(fs, "/a.svg", new TextEncoder().encode(file));
+  const write = vi.spyOn(fs, "write");
+  const result = await run(args, {}, {}, fs);
+  expect(result).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "" });
+  expect(await contents(fs, "/a.svg")).toBe(file);
+  expect(write).not.toHaveBeenCalled();
+  await expect(statFusePath(fs, "/extra.svg")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("leading stdin uses only its first file output", async () => {
+  const result = await run(["-", "missing.svg", "-o", "out.svg", "extra.svg"]);
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/out.svg")).toBe(optimized);
+  await expect(statFusePath(result.fs, "/extra.svg")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 test("single stdin and string inputs still write to stdout", async () => {

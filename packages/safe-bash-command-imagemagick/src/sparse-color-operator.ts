@@ -5,7 +5,7 @@ import { solveLinearSystem } from "./linear-system.js";
 type Point = { x: number; y: number; color: number[] };
 type SparseColor = { method: string; points: Point[]; coefficients?: number[][] };
 
-export function parseSparseColor(method: string, spec: string, parseColor: (value: string) => RgbaColor): SparseColor {
+export function parseSparseColor(method: string, spec: string, parseColor: (value: string) => RgbaColor, channels: { r: boolean; g: boolean; b: boolean; a: boolean }): SparseColor {
     const normalized = normalizeMagickKeyword(method);
     if (!["voronoi", "manhattan", "shepards", "inverse", "barycentric", "bilinear"].includes(normalized))
         throw new Error(`unrecognized sparse color method '${method}'`);
@@ -23,15 +23,33 @@ export function parseSparseColor(method: string, spec: string, parseColor: (valu
         } else token += character;
     }
     if (token) tokens.push(token);
-    if (quote || parentheses || !tokens.length || tokens.length % 3 !== 0)
+    if (quote || parentheses || !tokens.length)
         throw new Error("invalid argument for option '-sparse-color': control points require x,y,color");
+    const selected = [channels.r, channels.g, channels.b, channels.a];
     const points: Point[] = [];
-    for (let index = 0; index < tokens.length; index += 3) {
-        const x = Number(tokens[index]), y = Number(tokens[index + 1]);
+    for (let index = 0; index < tokens.length;) {
+        if (tokens.length - index < 3)
+            throw new Error("invalid argument for option '-sparse-color': control points require x,y,color");
+        const x = Number(tokens[index++]), y = Number(tokens[index++]);
         if (!Number.isFinite(x) || !Number.isFinite(y))
             throw new Error("invalid argument for option '-sparse-color': invalid coordinates");
-        const color = parseColor(tokens[index + 2]!);
-        points.push({ x, y, color: [color.r, color.g, color.b, color.a].map(value => value / 255) });
+        let color: number[];
+        if (!Number.isNaN(Number(tokens[index]))) {
+            if (!selected.some(Boolean))
+                throw new Error("invalid argument for option '-sparse-color': no selected channels");
+            color = [0, 0, 0, 1];
+            for (let channel = 0; channel < selected.length; channel++) {
+                if (!selected[channel]) continue;
+                const value = Number(tokens[index++]);
+                if (!Number.isFinite(value))
+                    throw new Error("invalid argument for option '-sparse-color': invalid channel component");
+                color[channel] = value;
+            }
+        } else {
+            const parsed = parseColor(tokens[index++]!);
+            color = [parsed.r, parsed.g, parsed.b, parsed.a].map(value => value / 255);
+        }
+        points.push({ x, y, color });
     }
     const plan: SparseColor = { method: normalized, points };
     if (normalized !== "barycentric" && normalized !== "bilinear") return plan;

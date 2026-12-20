@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-sparse-color` accepts named colors or normalized numeric components in selected RGBA channel order. For example, `-channel R -sparse-color Voronoi '0,0 1 2,0 0.25'` sets red control points while preserving other channels. Numeric tuples work with Voronoi, Manhattan, Shepards, Inverse, Barycentric, and Bilinear interpolation.
+
 HEIC and HEIF output uses lossless encoding at `-quality 100`, preserving alpha samples exactly. Lower quality settings keep lossy encoding.
 
 With `-define webp:lossless=true`, explicit `-quality` below 100 applies native near-lossless preprocessing while keeping VP8L output. Quality 100 keeps samples exact.

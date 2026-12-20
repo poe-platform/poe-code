@@ -11107,7 +11107,7 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
     let meta: MagickPixelOperation["meta"];
     let evaluate = false;
     if (token === "-sparse-color") {
-        const plan = parseSparseColor(tokens[++i] ?? "", tokens[++i] ?? "", color => parseColor(color, true));
+        const plan = parseSparseColor(tokens[++i] ?? "", tokens[++i] ?? "", color => parseColor(color, true), state.channels);
         const channels = state.channelExplicit ? state.channels : undefined;
         highDepth = evaluate = true;
         apply = (image, offset, width) => sparseColorPixels(image, plan, channels, offset, width);

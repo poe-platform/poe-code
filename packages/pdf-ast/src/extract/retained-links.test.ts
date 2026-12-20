@@ -5,8 +5,9 @@ import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../as
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
-async function fixture(count = 3, maxTraversalStagingBytes = Infinity, uriBytes = new TextEncoder().encode("https://example.test/a")) {
+async function fixture(count = 3, maxTraversalStagingBytes = Infinity, uriBytes = new TextEncoder().encode("https://example.test/a"), base?: Uint8Array) {
   const original=PdfDocument.create();const pages=Array.from({length:count},()=>original.addPage());const root=original.cos.resolveDict(original.cos.rootRef)!;
+  if (base) dictSet(root, "URI", original.cos.allocateObject(cosDict({ Base: original.cos.allocateObject(cosString(base)) })));
   dictSet(root,"Dests",cosDict({legacy:cosArray([pages[count-1]!.ref,cosName("Fit")]),invalid:cosNumber(5)}));
   const pairs=[];for(let i=0;i<count;i++)pairs.push(cosString(`page${i+1}`),cosDict({D:cosArray([pages[i]!.ref,cosName("XYZ")])}));
   pairs.push(cosString("numeric"),cosArray([cosNumber(1),cosName("FitH")]),cosString("missing"),cosArray([cosNumber(-10)]));
@@ -48,3 +49,18 @@ it("preserves raw URI bytes and decodes UTF-8 only for display", async () => {
     await f.close();
   }
 });
+
+for (const uri of ["guide.pdf", "#section", "https://example.test/guide.pdf", "\xa5\xc7"]) {
+  it(`applies the catalog URI Base without decoding link octets: ${uri}`, async () => {
+    const bytes = Uint8Array.from(uri, character => character.charCodeAt(0));
+    const base = new TextEncoder().encode("https://example.test/docs/");
+    const f = await fixture(3, Infinity, bytes, base);
+    try {
+      const rows = [];
+      for await (const row of f.document.urls({ firstPage: 1, lastPage: 1 })) rows.push(row);
+      const expected = uri.startsWith("https:") ? bytes : new Uint8Array([...base, ...bytes]);
+      expect(rows.map(row => row.urlBytes)).toEqual([expected, new TextEncoder().encode("https://example.test/b"), expected, new TextEncoder().encode("https://example.test/b")]);
+      expect(rows[0]!.url).toBe(new TextDecoder().decode(expected));
+    } finally { await f.close(); }
+  });
+}

@@ -1,3 +1,4 @@
+import { resolvePdfUri } from "./uri.js";
 import { decodePdfString, dictGet, type PdfCosNode, type PdfXRefEntry } from "../ast.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { PdfObjectIndex, type PdfIndexStorage } from "../cos/object-index.js";
@@ -76,6 +77,9 @@ export async function* walkRetainedDestinations(document: PdfRetainedDocument, s
 export async function* walkRetainedUrls(document: PdfRetainedDocument, storage: PdfIndexStorage, options: Options & PdfUrlSelection): AsyncGenerator<PdfRetainedUrl, void, void> {
   const first = options.firstPage ?? 1, last = options.lastPage ?? Infinity;
   if (!Number.isSafeInteger(first) || first < 1 || (last !== Infinity && (!Number.isSafeInteger(last) || last < first))) throw new RangeError("Invalid PDF URL page range");
+  const root = (await document.lookup(document.crossReference.rootRef))?.value;
+  const uriDictionary = root?.kind === "dict" ? (await document.lookup(dictGet(root, "URI")))?.value : undefined;
+  const base = uriDictionary?.kind === "dict" ? (await document.lookup(dictGet(uriDictionary, "Base")))?.value : undefined;
   let work = 0;
   for await (const page of document.pages()) {
     if (page.index + 1 < first) continue;
@@ -94,7 +98,10 @@ export async function* walkRetainedUrls(document: PdfRetainedDocument, storage: 
         if (resolved?.value.kind !== "dict" || resolved.stream) return;
         if (resolved.reference && !(await seen.intern(`${resolved.reference.objectNumber}:${resolved.reference.generationNumber}`)).added) return;
         const uri = (await document.lookup(dictGet(resolved.value, "URI")))?.value;
-        if (uri?.kind === "string") yield { pageNumber: page.index + 1, url: new TextDecoder().decode(uri.bytes), urlBytes: uri.bytes };
+        if (uri?.kind === "string") {
+          const urlBytes = resolvePdfUri(uri.bytes, base?.kind === "string" ? base.bytes : undefined);
+          yield { pageNumber: page.index + 1, url: new TextDecoder().decode(urlBytes), urlBytes };
+        }
         const next = (await document.lookup(dictGet(resolved.value, "Next")))?.value;
         if (next?.kind === "array") for (const item of next.items) yield* action(item, depth + 1);
         else if (next) yield* action(dictGet(resolved.value, "Next"), depth + 1);

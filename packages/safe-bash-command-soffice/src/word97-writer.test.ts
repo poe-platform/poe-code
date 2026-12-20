@@ -72,6 +72,37 @@ test("DOCX to Word97 preserves the recorded bold run and plain neighbors", () =>
   assert.deepEqual(characterRuns(plain.get("/input.doc")!), [{text: "Before Target After\r", bold: false}]);
 });
 
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM DOC -> DOCX readbacks
+// retain these exact paragraphs, including boundary spaces and empty paragraphs.
+for (const [name, paragraphs] of Object.entries({
+  plain: ["Alpha", "Beta"], leading: ["  Alpha", "Beta"], trailing: ["Alpha  ", "Beta"],
+  internal: ["Al  pha", "Beta"], breakspaces: ["  Alpha  \n  Beta  "],
+  blankparas: ["Alpha", "", "", "Beta"], spacesonly: ["Alpha", "   ", "Beta"],
+  unicode: ["café αβ Ж", "Beta"]
+})) test(`DOCX to Word97 preserves literal ${name} text`, () => {
+  const body = paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${text.replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">')}</w:t></w:r></w:p>`).join("");
+  const input = createStoredZipArchive({"word/document.xml": encode.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+  const original = input.slice(), files = new Map([["/input.docx", input]]);
+  const result = runSofficeCliSync(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(characterRuns(files.get("/input.doc")!), [{text: paragraphs.join("\r").replaceAll("\n", "\v") + "\r", bold: false}]);
+  assert.deepEqual(files.get("/input.docx"), original);
+});
+
+const boundaryInput = createStoredZipArchive({"word/document.xml": encode.encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">  😀 </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> Alpha  </w:t></w:r><w:r><w:br/></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">  Beta </w:t></w:r><w:r><w:t xml:space="preserve">  </w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">   </w:t></w:r></w:p><w:p/></w:body></w:document>')});
+const boundaryRuns = [
+  {text: "  😀 ", bold: false}, {text: " Alpha  ", bold: true},
+  {text: "\v", bold: false}, {text: "  Beta ", bold: true},
+  {text: "  \r", bold: false}, {text: "   ", bold: true}, {text: "\r\r", bold: false}
+];
+
+test("DOCX to Word97 keeps formatting on boundary spaces without shifting UTF-16 run offsets", () => {
+  const files = new Map([["/input.docx", boundaryInput]]);
+  const result = runSofficeCliSync(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(characterRuns(files.get("/input.doc")!), boundaryRuns);
+});
+
 test("Word97 bold boundaries use normalized UTF-16 offsets and reset between paragraphs", () => {
   const bytes = writeWord97([
     {kind: "paragraph", text: "A\r\n😀B\nC", styles: [{start: 3, end: 6, bold: true, italic: false}]},
@@ -90,9 +121,10 @@ test("Word97 character pages and their index grow without losing alternating run
 });
 
 test("Word97 export is byte-identical across command, file, async and sync routes", async () => {
-  const input = document(true), original = input.slice(), files = new Map([["/input.docx", input]]);
+  const input = boundaryInput, original = input.slice(), files = new Map([["/input.docx", input]]);
   assert.equal(runSofficeCliSync(args, files).exitCode, 0);
   const expected = files.get("/input.doc")!;
+  assert.deepEqual(characterRuns(expected), boundaryRuns);
   for (const route of ["async", "file", "command"]) {
     const fs = createMemoryFuseFileSystem();
     try {

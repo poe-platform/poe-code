@@ -9,7 +9,7 @@ const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<",
 const run = (value: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>${properties}</w:rPr><w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
 function field(instruction: string, cache: string, complex: boolean) {
   return complex ? `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${escape(instruction)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cache}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
-    : `<w:fldSimple w:instr="${escape(instruction)}">${cache}</w:fldSimple>`;
+    : `<w:fldSimple w:instr="${escape(instruction).replaceAll("\t", "&#9;")}">${cache}</w:fldSimple>`;
 }
 function document(body: string) {
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
@@ -25,11 +25,23 @@ function text(node: XmlElement): string {
 // All eight ODTs retain the authored formula/string-value and save-time REF cache.
 // DocumentFieldsManager.cxx:1086-1106 at d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1
 // captures a nonempty string-table lookup when SET executes.
+// A further 15 recorded whitespace cases (30 PDF/ODT exports) preserve the
+// formula/cache in ODT. docfld.cxx:369-375 at the same revision strips only U+0020
+// for LookString; DocumentFieldsManager.cxx:1088-1091 falls back to the original
+// formula. NBSP, numeric-reference tabs, missing names and case mismatches stay
+// literal. Complex literal-tab instruction decoding is outside this matrix.
 for (const complex of [false, true]) for (const [value, reassign, expected] of [
   ["Customer", false, "Ada Lovelace"],
   ["customer", false, "customer"],
   ["Unassigned", false, "Unassigned"],
-  ["Customer", true, "Ada Lovelace"]
+  ["Customer", true, "Ada Lovelace"],
+  [" Customer ", false, "Ada Lovelace"],
+  [" Customer", false, "Ada Lovelace"],
+  ["Customer ", false, "Ada Lovelace"],
+  ["\u00a0Customer\u00a0", false, "\u00a0Customer\u00a0"],
+  [" Unassigned ", false, " Unassigned "],
+  [" customer ", false, " customer "],
+  ...(!complex ? [["\tCustomer\t", false, "Customer"] as const] : [])
 ] as const) for (const format of ["pdf", "odt"]) it(`captures recorded SET value (${complex}, ${value}, reassign=${reassign}, ${format})`, async () => {
   const paragraph = (label: number, instruction: string, cache: string) => `<w:p>${run(`Field ${label}: `)}${field(instruction, run(cache), complex)}${run(" End.")}</w:p>`;
   const input = document(paragraph(1, 'SET Customer "Ada Lovelace"', "Old assignment")
@@ -65,7 +77,7 @@ for (const complex of [false, true]) for (const [value, reassign, expected] of [
 
 for (const complex of [false, true]) it(`keeps captured SET values and REF styles through repeated table layout (${complex})`, async () => {
   const input = document('<w:p>' + field('SET Customer "Ada Lovelace"', "", complex)
-    + field('SET Alias "Customer"', "", complex) + '</w:p>'
+    + field('SET Alias " Customer "', "", complex) + '</w:p>'
     + '<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid><w:tr><w:tc><w:p>'
     + field("REF Alias", run("Old alias", '<w:i/><w:color w:val="0000FF"/>'), complex)
     + field('SET Customer "Grace Hopper"', "", complex) + '</w:p></w:tc></w:tr></w:tbl><w:p>'

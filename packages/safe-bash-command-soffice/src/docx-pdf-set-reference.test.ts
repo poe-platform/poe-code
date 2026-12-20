@@ -152,14 +152,15 @@ for (const name of ["Customer", "CUSTOMER"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps evaluated reference PDF atomic and bounded (${name}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field(`REF ${name}`, run("Old customer"), true));
+  const input = document(field('SET Source Ada Lovelace', "", true)
+    + field('SET Customer " Source "', run("Old assignment"), true) + field(`REF ${name}`, run("Old customer"), true));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes) === "Ada Lovelace") {
+    if (decode(bytes) === " Source ") {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

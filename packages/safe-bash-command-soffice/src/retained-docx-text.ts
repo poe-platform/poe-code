@@ -1290,7 +1290,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (reference) { variable = reference.variable; id = reference.id; }
         }
         if (assignment) {
-          const formula = await literal(assignment.value), value = await variables.get(formula);
+          const formula = await literal(assignment.value);
+          let from = 0, to = assignment.value.length;
+          while (from < to && assignment.value[from] === " ") from++;
+          while (to > from && assignment.value[to - 1] === " ") to--;
+          // Writer LookString strips only U+0020 for lookup. ASCII edge bytes can
+          // be excluded from the span without changing the original fallback.
+          const value = await variables.get({position: formula.position + from, size: formula.size - from - (assignment.value.length - to)});
           // Capture an existing nonempty string now, before later SETs change it.
           await variables.set(await literal(assignment.variable), value?.size ? value : formula);
           const key = await literal(stringVariableKey(assignment.variable));

@@ -15,6 +15,7 @@ export { decodePcm, encodeWav } from "./wav.js";
 export * from "./dsp.js";
 export type { MetadataOptions } from "./metadata.js";
 import { Reader } from "./binary.js";
+import { parseSampleVision } from "./samplevision.js";
 import { parseVoc } from "./voc.js";
 import { parseAiff, parseAu } from "./uncompressed.js";
 import { parseWav } from "./wav.js";
@@ -33,6 +34,7 @@ export function parseAudio(data: Uint8Array, options: AudioParseOptions = {}): A
   if (marker === "FORM") return parseAiff(data);
   if (marker === ".snd") return parseAu(data);
   if (marker === "Crea") return parseVoc(data);
+  if (marker === "SOUN") return parseSampleVision(data);
   const audioOffset = id3HeaderSize(data);
   if (data.length >= audioOffset + 4 && reader.text(audioOffset, 4) === "fLaC") return parseFlac(data);
   if (marker === "OggS") return parseOgg(data);

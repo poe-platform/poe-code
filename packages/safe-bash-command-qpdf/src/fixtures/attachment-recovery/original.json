@@ -1,0 +1,16 @@
+{
+  "reference": "QPDF 11.9.0",
+  "damage": "Increment final startxref offset by one; preserve all other bytes.",
+  "results": {
+    "intact": {
+      "exitCode": 0,
+      "warningSources": []
+    },
+    "damaged": {
+      "exitCode": 3,
+      "warningSources": [
+        "/donor.pdf"
+      ]
+    }
+  }
+}

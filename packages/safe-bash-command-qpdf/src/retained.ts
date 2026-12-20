@@ -498,7 +498,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       for (const spec of options.copyAttachmentsSpecs) {
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         let copied: PdfRetainedDocument;
-        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf" }); }
+        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal, onWarning: message => onWarning(message, spec.file), recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf" }); }
         catch (error) {
           if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
           throw error;

@@ -2902,7 +2902,7 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${copySpec.file}\n` };
     }
     let srcDoc: PdfDocument;
-    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf", ...(copySpec.password ? { password: copySpec.password } : {}) })); }
+    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, onWarning: message => onWarning(message, copySpec.file), recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf", ...(copySpec.password ? { password: copySpec.password } : {}) })); }
     catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (!(error instanceof PdfPasswordError)) throw error;

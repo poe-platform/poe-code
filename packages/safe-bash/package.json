@@ -2776,22 +2776,22 @@
           "portable": true
         },
         "safe-bash-command-rsvg-convert": {
-          "version": "0.0.38",
+          "version": "0.0.40",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
-            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.54"
+            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.60"
           },
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
-            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.54"
+            "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.60"
           },
           "portable": true
         },
         "safe-bash-svg-engine": {
-          "version": "0.0.59",
+          "version": "0.0.60",
           "dependencies": {
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.356",
@@ -4921,8 +4921,8 @@
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.41",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.43",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.45",
-    "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.38",
-    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.59",
+    "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.40",
+    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.60",
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.85",
     "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.31",
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.26",

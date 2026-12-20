@@ -96,8 +96,19 @@ function normalizeEscapes(source: string, replacement = false, posix = false): s
 function debugText(value: string, budget: Budget, regex = false): string {
   let result = "";
   const escapes: Record<string, string> = { "\x07": "a", "\f": "f", "\r": "r", "\t": "t", "\v": "v", "\n": "n", "\\": "\\" };
-  for (const character of value) {
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index]!;
     budget.step();
+    if (regex && character === "\\" && index + 1 < value.length) {
+      const escaped = value[index + 1]!;
+      // GNU displays control escapes once, but doubles each literal backslash.
+      if ("afnrtv\\".includes(escaped)) {
+        budget.step();
+        index++;
+        result = budget.check(result + (escaped === "\\" ? "\\\\\\\\" : `\\${escaped}`));
+        continue;
+      }
+    }
     const code = character.charCodeAt(0);
     result = budget.check(result + (regex && character === "/" ? "\\/" : escapes[character] !== undefined ? `\\${escapes[character]}` : code >= 32 && code < 127 ? character : `\\o${code.toString(8).padStart(3, "0")}`));
   }

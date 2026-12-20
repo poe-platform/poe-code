@@ -15,8 +15,10 @@ function form(text: string, rotation: number, fontSize: number, pageRotation: nu
     : rotation === 180 ? [-1, 0, 0, -1, 120, 60]
     : rotation === 270 ? [0, -1, 1, 0, 0, 120] : [1, 0, 0, 1, 0, 0];
   const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Courier") }));
+  // Courier AFM bounds [-250, 805] with a 2pt border, at 8pt and 18pt.
+  const baseline = fontSize === 8 ? 51.56 : 43.51, leading = fontSize === 8 ? 8.44 : 18.99;
   const appearance = doc.cos.allocateObject(cosStream(new TextEncoder().encode(
-    `q 0.8 0.843 1 rg 0 0 120 60 re f 0.3 G 2 w 1 1 118 58 re S Q BT /F1 ${fontSize} Tf 2 ${60 - fontSize - 2} Td (${text.replaceAll("\n", `) Tj 0 -${fontSize + 2} Td (`)}) Tj ET`
+    `q 0.8 0.843 1 rg 0 0 120 60 re f 0.3 G 2 w 1 1 118 58 re S Q BT /F1 ${fontSize} Tf 2 ${baseline} Td (${text.replaceAll("\n", `) Tj 0 -${leading} Td (`)}) Tj ET`
   ), { dict: cosDict({
     Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 120, 60].map(v => cosNumber(v))),
     Matrix: cosArray(matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }),

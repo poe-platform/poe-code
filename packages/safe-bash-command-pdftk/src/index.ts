@@ -584,6 +584,7 @@ function formatGenerateFdf(doc: PdfDocument): string {
     if (step.value !== undefined) return Array.from(fdfString(step.value)).join("");
     const f = byFullName.get(fullName);
     if (f) {
+      if (f.type === "checkbox" && ((f.flags ?? 0) & 65536)) return "/";
       if (typeof f.value === "boolean") {
         const onState = f.stateValue ?? (f.options ?? []).find(o => o !== "Off") ?? "Yes";
         return new TextDecoder().decode(serializeCosNodeBytes(cosName(f.value ? onState : "Off")));

@@ -23,6 +23,7 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
     if (chunk) { signal.throwIfAborted(); yield encoder.encode(chunk); }
   }
   async function* fieldValue(field: PdfRetainedFormFieldDetails) {
+    if (field.type === "checkbox" && (field.flags & 65536)) { yield* text("/"); return; }
     if (field.checked !== undefined) {
       for (const chunk of serializeCosNodeChunks(cosName(field.checked ? field.stateValue ?? "Yes" : "Off"), { chunkBytes: 4096, signal })) { await checkpoint(); yield chunk; }
       return;

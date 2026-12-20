@@ -3953,7 +3953,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ]});
           page.setContentAst(content);
         }
-        for (const run of line.runs) {
+        for (const [runIndex, run] of line.runs.entries()) {
           if ("text" in run) {
             const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
@@ -4043,9 +4043,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previous = character;
               }
             }
-            // Untracked, single-portion story underlines use the font layout's
-            // integer 720dpi device span, independently of glyph and layout advances.
-            const deviceUnderlineWidth = textOriginOffset && line.runs.length === 1
+            // A whole line or a single/double range bounded by plain text uses
+            // its own integer 720dpi span. Keep common and wrapped ranges separate.
+            const deviceUnderlineWidth = textOriginOffset && (line.runs.length === 1
+              || (run.underline === 1 || run.underline === 2)
+                && [line.runs[runIndex - 1], line.runs[runIndex + 1]].every(adjacent => adjacent && "text" in adjacent && !adjacent.underline))
               && (run.underline === 1 || run.underline === 2 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
               && !run.baselineRise && !run.smallCaps && !run.emphasis && !run.escapementSize && !run.border
               && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace

@@ -1,15 +1,17 @@
-import type { MediaBudgetTracker, MediaProbeResult, MediaProbeSource } from "@poe-code/mp4-ast";
+import { ircamLittleEndianHeader, type MediaBudgetTracker, type MediaProbeResult, type MediaProbeSource } from "@poe-code/mp4-ast";
 
 /** Fixed stream fields need only the IRCAM header and the seekable input size. */
 export async function probeIrcamHeader(source: MediaProbeSource, budget: MediaBudgetTracker): Promise<Pick<MediaProbeResult, "streams" | "chapters">> {
   const bytes = await source.read(0, Math.min(16, source.size));
   budget.checkCpu();
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const signature = bytes.length >= 4 ? header.getUint32(0, true) : 0;
-  if (source.size < 1024 || bytes.length < 16 || signature !== 0x0001a364 && signature !== 0x64a30100)
+  const littleEndian = ircamLittleEndianHeader(bytes);
+  if (source.size < 1024 || bytes.length < 16 || littleEndian === undefined)
     throw new Error("Invalid IRCAM header");
-  const littleEndian = signature === 0x0001a364;
-  const sampleRate = header.getFloat32(4, littleEndian), channels = header.getUint32(8, littleEndian);
+  const rate = header.getFloat32(4, littleEndian);
+  // Match lrintf: round halfway sample rates to the nearest even integer.
+  const sampleRate = rate % 1 === 0.5 ? 2 * Math.round(rate / 2) : Math.round(rate);
+  const channels = header.getUint32(8, littleEndian);
   const encoding = header.getUint32(12, littleEndian);
   const codec = encoding === 2 ? `pcm_s16${littleEndian ? "le" : "be"}`
     : encoding === 4 ? `pcm_f32${littleEndian ? "le" : "be"}`

@@ -72,7 +72,7 @@ export async function* freezedetect<T extends MediaVideoFrame & { filterMetadata
         source.width === frame.width && source.height === frame.height &&
         previous.width === frame.width && previous.height === frame.height &&
         source.format === previous.format && source.pixels.length === previous.pixels.length &&
-        [0, 4, 5, 12, 13, 14, 29, 34, 49, 68, 104].includes(source.format) ? source : undefined;
+        [0, 4, 5, 12, 13, 14, 29, 34, 49, 68, 79, 104].includes(source.format) ? source : undefined;
       const pixels = native ? native.pixels : frame.data;
       const before = native ? previous!.pixels : reference.data;
       const depth = native ? native.format === 68 ? 10 : [29, 34, 49, 104].includes(native.format) ? 16 : 8 : 8;

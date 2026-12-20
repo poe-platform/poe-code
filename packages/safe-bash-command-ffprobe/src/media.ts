@@ -41,7 +41,7 @@ import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, fo
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
-import { wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
+import { parseMp4Boxes, wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
   type MediaAstPlugin, type MediaProbeSource, type MediaFeatureOptions, type MediaProbeResult, type MediaProbeRecords, type MediaProbeSourceRecords, type MediaProbeStream, type MediaProbeSourceStream, type MediaProbeText, type MediaResourceLimits } from "@poe-code/mp4-ast";
 
 export interface MediaCommandsOptions {
@@ -1020,6 +1020,7 @@ function parseProbeArguments(args: readonly string[]) {
   let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
   let showSections = false;
   let findStreamInfo = true, ignoreLoop = true;
+  let advancedEditList = true, ignoreEditList = false;
   let printFilename: string | undefined;
   let showLog = 0;
   let showPrivateData = true;
@@ -1065,6 +1066,14 @@ function parseProbeArguments(args: readonly string[]) {
       if (["1", "true", "yes", "on"].includes(loop)) ignoreLoop = true;
       else if (["0", "false", "no", "off"].includes(loop)) ignoreLoop = false;
       else throw new Error("-ignore_loop requires 0, 1, true, false, yes, no, on or off");
+    }
+    else if (arg === "-advanced_editlist" || arg === "-ignore_editlist") {
+      const edit = value().toLowerCase();
+      if (!["0", "1", "false", "true", "no", "yes", "off", "on"].includes(edit))
+        throw new Error(`${arg} requires 0, 1, true, false, yes, no, on or off`);
+      const enabled = ["1", "true", "yes", "on"].includes(edit);
+      if (arg === "-advanced_editlist") advancedEditList = enabled;
+      else ignoreEditList = enabled;
     }
     else if (arg === "-ignore_length") {
       const length = value().toLowerCase();
@@ -1223,13 +1232,13 @@ You need to disable such option with '-no${option}'`);
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
     throw new Error("must specify an input file");
-  return { findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  return { advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
 
-async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
+async function probeSourceMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], input: MediaProbeSource, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; advancedEditList: boolean; ignoreEditList: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<SourceProbe | undefined> {
   let sourceFailed = false;
   const source: MediaProbeSource = { size: input.size, async read(offset, length) {
     try {
@@ -1252,6 +1261,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     const storage = new PagedStorage(context);
     retain(storage.close.bind(storage));
     const scanOptions = {
+      advancedEditList: records.mp4Records.advancedEditList, ignoreEditList: records.mp4Records.ignoreEditList,
       budget, signal: context.signal, checkpoint: () => yieldTurn(context.signal),
       syncSamples() {
         const keys = new IntegerTable(storage);
@@ -1375,7 +1385,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   return { ...result, ...(["wav", "w64", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
-async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
+async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; advancedEditList: boolean; ignoreEditList: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
   if (!plugins.length || isNetworkInput(path)) return undefined;
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
@@ -1439,7 +1449,7 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
   return { result, source };
 }
 
-async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; exportXmp: boolean } }): Promise<MediaProbeRecords | undefined> {
+async function probeStreamMetadata(context: CommandContext, plugin: MediaAstPlugin, filename: string, budget: MediaBudgetTracker, records: { oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; advancedEditList: boolean; ignoreEditList: boolean; exportXmp: boolean } }): Promise<MediaProbeRecords | undefined> {
   if (!plugin.canDemux || plugin.probeRecords || !plugin.probeMetadataStream) return undefined;
   context.signal.throwIfAborted();
   const source = await openProbeStream(context, isStdin(filename) ? undefined : filename);
@@ -1557,7 +1567,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parsed.printFilename !== undefined && (showFormat || includesEntries(entryFilter, "format")) &&
             (formatFields == null || formatFields.has("filename")) && !await validation.accepts(parsed.printFilename))
           throw new Error("Invalid UTF-8 sequence found in replacement filename");
-        const mp4Records = !options.asts ? { exportXmp, packets: showPackets, frames: showFrames,
+        const mp4Records = !options.asts ? { advancedEditList: parsed.advancedEditList, ignoreEditList: parsed.ignoreEditList, exportXmp, packets: showPackets, frames: showFrames,
           metadata: !!readIntervals || !!selectStreams || !(showPackets || showFrames) || showStreams || showFormat || showChapters || countFrames || countPackets || showPrograms || parsed.showStreamGroups || ["streams", "format", "chapters", "programs", "stream_groups"].some(section => includesEntries(entryFilter, section)) } : undefined;
         const packetPlugins = mp4Records ? [registry.findByFormatName("mp4"), registry.findByFormatName("mov")] : [];
         let audioInput: AudioProbeInput | undefined;
@@ -1824,6 +1834,11 @@ export function evalSyncFfprobe(
     budget.checkInputBytes(bytes.byteLength);
     const plugin = registry.detect(bytes, inputTarget, explicitFormat);
     if (explicitFormat !== "rawvideo" && (!plugin || !plugin.canDemux)) return undefined;
+    if ((plugin?.id === "mp4" || plugin?.id === "mov") && (
+      args.includes("-advanced_editlist") || args.includes("-ignore_editlist") ||
+      parseMp4Boxes(bytes, 0, 0, budget).find(box => box.type === "moov")?.children?.some(trak => trak.type === "trak" &&
+        trak.children?.find(box => box.type === "edts")?.children?.some(box => box.type === "elst" && box.payload.length >= 8 &&
+          new DataView(box.payload.buffer, box.payload.byteOffset, box.payload.byteLength).getUint32(4) > 1)))) return undefined;
     const raw = explicitFormat === "rawvideo" ? probeRawVideo(bytes, inputTarget, videoSize, pixelFormat, frameRate, budget) : undefined;
     let probeResult = raw ? { ...raw, packets: Array.from(raw.packets ?? []), frames: Array.from(raw.frames ?? []) } : plugin!.probe(bytes, {
       webvttKind, exportXmp, ignoreLength, maxSize, seekable: !isStdin(inputTarget),

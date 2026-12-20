@@ -187,7 +187,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
           : parts[0]?.endsWith("%") && !parts[0].startsWith("+") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
         // Writer imports integer percentages, rounding ties away from zero.
         offset = Math.sign(offset) * Math.round(Math.abs(offset));
-        const scale = parts[1]?.endsWith("%") && !parts[1].startsWith("+") ? Math.round(Number(parts[1].slice(0, -1))) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;
+        const scale = parts[1] === "" ? 0 : parts[1]?.endsWith("%") && !parts[1].startsWith("+") ? Math.round(Number(parts[1].slice(0, -1))) : parts.length === 1 ? (offset === 0 ? 100 : 58) : NaN;
         const hasOffset = Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super");
         const hasScale = Number.isFinite(scale) && scale >= 0 && scale <= 100;
         // The fields import independently. Neither importing preserves inheritance.

@@ -12,7 +12,7 @@ export interface AudioProbeSource {
 export interface WavTagSpan { readonly key: string; readonly offset: number; readonly length: number; }
 
 /** Skip sample/unknown payloads and AST nodes. onTag exposes spans instead of materialized tag strings. */
-export async function probeWavSource(source: AudioProbeSource, options: { signal?: AbortSignal; onTag?: (span: WavTagSpan | Id3TextSpan) => Promise<void> } = {}): Promise<Omit<AudioAst, "data" | "nodes" | "pictures">> {
+export async function probeWavSource(source: AudioProbeSource, options: { seekable?: boolean; signal?: AbortSignal; onTag?: (span: WavTagSpan | Id3TextSpan) => Promise<void> } = {}): Promise<Omit<AudioAst, "data" | "nodes" | "pictures">> {
   const read = async (offset: number, size: number): Promise<Reader> => {
     options.signal?.throwIfAborted();
     if (!Number.isSafeInteger(source.size) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || size > source.size - offset)
@@ -36,6 +36,11 @@ export async function probeWavSource(source: AudioProbeSource, options: { signal
     const chunk = await read(offset, 8), type = chunk.text(0, 4), declaredSize = chunk.u32(4, true), start = offset + 8;
     const size = type === "data" && declaredSize === 0xffffffff ? end - start : declaredSize;
     if (size > end - start) throw new Error("WAV chunk exceeds RIFF bounds");
+    if (options.seekable === false && hasData && type !== "data") {
+      offset = start + size + size % 2;
+      if (offset > end) throw new Error("Missing WAV chunk padding");
+      continue;
+    }
     if (type === "fmt " && !hasFmt) {
       if (size < 16) throw new Error("Short WAV fmt chunk");
       const fmt = await read(start, Math.min(size, 40));

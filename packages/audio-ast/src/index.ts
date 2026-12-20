@@ -29,7 +29,7 @@ import type { AudioAst, AudioTags, AudioParseOptions } from "./types.js";
 export function parseAudio(data: Uint8Array, options: AudioParseOptions = {}): AudioAst {
   const reader = new Reader(data),
     marker = reader.text(0, 4);
-  if (marker === "RIFF") return parseWav(data);
+  if (marker === "RIFF") return parseWav(data, options);
   if (marker === "FORM") return parseAiff(data);
   if (marker === ".snd") return parseAu(data);
   if (marker === "Crea") return parseVoc(data);

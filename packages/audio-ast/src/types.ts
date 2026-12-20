@@ -69,6 +69,8 @@ export interface AudioStats {
 }
 
 export interface AudioParseOptions {
+  /** Nonseekable WAV metadata ends at the first data chunk. */
+  seekable?: boolean;
   /** Maximum MP4 atom nesting depth; omitted means unlimited. */
   maxAtomDepth?: number;
 }

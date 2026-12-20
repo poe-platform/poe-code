@@ -1,6 +1,6 @@
 import { Reader, ascii, cleanText, duration, join, uint32 } from "./binary.js";
 import { parseId3 } from "./id3.js";
-import type { AudioAst, AudioNode, AudioTags, PcmAudio, WavOptions } from "./types.js";
+import type { AudioAst, AudioNode, AudioParseOptions, AudioTags, PcmAudio, WavOptions } from "./types.js";
 
 export const infoNames: Record<string, string> = {
   INAM: "title",
@@ -32,7 +32,7 @@ export function wavInfo(tags: AudioTags): Uint8Array {
     ])
   );
 }
-export function parseWav(bytes: Uint8Array): AudioAst {
+export function parseWav(bytes: Uint8Array, options: AudioParseOptions = {}): AudioAst {
   const r = new Reader(bytes);
   if (r.text(0, 4) !== "RIFF" || r.text(8, 4) !== "WAVE") throw new Error("Expected RIFF WAVE");
   const riffSize = r.u32(4, true);
@@ -43,7 +43,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
   const infoKeys = new Map<string, string>();
   let channelMask: number | undefined;
   let samplesPerBlock = 0;
-  let hasFmt = false;
+  let hasFmt = false, hasData = false;
   let format = 0,
     sampleRate = 0,
     channels = 0,
@@ -57,6 +57,11 @@ export function parseWav(bytes: Uint8Array): AudioAst {
       start = offset + 8,
       size = type === "data" && declaredSize === 0xffffffff ? end - start : declaredSize;
     if (size > end - start) throw new Error("WAV chunk exceeds RIFF bounds");
+    if (options.seekable === false && hasData && type !== "data") {
+      offset = start + size + size % 2;
+      if (offset > end) throw new Error("Missing WAV chunk padding");
+      continue;
+    }
     const node: AudioNode = { type, offset, size: size + 8, data: r.slice(start, size) };
     nodes.push(node);
     if (type === "fmt " && !hasFmt) {
@@ -95,7 +100,7 @@ export function parseWav(bytes: Uint8Array): AudioAst {
         });
       }
       samplesPerBlock = wavSamplesPerBlock(new Reader(node.data), size, format);
-    } else if (type === "data") dataSize += size;
+    } else if (type === "data") { dataSize += size; hasData = true; }
     else if (type === "fact") {
       if (size < 4) throw new Error("Short WAV fact");
       node.fields = { samples: r.u32(start, true) };

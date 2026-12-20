@@ -2,14 +2,14 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import type { DocBlock } from "./html.js";
 
-/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike/color character runs. */
+/** MS-DOC Word97: Unicode body, one CLX piece, default paragraphs and scoped bold/italic/underline/strike/color/size character runs. */
 export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): Uint8Array {
   signal.throwIfAborted();
   if (blocks.some(block => !["paragraph", "heading"].includes(block.kind)))
     throw new Error("DOC export supports body paragraphs; tables and embedded objects are unsupported");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
-  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined}[] = [];
+  const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number}[] = [];
   let position = start;
   for (const block of blocks) {
     signal.throwIfAborted();
@@ -26,13 +26,14 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
       const underline = i < source.length && style !== undefined && style.start <= i && style.underline === 1;
       const strike = i < source.length && style !== undefined && style.start <= i && style.strike === true;
       const color = i < source.length && style !== undefined && style.start <= i ? style.color : undefined;
+      const size = i < source.length && style !== undefined && style.start <= i ? style.size ?? 12 : 12;
       position += 2;
       const previous = runs.at(-1);
-      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color) previous.end = position;
-      else runs.push({end: position, bold, italic, underline, strike, color});
+      if (previous?.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size) previous.end = position;
+      else runs.push({end: position, bold, italic, underline, strike, color, size});
     }
   }
-  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined});
+  if (!runs.length) runs.push({end, bold: false, italic: false, underline: false, strike: false, color: undefined, size: 12});
   // CHPX payloads grow backward in each 512-byte FKP; FC/offset entries grow
   // forward. Share only properties used on that page, including arbitrary RGB.
   const pages: {bytes: Uint8Array; end: number}[] = [];
@@ -58,6 +59,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal): U
           if (difference < distance) {nearest = index; distance = difference;}
         }
         property.push(0x42, 0x2a, nearest + 1, 0x70, 0x68, ...rgb, 0);
+      }
+      if (run.size !== 12) {
+        const halfPoints = Math.round(run.size * 2);
+        property.push(0x43, 0x4a, halfPoints & 255, halfPoints >>> 8); // sprmCHps.
       }
       property[0] = property.length - 1;
       const key = property.join(","), existing = property.length === 1 ? 0 : properties.get(key);

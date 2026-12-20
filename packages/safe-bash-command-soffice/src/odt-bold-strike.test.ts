@@ -52,7 +52,10 @@ it(`preserves bold strikethrough through direct, inherited, span and reset style
     assert.ok(row >= 0);
     if (row > 0 && row < 4) assert.equal(path.strokeWidth, width);
     else assert.deepEqual(path, plain.paths[index], "explicit auto resets to the original strikethrough");
-    assert.deepEqual(path.segments, plain.paths[index]!.segments, "width must not move the strike");
+    assert.deepEqual(path.segments.map(point => "x" in point ? point.x : undefined),
+      plain.paths[index]!.segments.map(point => "x" in point ? point.x : undefined), "width preserves horizontal endpoints");
+    if (row > 0 && row < 4) assert.ok(Math.abs(start.y - baselines[row]! - (family === "Times New Roman" ? 3.7 : 4.65)) < 0.001,
+      "bold strike retains its original font-metric position");
     assert.deepEqual(path.strokeColor, plain.paths[index]!.strokeColor);
     assert.deepEqual(path.dashArray ?? [], []);
   }

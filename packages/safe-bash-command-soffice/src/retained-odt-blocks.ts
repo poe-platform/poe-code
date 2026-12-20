@@ -743,7 +743,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
-          bytes[90] = (smallCaps && (textTransform === undefined || textTransform === "none") ? 1 : 0) | (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike === true || runStrike === "bold" ? 32 : 0);
+          bytes[90] = (smallCaps && (textTransform === undefined || textTransform === "none") ? 1 : 0) | (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike === "bold" ? 32 : 0);
           if (runPosition && (runPosition.offset || runPosition.scale !== 100)) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";

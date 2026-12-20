@@ -56,6 +56,12 @@ function fieldGroups(rtf: string) {
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx 6698–6720, 7702–7705 attaches all aliases to AutoNr;
 // ww8atr.cxx 2960–2968 exports the sequence name and numeric switch.
+// RTF rereads retain LiberationSans 12 for explicit Arabic/ROMAN fields. An
+// empty nested fldrslt with Arial 12 instead reopens as LiberationSerif 12;
+// outer field properties restore all eight recorded comparison pages exactly.
+// RtfAttributeOutput::{EndRunProperties,WriteField_Impl} scopes run properties
+// around fields; RTFDocumentImpl::singleChar(cFieldSep, true) applies them at
+// the instruction boundary, before any result text exists.
 // Source attribution is not exact-build attestation. No live oracle runs in CI.
 for (const reference of references) it(`retains editable body AUTONUM in RTF: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-autonum/${reference.name}.docx`, import.meta.url)));
@@ -76,7 +82,13 @@ for (const reference of references) it(`retains editable body AUTONUM in RTF: ${
     assert.deepEqual(fields.map(field => inspect(field).text), reference.fields.map(field => inspect(encode(field)).text));
     assert.deepEqual(fields.map(field => inspect(field).text), ["", "", ""]);
     assert.ok(fields.every(field => !decode(field).includes("\\fldlock")));
-    for (const field of fields) assert.ok(decode(field).includes("\\fs24"));
+    // Probe the instruction boundary, where an empty result has no text run
+    // that could supply its character properties. This is not a live reread.
+    const boundary = inspect(encode(rtf.replaceAll("{\\*\\fldinst", " X{\\*\\fldinst"))).runs.filter(run => run.value === "X");
+    const surrounding = inspect(output).runs.find(run => run.value === "D")!;
+    assert.equal(boundary.length, 3);
+    assert.ok(surrounding.font > 0);
+    assert.deepEqual(boundary.map(run => [run.font, run.size]), Array.from({length: 3}, () => [surrounding.font, 12]));
     for (const caption of ["Decision:  End.", "Body page two."])
       assert.ok(inspect(output).text.includes(caption));
     assert.equal(rtf.split("\\page\n").length - 1, 1);
@@ -112,6 +124,45 @@ for (const complex of [false, true]) it(`keeps one empty AUTONUM result across s
   assert.equal(runs.filter(run => run.bold).map(run => run.value).join(""), "Before ");
   assert.equal(runs.filter(run => run.italic).map(run => run.value).join(""), " After");
   assert.ok(!rtf.includes("fldlock"));
+});
+
+for (const complex of [false, true]) it(`scopes empty AUTONUM character properties independently of adjacent text (${complex})`, async () => {
+  const surrounding = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
+  const styled = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="37"/><w:b/><w:i/><w:u w:val="double" w:color="0000FF"/><w:strike/><w:smallCaps/><w:color w:val="FF0000"/><w:highlight w:val="yellow"/><w:vertAlign w:val="superscript"/><w:kern w:val="2"/>';
+  const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/>';
+  const output = await convert(run("Before", surrounding)
+    + field('AUTONUM \\* ROMAN', run("91", styled), complex)
+    + field('AUTONUM \\* Arabic', run("92", control), complex)
+    + run("After", surrounding));
+  const rtf = decode(output), fields = fieldGroups(rtf);
+  assert.equal(fields.length, 2);
+  const boundary = inspect(encode(rtf.replaceAll("{\\*\\fldinst", " X{\\*\\fldinst"))).runs.filter(run => run.value === "X");
+  assert.equal(boundary.length, 2);
+  for (const [index, family, size] of [[0, "Courier New", 18.5], [1, "Times New Roman", 9.5]] as const) {
+    const run = boundary[index]!;
+    assert.ok(rtf.includes(`{\\f${run.font}\\fnil ${family};}`));
+    assert.equal(run.size, size);
+    assert.equal(run.bold, index === 0);
+    assert.equal(run.italic, index === 0);
+    assert.equal(run.strike, index === 0);
+    assert.equal(run.underline, index === 0 ? 2 : 0);
+    assert.equal(run.color, index === 0 ? 0xff0000 : 0);
+    assert.equal(run.highlight, index === 0 ? 0xffff01 : 0);
+    assert.equal(run.script, index === 0 ? 1 : 0);
+    assert.equal(run.autoKerning, index === 0);
+  }
+  const outer = decode(fields[0]).split("{\\*\\fldinst")[0]!;
+  assert.ok(outer.includes("\\scaps"));
+  assert.ok(outer.includes("\\ulc"));
+  const {runs, text} = inspect(output);
+  assert.equal(text, "BeforeAfter\n");
+  for (const run of runs.filter(run => !run.paragraphEnd)) {
+    assert.equal(run.size, 12);
+    assert.ok(rtf.includes(`{\\f${run.font}\\fnil Arial;}`));
+    assert.equal(run.bold || run.italic || run.strike || Boolean(run.underline) || Boolean(run.script), false);
+    assert.equal(run.color, 0);
+    assert.equal(run.highlight, 0);
+  }
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions as cached RTF text (${complex})`, async () => {

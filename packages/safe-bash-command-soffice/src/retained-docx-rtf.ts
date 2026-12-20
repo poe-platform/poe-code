@@ -194,6 +194,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
           await append(escape(decoder.decode()));
+          let properties = `\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`;
+          if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
+          if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
+          properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
           if ((run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
@@ -209,7 +213,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
             }
             // Writer locks custom-property RTF caches even when the ODT field is live.
-            await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            // Empty AutoNr results cannot supply character properties on import.
+            // Keep the resolved run properties on the field itself, scoped away
+            // from adjacent text, before the importer reaches its separator.
+            await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${run.documentField.name === "sequence" && run.documentField.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;
@@ -221,10 +228,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             }
             await append(escape(target.decode(), true) + '"}{\\fldrslt ');
           }
-          await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
-          if (run.underline && run.underlineColor) await append(`\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`);
-          if (run.highlight) await append(`\\highlight${await colors.get(0xffff00n)}`);
-          await append(`\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`} `);
+          await append(`{${properties} `);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
           closing = run.pageField === "PAGE" ? "}}}" : "}";

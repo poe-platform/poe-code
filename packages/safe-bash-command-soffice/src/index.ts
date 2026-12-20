@@ -186,7 +186,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
     }
   }
   const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
-  const numberingBytes = pdf ? entries.get("word/numbering.xml") : undefined;
+  const numberingBytes = pdf || outputFormat === "doc" ? entries.get("word/numbering.xml") : undefined;
   const listMarker = numberingBytes ? docxNumbering(parseXml(new TextDecoder().decode(numberingBytes)), styleRoot) : undefined;
   const outlineLevel = docxOutline(styleRoot);
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
@@ -774,7 +774,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
       const labelCase = pdf && list ? styleFonts(element, list.definition) : undefined;
-      const marker = list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
+      const marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
@@ -861,7 +861,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = []; fixedStyle = undefined;

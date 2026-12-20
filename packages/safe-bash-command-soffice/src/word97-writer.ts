@@ -8,6 +8,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   signal.throwIfAborted();
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
+  const lists = new Map<string, number>();
   const paragraphs: {block: DocBlock; ending: string; properties: number[]}[] = [];
   let pageBreakBefore = false;
   for (const block of blocks) {
@@ -50,6 +51,13 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
           properties.push(twips & 255, twips >>> 8 & 255);
         }
         properties.push(...stops.map(() => 0));
+      }
+      if (block.decimalListId !== undefined) {
+        const list = lists.get(block.decimalListId) ?? lists.size + 1;
+        if (list > 0x7ffe) throw new Error("DOC list count exceeds the Word97 list index range");
+        lists.set(block.decimalListId, list);
+        // sprmPIlvl = 0, sprmPIlfo = one-based PlfLfo index.
+        properties.push(0x0a, 0x26, 0, 0x0b, 0x46, list & 255, list >>> 8);
       }
       paragraphs.push({block, ending: "\r", properties});
       continue;
@@ -309,7 +317,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       at += size;
     }
   }
-  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length);
+  const table = new Uint8Array(256 + (characterPages - 1 + paragraphPages.length - 1) * 8 + fontTable.length + (lists.size ? 6 + lists.size * 82 : 0));
   let offset = 0;
   const pair = (index: number, bytes: Uint8Array) => { fib.setUint32(154 + index * 8, offset, true); fib.setUint32(158 + index * 8, bytes.length, true); table.set(bytes, offset); offset += bytes.length; };
   // Empty style sheet, with the required STSHI header and standard built-in fonts.
@@ -340,6 +348,32 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   clx[0] = 2; piece.setUint32(1, 16, true); piece.setUint32(9, text.length, true); piece.setUint32(15, start, true);
   pair(33, clx);
   if (fontTable.length) pair(15, fontTable);
+  if (lists.size) {
+    // PlfLst contains LSTF headers, followed by one LVL for each simple list.
+    // The FIB length excludes the variable LVLs (MS-DOC 2.9.157).
+    const definitions = new Uint8Array(2 + lists.size * 62), list = new DataView(definitions.buffer);
+    list.setUint16(0, lists.size, true);
+    const overrides = new Uint8Array(4 + lists.size * 20), lfo = new DataView(overrides.buffer);
+    lfo.setUint32(0, lists.size, true);
+    for (let index = 0; index < lists.size; index++) {
+      signal.throwIfAborted();
+      const header = 2 + index * 28, level = 2 + lists.size * 28 + index * 34;
+      list.setUint32(header, index + 1, true); // lsid.
+      list.setUint32(header + 4, index + 1, true); // tplc.
+      for (let style = 0; style < 9; style++) list.setUint16(header + 8 + style * 2, 0x0fff, true);
+      definitions[header + 26] = 1; // fSimpleList: exactly one LVL.
+      list.setUint32(level, 1, true); // iStartAt; nfc = decimal, jc = left.
+      definitions[level + 6] = 1; // rgbxchNums[0]: first character is the counter.
+      // ixchFollow = tab; no character or paragraph overrides.
+      list.setUint16(level + 28, 2, true); // Xst length.
+      list.setUint16(level + 32, 0x2e, true); // Level-zero placeholder followed by '.'.
+      lfo.setUint32(4 + index * 16, index + 1, true); // LFO.lsid, no overrides.
+      lfo.setInt32(4 + lists.size * 16 + index * 4, -1, true); // LFOData.cp.
+    }
+    pair(73, definitions);
+    fib.setUint32(158 + 73 * 8, 2 + lists.size * 28, true);
+    pair(74, overrides);
+  }
   // DOPBASE with ordinary facing-independent page settings.
   pair(31, new Uint8Array(84));
   const streams = new Map([["WordDocument", word], ["1Table", table.subarray(0, offset)]]);

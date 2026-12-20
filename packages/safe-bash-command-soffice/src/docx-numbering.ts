@@ -2,7 +2,7 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { docxRunSpacing } from "./docx-run-size.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 
-/** Buffered counterpart of retained DOCX list numbering for synchronous PDF export. */
+/** Buffered counterpart of retained DOCX list numbering for synchronous export. */
 export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElement | undefined) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
@@ -24,7 +24,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     styles.set(id, style);
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
-  return (paragraph: XmlElement): {marker: string; suffix: string; definition: XmlElement; characterSpacing: number | undefined} | undefined => {
+  return (paragraph: XmlElement): {marker: string; suffix: string; definition: XmlElement; characterSpacing: number | undefined; decimalListId: string | undefined} | undefined => {
     let id: string | undefined, levelValue: string | undefined;
     const inherit = (element: XmlElement) => {
       const properties = child(child(element, "pPr"), "numPr");
@@ -82,6 +82,8 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     const suffix = property(definition, "suff");
     // Writer retains the abstract level's character spacing across instance overrides.
     const spacing = property(child(abstractDefinition ?? definition, "rPr"), "spacing");
-    return {characterSpacing: spacing === undefined ? undefined : docxRunSpacing(spacing), marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
+    const decimalListId = level === 0 && start === 1 && format === "decimal" && property(definition, "lvlText") === "%1."
+      && (suffix === undefined || suffix === "tab") && [undefined, "left"].includes(property(definition, "lvlJc")) ? id : undefined;
+    return {decimalListId, characterSpacing: spacing === undefined ? undefined : docxRunSpacing(spacing), marker: format === "none" ? "" : marker, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t", definition};
   };
 }

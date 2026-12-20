@@ -199,6 +199,13 @@ export function docxPosition(position: number, size: number, bold = false, itali
 export function docxScript(size: number, alignment: "superscript" | "subscript" | undefined, bold = false, italic = false, family: DocxFontFamily = "Helvetica", emphasis = 0) {
   if (!alignment) return {size, layoutSize: size, baselineRise: 0};
   const script = alignment === "subscript" ? rtfSubscript(size, bold, italic, family) : rtfSuperscript(size, bold, italic, family);
+  const layoutSize = Math.floor(size * 20 * 58 / 100) / 20;
+  if (alignment === "superscript" && family !== "OpenSymbol") {
+    // DOCX PDF painting selects the rounded font height before measuring ascent.
+    // Keep layout advances, external leading, and the RTF/ODT helper independent.
+    const {ascent} = metrics(bold, italic, family);
+    script.baselineRise += (Math.round(layoutSize * ascent * 10) - Math.round(script.size * ascent * 10)) / 10;
+  }
   if (emphasis && (alignment === "subscript" ? emphasis === 4 : emphasis !== 4)) {
     const {font} = metrics(bold, italic, family);
     // CalcEsc uses the PDF1 device's integer emphasis band at both sizes.
@@ -208,7 +215,7 @@ export function docxScript(size: number, alignment: "superscript" | "subscript" 
   }
   // SwSubFont::SetProportion scales integer twips before SwFntObj::GetTextSize.
   // PDF1 rounds the painted size separately; retain the layout font height.
-  return {...script, layoutSize: Math.floor(size * 20 * 58 / 100) / 20};
+  return {...script, layoutSize};
 }
 
 /** Single strike position and thickness from the selected face's OS/2 metrics. */

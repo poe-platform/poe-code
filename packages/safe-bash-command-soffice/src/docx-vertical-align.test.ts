@@ -5,6 +5,8 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
+const styles = new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>');
+
 const runs = [
   ["", "  Before "],
   ['<w:vertAlign w:val="superscript"/><w:b/>', "Sup café"],
@@ -14,7 +16,7 @@ const runs = [
 ] as const;
 function document(repeat = 1) {
   const paragraph = runs.map(([properties, text]) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
-  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+  return createStoredZipArchive({"word/styles.xml": styles, "word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${paragraph.repeat(repeat)}</w:p>${repeat > 1 ? '<w:sectPr><w:pgSz w:w="4320" w:h="5760"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>' : ""}</w:body></w:document>`)});
 }
 function verify(bytes: Uint8Array, repeat = 1) {
@@ -32,9 +34,9 @@ function verify(bytes: Uint8Array, repeat = 1) {
       if (script) {
         assert.ok(glyph.fontSize < 9, "script glyphs must be smaller");
         assert.ok((glyph.baselineY - baseline.baselineY) * script > 0.8, "script baseline must move in the requested direction");
-        assert.equal(glyph.fontName, script > 0 ? "Helvetica-Bold" : "Helvetica-Oblique");
+        assert.equal(glyph.fontName, script > 0 ? "LiberationSans-Bold" : "LiberationSans-Italic");
       } else assert.equal(glyph.fontSize, 11, "explicit reset and adjacent runs retain baseline size");
-      if (!script && repeat === 1) assert.equal(glyph.baselineY, 720, "baseline resets must not inherit the preceding script's rise");
+      if (!script && repeat === 1) assert.equal(glyph.baselineY, glyphs[0]!.baselineY, "baseline resets must not inherit the preceding script's rise");
       assert.ok(glyph.bbox[1] > 50 && glyph.bbox[3] < 740, "glyphs stay inside the page");
     }
     offset += length;
@@ -44,7 +46,7 @@ function verify(bytes: Uint8Array, repeat = 1) {
 
 for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment of ["superscript", "subscript", "baseline"]) {
   it(`preserves direct vertAlign without other run properties (${convert.name}, ${alignment})`, async () => {
-    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+    const input = createStoredZipArchive({"word/styles.xml": styles, "word/document.xml": new TextEncoder().encode(
       `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>` +
       `<w:r><w:t>Before</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="${alignment}"/></w:rPr><w:t>Target</w:t></w:r>` +
       '<w:r><w:rPr><w:vertAlign w:val="baseline"/></w:rPr><w:t>Reset</w:t></w:r><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>')});
@@ -53,10 +55,11 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment o
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetResetAfter");
-    assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(12)].every(g => g.baselineY === 720 && g.fontSize === 11));
+    assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(12)].every(g => g.baselineY === glyphs[0]!.baselineY && g.fontSize === 11));
     for (const glyph of glyphs.slice(6, 12)) {
       assert.equal(glyph.fontSize, alignment === "baseline" ? 11 : 6.4);
-      assert.equal(glyph.baselineY, alignment === "superscript" ? 724.45 : alignment === "subscript" ? 719.1 : 720);
+      const rise = alignment === "superscript" ? 4.35 : alignment === "subscript" ? -0.9 : 0;
+      assert.ok(Math.abs(glyph.baselineY - glyphs[0]!.baselineY - rise) < 0.0001);
     }
   });
 }

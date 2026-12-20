@@ -1,0 +1,12 @@
+[
+  {
+    "file": "sph-1-17.sph",
+    "report": "\nInput File     : 'sph-1-17.sph'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 17 samples ~ 0.159375 CDDA sectors\nFile Size      : 1.06k\nBit Rate       : 3.98M\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "17\n"
+  },
+  {
+    "file": "sph-2-600.sph",
+    "report": "\nInput File     : 'sph-2-600.sph'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.07 = 600 samples ~ 5.625 CDDA sectors\nFile Size      : 3.42k\nBit Rate       : 365k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+    "samples": "600\n"
+  }
+]

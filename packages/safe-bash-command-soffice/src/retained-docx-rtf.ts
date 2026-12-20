@@ -22,14 +22,14 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   const snapshot = document.snapshot(), output = new RetainedSpans(storage, signal), encoder = new TextEncoder();
   const fonts = new SpanMap(storage, signal), names = new IntegerTable(storage);
   let fontCount = 0, outputBytes = 0;
-  const append = async (value: string) => {
+  const append = async (value: string, target = output) => {
     const bytes = encoder.encode(value);
     outputBytes += bytes.length;
     if (outputBytes > maxOutputBytes) throw new Error("outputBytes limit exceeded");
     for (let offset = 0; offset < bytes.length; offset += 16384) {
       signal.throwIfAborted();
       const part = bytes.subarray(offset, offset + 16384);
-      await output.add({position: await storage.append(part), size: part.length});
+      await target.add({position: await storage.append(part), size: part.length});
     }
   };
   const fontId = async (name: string) => {
@@ -177,22 +177,47 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     let next = await iterator.next(), position = 0, closing = "";
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
+    let formResult: RetainedSpans | undefined;
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const inputField = async (description: string) => {
+      // DoFormText maps Input hints to names, and the current answer to both
+      // ffdeftext and fldrslt. Keep the styled result in paged storage until
+      // the default destination closes; neither answer needs a whole string.
+      await append("{\\field{\\*\\fldinst{ FORMTEXT }{\\*\\formfield {\\fftype0\\fftypetxt0");
+      if (description) await append(`{\\*\\ffname ${escape(description)}}`);
+      await append("{\\*\\ffdeftext ");
+      formResult = new RetainedSpans(storage, signal);
+    };
+    const text = async (value: string) => {
+      const escaped = escape(value);
+      if (formResult) await append(escaped);
+      await append(escaped, formResult);
+    };
+    const closeField = async () => {
+      if (formResult) {
+        await append("}}}}{\\fldrslt ");
+        // Result bytes were charged when buffered, so attach them only once.
+        await output.add(await formResult.finish());
+        formResult = undefined;
+      }
+      await append("}}"); field = undefined;
+    };
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
-        if (closing) { await append(escape(decoder.decode()) + closing); closing = ""; }
-        // Empty legacy results retain a field boundary without placeholder text.
-        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "form-text" && field === undefined) {
+        if (closing) { await text(decoder.decode()); await append(closing, formResult); closing = ""; }
+        // Empty results retain a field boundary without placeholder text.
+        if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
           field = next.value.documentField.id;
-          await append("{\\field{\\*\\fldinst FORMTEXT}{\\fldrslt ");
+          if (next.value.documentField.name === "text-input") await inputField(next.value.documentField.description);
+          else await append("{\\field{\\*\\fldinst FORMTEXT}{\\fldrslt ");
         }
         await yieldTurn(signal);
         next = await iterator.next();
         const fieldEnd = field !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== field);
         if (uri && (fieldEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
-          await append("}}"); uri = undefined;
+          await append("}}", formResult); uri = undefined;
         }
-        if (fieldEnd) { await append("}}"); field = undefined; }
+        if (fieldEnd) await closeField();
       }
     };
     for await (const chunk of bytes) {
@@ -202,16 +227,16 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await advanceStyles();
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !closing) {
-          await append(escape(decoder.decode()));
+          await text(decoder.decode());
           let properties = `\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`;
           if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
-          if ((run.documentField?.name === "form-text" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
+          if ((run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction: string;
-            if (run.documentField.name === "form-text") instruction = "FORMTEXT";
+            if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
             else if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "table-formula") instruction = `=${run.documentField.formula.trim()}`;
@@ -227,32 +252,36 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             // Empty AutoNr results cannot supply character properties on import.
             // Keep the resolved run properties on the field itself, scoped away
             // from adjacent text, before the importer reaches its separator.
-            await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${run.documentField.name === "sequence" && run.documentField.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            if (run.documentField.name === "text-input") await inputField(run.documentField.description);
+            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${run.documentField.name === "sequence" && run.documentField.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;
-            await append('{\\field{\\*\\fldinst HYPERLINK "');
+            await append('{\\field{\\*\\fldinst HYPERLINK "', formResult);
             const target = new TextDecoder("utf-8", {ignoreBOM: true});
             for (let offset = 0; offset < uri.size; offset += 16384) {
               await yieldTurn(signal);
-              await append(escape(target.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true));
+              await append(escape(target.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true), formResult);
             }
-            await append(escape(target.decode(), true) + '"}{\\fldrslt ');
+            await append(escape(target.decode(), true) + '"}{\\fldrslt ', formResult);
           }
-          await append(`{${properties} `);
-          if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}");
-          if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
+          await append(`{${properties} `, formResult);
+          if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
+          if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";
         }
         const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
         // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
         if (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache))
-          await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
+          await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
         position += end - offset; offset = end;
       }
     }
     await advanceStyles();
-    await append(escape(decoder.decode()) + closing + (uri ? "}}" : "") + (field !== undefined ? "}}" : "") + "}");
+    await text(decoder.decode());
+    await append(closing + (uri ? "}}" : ""), formResult);
+    if (field !== undefined) await closeField();
+    await append("}");
   };
   let sectionIndex: number | undefined;
   const section = async (block: number) => {

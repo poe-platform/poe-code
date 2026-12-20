@@ -8,6 +8,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import {rtfTextSteps, type RtfTextStep} from "./rtf-text.js";
 import references from "./fixtures/docx-rtf-formtext/expected.json" with {type: "json"};
+import fillinReferences from "./fixtures/docx-odt-fillin-field/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -29,9 +30,10 @@ function inspect(output: Uint8Array) {
   return {runs, text: runs.map(run => run.value).join("")};
 }
 
-function fieldGroups(rtf: string) {
+function fieldGroups(rtf: string, destination = "field") {
+  const marker = destination === "field" ? "{\\field" : `{\\*\\${destination}`;
   const fields: Uint8Array[] = [];
-  let start = rtf.indexOf("{\\field");
+  let start = rtf.indexOf(marker);
   while (start >= 0) {
     let end = start, depth = 0;
     do {
@@ -42,7 +44,7 @@ function fieldGroups(rtf: string) {
     } while (depth && end < rtf.length);
     assert.equal(depth, 0, "field group must close");
     fields.push(encode(rtf.slice(start, end)));
-    start = rtf.indexOf("{\\field", end);
+    start = rtf.indexOf(marker, end);
   }
   return fields;
 }
@@ -70,8 +72,9 @@ for (const reference of references) it(`retains only legacy FORMTEXT in RTF: ${r
   assert.deepEqual(files.get("/source.docx"), input);
 });
 
-it("exposes the same form field through the command route", async () => {
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-rtf-formtext/legacy-text.docx", import.meta.url)));
+for (const [name, answer] of [["docx-rtf-formtext/legacy-text", "Alex"], ["docx-odt-fillin-field/default-body-simple", "Grace Hopper"]])
+it(`exposes the same form field through the command route: ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/source.docx", input);
@@ -81,7 +84,7 @@ it("exposes the same form field through the command route", async () => {
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
     assert.equal(result.exitCode, 0, diagnostic);
-    assert.deepEqual(fieldGroups(decode(await readFuseFile(fs, "/output/source.rtf"))).map(group => inspect(group).text), ["Alex"]);
+    assert.deepEqual(fieldGroups(decode(await readFuseFile(fs, "/output/source.rtf"))).map(group => inspect(group).text), [answer]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
   } finally {await fs.destroy();}
 });
@@ -120,8 +123,8 @@ it("preserves an entirely empty form paragraph", async () => {
   assert.deepEqual(fieldGroups(decode(await convert(field("FORMTEXT", "")))).map(group => inspect(group).text), [""]);
 });
 
-it("keeps FILLIN and unsupported form instructions as cached text", async () => {
-  const instructions = ['FILLIN "Prompt"', 'FORMCHECKBOX', 'FORMDROPDOWN', 'FORMTEXT extra', 'FORMTEXT'.padEnd(257)];
+it("keeps unsupported form instructions as cached text", async () => {
+  const instructions = ['FORMCHECKBOX', 'FORMDROPDOWN', 'FORMTEXT extra', 'FORMTEXT'.padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"))).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");
@@ -138,20 +141,22 @@ it("keeps legacy form caches as ordinary text in ODT", async () => {
   assert.ok(!content.includes("text:text-input"));
 });
 
+for (const inputName of ["docx-rtf-formtext/legacy-text", "docx-odt-fillin-field/default-body-complex"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps RTF form export atomic and releases scratch storage (${mode})`, async t => {
+it(`keeps RTF form export atomic and releases scratch storage (${inputName}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-rtf-formtext/legacy-text.docx", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${inputName}.docx`, import.meta.url)));
   const saved = encode("previous RTF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const files = new Map([["/source.docx", input]]);
-  assert.equal((await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files)).exitCode, 0);
+  const baseline = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(baseline.exitCode, 0);
   const outputLimit = files.get("/source.rtf")!.length - 1;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("\\fldinst FORMTEXT")) {
+    if (decode(bytes).includes("FORMTEXT")) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -165,6 +170,12 @@ it(`keeps RTF form export atomic and releases scratch storage (${mode})`, async 
   };
   try {
     await writeFuseFile(backing, "/source.docx", input);
+    if (mode === "output limit") {
+      const exact = await runSofficeFileCli(["--convert-to", "rtf", "/source.docx"], {filesystem: fs, signal: controller.signal,
+        limits: {maxOutputBytes: outputLimit + 1 + encode(baseline.stdout).length}, stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+      assert.equal(exact.exitCode, 0, diagnostic);
+      assert.deepEqual(await readFuseFile(backing, "/source.rtf"), files.get("/source.rtf"));
+    }
     await writeFuseFile(backing, "/source.rtf", saved);
     const pending = runSofficeFileCli(["--convert-to", "rtf", "/source.docx"], {filesystem: fs, signal: controller.signal,
       ...(mode === "output limit" ? {limits: {maxOutputBytes: outputLimit}} : {}),
@@ -179,4 +190,63 @@ it(`keeps RTF form export atomic and releases scratch storage (${mode})`, async 
     assert.equal(scratch.size, 0);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.rtf"]);
   } finally {await backing.destroy();}
+});
+
+// Actual Matbee 2.7.2 body RTF uses DoFormText, unlike legacy DOCX FORMTEXT.
+// The original inputs also serve the ODT/PDF regressions. Recorded RTF-to-DOCX
+// restores FORMTEXT + ffData/name + textInput. Changing only ffname to Client
+// contact restores that name and keeps Grace Hopper. Explanatory source:
+// LibreOffice/core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1,
+// sw/source/filter/ww8/rtfexport.cxx:404-439. No live oracle in these tests.
+const recordedInputInstruction = "{\\*\\fldinst{ FORMTEXT }{\\*\\formfield {\\fftype0\\fftypetxt0{\\*\\ffname Customer name}{\\*\\ffdeftext Grace Hopper}}}}";
+for (const reference of fillinReferences) it(`maps body FILLIN to editable FORMTEXT: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-fillin-field/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const output = files.get("/source.rtf")!, rtf = decode(output);
+  assert.equal(fieldGroups(rtf).length, 1);
+  assert.equal(decode(fieldGroups(rtf, "fldinst")[0]), recordedInputInstruction);
+  assert.equal(inspect(fieldGroups(rtf)[0]!).text, reference.cache);
+  assert.equal(inspect(output).text, reference.pages.join("\n") + "\n");
+  assert.ok(inspect(fieldGroups(rtf)[0]!).runs.every(run => run.size === 12));
+  assert.ok(rtf.includes("\\fnil Arial;"));
+  // This is the exact prompt-only edit accepted by the recorded WASM DOCX
+  // importer as ffData/name=Client contact with a FORMTEXT/textInput field.
+  const edited = rtf.replace("\\ffname Customer name", "\\ffname Client contact");
+  assert.equal(decode(fieldGroups(edited, "fldinst")[0]), recordedInputInstruction.replace("Customer name", "Client contact"));
+  assert.deepEqual(inputMetadata(edited, "ffdeftext"), [reference.cache]);
+  assert.deepEqual(fieldGroups(edited).map(group => inspect(group).text), [reference.cache]);
+  assert.ok(!rtf.includes("FILLIN") && !rtf.includes("Ada Lovelace"));
+  assert.deepEqual(files.get("/source.docx"), input);
+});
+
+function inputMetadata(rtf: string, name: string) {
+  return fieldGroups(rtf, name).map(group => inspect(encode(decode(group).replace(`{\\*\\${name} `, "{"))).text);
+}
+it("keeps FILLIN prompts and current answers separate, escaped and chunk bounded", async () => {
+  const cache = "x".repeat(16383) + "🚀 {old} \\ cache";
+  const output = await convert(run("Before ") + field('FILLIN "R&D {Customer} 🚀 \\ name"', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"))
+    + field('FILLIN "Client contact" \\d "Ada Lovelace"', run("Grace Hopper")) + field("FORMTEXT", run("Legacy")) + run(" After"));
+  const rtf = decode(output);
+  assert.deepEqual(inputMetadata(rtf, "ffname"), ["R&D {Customer} 🚀 \\ name", "Client contact"]);
+  assert.deepEqual(inputMetadata(rtf, "ffdeftext"), [cache, "Grace Hopper"]);
+  assert.deepEqual(fieldGroups(rtf).map(group => inspect(group).text), [cache, "Grace Hopper", "Legacy"]);
+  const {runs, text} = inspect(output);
+  assert.equal(text, `Before ${cache}Grace HopperLegacy After\n`);
+  assert.equal(runs.filter(run => run.bold).map(run => run.value).join(""), cache.slice(0, 100));
+  assert.equal(runs.filter(run => run.italic).map(run => run.value).join(""), cache.slice(100));
+});
+
+it("retains empty FILLIN answers and prompts, including an entirely empty paragraph", async () => {
+  for (const body of [field('FILLIN "Client contact"', ""), '<w:fldSimple w:instr="FILLIN &quot;Client contact&quot;"><w:r><w:t/></w:r></w:fldSimple>', '<w:fldSimple w:instr="FILLIN &quot;Client contact&quot;"/>']) {
+    const rtf = decode(await convert(body));
+    assert.deepEqual(inputMetadata(rtf, "ffname"), ["Client contact"], body + rtf);
+    assert.deepEqual(inputMetadata(rtf, "ffdeftext"), [""]);
+    assert.deepEqual(fieldGroups(rtf).map(group => inspect(group).text), [""]);
+  }
+  const rtf = decode(await convert(field('FILLIN ""', run("Current"))));
+  assert.deepEqual(inputMetadata(rtf, "ffname"), []);
+  assert.deepEqual(inputMetadata(rtf, "ffdeftext"), ["Current"]);
 });

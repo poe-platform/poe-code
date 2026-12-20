@@ -580,9 +580,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const field = docxBodyField(instruction);
           if (field === "FILLIN" && documentBlocks) {
+            formText = true;
             const previous = simpleDocument;
             simpleDocument = {name: "text-input", id: run.first, fixed: false, description: docxFillinInstruction(instruction)!};
+            const start = length;
             yield* content(run);
+            if (length === start) yield run;
             simpleDocument = previous;
             continue;
           }
@@ -693,7 +696,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
-        if (type === "end" && previous?.name === "form-text" && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
+        if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
         if (!pageField && !fieldEnd) continue;
@@ -729,7 +732,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         evaluatedSequence = documentField.id;
         span = autoNumberDisplay;
       }
-      else if (fieldEnd) span = {position: 0, size: 0};
+      else if (fieldEnd || name === "fldSimple" && documentField?.name === "text-input") span = {position: 0, size: 0};
       else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");

@@ -239,7 +239,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
-      let wordStart = true, explicitTabs = false;
+      let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
@@ -256,9 +256,26 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           end++;
         }
         if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = []; explicitTabs = false;
+        text = ""; styles = []; explicitTabs = false; ignoreLeadingSpace = true;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
+        if (word) {
+          if (preserveSpace) ignoreLeadingSpace = false;
+          else {
+            // Writer shares ordinary XML whitespace state across nested spans.
+            // Resolve effective text before assigning font ranges so discarded
+            // whitespace cannot contribute a font box to line measurement.
+            let normalized = "";
+            for (const char of source) {
+              if (char === " " || char === "\t" || char === "\n" || char === "\r") {
+                if (!ignoreLeadingSpace) normalized += " ";
+                ignoreLeadingSpace = true;
+              } else { normalized += char; ignoreLeadingSpace = false; }
+            }
+            source = normalized;
+          }
+          if (!source.length) return;
+        }
         const {bold, italic, strike, turkishCase, underlineWords, ...font} = format;
         const capitalized = format.textTransform === "capitalize" ? odtCapitalize(source, wordStart, turkishCase) : undefined;
         const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(source, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(source, turkishCase) : source);
@@ -276,6 +293,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({size: format.size, fontFamily: format.fontFamily, start: text.length, end: text.length + 1,
             bold: format.bold ?? heading, italic: format.italic ?? false, hardBreak: true});
           text += "\n";
+          ignoreLeadingSpace = false;
           wordStart = true;
           return;
         }
@@ -297,12 +315,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
                   image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
                 text += "\ufffc";
+                ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            // Only lexical Writer text folds LF; authored breaks retain their control span.
-            append(word ? part.text.replaceAll("\n", " ") : part.text, format);
+            append(part.text, format);
           }
         }
       };

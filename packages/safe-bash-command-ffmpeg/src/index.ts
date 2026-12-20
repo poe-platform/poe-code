@@ -18437,12 +18437,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           while (nextCommand < commands.length && commands[nextCommand]!.sample <= start) {
                             volSpec = commands[nextCommand++]!.expression;
                             registers.fill(0);
-                            factor = evaluateGain();
+                            if (evaluation === "once") factor = evaluateGain();
                           }
-                          if (evaluation === "frame" && enabled) {
+                          if (enabled) {
+                            // Commands see the previous enabled frame, including in eval=once.
                             Object.assign(variables, { n, t: pts / origRate, pts: pts / (origRate * timeBase),
                               startpts: startpts / (origRate * timeBase), startt: startpts / origRate });
-                            factor = evaluateGain();
+                            if (evaluation === "frame") factor = evaluateGain();
                           }
                           // Fixed precision uses a Q8 gain; optimized x86 PCM32 rounds ties to even.
                           // PCM8 and PCM16 retain half-up rounding.

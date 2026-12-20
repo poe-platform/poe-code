@@ -42,33 +42,34 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "async" | 
   } finally { await fs.destroy(); }
 }
 
-const on = "<w:b/>", off = '<w:b w:val="0"/>';
-// Recorded LibreOffice WASM 2.7.2: explicit dedicated bold replaces direct
-// anchor weight; an absent property preserves it. Style recognition uses NAME.
+for (const [property, posture, faceName] of [["b", "bold", "LiberationSans-Bold"], ["i", "italic", "LiberationSans-Italic"]] as const) {
+const on = `<w:${property}/>`, off = `<w:${property} w:val="0"/>`;
+// Recorded LibreOffice WASM 2.7.2: explicit dedicated bold/italic replaces direct
+// anchor posture; an absent property preserves it. Style recognition uses NAME.
 for (const kind of ["footnote", "endnote"] as const) for (const route of ["command", "sync"] as const) {
-  it(`${kind} dedicated anchor bold precedence (${route})`, async t => {
+  it(`${kind} dedicated anchor ${posture} precedence (${route})`, async t => {
     const id = kind === "footnote" ? "FootnoteReference" : "EndnoteReference", name = `${kind} reference`;
     for (const [state, definitions, anchor, expected, surrounding, label] of [
       ["plain", "", "", false, false, false],
-      ["bold unbound", style(id, name, on), "", true, false, true],
+      [`${posture} unbound`, style(id, name, on), "", true, false, true],
       ["custom ID", style("Dedicated", name, on), "", true, false, true],
-      ["bold overrides direct off", style(id, name, on), off, true, false, true],
-      ["off overrides direct bold", style(id, name, off), on, false, true, false],
-      ["bold bound", style(id, name, on), `<w:rStyle w:val="${id}"/>`, true, true, true],
-      ["absent property preserves direct bold", style(id, name), on, true, true, false],
-      ["no style preserves direct bold", "", on, true, true, false],
+      [`${posture} overrides direct off`, style(id, name, on), off, true, false, true],
+      [`off overrides direct ${posture}`, style(id, name, off), on, false, true, false],
+      [`${posture} bound`, style(id, name, on), `<w:rStyle w:val="${id}"/>`, true, true, true],
+      [`absent property preserves direct ${posture}`, style(id, name), on, true, true, false],
+      [`no style preserves direct ${posture}`, "", on, true, true, false],
       ["ID alone is not recognized", style(id, "Custom", on), "", false, false, false]
     ] as const) await t.test(state, async () => {
       const pdf = await convert(fixture(kind, definitions, anchor), route);
       assert.equal(pdf.pageCount, 1);
       const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs, marker = kind === "footnote" ? "1" : "i";
       assert.equal(glyphs.map(g => g.unicode).join(""), `BodyBEFORE${marker}AFTER${marker}NOTE`);
-      const reference = glyphs[10]!, face = expected ? "LiberationSans-Bold" : "LiberationSans";
+      const reference = glyphs[10]!, face = expected ? faceName : "LiberationSans";
       assert.equal(reference.fontName, face);
       assert.equal(reference.fontSize, 6.4);
       assert.ok(reference.baselineY > glyphs[4]!.baselineY);
-      assert.ok([...glyphs.slice(4, 10), ...glyphs.slice(11, 16)].every(g => g.fontName === (surrounding ? "LiberationSans-Bold" : "LiberationSans")), "neighboring text retains its run weight");
-      assert.equal(glyphs[16]!.fontName, label ? "LiberationSans-Bold" : "LiberationSans", "generated label weight is unchanged");
+      assert.ok([...glyphs.slice(4, 10), ...glyphs.slice(11, 16)].every(g => g.fontName === (surrounding ? faceName : "LiberationSans")), "neighboring text retains its run posture");
+      assert.equal(glyphs[16]!.fontName, label ? faceName : "LiberationSans", "generated label posture is unchanged");
       assert.ok([...glyphs.slice(0, 4), ...glyphs.slice(-4)].every(g => g.fontName === "LiberationSans"));
       assert.ok(glyphs.every((g, i) => (i === 10 || g.fontSize === 11) && g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
       const resources = pdf.cos.resolve(dictGet(page.pageDict, "Resources"));
@@ -84,17 +85,17 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
     });
   });
 }
-for (const route of ["async", "file"] as const) it(`dedicated anchor bold API parity (${route})`, async () => {
+for (const route of ["async", "file"] as const) it(`dedicated anchor ${posture} API parity (${route})`, async () => {
   const input = fixture("footnote", style("Dedicated", "footnote reference", on), off);
   const actual = (await convert(input, route)).getPage(0).evaluateDisplayList();
   const expected = (await convert(input, "command")).getPage(0).evaluateDisplayList();
   assert.deepEqual(actual, expected);
-  assert.equal(actual.glyphs[10]!.fontName, "LiberationSans-Bold");
+  assert.equal(actual.glyphs[10]!.fontName, faceName);
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const) it(`anchor bold preserves source, sentinel and cleanup on ${failure}`, async () => {
+for (const failure of ["input limit", "output limit", "cancel"] as const) it(`anchor ${posture} preserves source, sentinel and cleanup on ${failure}`, async () => {
   const input = fixture("footnote", style("Dedicated", "footnote reference", on), off), previous = encode("saved PDF");
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel note anchor bold");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel note anchor ${posture}`);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   if (failure === "cancel") controller.abort(reason);
   try {
@@ -107,3 +108,4 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) it(`an
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => new TextDecoder().decode(e.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
 });
+}

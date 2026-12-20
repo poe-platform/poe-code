@@ -42,7 +42,8 @@ function inspect(pdf: PdfDocument, expected: readonly number[]) {
   }
   assert.deepEqual(lines.map(line => line.text), ["Alpha", "Beta", "Gamma"]);
   assert.deepEqual(lines.map(line => line.y), expected);
-  assert.deepEqual(lines.map(line => line.x), [90, 90, 90]);
+  // Named-style on/off DOCX exports from LibreOffice WASM 2.7.2 record x=90.1pt.
+  assert.deepEqual(lines.map(line => line.x), [90.1, 90.1, 90.1]);
 }
 
 // Baselines recorded from direct DOCX -> PDF with LibreOffice WASM 2.7.2.

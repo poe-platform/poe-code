@@ -2340,9 +2340,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.overline === "bold");
         const double = active.overline === "double" ? docxDoubleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-        if (active.overline === "wave") {
+        if (active.overline === "wave" || active.overline === "double-wave") {
           await pdf.append(`ET\nq\n${color} RG\n`);
-          await pdf.patternUnderline("overline", runLeft + decorationOriginOffset, runRight + decorationOriginOffset, y + rise, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+          await pdf.patternUnderline(active.overline === "double-wave" ? "double-overline" : "overline", runLeft + decorationOriginOffset, runRight + decorationOriginOffset, y + rise, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         } else for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = y + rise + offset;
@@ -2370,7 +2370,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
         if (joinedOverline && (!sameDocxRunProperties(joinedOverline.active, active) || joinedOverline.rise !== rise || joinedOverline.paint !== paint || Math.abs(joinedOverline.right - runLeft) > 0.001)) await finishOverline();
-        if ((active.overline === "wave" || active.overline === "dash" || active.overline === "long-dash" || active.overline === "dot-dash" || active.overline === "dot-dot-dash") && !active.overlineWords && !active.rotation) {
+        if ((active.overline === "wave" || active.overline === "double-wave" || active.overline === "dash" || active.overline === "long-dash" || active.overline === "dot-dash" || active.overline === "dot-dot-dash") && !active.overlineWords && !active.rotation) {
           if (joinedOverline) joinedOverline.right = runRight;
           else joinedOverline = {active, left: runLeft, right: runRight, size: paintSize, rise, paint};
         } else if (active.overline && !active.overlineWords) await paintOverline(active, runLeft, runRight, paintSize, rise, paint);

@@ -150,7 +150,7 @@ export class RetainedPdf {
     for await (const bytes of readChain(this.storage, this.reliefForeground.first, this.signal)) await this.append(bytes);
     this.reliefForeground = undefined;
   }
-  async patternUnderline(kind: number | "overline", left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
+  async patternUnderline(kind: number | "overline" | "double-overline", left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
     const {segments, strokeWidth, dashArray, fill} = docxPatternUnderline(kind, left, right, baseline, size, bold, italic, family, resolved);
     await this.append(`q\n${strokeWidth} w\n${dashArray ? `[${dashArray.join(" ")}] 0 d\n0 J\n` : ""}`);
     if (fill) await this.append(`${fill.r} ${fill.g} ${fill.b} rg\n`);
@@ -271,9 +271,9 @@ export class RetainedPdf {
         const overline = docxSingleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font, style.overline === "bold");
         const double = style.overline === "double" ? docxDoubleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font) : undefined;
         const paint = style.overlineColor ? [0, 2, 4].map(i => parseInt(style.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
-        if (style.overline === "wave") {
+        if (style.overline === "wave" || style.overline === "double-wave") {
           await this.append(`ET\nq\n${paint} RG\n`);
-          await this.patternUnderline("overline", left + paintOffset, left + paintOffset + glyph.advance, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+          await this.patternUnderline(style.overline === "double-wave" ? "double-overline" : "overline", left + paintOffset, left + paintOffset + glyph.advance, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
           await this.append("Q\nBT\n");
         } else for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = bottom + offset;

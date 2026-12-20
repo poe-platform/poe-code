@@ -10433,6 +10433,14 @@ export function evalSyncFfmpeg(
         const value = args[++i];
         if (value !== "0" && value !== "1") throw new Error("Invalid write_id3v1: expected 0 or 1");
         writeId3v1 = value === "1";
+      } else if (arg === "-bits_per_raw_sample" || arg.startsWith("-bits_per_raw_sample:")) {
+        const value = args[++i];
+        const bits = value?.trim() ? Number(value) : NaN;
+        if (!Number.isInteger(bits) || bits < -2147483648 || bits > 2147483647) {
+          throw new Error("Invalid bits_per_raw_sample: expected a signed 32-bit integer");
+        }
+        metadataMapTracks([], arg === "-bits_per_raw_sample" ? "" : arg.slice("-bits_per_raw_sample:".length));
+        // Normal FLAC encoding selects 16/24 bits from sample_fmt, regardless of this hint.
       } else if (arg === "-sample_fmt" || arg.startsWith("-sample_fmt:")) {
         const value = args[++i];
         if (!value) throw new Error("Missing sample_fmt value");
@@ -12928,6 +12936,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             writeId3v1 = value === "1";
+          } else if (arg === "-bits_per_raw_sample" || arg.startsWith("-bits_per_raw_sample:")) {
+            try {
+              const value = args[++i];
+              const bits = value?.trim() ? Number(value) : NaN;
+              if (!Number.isInteger(bits) || bits < -2147483648 || bits > 2147483647) {
+                throw new Error("Invalid bits_per_raw_sample: expected a signed 32-bit integer");
+              }
+              metadataMapTracks([], arg === "-bits_per_raw_sample" ? "" : arg.slice("-bits_per_raw_sample:".length));
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            // Normal FLAC encoding selects 16/24 bits from sample_fmt, regardless of this hint.
           } else if (arg === "-sample_fmt" || arg.startsWith("-sample_fmt:")) {
             const value = args[++i];
             if (!value) throw new Error("Missing sample_fmt value");

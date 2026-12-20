@@ -1,0 +1,15 @@
+These glyph origins were recorded from `@matbee/libreoffice-converter` 2.7.2
+(LibreOfficeDev 24.8.8 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0).
+No reference executable runs in the tests.
+
+The Arial, Times New Roman and Courier New 192/192.1 pt pairs differ only in
+identically formatted XML run boundaries. Their recorded merged/split full pages
+match at 144/288 DPI; the Arial-boundaries pair also matches at 720 DPI.
+`reference.json` records `[character, font, size, RGB, x, y-from-top]` for every glyph.
+
+The mixed pair keeps the recorded 12/8/12 pt changes and splits only within those
+portions. `mixed.json` records `[character, size, x, y-from-top]`; tests compare
+relative positions within each portion, independently of completed layout widths.
+The explanatory LibreOffice core revision is
+d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 (`itrform2.cxx` NewTextPortion,
+`portxt.cxx` Paint, and `itrpaint.cxx` PaintLine); it is not an exact-build attestation.

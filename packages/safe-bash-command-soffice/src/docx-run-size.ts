@@ -82,6 +82,8 @@ export function docxRunWidth(character: string, size: number, bold: boolean, ita
 export function sameDocxRunProperties<T extends object>(left: T & {documentField?: DocxDocumentField | undefined} | undefined, right: T & {documentField?: DocxDocumentField | undefined} | undefined): boolean {
   return left === right || !!left && !!right && (Object.keys({...left, ...right}) as (keyof T)[]).every(key =>
     key === "start" || key === "length" || key === "end" || key === "preserveSpace" || key === "spaceExpansion" || left[key] === right[key]
+    // Explicit zero and the default baseline position paint the same portion.
+    || (key === "position" || key === "baselineRise") && (left[key] ?? 0) === (right[key] ?? 0)
     // Retained cache runs decode separate objects for the same field portion.
     || key === "documentField" && left.documentField?.id === right.documentField?.id
       && (left.documentField?.name === "user-defined" && right.documentField?.name === "user-defined"

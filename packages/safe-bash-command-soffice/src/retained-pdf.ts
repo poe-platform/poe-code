@@ -865,6 +865,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
           let portionWidth = 0, portionFit = 0;
+          let paintedX: number | undefined, paintedSize = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousCharacter = "";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
@@ -922,6 +923,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               const startX = runX;
+              const paintStartX = integerPaintWidths && !characterSpacing && paintedSize === size ? paintedX ?? startX : startX;
               // Reuse Writer's device advances without moving the layout cursor.
               // Cache this bounded chunk's origins once for both relief and ink.
               let paintOrigins: number[] | undefined;
@@ -941,6 +943,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               }
               const paintText = async (relief = false) => {
+                if (runX !== paintStartX) {
+                  await pdf.append(`[${formatPdfNumber((runX - paintStartX) / size / scale * 1000)}] TJ\n`);
+                  runX = paintStartX;
+                }
                 if (characterSpacing || emphasis) {
                   let index = 0;
                   for (const character of chunk) {
@@ -992,8 +998,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               if (outlined && !emboss && !imprint) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               await paintText();
-              // Keep formatting portions and decorations on the existing layout grid.
-              // Only the glyphs within each portion use the embedded paint advances.
+              // XML runs and storage chunks do not complete a formatting portion.
+              // Keep its painted endpoint separately from the decoration/layout grid.
+              paintedX = runX; paintedSize = size;
               const width = docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
               const layoutX = startX + width;
               portionWidth += width;
@@ -1042,7 +1049,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
-              portionFit = portionWidth = 0;
+              portionFit = portionWidth = 0; paintedX = undefined;
             };
             for (const character of value) {
               if (characterPosition === nextLine) {
@@ -1051,7 +1058,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
-                portionFit = portionWidth = 0; trackedGlyphs = undefined;
+                portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
@@ -1076,13 +1083,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }, docxImagePdfCrop(image));
                 if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin(0, undefined, cellTag)); }
                 runX += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
-                previousSpacing = 0; previousCharacter = ""; trackedGlyphs = undefined;
+                previousSpacing = 0; previousCharacter = ""; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (math) {
                 await flush();
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), textPaint);
-                runX += math.width * docxMathSize;
+                runX += math.width * docxMathSize; paintedX = undefined;
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character === "\t" && paragraph.defaultTabStop !== undefined) {
                 await flush();
@@ -1091,7 +1098,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const measured = await paragraph.tabWidth?.(characterPosition);
                 runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
-                portionWidth = portionFit = 0; trackedGlyphs = undefined;
+                portionWidth = portionFit = 0; trackedGlyphs = undefined; paintedX = undefined;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
                 const uppercase = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
@@ -1153,7 +1160,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }
-                  portionFit = portionWidth = 0; trackedGlyphs = undefined;
+                  portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
                   previousCharacter = "";
                 }
                 previousStyle = active;

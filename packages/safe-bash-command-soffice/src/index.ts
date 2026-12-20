@@ -3324,6 +3324,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
           let hardBlankAt = cellText.indexOf("\u00a0"), hardHyphenAt = cellText.indexOf("\u2011"), portionWidth = 0, portionFit = 0;
           let previousCharacter = "";
+          let paintedX: number | undefined, paintedSize = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, trackedSize = 0, trackedX = 0;
           let previousStyle: typeof styles[number] | undefined;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
@@ -3354,7 +3355,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             if (!sameDocxRunProperties(previousStyle, active)) {
               previousCharacter = "";
-              portionFit = portionWidth = 0; trackedGlyphs = undefined;
+              portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
             }
             previousStyle = active;
             if (cellText[offset] === "\t" && paragraph.defaultTabStop !== undefined) {
@@ -3362,7 +3363,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const measured = paragraph.tabWidth?.(offset);
               x = tabOrigin + nextDocxTab(paragraph.tabStops ?? [], x - tabOrigin, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop);
               previousSpacing = 0; previousCharacter = ""; offset++;
-              portionFit = portionWidth = 0; trackedGlyphs = undefined;
+              portionFit = portionWidth = 0; trackedGlyphs = undefined; paintedX = undefined;
               tab = cellText.indexOf("\t", offset);
               continue;
             }
@@ -3376,7 +3377,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (hardPortion) {
               // Complete the preceding layout portion, not each glyph or XML run.
               if (Number.isFinite(portionFit)) x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
-              portionFit = portionWidth = 0;
+              portionFit = portionWidth = 0; paintedX = undefined;
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
               roundHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
@@ -3406,7 +3407,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const image = active.image;
               page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0), width: image.width, height: image.height});
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
-              offset = end; draws++;
+              offset = end; draws++; paintedX = undefined;
               continue;
             }
             const scale = (active?.horizontalScale ?? 100) / 100;
@@ -3464,8 +3465,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               return textOptions.color;
             };
+            // Equivalent XML runs continue the ink while layout/decorations keep
+            // their own cursor. Real properties and hard portions reset it.
+            const paintStartX = bodyTextOriginOffset && !active?.characterSpacing && paintedSize === size ? paintedX ?? x : x;
             if (active?.characterSpacing || active?.emphasis) {
-              let characterX = x;
+              let characterX = paintStartX;
               for (const character of value) {
                 if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
                 let paintX = characterX;
@@ -3487,8 +3491,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previousCharacter = character;
                 draws++;
               }
+              paintedX = characterX;
               draws--;
-            } else paintCellText(value, x);
+            } else {
+              paintCellText(value, paintStartX);
+              paintedX = paintStartX + docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily, false, 0, integerPaintWidths) * scale;
+            }
+            paintedSize = size;
             if (active?.uri) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1 || active?.underline === 2 || active?.underline === 3) {
@@ -3528,7 +3537,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             portionFit += roundHardPortions ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
             if (hardPortion) {
               x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
-              portionFit = portionWidth = 0;
+              portionFit = portionWidth = 0; paintedX = undefined;
             }
             if (runBox) runBox.right = x - docxCharacterSpacing(Math.max(0, active?.characterSpacing ?? 0), size);
             }

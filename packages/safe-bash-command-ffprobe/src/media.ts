@@ -1186,8 +1186,9 @@ function parseProbeArguments(args: readonly string[]) {
     }
     else if (arg === "-ts_from_file") {
       const mode = value();
-      if (!["0", "1", "2"].includes(mode)) throw new Error("-ts_from_file requires 0, 1 or 2");
-      tsFromFile = Number(mode);
+      const namedMode = ["none", "sec", "ns"].indexOf(mode);
+      if (namedMode < 0 && !["0", "1", "2"].includes(mode)) throw new Error("-ts_from_file requires 0, 1 or 2 (none, sec or ns)");
+      tsFromFile = namedMode < 0 ? Number(mode) : namedMode;
     }
     else if (arg === "-allowed_extensions") allowedExtensions = value();
     else {

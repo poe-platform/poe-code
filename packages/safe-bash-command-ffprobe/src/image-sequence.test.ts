@@ -7,6 +7,7 @@ import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "
 import patternNoneCase from "./fixtures/image-pattern-none.json" with { type: "json" };
 import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json" with { type: "json" };
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
+import timestampModeCases from "./fixtures/image-timestamp-modes.json" with { type: "json" };
 import globCases from "./fixtures/image-glob.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import aliasCases from "./fixtures/image-framerate-aliases.json" with { type: "json" };
@@ -441,7 +442,7 @@ it("does not fall back to numbered files when the literal pattern file is missin
 });
 
 // Recorded with FFprobe 7.0.2; path tags, packet sizes and timing are compared.
-it.each([...aliasCases, ...globCases])("expands recorded image2 glob $name in filename order", async ({ args, files, expected }) => {
+it.each([...aliasCases, ...globCases, ...timestampModeCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));

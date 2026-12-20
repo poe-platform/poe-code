@@ -1,0 +1,959 @@
+[
+  {
+    "name": "ts_from_file-none/2",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "none",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1,
+          "pts_time": "0.040000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-sec/2",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "sec",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-ns/2",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "ns",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000000000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000200000000,
+          "pts_time": "1600000000.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-none/5",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "none",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1,
+          "pts_time": "0.040000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 2,
+          "pts_time": "0.080000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 3,
+          "pts_time": "0.120000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 4,
+          "pts_time": "0.160000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-sec/5",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "sec",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-ns/5",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "ns",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000000000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000200000000,
+          "pts_time": "1600000000.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 1600000000400000000,
+          "pts_time": "1600000000.400000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 1600000000600000000,
+          "pts_time": "1600000000.600000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 1600000000800000000,
+          "pts_time": "1600000000.800000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-none/12",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "none",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ],
+      "shot006.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d530fa2526ce00a1001476030dc59408110000000049454e44ae426082",
+        "1600000001000000000"
+      ],
+      "shot007.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d330fa2526ce00a1001489030f35e7820d0000000049454e44ae426082",
+        "1600000001200000000"
+      ],
+      "shot008.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d730fa2526ce00a100149c031115bcb4630000000049454e44ae426082",
+        "1600000001400000000"
+      ],
+      "shot009.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d030fa2526ce00a10014af0313239f673c0000000049454e44ae426082",
+        "1600000001600000000"
+      ],
+      "shot010.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d430fa2526ce00a10014c203154a4af0ec0000000049454e44ae426082",
+        "1600000001800000000"
+      ],
+      "shot011.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d230fa2526ce00a10014d503171dc8fbe80000000049454e44ae426082",
+        "1600000002000000000"
+      ],
+      "shot012.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d630fa2526ce00a10014e80319167acaba0000000049454e44ae426082",
+        "1600000002200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 0,
+          "pts_time": "0.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1,
+          "pts_time": "0.040000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 2,
+          "pts_time": "0.080000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 3,
+          "pts_time": "0.120000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 4,
+          "pts_time": "0.160000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        },
+        {
+          "pts": 5,
+          "pts_time": "0.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot006.png",
+            "lavf.image2dec.source_basename": "shot006.png"
+          }
+        },
+        {
+          "pts": 6,
+          "pts_time": "0.240000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot007.png",
+            "lavf.image2dec.source_basename": "shot007.png"
+          }
+        },
+        {
+          "pts": 7,
+          "pts_time": "0.280000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot008.png",
+            "lavf.image2dec.source_basename": "shot008.png"
+          }
+        },
+        {
+          "pts": 8,
+          "pts_time": "0.320000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot009.png",
+            "lavf.image2dec.source_basename": "shot009.png"
+          }
+        },
+        {
+          "pts": 9,
+          "pts_time": "0.360000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot010.png",
+            "lavf.image2dec.source_basename": "shot010.png"
+          }
+        },
+        {
+          "pts": 10,
+          "pts_time": "0.400000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot011.png",
+            "lavf.image2dec.source_basename": "shot011.png"
+          }
+        },
+        {
+          "pts": 11,
+          "pts_time": "0.440000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot012.png",
+            "lavf.image2dec.source_basename": "shot012.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-sec/12",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "sec",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ],
+      "shot006.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d530fa2526ce00a1001476030dc59408110000000049454e44ae426082",
+        "1600000001000000000"
+      ],
+      "shot007.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d330fa2526ce00a1001489030f35e7820d0000000049454e44ae426082",
+        "1600000001200000000"
+      ],
+      "shot008.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d730fa2526ce00a100149c031115bcb4630000000049454e44ae426082",
+        "1600000001400000000"
+      ],
+      "shot009.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d030fa2526ce00a10014af0313239f673c0000000049454e44ae426082",
+        "1600000001600000000"
+      ],
+      "shot010.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d430fa2526ce00a10014c203154a4af0ec0000000049454e44ae426082",
+        "1600000001800000000"
+      ],
+      "shot011.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d230fa2526ce00a10014d503171dc8fbe80000000049454e44ae426082",
+        "1600000002000000000"
+      ],
+      "shot012.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d630fa2526ce00a10014e80319167acaba0000000049454e44ae426082",
+        "1600000002200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 1600000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        },
+        {
+          "pts": 1600000001,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot006.png",
+            "lavf.image2dec.source_basename": "shot006.png"
+          }
+        },
+        {
+          "pts": 1600000001,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot007.png",
+            "lavf.image2dec.source_basename": "shot007.png"
+          }
+        },
+        {
+          "pts": 1600000001,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot008.png",
+            "lavf.image2dec.source_basename": "shot008.png"
+          }
+        },
+        {
+          "pts": 1600000001,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot009.png",
+            "lavf.image2dec.source_basename": "shot009.png"
+          }
+        },
+        {
+          "pts": 1600000001,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot010.png",
+            "lavf.image2dec.source_basename": "shot010.png"
+          }
+        },
+        {
+          "pts": 1600000002,
+          "pts_time": "1600000002.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot011.png",
+            "lavf.image2dec.source_basename": "shot011.png"
+          }
+        },
+        {
+          "pts": 1600000002,
+          "pts_time": "1600000002.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot012.png",
+            "lavf.image2dec.source_basename": "shot012.png"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ts_from_file-ns/12",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "image2",
+      "-ts_from_file",
+      "ns",
+      "-export_path_metadata",
+      "1",
+      "-show_entries",
+      "packet=pts,pts_time,size:packet_tags",
+      "-of",
+      "json",
+      "shot%03d.png"
+    ],
+    "files": {
+      "shot001.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d030fa2526ce00a10014170303761637120000000049454e44ae426082",
+        "1600000000000000000"
+      ],
+      "shot002.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d430fa2526ce00a100142a0305737f8e720000000049454e44ae426082",
+        "1600000000200000000"
+      ],
+      "shot003.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d230fa2526ce00a100143d030724fd85760000000049454e44ae426082",
+        "1600000000400000000"
+      ],
+      "shot004.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d630fa2526ce00a1001450030943f39a940000000049454e44ae426082",
+        "1600000000600000000"
+      ],
+      "shot005.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d130fa2526ce00a1001463030bf6a3a6290000000049454e44ae426082",
+        "1600000000800000000"
+      ],
+      "shot006.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d530fa2526ce00a1001476030dc59408110000000049454e44ae426082",
+        "1600000001000000000"
+      ],
+      "shot007.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d330fa2526ce00a1001489030f35e7820d0000000049454e44ae426082",
+        "1600000001200000000"
+      ],
+      "shot008.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c6360d730fa2526ce00a100149c031115bcb4630000000049454e44ae426082",
+        "1600000001400000000"
+      ],
+      "shot009.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d030fa2526ce00a10014af0313239f673c0000000049454e44ae426082",
+        "1600000001600000000"
+      ],
+      "shot010.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d430fa2526ce00a10014c203154a4af0ec0000000049454e44ae426082",
+        "1600000001800000000"
+      ],
+      "shot011.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d230fa2526ce00a10014d503171dc8fbe80000000049454e44ae426082",
+        "1600000002000000000"
+      ],
+      "shot012.png": [
+        "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001149444154789c63e0d630fa2526ce00a10014e80319167acaba0000000049454e44ae426082",
+        "1600000002200000000"
+      ]
+    },
+    "expected": {
+      "packets": [
+        {
+          "pts": 1600000000000000000,
+          "pts_time": "1600000000.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot001.png",
+            "lavf.image2dec.source_basename": "shot001.png"
+          }
+        },
+        {
+          "pts": 1600000000200000000,
+          "pts_time": "1600000000.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot002.png",
+            "lavf.image2dec.source_basename": "shot002.png"
+          }
+        },
+        {
+          "pts": 1600000000400000000,
+          "pts_time": "1600000000.400000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot003.png",
+            "lavf.image2dec.source_basename": "shot003.png"
+          }
+        },
+        {
+          "pts": 1600000000600000000,
+          "pts_time": "1600000000.600000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot004.png",
+            "lavf.image2dec.source_basename": "shot004.png"
+          }
+        },
+        {
+          "pts": 1600000000800000000,
+          "pts_time": "1600000000.800000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot005.png",
+            "lavf.image2dec.source_basename": "shot005.png"
+          }
+        },
+        {
+          "pts": 1600000001000000000,
+          "pts_time": "1600000001.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot006.png",
+            "lavf.image2dec.source_basename": "shot006.png"
+          }
+        },
+        {
+          "pts": 1600000001200000000,
+          "pts_time": "1600000001.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot007.png",
+            "lavf.image2dec.source_basename": "shot007.png"
+          }
+        },
+        {
+          "pts": 1600000001400000000,
+          "pts_time": "1600000001.400000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot008.png",
+            "lavf.image2dec.source_basename": "shot008.png"
+          }
+        },
+        {
+          "pts": 1600000001600000000,
+          "pts_time": "1600000001.600000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot009.png",
+            "lavf.image2dec.source_basename": "shot009.png"
+          }
+        },
+        {
+          "pts": 1600000001800000000,
+          "pts_time": "1600000001.800000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot010.png",
+            "lavf.image2dec.source_basename": "shot010.png"
+          }
+        },
+        {
+          "pts": 1600000002000000000,
+          "pts_time": "1600000002.000000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot011.png",
+            "lavf.image2dec.source_basename": "shot011.png"
+          }
+        },
+        {
+          "pts": 1600000002200000000,
+          "pts_time": "1600000002.200000",
+          "size": "74",
+          "tags": {
+            "lavf.image2dec.source_path": "shot012.png",
+            "lavf.image2dec.source_basename": "shot012.png"
+          }
+        }
+      ]
+    }
+  }
+]

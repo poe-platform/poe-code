@@ -67,7 +67,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
             await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode("rsvg-convert (Safe Bash; librsvg 2.54 option compatibility)\n"), operation.signal);
             return { exitCode: 0 };
           }
-          if (!positional && arg === "--help") {
+          if (!positional && (arg === "--help" || arg === "-?")) {
             await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode(
               "Usage: rsvg-convert [-f pdf|png|ps|eps|svg] [-o OUTPUT] [OPTIONS] [INPUT...]\n" +
               "  -w, --width LENGTH       -h, --height LENGTH\n" +

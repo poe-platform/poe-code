@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; notePaintOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export type DocxShapedTab<T = Style> = Pick<DocxShapedGlyph<T>, "font" | "style" | "size" | "x" | "advance">;
@@ -385,17 +385,43 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       // included in the adjacent layout positions used by the signed TJ stage.
       let roundedWidth = false;
       const ordinary = !hasTabs && !style?.autoKerning;
+      const arabicFootnote = roundFootnotePortions && direction === "ltr" && level === 1 && ordinary
+        && !skew && !baselineRise && !style?.smallCaps && !style?.verticalAlign && !style?.border
+        && [...value].every(char => char >= "ء" && char <= "ي");
       const bodyPaint = !ordinary && uniformMixedScript && !skew && !latinMarks
         && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
         && [...value].every(char => char >= " " && (level % 2 || char <= "~"));
       if ((ordinary || bodyPaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
           && (style?.horizontalScale ?? 100) === 100
-          && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
+          && (arabicFootnote || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
+        // Writer's SpaceDistribution copies a ligature's cumulative advance to
+        // its remaining characters through KernArray::get/set (whole twips).
+        // Reapply those logical advances as GenericSalLayout does for RTL:
+        // the width adjustment belongs to the LEFT of each shaped glyph.
+        // Keep glyph/cluster identities and fitting advances unchanged.
+        let notePositions: number[] | undefined;
+        if (arabicFootnote) {
+          notePositions = [];
+          let cumulative = 0, previous = 0;
+          for (let i = glyphs.length - 1; i >= 0; i--) {
+            const glyph = glyphs[i]!;
+            cumulative += glyph.advance;
+            const subunits = Math.round(cumulative * 120);
+            const endpoint = glyph.unicode.length > 1 ? Math.round(subunits / 6) / 20 : subunits / 120;
+            notePositions[i] = endpoint - previous;
+            previous = endpoint;
+          }
+          let position = 0;
+          for (let i = 0; i < glyphs.length; i++) {
+            position += notePositions[i]!;
+            notePositions[i] = position - glyphs[i]!.advance;
+          }
+        }
         // Retain this ordinary Arabic run's shaped visual sequence separately
-        // from source ownership. Marks, ligatures and transformed runs keep
-        // their existing order; body painters never sort arbitrary objects by X.
-        if (ordinary && level % 2 && !skew
+        // from source ownership. Qualified note ligatures also paint visually;
+        // marks and transformed runs keep their existing order.
+        if (ordinary && level % 2 && !skew && (notePositions || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
             && [...value].some(char => char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)
             && [...value].every(char => char === " " || char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)) {
           for (const [i, glyph] of glyphs.entries()) glyph.paintIndex = logicalGlyphs[i]!.index;
@@ -406,7 +432,13 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         // keep the raw width here, before any completed layout-width rounding.
         if (level % 2 && !style?.border) {
           const origin = Math.round(x * 20) / 20 - Math.floor(x * 10) / 10;
-          for (const glyph of glyphs) glyph.bidiOriginOffset = bidiOriginOffset + origin;
+          const offset = notePositions
+            ? Math.round((bidiOriginOffset + origin + notePositions[0]!) * 20) / 20
+            : bidiOriginOffset + origin;
+          for (const glyph of glyphs) {
+            if (notePositions) glyph.notePaintOffset = offset;
+            else glyph.bidiOriginOffset = offset;
+          }
         }
         // Writer takes the final cumulative KernArray entry as the portion
         // width (fntcache.cxx), then advances the bidi portion by that rounded
@@ -418,18 +450,20 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           && bidi.getBidiCharTypeName(text[stop]!) === "L"
           && [...value].every(char => char >= "א" && char <= "ת");
         // Apply signed adjustments to every qualified portion, including RTL.
-        let previousLayout = glyphs[0]?.x ?? 0;
-        let painted = previousLayout;
+        let previousLayout = notePositions?.[0] ?? glyphs[0]?.x ?? 0;
+        let painted = glyphs[0]?.x ?? 0;
         for (let i = 1; i < glyphs.length; i++) {
-          const glyph = glyphs[i]!, layout = glyph.x;
+          const glyph = glyphs[i]!, layout = notePositions?.[i] ?? glyph.x;
           // Use the original hmtx width, independently of parsed metric overrides.
           const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
-          const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
+          const advance = notePositions ? layout - previousLayout
+            : (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
           const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
           painted += (nativeWidth - adjustment) * size / 1000;
           // Newly qualified portions retain layout X for anchors and shared
           // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
-          if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
+          if (notePositions) glyph.notePaintOffset! += painted - glyph.x;
+          else if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
           else glyph.x = painted;
           previousLayout = layout;
         }
@@ -485,7 +519,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         && !tracking && !style?.rotation && !style?.combine && !style?.ruby && !style?.verticalAlign && !border
         && (style?.horizontalScale ?? 100) === 100
         && (!!style?.noteLabel || hasComplexScript && !style?.autoKerning && !skew && !latinMarks && !baselineRise && !style?.smallCaps
-          && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
+          && (arabicFootnote || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset));
       const width = roundedWidth ? Math.round(x * 20) / 20 : x;
       runs.push({first: start, end: stop, glyphs, width, roundedWidth, ...(box ? {border: box} : {})});

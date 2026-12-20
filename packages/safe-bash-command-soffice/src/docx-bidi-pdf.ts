@@ -16,7 +16,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
-  const glyphs = bodyBidiOrigin ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
+  const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
   // This renderer also receives ordinary LTR body text solely for kerning.
   // Qualify the whole line so bidi, marks and fallback fonts retain their path.
   const latinBody = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
@@ -51,8 +51,8 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const quantizedKerning = latinBody && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
       && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
       && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier" || style.fontFamily === "Carlito");
-    const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin
-      ? (glyph.bidiOriginOffset ?? 0) + (quantizedKerning ? 0 : glyph.bodyPaintOffset ?? 0) : 0);
+    const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin
+      ? (glyph.bidiOriginOffset ?? 0) + (quantizedKerning ? 0 : glyph.bodyPaintOffset ?? 0) : 0));
     const previous = glyphs[index - 1];
     if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
       || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;

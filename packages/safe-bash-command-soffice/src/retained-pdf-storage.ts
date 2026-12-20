@@ -214,7 +214,7 @@ export class RetainedPdf {
       await this.append("\n");
     }
     await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
-    const glyphs = bodyBidiOrigin ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
+    const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
     for (const [index, glyph] of glyphs.entries()) {
       this.signal.throwIfAborted();
       let resource = this.embeddedFonts.get(glyph.font);
@@ -223,7 +223,7 @@ export class RetainedPdf {
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
-      const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? (glyph.bidiOriginOffset ?? 0) + (glyph.bodyPaintOffset ?? 0) : 0);
+      const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin ? (glyph.bidiOriginOffset ?? 0) + (glyph.bodyPaintOffset ?? 0) : 0));
       if (glyph.rotation || !(style?.emboss || style?.imprint) || !sameDocxRunProperties(glyphs[index - 1]?.style, style)) await this.flushReliefText();
       if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) {
         const foreground = style?.emboss || style?.imprint ? this.reliefForeground ??= new ByteChain(this.storage, this.signal) : this.page;

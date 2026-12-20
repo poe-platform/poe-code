@@ -502,6 +502,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     const endnoteAnchorColor = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "color") : undefined;
     const footnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, footnoteStyle, "rPr")) : undefined;
     const endnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, endnoteStyle, "rPr")) : undefined;
+    const footnoteAnchorBold = definitions ? await child(definitions, await child(definitions, footnoteStyle, "rPr"), "b") : undefined;
+    const endnoteAnchorBold = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "b") : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
@@ -716,6 +718,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           : endnoteAnchorSize !== undefined && await word(document, node, "endnoteReference") ? endnoteAnchorSize : undefined;
         let properties = anchorColor ? await paint(definitions!, anchorColor, active) : active;
         if (anchorSize !== undefined) properties = (properties & ~(2047n << 5n)) | (anchorSize << 5n);
+        const anchorBold = footnoteAnchorBold && await word(document, node, "footnoteReference") ? footnoteAnchorBold
+          : endnoteAnchorBold && await word(document, node, "endnoteReference") ? endnoteAnchorBold : undefined;
+        if (anchorBold) properties = await enabled(definitions!, anchorBold) ? properties | 2n : properties & ~2n;
         await runProperties.set(BigInt(node.name.start), properties | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);

@@ -305,7 +305,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await output.add(answer);
         await append(output, '">');
         inputAnswer = undefined;
-      } else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(decoder.decode()) : text(decoder.decode()));
+      } else if (documentField?.name === "table-formula" && documentField.result !== undefined) decoder.decode();
+      else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(decoder.decode()) : text(decoder.decode()));
       if (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") {
         if (documentField.name === "sequence" && documentField.formulaFromCache) await append(output, '">');
         await append(output, `</text:${documentField.name}>`);
@@ -474,6 +475,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           } else if (documentField?.name === "table-formula") {
             dataStyles.add("N0");
             await append(output, `<text:table-formula text:formula="ooow:${escape(documentField.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">`);
+            if (documentField.result !== undefined) await append(output, escape(documentField.result));
           } else if (documentField?.name === "sequence") {
             await declareSequence(documentField.sequence);
             const format = documentField.numberFormat ?? (documentField.formulaFromCache ? undefined : "1");
@@ -544,7 +546,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
             else if (inputAnswer) await append(inputAnswer, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
             else if (documentField?.name === "sequence" && documentField.formulaFromCache) await append(output, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
-            else await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(value) : text(value));
+            else if (documentField?.name !== "table-formula" || documentField.result === undefined) await append(output, (documentField?.fixed || documentField?.name === "conditional-text" || documentField?.name === "database-display" || documentField?.name === "text-input" || documentField?.name === "sequence" || documentField?.name === "user-defined" || documentField?.name === "table-formula" || documentField?.name === "variable-set" || documentField?.name === "variable-input" || documentField?.name === "variable-get") ? escape(value) : text(value));
           }
           position += count; offset += count;
         }

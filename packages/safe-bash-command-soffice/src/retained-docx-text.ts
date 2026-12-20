@@ -13,6 +13,7 @@ import { readBookmarkRanges, RetainedDocxBookmarks } from "./retained-docx-bookm
 import { RetainedDocxComments } from "./retained-docx-comments.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
+import {docxTableAbove} from "./docx-table-above.js";
 import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
@@ -523,7 +524,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const {type, value} = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {type: string; value?: SofficeSnapshot};
     return {name: "user-defined", property, id, fixed: fixed || type !== "string", dataStyle: type === "boolean" ? "N99" : "N0", value};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean; variableReference?: boolean; formText?: boolean }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string, above?: {range: string; result: string}): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean; variableReference?: boolean; formText?: boolean }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
@@ -648,10 +649,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const arithmetic = !table && documentBlocks ? docxArithmeticInstruction(instruction, listSeparator, decimalSymbol) : undefined;
+          const arithmetic = documentBlocks && (!table || above) ? docxArithmeticInstruction(instruction, listSeparator, decimalSymbol, above?.range) : undefined;
           if (arithmetic !== undefined) {
             const previous = simpleDocument;
-            simpleDocument = {name: "table-formula", id: run.first, fixed: false, formula: arithmetic};
+            simpleDocument = {name: "table-formula", id: run.first, fixed: false, formula: arithmetic, ...(above ? {result: above.result} : {})};
             yield* content(run);
             simpleDocument = previous;
             continue;
@@ -735,7 +736,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
-        const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
+        const arithmetic = type === "separate" && (!table || above) && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol, above) : undefined;
         if (arithmetic) fields.document = arithmetic;
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
@@ -3030,11 +3031,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   cellBackground = docxShading(value, background, color, themed, "cell", cellBackground);
                 }
               }
+              const above = documentBlocks.preserveTextCase ? await docxTableAbove(xml, block, cell, cells) : undefined;
               const paragraphs = new RetainedSpans(storage, signal);
               let cellTextOffset = 0;
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(216), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill), above), bytes = new Uint8Array(216), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 view.setBigUint64(208, await paragraphProperties?.contexts.get(BigInt(paragraph.first)) ?? 0n);
                 const spacingIndex = BigInt(paragraph.first) * 4n;
@@ -3100,7 +3102,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const layout = direction ? undefined : await retainDocxCell(xml, content, storage, signal, vertical, paragraphProperties?.alignments, retainParagraph, paragraphProperties?.indents, emptyMergeParagraphs);
               if (!layout) for await (const paragraph of xml.elements(content.open + 1, content.end, ["p"], true)) await retainParagraph(paragraph);
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
-              const cellText = await text(content, true, content, false, true, docxCellTextColor(fill));
+              const cellText = await text(content, true, content, false, true, docxCellTextColor(fill), above);
               hideEmptyRowMarks &&= hideMark && verticalMerge === undefined && paragraphs.count <= 1 && cellText.size === 0;
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n), cellBackground ?? null); cells += colSpan;

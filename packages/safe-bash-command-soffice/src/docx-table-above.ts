@@ -1,0 +1,47 @@
+import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
+
+/** Qualify ordinary same-column numeric ranges without retaining table contents. */
+export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, target: OfficeElement, column: number): Promise<{range: string; result: string} | undefined> {
+  let candidate = false;
+  for await (const ignoredField of xml.elements(target.open + 1, target.end, ["fldSimple", "instrText"], true)) { candidate = true; break; }
+  if (!candidate || column >= 63) return;
+  let rows = 0, width: number | undefined, first = 0, sum = 0;
+  for await (const row of xml.elements(table.open + 1, table.end, ["tr"])) {
+    // The lexical reader checks cancellation and yields during every traversal.
+    if (++rows > 1024) return;
+    let cells = 0, found = false, numeric: number | undefined;
+    for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
+      if (++cells > 63) return;
+      // Merged, nested and offset grids need different cell addresses.
+      for await (const ignoredProperty of xml.elements(cell.open + 1, cell.end, ["gridSpan", "hMerge", "vMerge", "tbl"], true)) return;
+      if (cell.first === target.first) found = true;
+      if (cells - 1 !== column || found) continue;
+      let value = "", paragraphs = 0, ordinary = true;
+      for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"])) {
+        if (++paragraphs > 1) { ordinary = false; break; }
+        for await (const part of xml.elements(paragraph.open + 1, paragraph.end, ["t", "fldSimple", "fldChar", "instrText", "tab", "br", "cr", "drawing", "pict", "sym", "oMath"], true)) {
+          if (await xml.name(part.name) !== "t" || part.body.length + value.length > 256) { ordinary = false; break; }
+          // Bound the complete value even when its digits span several runs.
+          for await (const bytes of xml.xml.value(part.body, false)) value += new TextDecoder().decode(bytes);
+        }
+        if (!ordinary) break;
+      }
+      value = value.trim();
+      if (!ordinary) return;
+      if (value && [...value].every(char => "0123456789+-".includes(char)) && Number.isSafeInteger(Number(value))) numeric = Number(value);
+      // Do not mistake an unsupported numeric spelling for a text boundary.
+      else if ([...value].some(char => char >= "0" && char <= "9")) return;
+    }
+    for await (const ignoredOffset of xml.elements(row.open + 1, row.end, ["gridBefore", "gridAfter"], true)) return;
+    if (width !== undefined && width !== cells) return;
+    width = cells;
+    if (found) {
+      if (!first || !Number.isSafeInteger(sum)) return;
+      let letters = "", number = column + 1;
+      while (number) { letters = String.fromCharCode(65 + (number - 1) % 26) + letters; number = Math.floor((number - 1) / 26); }
+      return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: String(sum)};
+    }
+    if (numeric === undefined) { first = 0; sum = 0; }
+    else { first ||= rows; sum += numeric; if (!Number.isSafeInteger(sum)) return; }
+  }
+}

@@ -7,7 +7,7 @@ export interface DocxConditionalInstruction {
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"} |
-  {name: "table-formula"; formula: string} |
+  {name: "table-formula"; formula: string; result?: string} |
   {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |
   {name: "variable-get"; variable: string} |
@@ -75,7 +75,7 @@ export function docxReferenceInstruction(instruction: string): string | undefine
 }
 
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
-export function docxArithmeticInstruction(instruction: string, listSeparator = ",", decimalSymbol = "."): string | undefined {
+export function docxArithmeticInstruction(instruction: string, listSeparator = ",", decimalSymbol = ".", above?: string): string | undefined {
   if (instruction.length > 256) return;
   let command = instruction.trim();
   if (!command.startsWith("=")) return;
@@ -83,6 +83,16 @@ export function docxArithmeticInstruction(instruction: string, listSeparator = "
   const numberFormat = command.indexOf("\\#");
   if (numberFormat >= 0) command = command.slice(0, numberFormat).trim();
   const formula = command.slice(1);
+  if (above !== undefined) {
+    let operand = formula.trim();
+    if (operand.slice(0, 3).toUpperCase() !== "SUM") return;
+    operand = operand.slice(3).trimStart();
+    if (!operand.startsWith("(")) return;
+    operand = operand.slice(1).trimStart();
+    if (operand.slice(0, 5).toUpperCase() !== "ABOVE" || operand.slice(5).trim() !== ")") return;
+    const start = formula.toUpperCase().indexOf("ABOVE");
+    return formula.slice(0, start) + above + formula.slice(start + 5);
+  }
   const translated = formula.split("");
   const groups: {name: string; start: number; open: number; separator?: number}[] = [];
   let operand = true;
@@ -398,9 +408,9 @@ export class DocxBodyFields {
     return input === undefined ? undefined : {name: "variable-input", id: this.id, fixed: false, ...input};
   }
 
-  arithmeticFormula(listSeparator = ",", decimalSymbol = "."): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
-    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction, listSeparator, decimalSymbol) : undefined;
-    return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula};
+  arithmeticFormula(listSeparator = ",", decimalSymbol = ".", above?: {range: string; result: string}): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {
+    const formula = this.depth === 1 && this.result ? docxArithmeticInstruction(this.instruction, listSeparator, decimalSymbol, above?.range) : undefined;
+    return formula === undefined ? undefined : {name: "table-formula", id: this.id, fixed: false, formula, ...(above ? {result: above.result} : {})};
   }
 
   get sequenceFormula(): Extract<DocxDocumentField, {name: "sequence"}> | undefined {

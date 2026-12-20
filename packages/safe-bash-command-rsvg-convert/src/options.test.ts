@@ -10,6 +10,8 @@ async function run(args: string[], source = drawing, env: Record<string, string>
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/theme.css", new TextEncoder().encode("rect { fill: blue }"));
   await writeFuseFile(fs, "/result", new TextEncoder().encode("original"));
+  await writeFuseFile(fs, "/input.svg", new TextEncoder().encode(source));
+  await writeFuseFile(fs, "/-w6", new TextEncoder().encode(source));
   const stdout: Uint8Array[] = []; let stderr = "";
   const result = await createRsvgConvertCommand({ limits: { maxInputBytes } }).execute({
     command: "rsvg-convert", args: createCommandArguments(args).args, cwd: "/", env, fs,
@@ -78,4 +80,58 @@ test("charges both SVG and stylesheet bytes to the input limit", async () => {
   expect(result.stderr.split("\n").filter(Boolean)).toHaveLength(1);
   expect(result.stderr).toContain("input byte limit");
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/result"))).toBe("original");
+});
+
+const rectangle = '<svg width="12" height="8"><rect id="box" width="12" height="8" fill="red"/></svg>';
+test.each([
+  ["-w", "6", rectangle, 6, 4, [255, 0, 0, 255]],
+  ["-h", "4", rectangle, 6, 4, [255, 0, 0, 255]],
+  ["-z", "2", rectangle, 24, 16, [255, 0, 0, 255]],
+  ["-x", "2", rectangle, 24, 8, [255, 0, 0, 255]],
+  ["-y", "2", rectangle, 12, 16, [255, 0, 0, 255]],
+  ["-d", "192", '<svg width="0.125in" height="0.125in"><rect width="100%" height="100%" fill="red"/></svg>', 24, 12, [255, 0, 0, 255]],
+  ["-p", "192", '<svg width="0.125in" height="0.125in"><rect width="100%" height="100%" fill="red"/></svg>', 12, 24, [255, 0, 0, 255]],
+  ["-b", "white", '<svg width="12" height="8"/>', 12, 8, [255, 255, 255, 255]],
+  ["-i", "box", '<svg width="12" height="8"><rect id="box" width="3" height="2" fill="red"/></svg>', 3, 2, [255, 0, 0, 255]],
+  ["-l", "fr", languages, 8, 8, [0, 0, 255, 255]],
+  ["-s", "theme.css", rectangle, 12, 8, [0, 0, 255, 255]],
+  ["-f", "png", rectangle, 12, 8, [255, 0, 0, 255]],
+  ["-o", "result", rectangle, 12, 8, [255, 0, 0, 255]]
+] as const)("accepts attached %s%s and preserves the following input operand", async (option, value, source, width, height, pixel) => {
+  const images = [];
+  for (const args of [[option, value], [option + value]]) {
+    const result = await run([...args, "input.svg"], source);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    if (option === "-o") expect(result.stdout).toEqual([]);
+    const image = decodePng(option === "-o" ? await readFuseFile(result.fs, "/result") : result.stdout[0]!);
+    expect([image.width, image.height]).toEqual([width, height]);
+    expect([...image.data]).toEqual(Array.from({ length: width * height }, () => pixel).flat());
+    images.push(image);
+  }
+  expect(images[1]).toEqual(images[0]);
+});
+
+test("accepts attached values when reading SVG from stdin", async () => {
+  const result = await run(["-fpng", "-w6"], rectangle);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(result.stdout[0]!);
+  expect([image.width, image.height]).toEqual([6, 4]);
+});
+
+test("treats attached-looking options after -- as input filenames", async () => {
+  const result = await run(["--", "-w6"], rectangle);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(result.stdout[0]!);
+  expect([image.width, image.height]).toEqual([12, 8]);
+});
+
+test.each(["-qvalue", "-avalue", "-vvalue", "--width6"])("rejects unknown or valueless attached option %s", async option => {
+  const result = await run([option, "input.svg"]);
+  expect(result).toMatchObject({ exitCode: 1, stdout: [], stderr: `rsvg-convert: unsupported option ${option}\n` });
+});
+
+test.each([["-w"], ["-w", ""], ["--width="]])("preserves missing-value diagnostics for %j", async (...args) => {
+  const result = await run(args);
+  expect(result).toMatchObject({ exitCode: 1, stdout: [] });
+  expect(result.stderr).toContain("missing value for");
 });

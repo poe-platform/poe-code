@@ -68,9 +68,10 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
           if (!positional && (arg === "--keep-image-data" || arg === "--no-keep-image-data")) { renderOptions.keepImageData = arg === "--keep-image-data"; continue; }
           if (!positional && arg.startsWith("-") && arg !== "-") {
             const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
-            const name = equals < 0 ? arg : arg.slice(0, equals);
-            if (!["-f", "--format", "-o", "--output", "-s", "--stylesheet"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name) && !Object.hasOwn(strings, name)) return diagnostic(`unsupported option ${name}`);
-            const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
+            const attached = !arg.startsWith("--") && arg.length > 2;
+            const name = attached ? arg.slice(0, 2) : equals < 0 ? arg : arg.slice(0, equals);
+            if (!["-f", "--format", "-o", "--output", "-s", "--stylesheet"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name) && !Object.hasOwn(strings, name)) return diagnostic(`unsupported option ${attached ? arg : name}`);
+            const value = attached ? arg.slice(2) : equals < 0 ? args[++i] : arg.slice(equals + 1);
             if (value === undefined || value === "") return diagnostic(`missing value for ${name}`);
             if (name === "-f" || name === "--format") format = value;
             else if (name === "-o" || name === "--output") output = value;

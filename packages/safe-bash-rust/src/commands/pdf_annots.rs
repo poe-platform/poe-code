@@ -143,6 +143,9 @@ impl<'a> PageSource<'a> {
     ) -> Option<()> {
         use std::fmt::Write;
         let obj = &mut self.objects;
+        let base = self.catalog.get(b"URI").and_then(|v| obj.resolve(v))
+            .and_then(|v| v.get(b"Base").and_then(|v| obj.resolve(v)))
+            .and_then(|v| match v { Value::String { bytes, .. } => Some(bytes), _ => None });
         for page in first..=last {
             let dict = obj.page_dict(*self.pages.get(page - 1)?, &self.tree)?;
             let Some(Value::Array(items)) = dict.get(b"Annots").and_then(|v| obj.resolve(v)) else {
@@ -164,8 +167,19 @@ impl<'a> PageSource<'a> {
                     if let Some(Value::String { bytes, .. }) =
                         action.get(b"URI").and_then(|v| obj.resolve(v))
                     {
-                        obj.tokens.reserve(bytes.len().saturating_add(64).saturating_mul(8))?;
-                        let uri = crate::vfs::bytes_to_stream_string(&bytes);
+                        let base = base.as_deref().filter(|_| bytes.iter().find(|&&b| b == b'/' || b == b':') != Some(&b':'));
+                        obj.tokens.reserve(bytes.len().saturating_add(base.map_or(0, <[u8]>::len)).saturating_add(64).saturating_mul(8))?;
+                        let uri = if let Some(base) = base {
+                            // Keep URI octets intact; Poppler appends rather than normalizing paths.
+                            let mut uri = crate::vfs::bytes_to_stream_string(base);
+                            if !base.is_empty() && !matches!(base.last(), Some(b'/' | b'?')) {
+                                uri.push('/');
+                            }
+                            uri.push_str(&crate::vfs::bytes_to_stream_string(bytes.strip_prefix(b"/").unwrap_or(&bytes)));
+                            uri
+                        } else {
+                            crate::vfs::bytes_to_stream_string(&bytes)
+                        };
                         if uri.len() > limit.saturating_sub(out.len()) {
                             return None;
                         }

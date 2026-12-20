@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createStoredZipArchive, evalSyncSoffice} from "../src/commands/soffice/index.js";
 
-for (const [pattern, lengths] of [["dash", [4, 2]], ["long-dash", [8, 2]], ["dot-dash", [4, 2, 1, 2]]] as const)
+for (const [pattern, lengths] of [["dash", [4, 2]], ["long-dash", [8, 2]], ["dot-dash", [4, 2, 1, 2]], ["dot-dot-dash", [4, 2, 1, 2, 1, 2]]] as const)
 test(`bundled soffice preserves bold ${pattern} ODT underlines across auto and off resets`, () => {
   const input = createStoredZipArchive({
     "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-underline-style="${pattern}" style:text-underline-type="single" style:text-underline-width="bold"/></style:style><style:style style:name="Thin" style:family="text"><style:text-properties style:text-underline-style="${pattern}" style:text-underline-type="single" style:text-underline-width="auto"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-underline-style="none" style:text-underline-type="none" style:text-underline-width="auto"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Thin">B</text:span>C<text:span text:style-name="Off">D</text:span>E</text:p></office:text></office:body></office:document-content>`)

@@ -255,7 +255,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           {
             ...(config !== undefined && { config }),
             ...(precision !== undefined && { precision }),
-            ...(indent !== undefined && { indent }),
+            ...(pretty && indent !== undefined && { indent }),
             ...(pretty !== undefined && { pretty }),
             ...(multipass !== undefined && { multipass }),
             ...(datauri !== undefined && { datauri }),

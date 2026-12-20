@@ -37,7 +37,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-SVGO 4 configs select built-in plugins, preset overrides, parameters, and custom visitor plugins. Without `--config`, discovery searches the current virtual directory and its parents for `svgo.config.js`, `svgo.config.mjs`, then `svgo.config.cjs`. Relative imports resolve from the config file; command-line precision and formatting take precedence.
+SVGO 4 configs select built-in plugins, preset overrides, parameters, and custom visitor plugins. Without `--config`, discovery searches the current virtual directory and its parents for `svgo.config.js`, `svgo.config.mjs`, then `svgo.config.cjs`. Relative imports resolve from the config file; command-line precision and formatting take precedence. Like the SVGO CLI, `--indent` overrides configured indentation only when `--pretty` is also supplied.
 
 ```js
 // svgo.config.mjs in the shell filesystem

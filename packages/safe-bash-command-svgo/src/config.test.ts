@@ -201,3 +201,57 @@ test("a later plugin failure preserves the failed file and earlier batch output"
   expect(result.contents["/0.svg"]).toContain('data-index="1"');
   expect(result.contents["/1.svg"]).toBe('<svg><circle r="1"/></svg>');
 });
+
+// Recorded SVGO CLI 4.0.0 file bytes, including LF/CRLF and compact controls.
+test.each(
+  [
+    {
+      name: "pretty",
+      config: "export default {plugins:[],js2svg:{pretty:true,indent:3}}",
+      expected: [
+        '<svg>\n   <g>\n      <circle r="5"/>\n   </g>\n</svg>\n',
+        '<svg>\n   <g>\n      <circle r="5"/>\n   </g>\n</svg>\n',
+        '<svg>\n   <g>\n      <circle r="5"/>\n   </g>\n</svg>\n',
+        '<svg>\n  <g>\n    <circle r="5"/>\n  </g>\n</svg>\n'
+      ]
+    },
+    {
+      name: "compact",
+      config: "export default {plugins:[],js2svg:{pretty:false,finalNewline:true}}",
+      expected: [
+        '<svg><g><circle r="5"/></g></svg>\n',
+        '<svg><g><circle r="5"/></g></svg>\n',
+        '<svg>\n    <g>\n        <circle r="5"/>\n    </g>\n</svg>\n',
+        '<svg>\n  <g>\n    <circle r="5"/>\n  </g>\n</svg>\n'
+      ]
+    },
+    {
+      name: "crlf",
+      config: 'export default {plugins:[],js2svg:{pretty:true,eol:"crlf",indent:1}}',
+      expected: [
+        '<svg>\r\n <g>\r\n  <circle r="5"/>\r\n </g>\r\n</svg>\r\n',
+        '<svg>\r\n <g>\r\n  <circle r="5"/>\r\n </g>\r\n</svg>\r\n',
+        '<svg>\r\n <g>\r\n  <circle r="5"/>\r\n </g>\r\n</svg>\r\n',
+        '<svg>\r\n  <g>\r\n    <circle r="5"/>\r\n  </g>\r\n</svg>\r\n'
+      ]
+    }
+  ].flatMap(({ name, config, expected }) =>
+    [[], ["--indent", "6"], ["--pretty"], ["--pretty", "--indent", "2"]].map((args, index) => ({
+      name: `${name} ${args.join(" ") || "default"}`,
+      args,
+      config,
+      expected: expected[index]!
+    }))
+  )
+)("matches recorded config indentation: $name", async ({ args, config, expected }) => {
+  const result = await run(["-q", "a.svg", ...args], {
+    "/a.svg": '<svg><g><circle r="5"/></g></svg>',
+    "/svgo.config.mjs": config
+  });
+  expect(result).toEqual({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+    contents: { "/a.svg": expected, "/svgo.config.mjs": config }
+  });
+});

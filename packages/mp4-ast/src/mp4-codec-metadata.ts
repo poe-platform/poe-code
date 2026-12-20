@@ -104,7 +104,32 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
       metadata.level = child.seqLevelIdx0; metadata.pixFmt = child.highBitdepth ? 'yuv420p10le' : 'yuv420p';
     } else if (child.type === 'vpcC') {
       metadata.codecName = metadata.formatFourCC === 'vp08' ? 'vp8' : 'vp9'; metadata.profile = `Profile ${child.profile}`; metadata.level = child.level; metadata.pixFmt = 'yuv420p';
-    } else if (child.type === 'pasp') { metadata.sarWidth = child.sarWidth || 1; metadata.sarHeight = child.sarHeight || 1; }
+    } else if (child.type === 'pasp') {
+      // MOV uses av_reduce(..., 32767): keep the closest bounded fraction,
+      // including its final partial quotient when the exact ratio is too large.
+      const max = 32767;
+      let numerator = child.sarWidth || 1, denominator = child.sarHeight || 1;
+      let previousWidth = 0, previousHeight = 1, width = 1, height = 0;
+      while (denominator) {
+        let quotient = Math.floor(numerator / denominator);
+        const remainder = numerator % denominator;
+        const nextWidth = quotient * width + previousWidth;
+        const nextHeight = quotient * height + previousHeight;
+        if (nextWidth > max || nextHeight > max) {
+          if (width) quotient = Math.floor((max - previousWidth) / width);
+          if (height) quotient = Math.min(quotient, Math.floor((max - previousHeight) / height));
+          if (denominator * (2 * quotient * height + previousHeight) > numerator * height) {
+            width = quotient * width + previousWidth;
+            height = quotient * height + previousHeight;
+          }
+          break;
+        }
+        previousWidth = width; previousHeight = height;
+        width = nextWidth; height = nextHeight;
+        numerator = denominator; denominator = remainder;
+      }
+      metadata.sarWidth = width; metadata.sarHeight = height;
+    }
   } else if (state.kind === 'audio') {
     if (child.type === 'esds' || child.type === 'wave-esds') {
       metadata.extradataSize = child.config.decoderSpecificInfoSize;

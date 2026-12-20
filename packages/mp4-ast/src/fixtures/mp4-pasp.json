@@ -1,0 +1,101 @@
+{
+  "inputBase64": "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",
+  "cases": [
+    {
+      "spacing": [
+        2,
+        2
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "4:3"
+      }
+    },
+    {
+      "spacing": [
+        65536,
+        49152
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "4:3",
+        "display_aspect_ratio": "16:9"
+      }
+    },
+    {
+      "spacing": [
+        40000,
+        39999
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "32767:32766",
+        "display_aspect_ratio": "65534:49149"
+      }
+    },
+    {
+      "spacing": [
+        65535,
+        65536
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "4:3"
+      }
+    },
+    {
+      "spacing": [
+        1000000,
+        1000001
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "4:3"
+      }
+    },
+    {
+      "spacing": [
+        123456,
+        100001
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "31618:25611",
+        "display_aspect_ratio": "126472:76833"
+      }
+    },
+    {
+      "spacing": [
+        200001,
+        300001
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "2:3",
+        "display_aspect_ratio": "8:9"
+      }
+    },
+    {
+      "spacing": [
+        4,
+        3
+      ],
+      "expected": {
+        "width": 32,
+        "height": 24,
+        "sample_aspect_ratio": "4:3",
+        "display_aspect_ratio": "16:9"
+      }
+    }
+  ]
+}

@@ -96,3 +96,42 @@ it.each([false, true])(`${compose} ${size} map offset=${left},${top} scale=${sca
             expect(output.subarray(pixel * 4, pixel * 4 + 4), `pixel ${x},${y}`).toEqual(pixels.subarray(pixel * 4, pixel * 4 + 4));
     }
 });
+
+// Recorded ImageMagick 7.1.2-35 Q16-HDRI samples. Left clipping packs the
+// intermediate row before applying the offset; transparent RGB is unspecified.
+for (const scale of ["0x0", "2x1"])
+for (const sample of [
+    { size: "2x2", offset: "-1-1", expected: "000000000000000000000000ad1e3dff000000000000000000000000ad6154ff14a438ff47a449ff7aa45affada46bff" },
+    { size: "2x2", offset: "-1+1", expected: "141e0aff471e1bff7a1e2cffad1e3dff000000000000000000000000ad6154ff000000000000000000000000ada46bff" },
+    { size: "6x4", offset: "-1+1", expected: scale === "0x0"
+        ? "141e0aff471e1bff7a1e2cffad1e3dff61a4520061a452aa61a45200ad6154ff61a4525561a452ff61a45255ada46bff"
+        : "141e0aff471e1bff7a1e2cffad1e3dff82a45d00ad8360aa14a43800ad6154ffada46b5514a438ff3ea44655ada46bff" },
+])
+it.each([false, true])(`Distort left-clipped ${sample.size} map offset=${sample.offset} scale=${scale}, retained=%s`, async retained => {
+    const files = new Map([
+        ["/base.pam", Buffer.concat([
+            Buffer.from("P7\nWIDTH 4\nHEIGHT 3\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
+            Buffer.from("141e0aff471e1bff7a1e2cffad1e3dff146121ff476132ff7a6143ffad6154ff14a438ff47a449ff7aa45affada46bff", "hex"),
+        ])],
+        ["/map.pam", Buffer.concat([
+            Buffer.from(`P7\nWIDTH ${sample.size === "2x2" ? 2 : 6}\nHEIGHT ${sample.size === "2x2" ? 2 : 4}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n`),
+            Buffer.from(sample.size === "2x2" ? "00ff800055aa80aa55558055aa0080ff"
+                : "00ff800055aa80aaaa558000ff0080aa00ff800055aa80aa55558055aa0080ffffff805500aa80ff55558055aa0080ffaaff80aaffaa8000005580aa55008000aaff80aaffaa8000ff5580ff0000805555ff80ffaaaa8055ff5580ff00008055", "hex"),
+        ])],
+    ]);
+    const filesystem = retained ? createMemoryFuseFileSystem() : undefined;
+    if (filesystem) {
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+    }
+    const result = await runMagickCli(["/base.pam", "/map.pam", "-interpolate", "Bilinear", "-virtual-pixel", "edge",
+        "-define", `compose:args=${scale}`, "-compose", "Distort", "-geometry", sample.offset, "-composite", "-depth", "8", "rgba:-"],
+    filesystem ? { filesystem, cwd: "/" } : files);
+    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+    const output = Buffer.from(result.stdoutBytes!), expected = Buffer.from(sample.expected, "hex");
+    expect(output.length).toBe(expected.length);
+    for (let pixel = 0; pixel < expected.length; pixel += 4) {
+        expect(output[pixel + 3], `alpha at pixel ${pixel / 4}`).toBe(expected[pixel + 3]);
+        if (expected[pixel + 3]) expect(output.subarray(pixel, pixel + 3), `color at pixel ${pixel / 4}`).toEqual(expected.subarray(pixel, pixel + 3));
+    }
+});

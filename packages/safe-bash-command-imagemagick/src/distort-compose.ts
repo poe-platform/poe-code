@@ -31,13 +31,17 @@ export function* distortCompositeSteps(base: Raster, overlay: Raster, left: numb
     const centerX = (args.includes("!") ? 0 : left) + (cx ?? (relative.width - 1) / 2);
     const centerY = (args.includes("!") ? 0 : top) + (cy ?? (relative.height - 1) / 2);
     const evaluate = !!overlay.evaluateSamples || overlay.storedEvaluateSamples !== undefined;
+    // ImageMagick 7.1.2-35 skips left-clipped map columns without advancing
+    // the intermediate write position, then composites that canvas at left.
+    const clippedColumns = tile ? 0 : Math.max(0, -left);
+    const mapWidth = clippedColumns ? Math.min(base.width, overlay.width - clippedColumns) : overlay.width;
     for (let y = 0; y < base.height; y++) for (let x = 0; x < base.width;) {
         yield;
         const sx = tile ? x % overlay.width : x - left, sy = tile ? y % overlay.height : y - top;
-        const inside = sx >= 0 && sy >= 0 && sx < overlay.width && sy < overlay.height;
-        const count = Math.min(512, base.width - x, sx < 0 ? -sx : sx < overlay.width ? overlay.width - sx : base.width - x);
+        const inside = sx >= 0 && sy >= 0 && sx < mapWidth && sy < overlay.height;
+        const count = Math.min(512, base.width - x, sx < 0 ? -sx : sx < mapWidth ? mapWidth - sx : base.width - x);
         const bytes = inside ? (yield { kind: "read", image: 1, highDepth: true, evaluate,
-            position: (sy * overlay.width + sx) * 4, length: count * 4 })! : undefined;
+            position: (sy * overlay.width + sx + clippedColumns) * 4, length: count * 4 })! : undefined;
         const map = bytes === undefined ? undefined : evaluate ? new Float64Array(bytes.slice().buffer)
             : Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257);
         const sampler = warpPixelSteps(base, {

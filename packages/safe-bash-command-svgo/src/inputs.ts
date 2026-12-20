@@ -41,13 +41,33 @@ export async function collectInputs(
   exclusions: readonly string[],
   limits: SvgoLimits
 ): Promise<{ input: string; output: string }[]> {
+  const budget = new Budget(context, { maxSteps: Math.max(1, limits.maxLayoutCost) });
   const patterns = exclusions.map((source) => {
     context.checkBudget?.();
-    return new Pattern(source, true, false, "jq", "", {
+    // SVGO uses JavaScript whitespace, whereas jq includes NEL and omits FEFF.
+    // Expand only unescaped shorthand tokens, including tokens within classes.
+    let translated = "", bracket = false;
+    for (let offset = 0; offset < source.length; offset++) {
+      budget.step();
+      const character = source[offset]!;
+      if (character === "\\" && offset + 1 < source.length) {
+        const escaped = source[++offset]!;
+        if (escaped === "s" || escaped === "S") {
+          const ranges = escaped === "s"
+            ? "\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+            : "\0-\b\u000e-\u001f!-\u009f\u00a1-\u167f\u1681-\u1fff\u200b-\u2027\u202a-\u202e\u2030-\u205e\u2060-\u2fff\u3001-\ufefe\uff00-\uffff\u{10000}-\u{10ffff}";
+          translated += bracket ? ranges : `[${ranges}]`;
+        } else translated += character + escaped;
+      } else {
+        if (character === "[") bracket = true;
+        else if (character === "]") bracket = false;
+        translated += character;
+      }
+    }
+    return new Pattern(translated, true, false, "jq", "", {
       maxPatternInstructions: limits.maxLayoutCost
     });
   });
-  const budget = new Budget(context, { maxSteps: Math.max(1, limits.maxLayoutCost) });
   const jobs: { input: string; output: string }[] = [];
   let entries = 0;
   const admit = () => {

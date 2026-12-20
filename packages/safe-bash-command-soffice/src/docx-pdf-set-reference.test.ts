@@ -51,8 +51,46 @@ function document(body: string) {
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p></w:body></w:document>`)});
 }
 
+// Recorded actual Matbee 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0:
+// both body encodings display an empty REF for CUSTOMER/customer after SET Customer.
+// ODT still retains the authored name and Old customer cache (covered by its suite).
+for (const [name, display] of [["Customer", "Ada Lovelace"], ["CUSTOMER", ""], ["customer", ""]])
+for (const complex of [false, true]) it(`evaluates recorded ASCII REF display: ${name} (${complex})`, async () => {
+  const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
+  const body = run("Field 1: ", font) + field('SET Customer "Ada Lovelace"', run("Old assignment", font), complex) + run(" End.", font)
+    + '</w:p><w:p>' + run("Field 2: ", font) + field(`REF ${name}`, run("Old customer", font), complex) + run(" End.", font)
+    + '</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Body page two.", font);
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${body}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(diagnostic, "");
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/source.pdf"));
+    assert.equal(pdf.pageCount, 2);
+    for (const [index, text] of [`Field 1:  End.Field 2: ${display} End.`, "Body page two."].entries()) {
+      const page = pdf.getPage(index), {glyphs} = page.evaluateDisplayList();
+      assert.deepEqual([page.width, page.height], [612, 792]);
+      assert.equal(glyphs.map(g => g.unicode).join(""), text);
+      assert.ok(glyphs.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
+      assert.ok(Math.abs(glyphs[0]!.matrix[4] - 90) < 0.15);
+      if (index === 0 && display === "") {
+        const firstLine = "Field 1:  End.".length;
+        glyphs.slice(firstLine).forEach((glyph, i) => assert.ok(Math.abs(glyph.matrix[4] - glyphs[i]!.matrix[4]) < 0.1));
+      }
+    }
+  } finally {await fs.destroy();}
+});
+
 for (const complex of [false, true]) it(`evaluates ordered, empty and styled body references once (${complex})`, async () => {
   const body = field("REF Customer", run("Before assignment|"), complex)
+    + field("REF CUSTOMER", run("Before case assignment|"), complex)
     + field('SET Customer Ada Lovelace', run("Hidden"), complex)
     + run("Before ", '<w:b/><w:color w:val="FF0000"/>')
     + field('REF "Customer" \\* MERGEFORMAT', run("Old", '<w:i/><w:color w:val="0000FF"/>') + run(" cache"), complex)
@@ -65,20 +103,23 @@ for (const complex of [false, true]) it(`evaluates ordered, empty and styled bod
     + '<w:bookmarkStart w:id="1" w:name="Bookmark"/>' + run("Bookmark value|") + '<w:bookmarkEnd w:id="1"/>'
     + field("REF Bookmark", run("Bookmark cache|"), complex)
     + field("REF customer", run("Different case|"), complex)
+    + field('SET ÄCustomer "Unicode"', "", complex)
+    + field("REF äcustomer", run("Unicode cache|"), complex)
+    + field("REF Missing", run("Unknown cache|"), complex)
     + field("REF Other \\x", run("Unsupported|"), complex);
   const input = document(body), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const {glyphs} = PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList();
   const text = glyphs.map(g => g.unicode).join("");
-  assert.equal(text, "Before assignment|Before Ada Lovelace After|Grace Hopper|Other|Bookmark value|Bookmark cache|Different case|Unsupported|");
+  assert.equal(text, "Before assignment|Before case assignment|Before Ada Lovelace After|Grace Hopper|Other|Bookmark value|Bookmark cache|Unicode cache|Unknown cache|Unsupported|");
   for (const [value, font, color] of [["Before ", "Bold", {r: 1, g: 0, b: 0}], ["Ada Lovelace", "Italic", {r: 0, g: 0, b: 1}]] as const) {
-    const start = text.indexOf(value, "Before assignment|".length);
+    const start = text.indexOf(value, "Before assignment|Before case assignment|".length);
     for (const glyph of glyphs.slice(start, start + value.length)) {assert.ok(glyph.fontName.includes(font)); assert.deepEqual(glyph.color, color);}
   }
   const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(txt.exitCode, 0, txt.stderr);
-  assert.deepEqual(files.get("/source.txt"), encode("\ufeffBefore assignment|Before Old cache After|\n|Must disappearOther cache|Bookmark value|Bookmark cache|Different case|Unsupported|\n"));
+  assert.deepEqual(files.get("/source.txt"), encode("\ufeffBefore assignment|Before case assignment|Before Old cache After|\n|Must disappearOther cache|Bookmark value|Bookmark cache|Different case|Unicode cache|Unknown cache|Unsupported|\n"));
   assert.deepEqual(files.get("/source.docx"), input);
 });
 
@@ -107,10 +148,11 @@ it("keeps unsupported and oversized SET/REF instructions cached in PDF", async (
   assert.equal(PdfDocument.load(files.get("/source.pdf")!).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Opaque|" + "Cache|".repeat(instructions.length * 2) + "Ada");
 });
 
+for (const name of ["Customer", "CUSTOMER"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps evaluated reference PDF atomic and bounded (${mode})`, async t => {
+it(`keeps evaluated reference PDF atomic and bounded (${name}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
+  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field(`REF ${name}`, run("Old customer"), true));
   const saved = encode("previous PDF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

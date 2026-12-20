@@ -1257,7 +1257,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (pdfStringReferences) {
       // Tables and layout probes reread body text. Bind each REF once in source
       // order, retaining values in caller storage rather than the final assignment.
-      const variables = new SpanMap(storage, signal), fields = new DocxBodyFields();
+      const variables = new SpanMap(storage, signal), masters = new SpanMap(storage, signal), fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);
         if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
@@ -1275,10 +1275,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const reference = type === "separate" ? fields.stringReference : undefined;
           if (reference) { variable = reference.variable; id = reference.id; }
         }
-        if (assignment) await variables.set(await literal(assignment.variable), await literal(assignment.value));
+        if (assignment) {
+          await variables.set(await literal(assignment.variable), await literal(assignment.value));
+          const key = await literal(stringVariableKey(assignment.variable));
+          await masters.set(key, key);
+        }
         if (variable !== undefined) {
           const value = await variables.get(await literal(variable));
-          if (value) await pdfStringReferences.set(await literal(String(id)), value);
+          // A known ASCII-case master classifies the REF, but only the exact
+          // authored name resolves a value. Writer clears a mismatched cache.
+          if (value || await masters.get(await literal(stringVariableKey(variable))))
+            await pdfStringReferences.set(await literal(String(id)), value ?? {position: 0, size: 0});
         }
       }
     }

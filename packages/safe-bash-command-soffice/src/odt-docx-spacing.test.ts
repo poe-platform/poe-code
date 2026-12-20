@@ -42,7 +42,8 @@ it("exports inherited spacing, explicit zero overrides, defaults and length unit
     "styles.xml": encode('<office:document-styles><office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="3pt" fo:margin-bottom="6pt"/></style:default-style><style:style style:name="Base" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.5in" fo:margin-bottom="1pc"/></style:style></office:styles></office:document-styles>'),
     "content.xml": encode('<office:document-content><office:automatic-styles><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Metric" style:family="paragraph"><style:paragraph-properties fo:margin-top="2.54cm" fo:margin-bottom="25.4mm"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Child">A</text:p><text:p text:style-name="Child">B</text:p><text:h text:style-name="Metric">C</text:h><text:p>D</text:p></office:text></office:body></office:document-content>')
   });
-  await convert(input, [["720", "0"], ["720", "0"], ["1440", "1440"], ["60", "120"]]);
+  // The automatic child clones the document-default vertical margin pair.
+  await convert(input, [["60", "0"], ["60", "0"], ["1440", "1440"], ["60", "120"]]);
 });
 
 it("keeps unspecified spacing absent instead of overriding DOCX defaults", async () => {

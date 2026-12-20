@@ -5,10 +5,10 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "../src/commands/soffice/index.js";
 
-test("bundled soffice normalizes absolute ODT font sizes before PDF layout", async () => {
+test("bundled soffice normalizes ODT sizes while keeping glyph paint separate from layout", async () => {
   const fs = createMemoryFuseFileSystem(), pages = [];
   try {
-    for (const size of [8.24, 8.25, 8.26]) {
+    for (const size of [8.24, 8.25, 8.26, 8.3]) {
       const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(
         `<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-size="${size}pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">Abc Def MW</text:p></office:text></office:body></office:document-content>`
       )});
@@ -26,5 +26,8 @@ test("bundled soffice normalizes absolute ODT font sizes before PDF layout", asy
     }
     assert.deepEqual(pages[0], pages[1]);
     assert.deepEqual(pages[2], pages[1]);
+    assert.ok(pages.every(page => page.glyphs.every(glyph => glyph.fontSize === 8.3)));
+    assert.ok(pages[1]!.glyphs.at(-1)!.matrix[4] < pages[3]!.glyphs.at(-1)!.matrix[4],
+      "fractional layout stays narrower than authored 8.3pt despite the same paint size");
   } finally {await fs.destroy();}
 });

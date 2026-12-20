@@ -80,7 +80,7 @@ function parseNistSphere(bytes: Uint8Array, options: ParseMediaOptions = {}, pro
   const channels = Number(fields.get("channel_count"));
   const duration = Number(fields.get("sample_count"));
   const order = fields.get("sample_byte_format");
-  if ((fields.get("sample_coding") ?? "pcm") !== "pcm" || Number(fields.get("sample_n_bytes")) !== 2 ||
+  if ((fields.get("sample_coding") ?? "pcm").toLowerCase() !== "pcm" || Number(fields.get("sample_n_bytes")) !== 2 ||
       (order !== "01" && order !== "10")) {
     throw new Error("Unsupported NIST SPHERE audio encoding (requires PCM16)");
   }

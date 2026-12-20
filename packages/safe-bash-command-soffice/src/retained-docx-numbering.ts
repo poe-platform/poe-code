@@ -156,7 +156,7 @@ export class DocxNumbering {
     const initialStarts: number[] = [], levelFormats: string[] = [];
     for (let index = 0; index <= level; index++) {
       const ancestor = definitions[index];
-      const start = Number(starts[index] ?? (ancestor && await this.value(this.xml, await this.property(this.xml, ancestor, "start")) || "1"));
+      const start = Number(starts[index] ?? (ancestor && await this.value(this.xml, await this.property(this.xml, ancestor, "start")) || "0"));
       if (!Number.isSafeInteger(start)) return;
       initialStarts.push(start);
       levelFormats.push(index === level ? format : ancestor ? await this.value(this.xml, await this.property(this.xml, ancestor, "numFmt")) : "");
@@ -184,7 +184,7 @@ export class DocxNumbering {
       this.signal.throwIfAborted();
       const referenced = definitions[index];
       const referencedFormat = isLegal ? "decimal" : referenced ? await this.value(this.xml, await this.property(this.xml, referenced, "numFmt")) : "";
-      const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "1"));
+      const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "0"));
       marker = marker.replaceAll(placeholder, formatDocxCounter(referencedStart, referencedFormat));
     }
     if (format === "none") marker = "";

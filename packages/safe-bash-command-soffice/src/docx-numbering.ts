@@ -59,7 +59,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     }
     const definition = definitions[level];
     if (!definition) return undefined;
-    const start = Number(starts[level] ?? property(definition, "start") ?? "1");
+    const start = Number(starts[level] ?? property(definition, "start") ?? "0");
     if (!Number.isSafeInteger(start)) return undefined;
     const key = abstract ?? instance, counts = counters.get(key) ?? [];
     const restart = starts[level] !== undefined && !appliedOverrides.has(instance);
@@ -67,7 +67,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     if (restart) appliedOverrides.add(instance);
     counts.length = level + 1;
     // Skipped ancestors already count at their start; a later explicit item advances them.
-    for (let index = 0; index < level; index++) counts[index] ??= Number(starts[index] ?? property(definitions[index], "start") ?? "1");
+    for (let index = 0; index < level; index++) counts[index] ??= Number(starts[index] ?? property(definitions[index], "start") ?? "0");
     counters.set(key, counts);
     const format = property(definition, "numFmt"), ordered = format !== "bullet" && format !== "none";
     const legal = child(definition, "isLgl");
@@ -76,7 +76,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     if (ordered) for (let index = 0; index <= 8; index++) {
       const placeholder = `%${index + 1}`;
       if (!marker.includes(placeholder)) continue;
-      const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "1");
+      const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "0");
       marker = marker.replaceAll(placeholder, formatDocxCounter(value, isLegal ? "decimal" : property(referenced, "numFmt") ?? ""));
     }
     const suffix = property(definition, "suff");

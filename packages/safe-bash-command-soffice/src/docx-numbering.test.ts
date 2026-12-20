@@ -8,8 +8,8 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 const encoder = new TextEncoder();
-function level(index: number, format: string, start: number, template = `%${index + 1}.`) {
-  return `<w:lvl w:ilvl="${index}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/><w:suff w:val="space"/></w:lvl>`;
+function level(index: number, format: string, start: number | undefined, template = `%${index + 1}.`) {
+  return `<w:lvl w:ilvl="${index}">${start === undefined ? "" : `<w:start w:val="${start}"/>`}<w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/><w:suff w:val="space"/></w:lvl>`;
 }
 function document(levels: string, overrides = "", items = [0, 0]) {
   const body = items.map((index, item) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${index}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item${item + 1}</w:t></w:r></w:p>`).join("");
@@ -113,4 +113,25 @@ for (const mode of ["cancel", "huge Roman start"]) it(`preserves source and dest
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.pdf")), "saved");
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+});
+
+it("starts omitted ancestors at zero and advances them after skipped levels", async () => {
+  assert.equal(await convert(document(level(0, "decimal", undefined) + level(1, "decimal", 3, "%1.%2)"), "", [1, 1, 0, 1])),
+    "0.3) Item1\n0.4) Item2\n1. Item3\n1.3) Item4");
+});
+
+it("uses zero for an unvisited referenced level with no authored start", async () => {
+  assert.equal(await convert(document(level(0, "decimal", 9, "%1.%2)") + level(1, "decimal", undefined))),
+    "9.0) Item1\n10.0) Item2");
+});
+
+it("preserves explicit zero ancestors, continuation and descendant restarts", async () => {
+  assert.equal(await convert(document(level(0, "decimal", 0) + level(1, "decimal", 9, "%1.%2)"), "", [1, 1, 0, 1, 0])),
+    "0.9) Item1\n0.10) Item2\n1. Item3\n1.9) Item4\n2. Item5");
+});
+
+it("applies an explicit zero override only once after a skipped ancestor", async () => {
+  const override = '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="0"/></w:lvlOverride>';
+  assert.equal(await convert(document(level(0, "decimal", 9) + level(1, "decimal", 1, "%1.%2)"), override, [1, 0, 0, 1, 0])),
+    "0.1) Item1\n0. Item2\n1. Item3\n1.1) Item4\n2. Item5");
 });

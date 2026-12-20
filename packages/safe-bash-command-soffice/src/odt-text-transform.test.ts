@@ -139,7 +139,7 @@ it(`wraps Unicode ${transform} expansions without moving adjacent styles (${rout
   const styles = defaults + style("On", "text", `fo:text-transform="${transform}"`) + style("Plain", "text", 'fo:text-transform="none"') + style("Tail", "text", 'fo:font-size="12pt" fo:color="#A33466"');
   const body = (value: string, name: string) => `<text:p>Before <text:span text:style-name="${name}">${value}</text:span><text:span text:style-name="Tail"> tail</text:span></text:p>`;
   const actual = (await convert(document(body(text, "On"), styles), route)).getPage(0).evaluateDisplayList();
-  const expected = (await convert(document(body(transform === "uppercase" ? "AFFIÉẞ DEF ".repeat(16).trim() : "ai̇éß def ".repeat(16).trim(), "Plain"), styles), route)).getPage(0).evaluateDisplayList();
+  const expected = (await convert(document(body(transform === "uppercase" ? "AFFIÉẞ DEF ".repeat(16).trim() : "aİéß def ".repeat(16).trim(), "Plain"), styles), route)).getPage(0).evaluateDisplayList();
   assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 1);
   assert.deepEqual(actual.glyphs, expected.glyphs);
   assert.deepEqual(actual.paths, expected.paths);
@@ -156,6 +156,23 @@ for (const route of [runSofficeCliSync, runSofficeCli]) it(`preserves original $
 
 }
 
+// Recorded LibreOffice WASM 2.7.2 preserves precomposed İ under absent/English
+// lowercase formatting; an authored i + combining dot remains decomposed.
+for (const route of ["command", "sync"] as const)
+for (const language of ["absent", "english", "turkish"] as const)
+it(`preserves dotted I lowercase glyphs and adjacent styles (${language}, ${route})`, async () => {
+  const properties = 'fo:font-family="Arial" fo:font-size="11pt" style:text-scale="100%"' + (language === "english" ? ' fo:language="en" fo:country="US"' : language === "turkish" ? ' fo:language="tr" fo:country="TR"' : "");
+  const styles = style("On", "text", `${properties} fo:text-transform="lowercase"`) + style("Plain", "text", properties) + style("Tail", "text", 'fo:font-size="12pt" fo:color="#A33466"');
+  const body = (text: string, name: string) => `<text:p><text:span text:style-name="${name}">${text}</text:span><text:span text:style-name="Tail"> TAIL</text:span></text:p>`;
+  const text = "İ AİZ I İ I i̇ İΣ";
+  const expected = language === "turkish" ? "i aiz ı i ı i̇ iς" : "İ aİz i İ i i̇ İς";
+  const actual = (await convert(document(body(text, "On"), styles), route)).getPage(0).evaluateDisplayList();
+  const plain = (await convert(document(body(expected, "Plain"), styles), route)).getPage(0).evaluateDisplayList();
+  assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), expected + " TAIL");
+  assert.deepEqual(actual.glyphs, plain.glyphs);
+  assert.deepEqual(actual.paths, plain.paths);
+});
+
 for (const turkishCase of [false, true])
 it(`keeps lowercase word context and UTF-8 offsets across storage chunks (Turkish: ${turkishCase})`, async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
@@ -165,7 +182,7 @@ it(`keeps lowercase word context and UTF-8 offsets across storage chunks (Turkis
   const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const text = (turkishCase ? "I" : "A").repeat(16382) + "ΣΑ " + "A".repeat(16379) + "Σ " + "İÉẞ " + "AΣ" + "\u0301".repeat(16384) + "A ΟΣ Σ";
+  const text = (turkishCase ? "I" : "A").repeat(16382) + "ΣΑ " + "A".repeat(16379) + "Σ " + "İΣ İÉẞ " + "AΣ" + "\u0301".repeat(16384) + "A ΟΣ Σ";
   const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "text", `fo:text-transform="lowercase"${turkishCase ? ' fo:language="tr" fo:country="TR"' : ""}`)}</styles><text:p><text:span text:style-name="On">${text}</text:span>TAIL</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
   try {
     const blocks = new RetainedOfficeBlocks(storage, signal);
@@ -173,7 +190,7 @@ it(`keeps lowercase word context and UTF-8 offsets across storage chunks (Turkis
     const decoder = new TextDecoder(); let actual = "";
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
     actual += decoder.decode();
-    assert.equal(actual, (turkishCase ? text.toLocaleLowerCase("tr") : text.toLowerCase()) + "TAIL");
+    assert.equal(actual, (turkishCase ? "ı" : "a").repeat(16382) + "σα " + "a".repeat(16379) + "ς " + (turkishCase ? "iς iéß " : "İς İéß ") + "aσ" + "\u0301".repeat(16384) + "a ος σTAIL");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
 

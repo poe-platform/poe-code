@@ -1,3 +1,4 @@
+import { odtLowercase } from "./odt-lowercase.js";
 import { odtCapitalize } from "./odt-capitalize.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { footnoteHeight, type FootnoteLine } from "./docx-footnotes.js";
@@ -681,7 +682,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const text = decoder.decode(chunk, {stream: offset + 16384 < source.size});
             const capitalized: ReturnType<typeof odtCapitalize> | undefined = textTransform === "capitalize" ? odtCapitalize(text, wordStart, turkishCase) : undefined;
             if (capitalized) wordStart = capitalized.wordStart;
-            const bytes = encoder.encode(capitalized?.text ?? (textTransform === "uppercase" ? docxDisplayUppercase(text, turkishCase) : turkishCase ? text.toLocaleLowerCase("tr") : text.toLowerCase()));
+            const bytes = encoder.encode(capitalized?.text ?? (textTransform === "uppercase" ? docxDisplayUppercase(text, turkishCase) : odtLowercase(text, turkishCase)));
             await storage.append(bytes);
             if (textTransform === "lowercase") {
               // Final sigma depends on word context across storage chunks. Both
@@ -700,7 +701,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                   }
                   previousCased = cased;
                 }
-                const lower = turkishCase ? character.toLocaleLowerCase("tr") : character.toLowerCase(), point = lower.codePointAt(0)!;
+                const lower = odtLowercase(character, turkishCase), point = lower.codePointAt(0)!;
                 at += lower.length === 1 ? (point < 128 ? 1 : point < 2048 ? 2 : 3) : encoder.encode(lower).length;
               }
             }

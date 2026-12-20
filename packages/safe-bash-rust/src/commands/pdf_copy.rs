@@ -101,10 +101,10 @@ pub(in super::super) struct PageSource<'a> {
     trailer: Value<'a>,
 }
 
-struct Attachment {
+struct Attachment<'a> {
     key: String,
     filename: Vec<u8>,
-    filespec: Option<ObjectId>,
+    filespec: Value<'a>,
     stream: ObjectId,
 }
 
@@ -396,7 +396,7 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    fn attachments(&mut self, qpdf: bool, include_pages: bool) -> Option<Vec<Attachment>> {
+    fn attachments(&mut self, qpdf: bool, include_pages: bool) -> Option<Vec<Attachment<'a>>> {
         let names = self
             .catalog
             .get(b"Names")
@@ -487,7 +487,7 @@ impl<'a> PageSource<'a> {
             files.push(Attachment {
                 key,
                 filename: name,
-                filespec: spec.reference(),
+                filespec: spec,
                 stream,
             });
         }
@@ -498,6 +498,7 @@ impl<'a> PageSource<'a> {
         &mut self,
         show: Option<&str>,
         input: &str,
+        verbose: bool,
     ) -> Option<Option<String>> {
         let mut seen = BTreeSet::new();
         let mut listing = String::new();
@@ -523,6 +524,9 @@ impl<'a> PageSource<'a> {
             } else {
                 use std::fmt::Write;
                 writeln!(listing, "{} -> {},{}", file.key, file.stream.0, file.stream.1).ok()?;
+                if verbose {
+                    self.objects.attachment_details(&file.filespec, &mut listing)?;
+                }
             }
         }
         if show.is_none() && listing.is_empty() {
@@ -551,7 +555,7 @@ impl<'a> PageSource<'a> {
         for file in self.attachments(false, include_pages)? {
             self.objects.tokens.reserve(file.filename.len().saturating_mul(4).saturating_add(256))?;
             let name = super::pdf_string::decode(&file.filename);
-            if !pdftk && file.filespec.is_some_and(|id| !filespecs.insert(id)) { continue; }
+            if !pdftk && file.filespec.reference().is_some_and(|id| !filespecs.insert(id)) { continue; }
             let name = if pdftk { super::super::pdftk_attachment_leaf(&name)?.to_owned() } else { name };
             let selected = select(index, &name);
             index += 1;

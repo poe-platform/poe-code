@@ -1,0 +1,27 @@
+bare -> 40,0
+  preferred name: bare-legacy.bin
+  all names:
+    /F -> bare-legacy.bin
+  all data streams:
+    /F -> 40,0
+      creation date: 
+      modification date: 
+      mime type: 
+      checksum: 
+rich -> 42,0
+  description: Recorded receipt
+  preferred name: rich-preferred.bin
+  all names:
+    /F -> rich-legacy.bin
+    /UF -> rich-preferred.bin
+  all data streams:
+    /F -> 42,0
+      creation date: D:20200102030405Z
+      modification date: D:20210203040506Z
+      mime type: application/octet-stream
+      checksum: e734c8f060aad774448af9aead53a992
+    /UF -> 42,0
+      creation date: D:20200102030405Z
+      modification date: D:20210203040506Z
+      mime type: application/octet-stream
+      checksum: e734c8f060aad774448af9aead53a992

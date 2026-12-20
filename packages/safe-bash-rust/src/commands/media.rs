@@ -7161,6 +7161,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut json_input = false;
     let mut update_from_json = None;
     let mut list_att = false;
+    let mut verbose = false;
     let mut show_att: Option<String> = None;
     let mut remove_atts: Vec<String> = Vec::new();
     let mut add_atts = Vec::new();
@@ -7414,6 +7415,11 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         }
         if let Some(uf) = a.strip_prefix("--update-from-json=") {
             update_from_json = Some(uf);
+            i += 1;
+            continue;
+        }
+        if a == "--verbose" {
+            verbose = true;
             i += 1;
             continue;
         }
@@ -8159,9 +8165,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         }
                         let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
                         if show_pages { text.push_str(&source.qpdf_pages(with_images)?); }
-                        if list_att { text.push_str(&source.qpdf_attachments(None, if empty_input { "" } else { input })??); }
+                        if list_att { text.push_str(&source.qpdf_attachments(None, if empty_input { "" } else { input }, verbose)??); }
                         if let Some(key) = &show_att {
-                            match source.qpdf_attachments(Some(key), input)? {
+                            match source.qpdf_attachments(Some(key), input, false)? {
                                 Some(report) => out.stdout.push_str(&report),
                                 None => {
                                     out.stderr.push_str(&format!("qpdf: attachment {key} not found\n"));

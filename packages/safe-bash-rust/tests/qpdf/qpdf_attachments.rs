@@ -208,3 +208,106 @@ fn missing_or_nonstream_references_do_not_hide_later_duplicate_keys() {
         }
     }
 }
+
+#[test]
+fn verbose_attachment_metadata_matches_recorded_qpdf() {
+    // QPDF 11.9.0: optional metadata absent on bare, distinct dates and aliased
+    // F/UF streams on rich. Binary controls include every byte and literal PUA.
+    let bytes = include_bytes!("../fixtures/qpdf-attachment-details.pdf");
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        bytes,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (flags, expected) in [
+        (
+            "--list-attachments",
+            b"bare -> 40,0\nrich -> 42,0\n".as_slice(),
+        ),
+        (
+            "--list-attachments --verbose",
+            include_bytes!("../fixtures/qpdf-attachment-details.txt").as_slice(),
+        ),
+        (
+            "--show-attachment=bare",
+            include_bytes!("../fixtures/qpdf-attachment-bare.bin").as_slice(),
+        ),
+        (
+            "--show-attachment=rich",
+            include_bytes!("../fixtures/qpdf-attachment-rich.bin").as_slice(),
+        ),
+    ] {
+        let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
+        assert_eq!(
+            (result.exit_code, result.stderr.as_str()),
+            (0, ""),
+            "{flags}"
+        );
+        assert_eq!(stream_string_to_bytes(&result.stdout), expected, "{flags}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            bytes
+        );
+    }
+}
+
+#[test]
+fn verbose_attachment_listing_does_not_decode_payloads() {
+    let mut bytes = include_bytes!("../fixtures/qpdf-attachment-details.pdf").to_vec();
+    let start = bytes
+        .windows(8)
+        .position(|value| value == b"42 0 obj")
+        .unwrap();
+    let filter = start
+        + bytes[start..]
+            .windows(11)
+            .position(|value| value == b"FlateDecode")
+            .unwrap();
+    bytes[filter..filter + 11].copy_from_slice(b"BogusDecode");
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (flags, expected) in [
+        (
+            "--verbose --list-attachments",
+            include_bytes!("../fixtures/qpdf-attachment-details.txt").as_slice(),
+        ),
+        (
+            "--show-attachment=bare",
+            include_bytes!("../fixtures/qpdf-attachment-bare.bin").as_slice(),
+        ),
+    ] {
+        let result = shell.exec(&format!("qpdf in.pdf {flags}")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(stream_string_to_bytes(&result.stdout), expected);
+    }
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+        bytes
+    );
+}

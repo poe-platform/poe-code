@@ -116,3 +116,53 @@ for (const [name, stdout] of [["base", "in.pdf has no embedded files\n"], ["atta
     } finally {await bash.dispose();}
   });
 }
+
+// Recorded QPDF 11.9.0 output; no reference executable is needed at test time.
+test("qpdf verbose attachment metadata and binary exports match recorded QPDF", async () => {
+  const fixture = name => readFileSync(new URL(`../tests/fixtures/qpdf-attachment-${name}`, import.meta.url));
+  const bytes = fixture("details.pdf");
+  const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
+  try {
+    for (const [flags, expected] of [
+      ["--list-attachments", Buffer.from("bare -> 40,0\nrich -> 42,0\n")],
+      ["--list-attachments --verbose", fixture("details.txt")],
+      ["--show-attachment=bare", fixture("bare.bin")],
+      ["--show-attachment=rich", fixture("rich.bin")],
+    ]) {
+      const result = await bash.exec(`qpdf in.pdf ${flags}`);
+      assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)], [0, "", expected], flags);
+      assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
+    }
+    const script = "qpdf in.pdf --list-attachments --verbose";
+    const expected = fixture("details.txt");
+    const exact = await bash.exec(script, {limits: {maxOutputBytes: expected.length}});
+    assert.deepEqual([exact.exitCode, exact.stderr, Buffer.from(exact.stdoutBytes)], [0, "", expected]);
+    await assert.rejects(bash.exec(script, {limits: {maxInputBytes: bytes.length - 1}}), {limit: "maxInputBytes"});
+    const memory = await bash.exec(script, {limits: {maxMemoryBytes: 1}});
+    assert.notEqual(memory.exitCode, 0);
+    assert.equal(memory.stdout, "");
+    assert.match(memory.stderr, /working-memory/);
+    const reason = new Error("cancel attachment listing");
+    await assert.rejects(bash.exec(script, {signal: AbortSignal.abort(reason)}), error => error === reason);
+    const bounded = await bash.exec(script, {limits: {maxOutputBytes: expected.length - 1}});
+    assert.deepEqual([bounded.exitCode, bounded.stdout, bounded.stderr], [2, "", "qpdf: output byte limit exceeded\n"]);
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
+  } finally {await bash.dispose();}
+});
+
+test("qpdf verbose listing does not decode unselected attachment payloads", async () => {
+  const bytes = readFileSync(new URL("../tests/fixtures/qpdf-attachment-details.pdf", import.meta.url));
+  const start = bytes.indexOf("42 0 obj");
+  const filter = bytes.indexOf("FlateDecode", start);
+  assert.ok(start >= 0 && filter > start);
+  bytes.write("BogusDecode", filter);
+  const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
+  try {
+    for (const [flags, fixture] of [["--verbose --list-attachments", "details.txt"], ["--show-attachment=bare", "bare.bin"]]) {
+      const result = await bash.exec(`qpdf in.pdf ${flags}`);
+      assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+      assert.deepEqual(Buffer.from(result.stdoutBytes), readFileSync(new URL(`../tests/fixtures/qpdf-attachment-${fixture}`, import.meta.url)));
+    }
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
+  } finally {await bash.dispose();}
+});

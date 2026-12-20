@@ -64,6 +64,74 @@ fn store_child<'a>(
 }
 
 impl<'a> Objects<'a> {
+    pub(super) fn attachment_details(&mut self, spec: &Value<'a>, out: &mut String) -> Option<()> {
+        use std::fmt::Write;
+        self.tokens.reserve(spec.allocation_bytes())?;
+        let spec = self.resolve(spec)?;
+        // Reserve formatting storage before creating decoded strings.
+        self.tokens.reserve(spec.allocation_bytes())?;
+        let mut text_field = |parent: &Value<'a>, key: &[u8]| {
+            match parent.get(key).and_then(|value| self.resolve(value)) {
+                Some(Value::String { bytes, .. }) => {
+                    self.tokens.reserve(bytes.len().saturating_mul(8).saturating_add(64))?;
+                    Some(text(&bytes))
+                }
+                _ => None,
+            }
+        };
+        if let Some(description) = text_field(&spec, b"Desc").filter(|text| !text.is_empty()) {
+            writeln!(out, "  description: {description}").ok()?;
+        }
+        let preferred = [b"UF".as_slice(), b"F", b"DOS", b"Mac", b"Unix"]
+            .into_iter().find_map(|key| text_field(&spec, key)).unwrap_or_default();
+        writeln!(out, "  preferred name: {preferred}\n  all names:").ok()?;
+        for key in ["DOS", "F", "Mac", "UF", "Unix"] {
+            if let Some(name) = text_field(&spec, key.as_bytes()) {
+                writeln!(out, "    /{key} -> {name}").ok()?;
+            }
+        }
+        writeln!(out, "  all data streams:").ok()?;
+        let embedded = spec.get(b"EF").and_then(|value| self.resolve(value))?;
+        for key in ["DOS", "F", "Mac", "UF", "Unix"] {
+            let Some(reference) = embedded.get(key.as_bytes()) else { continue; };
+            let Some(stream @ Value::Dict(_)) = self.resolve(reference) else { continue; };
+            self.tokens.reserve(stream.allocation_bytes())?;
+            let (number, generation) = reference.reference().unwrap_or((0, 0));
+            writeln!(out, "    /{key} -> {number},{generation}").ok()?;
+            let params = stream.get(b"Params").and_then(|value| self.resolve(value));
+            for (key, label) in [(b"CreationDate".as_slice(), "creation date"), (b"ModDate", "modification date")] {
+                let value = params.as_ref().and_then(|params| params.get(key)).and_then(|value| self.resolve(value));
+                let date = match value {
+                    Some(Value::String { bytes, .. }) => {
+                        self.tokens.reserve(bytes.len().saturating_mul(8).saturating_add(64))?;
+                        text(&bytes)
+                    }
+                    _ => String::new(),
+                };
+                writeln!(out, "      {label}: {date}").ok()?;
+            }
+            let subtype = stream.get(b"Subtype").and_then(|value| self.resolve(value));
+            let mime = match subtype.as_ref().and_then(Value::word).and_then(|word| word.strip_prefix(b"/")) {
+                Some(bytes) => {
+                    self.tokens.reserve(bytes.len().saturating_mul(8).saturating_add(64))?;
+                    super::pdf_string::name(bytes)
+                }
+                None => String::new(),
+            };
+            writeln!(out, "      mime type: {mime}").ok()?;
+            let checksum = params.as_ref().and_then(|params| params.get(b"CheckSum")).and_then(|value| self.resolve(value));
+            let checksum = match checksum {
+                Some(Value::String { bytes, .. }) => {
+                    self.tokens.reserve(bytes.len().saturating_mul(4).saturating_add(64))?;
+                    crate::commands::archive::hex_encode(&bytes)
+                }
+                _ => String::new(),
+            };
+            writeln!(out, "      checksum: {checksum}").ok()?;
+        }
+        Some(())
+    }
+
     pub(super) fn filespec(
         &mut self,
         spec: &Value<'a>,

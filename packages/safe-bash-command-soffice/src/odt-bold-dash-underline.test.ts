@@ -60,9 +60,9 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-// Recorded LibreOffice WASM 2.7.2, 18pt: bold dash, long-dash and dot-dash scale both stroke and pattern.
+// Recorded LibreOffice WASM 2.7.2, 18pt: bold dash patterns scale both stroke and pattern.
 // Compare each renderer's own glyphs; split-run advances need not match WASM.
-for (const [dash, pattern] of [["dash", [4, 2]], ["long-dash", [8, 2]], ["dot-dash", [4, 2, 1, 2]]] as const)
+for (const [dash, pattern] of [["dash", [4, 2]], ["long-dash", [8, 2]], ["dot-dash", [4, 2, 1, 2]], ["dot-dot-dash", [4, 2, 1, 2, 1, 2]]] as const)
 for (const route of ["command", "sync"] as const)
 for (const [family, boldWidth, thinWidth] of [["Arial", 1.9, 1], ["Times New Roman", 2, 1], ["Courier New", 2.5, 1.3]] as const)
 it(`preserves bold ${dash} underlines in direct, inherited, span and nested styles (${family}, ${route})`, async () => {
@@ -98,7 +98,7 @@ it(`preserves bold ${dash} underlines in direct, inherited, span and nested styl
   }
 });
 
-for (const dash of ["dash", "long-dash", "dot-dash"] as const)
+for (const dash of ["dash", "long-dash", "dot-dash", "dot-dot-dash"] as const)
 for (const failure of ["output", "cancel"] as const)
 it(`keeps bold ${dash} source and previous PDF on ${failure} failure`, async () => {
   const input = document("Arial", "bold", dash), previous = encode("previous PDF");

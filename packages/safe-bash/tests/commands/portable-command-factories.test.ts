@@ -74,7 +74,7 @@ for (const [entry, api] of [["core", core], ["index", publicApi]] as const) {
       for (const [script, stdin, stdout] of [
         ["csvcut -c name", "name,value\nAda,2\n", "name\nAda\n"],
         ["csvcut -e latin1 -c name", Uint8Array.of(110, 97, 109, 101, 10, 233, 10), "name\né\n"],
-        ["csvstat --mean", "value\n2\n4\n", "3\n"],
+        ["csvstat -y 0 --mean", "value\n2\n4\n", "3\n"],
         ["htmlq --text p", "<p>Hello</p>", "Hello\n"],
         ["pandoc -f markdown -t plain", "Hello", "Hello\n"],
         ["xan count", "name\nAda\n", "1\n"],

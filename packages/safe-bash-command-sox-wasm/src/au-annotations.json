@@ -1,0 +1,46 @@
+{
+  "headers": {
+    "utf8": "2e736e6400000028000006400000000300001f4000000001436166c3a920e6989f00000000000000",
+    "plain": "2e736e6400000020000006400000000300001f40000000014e6f746573000000"
+  },
+  "cases": [
+    {
+      "input": "plain",
+      "args": [
+        "-a",
+        "clip.au"
+      ],
+      "exitCode": 0,
+      "stdout": "Notes\n",
+      "stderr": ""
+    },
+    {
+      "input": "plain",
+      "args": [
+        "clip.au"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'clip.au'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.63k\nBit Rate       : 131k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'Notes'\n\n",
+      "stderr": ""
+    },
+    {
+      "input": "utf8",
+      "args": [
+        "-a",
+        "clip.au"
+      ],
+      "exitCode": 0,
+      "stdout": "Café 星\n",
+      "stderr": ""
+    },
+    {
+      "input": "utf8",
+      "args": [
+        "clip.au"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'clip.au'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 131k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'Café 星'\n\n",
+      "stderr": ""
+    }
+  ]
+}

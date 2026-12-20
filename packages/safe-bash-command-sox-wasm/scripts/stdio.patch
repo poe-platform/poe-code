@@ -42,3 +42,14 @@
 -  8192,            /* size_t       bufsiz */
 +  /* Batch filesystem crossings; --buffer still overrides this default. */
 +  262144,          /* size_t       bufsiz */
+--- a/src/sox.c
++++ b/src/sox.c
+@@ -2726,2 +2726,3 @@
+   }
++  fflush(stdout);
+   return !!sox_close(ft);
+@@ -2763 +2764,4 @@
+   sox_bool do_total = sox_false;
++
++  /* Keep small inspection reports together across the Wasm output boundary. */
++  setvbuf(stdout, NULL, _IOFBF, BUFSIZ);

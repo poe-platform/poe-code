@@ -28,8 +28,10 @@ function parseVoc(bytes: Uint8Array, options: ParseMediaOptions = {}, probing = 
     const type = bytes[offset++]!;
     if (type === 0) break;
     if (offset + 3 > bytes.length) throw new Error("Truncated VOC block header");
-    const length = bytes[offset]! + bytes[offset + 1]! * 256 + bytes[offset + 2]! * 65536;
+    let length = bytes[offset]! + bytes[offset + 1]! * 256 + bytes[offset + 2]! * 65536;
     offset += 3;
+    // FFmpeg treats zero-length blocks in a seekable file as extending to EOF.
+    if (length === 0) length = bytes.length - offset;
     const end = offset + length;
     if (end > bytes.length) throw new Error("Truncated VOC block");
     if (type === 8) {
@@ -62,9 +64,9 @@ function parseVoc(bytes: Uint8Array, options: ParseMediaOptions = {}, probing = 
       offset += headerSize;
       extension = undefined;
     } else if (type !== 2) {
-      // Native FFmpeg skips silence, marker and text blocks without advancing PTS.
+      // Native FFmpeg skips silence, markers, text and repeats without advancing PTS.
       if (type === 3 && length < 3) throw new Error("Invalid VOC silence block");
-      if (type !== 3 && type !== 4 && type !== 5) throw new Error(`Unsupported VOC block type ${type}`);
+      if (type < 3 || type > 7) throw new Error(`Unsupported VOC block type ${type}`);
       offset = end;
       continue;
     }

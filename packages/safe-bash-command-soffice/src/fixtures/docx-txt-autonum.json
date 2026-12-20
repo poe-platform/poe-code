@@ -152,5 +152,19 @@
     "inputSHA256": "47ac57dbc0b108a8a16ccce33f9f4eadfc3434fae2a03bcc761c4ba901b08f69",
     "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
     "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-simple-ARABIC",
+    "inputSHA256": "472b34fe2e1fb6924e4b5c90aac408bb2caea44e369ca2dd6f59be8237076982",
+    "fixture": "docx-odt-autonum/autonum-simple-ARABIC.docx",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
+  },
+  {
+    "name": "autonum-simple-arabic",
+    "inputSHA256": "cd90e8402ede157084055851773b1a2621367eef3476d27b9fdd00cfaa2cf2ed",
+    "fixture": "docx-odt-autonum/autonum-simple-arabic.docx",
+    "outputSHA256": "3d003991e007e56a6f27a607b7a84cd27e9b6d8b8cd870c81c9c11099899b38b",
+    "text": "\ufeffDecision:  End.\nDecision:  End.\nDecision:  End.\nBody page two.\n"
   }
 ]

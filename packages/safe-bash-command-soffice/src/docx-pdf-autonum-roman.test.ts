@@ -6,7 +6,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import references from "./fixtures/docx-pdf-autonum-roman/expected.json" with {type: "json"};
 import alphabeticReferences from "./fixtures/docx-pdf-autonum-alphabetic.json" with {type: "json"};
 
@@ -49,6 +49,22 @@ for (const reference of [...references, ...alphabeticReferences]) it(`formats re
       assert.equal(glyph.fontSize, 12);
     }
   }
+});
+
+// Recorded WASM text already matches these source PDFs. Retaining default-format
+// fields in ODT/RTF must not change the direct PDF bytes or cached values.
+for (const spelling of ["ARABIC", "arabic"]) it(`preserves exact default-format AUTONUM PDF bytes: ${spelling}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-autonum/autonum-simple-${spelling}.docx`, import.meta.url)));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const output = files.get("/source.pdf")!;
+  assert.equal(createHash("sha256").update(output).digest("hex"), "8d688ede9a93aefcccf4cbf1744992a5c7e059cb6b2a5fd175e7172c1594f074");
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 2);
+  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()),
+    ["Decision: 91 End.\nDecision: 92 End.\nDecision: 93 End.", "Body page two."]);
 });
 
 const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/><w:b/><w:color w:val="663399"/></w:rPr>';

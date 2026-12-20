@@ -398,5 +398,55 @@
         "cache": ""
       }
     ]
+  },
+  {
+    "name": "autonum-simple-ARABIC",
+    "inputSHA256": "472b34fe2e1fb6924e4b5c90aac408bb2caea44e369ca2dd6f59be8237076982",
+    "referenceSHA256": "13b3910f221226bf76dd09d65147afee769c2fec3fdf1de1bd9489a5739572b4",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ]
+  },
+  {
+    "name": "autonum-simple-arabic",
+    "inputSHA256": "cd90e8402ede157084055851773b1a2621367eef3476d27b9fdd00cfaa2cf2ed",
+    "referenceSHA256": "0583dd0b58b8d7370a11e72b3d7453f10aefa5981e6a8eb77c4b83fb86596b11",
+    "fields": [
+      {
+        "name": "AutoNr",
+        "formula": "ooow:91",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:92",
+        "format": null,
+        "cache": ""
+      },
+      {
+        "name": "AutoNr",
+        "formula": "ooow:93",
+        "format": null,
+        "cache": ""
+      }
+    ]
   }
 ]

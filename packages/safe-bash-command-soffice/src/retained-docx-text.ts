@@ -566,7 +566,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const formula = docxSequenceFormulaInstruction(instruction);
-          const sequence = documentBlocks || pdf && !table ? formula ?? docxAutoNumInstruction(instruction)
+          const sequence = documentBlocks || pdf && !table ? formula ?? docxAutoNumInstruction(instruction, pdf)
             : pdf ? formula : undefined;
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
@@ -632,11 +632,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
-        if (type === "separate" && (documentBlocks || pdf && !table) && fields.autoNumber) {
-          fields.document = fields.autoNumber;
+        if (type === "separate" && (documentBlocks || pdf && !table) && fields.autoNumber(pdf)) {
+          fields.document = fields.autoNumber(pdf);
           autoNumberDisplay = await autoNumberPdf(fields.document, run.end + 1, element.end);
         }
-        if (type === "separate" && plainText && fields.autoNumber) fields.suppress = true;
+        if (type === "separate" && plainText && fields.autoNumber()) fields.suppress = true;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);

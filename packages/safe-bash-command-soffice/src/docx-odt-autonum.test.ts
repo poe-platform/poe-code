@@ -20,6 +20,7 @@ function text(node: XmlElement): string {
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
+// ARABIC/arabic retain the default format (no style:num-format), unlike Arabic.
 // ODT retains literal 91/92/93 formulas and empty presentations. Actual reference
 // ODT reload displays those values; changing only the first formula to ooow:3+4
 // displays 7/92/93. DOCX reload restores SEQ AutoNr. No live oracle runs in CI.
@@ -81,11 +82,12 @@ async function convert(body: string) {
   return {nodes, fields: nodes.filter(node => node.name === "text:sequence"), body: text(nodes.find(node => node.name === "office:text")!)};
 }
 
-for (const complex of [false, true]) it(`streams split AUTONUM caches without rounding and preserves closure formatting (${complex})`, async () => {
+for (const format of ["ROMAN", "ARABIC", "arabic"])
+for (const complex of [false, true]) it(`streams split AUTONUM caches without rounding and preserves closure formatting (${format}, ${complex})`, async () => {
   const cache = "9".repeat(16383) + '1 & <2> " Ω\t\n';
-  const {nodes, fields, body} = await convert(run("Before ") + field('AUTONUM \\* ROMAN'.padEnd(256), run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("AUTONUMLGL", run("92"), complex) + field("AUTONUMOUT", run("93"), complex) + field('SEQ Figure \\r 7 \\* ARABIC', run("Old"), complex) + run(" After"));
+  const {nodes, fields, body} = await convert(run("Before ") + field(`AUTONUM \\* ${format}`.padEnd(256), run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), '<w:i/><w:color w:val="663399"/>'), complex) + field("AUTONUMLGL", run("92"), complex) + field("AUTONUMOUT", run("93"), complex) + field('SEQ Figure \\r 7 \\* ARABIC', run("Old"), complex) + run(" After"));
   assert.deepEqual(fields.map(node => [attr(node, "text:name"), attr(node, "text:formula"), attr(node, "style:num-format"), text(node)]), [
-    ["AutoNr", `ooow:${cache}`, "I", ""], ["AutoNr", "ooow:92", undefined, ""], ["AutoNr", "ooow:93", undefined, ""], ["Figure", "ooow:7", "1", "Old"]]);
+    ["AutoNr", `ooow:${cache}`, format === "ROMAN" ? "I" : undefined, ""], ["AutoNr", "ooow:92", undefined, ""], ["AutoNr", "ooow:93", undefined, ""], ["Figure", "ooow:7", "1", "Old"]]);
   assert.equal(body, "Before Old After");
   assert.deepEqual(nodes.filter(node => node.name === "text:sequence-decl").map(node => attr(node, "text:name")), ["AutoNr", "Figure"]);
   const span = nodes.find(node => node.children.includes(fields[0]!))!;
@@ -97,7 +99,7 @@ for (const complex of [false, true]) it(`streams split AUTONUM caches without ro
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions opaque (${complex})`, async () => {
-  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const {fields, body} = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fields.length, 0);
   assert.equal(body, "Cache".repeat(instructions.length));

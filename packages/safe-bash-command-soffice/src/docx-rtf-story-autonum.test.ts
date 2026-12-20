@@ -162,7 +162,7 @@ it(`scopes empty ${kind} AUTONUM fields, explicit formats and outer styles (${co
 
 for (const complex of [false, true]) it(`bounds story AUTONUM instructions and caches atomically (${complex})`, async () => {
   for (const [instruction, cache, diagnostic] of [
-    ...['AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]
+    ...['AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* ALPHABETIC', 'AUTONUM \\* alphabetic', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM \\* Roman', 'AUTONUM'.padEnd(257)]
       .map(instruction => [instruction, "91", "field instruction"]),
     ["AUTONUM", "cache ".repeat(10000), "header/footer does not fit on the page"]
   ]) {

@@ -5,6 +5,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
+import {docxAutoNumInstruction, DocxBodyFields} from "./docx-body-fields.js";
 
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const field = (complex: boolean) => complex
@@ -166,4 +167,29 @@ for (const spelling of ["ARABIC", "Arabic", "arabic"]) it(`recognizes bounded SE
       fields.marker("end");
     }
   }
+});
+
+it("retains default AUTONUM Arabic case aliases without an explicit number format", () => {
+  for (const spelling of ["ARABIC", "arabic"]) {
+    const instruction = `AUTONUM \\* ${spelling}`.padEnd(256);
+    const expected = {sequence: "AutoNr", formulaFromCache: true};
+    assert.deepEqual(docxAutoNumInstruction(instruction), expected);
+    const fields = new DocxBodyFields();
+    fields.marker("begin", 7);
+    for (const character of instruction) fields.addInstruction(character);
+    fields.marker("separate");
+    assert.deepEqual(fields.autoNumber(), {name: "sequence", id: 7, fixed: false, ...expected});
+    assert.equal(fields.autoNumber(true), undefined);
+    fields.marker("end");
+    assert.equal(fields.autoNumber(), undefined);
+    for (const invalid of [instruction + " ", `AUTONUM \\* ${spelling} extra`, `AUTONUM \\* ${spelling} \\* MERGEFORMAT`, "AUTONUM \\* ArAbIc"]) {
+      assert.equal(docxAutoNumInstruction(invalid), undefined, invalid);
+      fields.marker("begin");
+      fields.addInstruction(invalid);
+      fields.marker("separate");
+      assert.equal(fields.autoNumber(), undefined, invalid);
+      fields.marker("end");
+    }
+  }
+  assert.deepEqual(docxAutoNumInstruction("AUTONUM \\* Arabic"), {sequence: "AutoNr", formulaFromCache: true, numberFormat: "1"});
 });

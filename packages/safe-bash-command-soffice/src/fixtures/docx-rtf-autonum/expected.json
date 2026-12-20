@@ -158,5 +158,25 @@
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}",
       "{\\field{\\*\\fldinst  SEQ AutoNr \\\\* alphabetic }{\\fldrslt }}"
     ]
+  },
+  {
+    "name": "autonum-simple-ARABIC",
+    "inputSHA256": "472b34fe2e1fb6924e4b5c90aac408bb2caea44e369ca2dd6f59be8237076982",
+    "referenceRTFSHA256": "16ed832cf33b20e71ce5ef98194ad0591666841ef12b6cd95e99b999c87b3bec",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
+  },
+  {
+    "name": "autonum-simple-arabic",
+    "inputSHA256": "cd90e8402ede157084055851773b1a2621367eef3476d27b9fdd00cfaa2cf2ed",
+    "referenceRTFSHA256": "16ed832cf33b20e71ce5ef98194ad0591666841ef12b6cd95e99b999c87b3bec",
+    "fields": [
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}",
+      "{\\field{\\*\\fldinst  SEQ AutoNr }{\\fldrslt }}"
+    ]
   }
 ]

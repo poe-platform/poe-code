@@ -55,7 +55,7 @@ function fieldGroups(rtf: string) {
 // ALPHABETIC/alphabetic reopens as A/B/C or a/b/c; first restart 5 gives
 // E/F/G or e/f/g. Recorded DOCX rereads preserve the explicit format case.
 // Unlike ODT literal formulas, these empty RTF results use the live counter.
-// Bare aliases have a reference importer limitation: reread loses the name and
+// Bare aliases (including ARABIC/arabic) have a reference importer limitation: reread loses the name and
 // displays empty text. Assert their exported structure, not live reread parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl.cxx 6698–6720, 7702–7705 attaches all aliases to AutoNr;
@@ -130,12 +130,13 @@ for (const complex of [false, true]) it(`keeps one empty AUTONUM result across s
   assert.ok(!rtf.includes("fldlock"));
 });
 
-for (const complex of [false, true]) it(`scopes empty AUTONUM character properties independently of adjacent text (${complex})`, async () => {
+for (const format of ["ROMAN", "ARABIC", "arabic"])
+for (const complex of [false, true]) it(`scopes empty AUTONUM character properties independently of adjacent text (${format}, ${complex})`, async () => {
   const surrounding = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
   const styled = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="37"/><w:b/><w:i/><w:u w:val="double" w:color="0000FF"/><w:strike/><w:smallCaps/><w:color w:val="FF0000"/><w:highlight w:val="yellow"/><w:vertAlign w:val="superscript"/><w:kern w:val="2"/>';
   const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/>';
   const output = await convert(run("Before", surrounding)
-    + field('AUTONUM \\* ROMAN', run("91", styled), complex)
+    + field(`AUTONUM \\* ${format}`, run("91", styled), complex)
     + field('AUTONUM \\* Arabic', run("92", control), complex)
     + run("After", surrounding));
   const rtf = decode(output), fields = fieldGroups(rtf);
@@ -170,7 +171,7 @@ for (const complex of [false, true]) it(`scopes empty AUTONUM character properti
 });
 
 for (const complex of [false, true]) it(`keeps unsupported and oversized AUTONUM instructions as cached RTF text (${complex})`, async () => {
-  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ARABIC', 'AUTONUM \\* arabic', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
+  const instructions = ['AUTONUM \\* Alphabetic', 'AUTONUM \\* ALPHABETIC extra', 'AUTONUM \\* ALPHABETIC'.padEnd(257), 'AUTONUM \\* ArAbIc', 'AUTONUM \\* MERGEFORMAT', 'AUTONUM extra', 'AUTONUM \\*', 'AUTONUM \\* ROMAN extra', 'AUTONUM \\r 7', 'AUTONUM \\* UNKNOWN', 'AUTONUM'.padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");

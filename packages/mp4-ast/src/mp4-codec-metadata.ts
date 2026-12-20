@@ -6,7 +6,7 @@ import type { Mp4AudioSpecificMetadata } from './esds-source.js';
 
 export type Mp4CodecMetadata = Omit<MediaCodecDescription, 'avcC' | 'hvcC' | 'av1C' | 'vpcC' | 'esds' | 'dOps' | 'rawStsdEntryBytes'>;
 type MutableMetadata = { -readonly [K in keyof Mp4CodecMetadata]: Mp4CodecMetadata[K] };
-export type CodecEntryState = { metadata: MutableMetadata; kind?: 'video' | 'audio'; childOffset?: number; nclx?: Uint8Array };
+export type CodecEntryState = { metadata: MutableMetadata; kind?: 'video' | 'audio'; childOffset?: number; colr?: Uint8Array };
 export type CodecMetadataChild =
   | { type: 'avcC'; extradataSize: number; profileIdc: number; profileCompatibility: number; levelIdc: number; nalLengthSize: number; sps?: Uint8Array | undefined }
   | { type: 'hvcC'; generalLevelIdc: number; generalProfileIdc: number; bitDepthLumaMinus8: number }
@@ -77,8 +77,8 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
       if (child.payload.length >= 4) {
         const type = new BinaryReader(child.payload).readFourCC();
         if (type === 'prof') metadata.mp4IccProfile = true;
-        else if (type === 'nclx' && child.payload.length >= 11)
-          state.nclx = child.payload.subarray(0, 11);
+        else if ((type === 'nclc' && child.payload.length >= 10) || (type === 'nclx' && child.payload.length >= 11))
+          state.colr = child.payload.subarray(0, type === 'nclc' ? 10 : 11);
       }
     } else if (child.type === 'avcC') {
       metadata.extradataSize = child.extradataSize;
@@ -131,13 +131,13 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
     const aliases: Record<string,string> = { avc1:'h264',avc3:'h264',hvc1:'hevc',hev1:'hevc',av01:'av1',vp08:'vp8',vp09:'vp9',jpeg:'mjpeg',mjpa:'mjpeg',mp4v:'mpeg4','png ':'png','raw ':'rawvideo' };
     metadata.codecName = aliases[format] ?? metadata.codecName;
     // Apply container color after codec children, regardless of box order.
-    if (state.nclx) {
-      const reader = new BinaryReader(state.nclx);
-      reader.skip(4);
+    if (state.colr) {
+      const reader = new BinaryReader(state.colr);
+      const type = reader.readFourCC();
       metadata.colorPrimaries = COLOR_PRIMARIES[reader.readU16BE()];
       metadata.colorTransfer = COLOR_TRANSFERS[reader.readU16BE()];
       metadata.colorSpace = H264_COLOR_SPACES[reader.readU16BE()];
-      metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
+      if (type === 'nclx') metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
     }
     if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)
       metadata.pixFmt = ({ yuv420p: 'yuvj420p', yuv422p: 'yuvj422p', yuv444p: 'yuvj444p' } as Record<string, string>)[metadata.pixFmt] ?? metadata.pixFmt;

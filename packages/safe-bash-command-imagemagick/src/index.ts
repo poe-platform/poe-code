@@ -13170,6 +13170,8 @@ function parseChannelSourceGroups(expression: string): { image: number; assignme
         const assignments = parseChannelAssignments(extract
             ? `${source}=>${target === 3 ? 4 : target}`
             : `${source}${operator}${tokens[index++] ?? ""}`);
+        if (!extract && tokens[index] === "|")
+            throw new Error(`unsupported channel-fx assignment '${expression}': missing comma before '|'`);
         for (const assignment of assignments)
             group.assignments.push("image" in assignment ? { ...assignment, image } : assignment);
         count += assignments.length;

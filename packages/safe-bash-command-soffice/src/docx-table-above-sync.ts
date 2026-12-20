@@ -1,6 +1,6 @@
 import type {XmlElement} from "@poe-code/safe-fs/xml";
 
-/** The buffered PDF route uses the same bounded ordinary integer table subset. */
+/** The buffered PDF route uses the same bounded ordinary table subset. */
 export function docxTableAboveSync(table: XmlElement, target: XmlElement, column: number): {range: string; result: string} | undefined {
   function* elements(root: XmlElement): Generator<XmlElement> {
     const pending = [...root.children].reverse();
@@ -36,24 +36,27 @@ export function docxTableAboveSync(table: XmlElement, target: XmlElement, column
         }
       }
       value = value.trim();
-      if (value && [...value].every(char => "0123456789+-".includes(char)) && Number.isSafeInteger(Number(value))) numeric = Number(value);
+      const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
+      const parsed = Number(digits);
+      if (digits && [...digits].every(char => "0123456789+-".includes(char) || percentage && char === ".") && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);
       else if ([...value].some(char => char >= "0" && char <= "9")) return;
     }
     for (const part of elements(row)) if (part.localName === "gridBefore" || part.localName === "gridAfter") return;
     if (width !== undefined && width !== cells) return;
     width = cells;
     if (found) {
-      if (rows === 1 || !Number.isSafeInteger(sum)) return;
+      if (rows === 1 || Math.abs(sum) > Number.MAX_SAFE_INTEGER) return;
       let letters = "", number = column + 1;
       while (number) { letters = String.fromCharCode(65 + (number - 1) % 26) + letters; number = Math.floor((number - 1) / 26); }
-      return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: String(sum)};
+      const result = new Intl.NumberFormat("en-US", {useGrouping: false, maximumFractionDigits: 2}).format(sum);
+      return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: result === "-0" ? "0" : result};
     }
     // Keep initial nonvalues and the nearest numeric block, as the retained reader does.
     if (numeric !== undefined) {
       if (last !== rows - 1) { first = rows; sum = 0; }
       last = rows;
       sum += numeric;
-      if (!Number.isSafeInteger(sum)) return;
+      if (Math.abs(sum) > Number.MAX_SAFE_INTEGER) return;
     }
   }
 }

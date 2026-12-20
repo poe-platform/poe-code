@@ -28,8 +28,9 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       }
       value = value.trim();
       if (!ordinary) return;
-      const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1) : value;
-      if (digits && [...digits].every(char => "0123456789+-".includes(char)) && Number.isSafeInteger(Number(digits))) numeric = Number(digits) / (percentage ? 100 : 1);
+      const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1).trimEnd() : value;
+      const parsed = Number(digits);
+      if (digits && [...digits].every(char => "0123456789+-".includes(char) || percentage && char === ".") && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER) numeric = parsed / (percentage ? 100 : 1);
       // Do not mistake an unsupported numeric spelling for a text boundary.
       else if ([...value].some(char => char >= "0" && char <= "9")) return;
     }
@@ -40,7 +41,9 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       if (rows === 1 || Math.abs(sum) > Number.MAX_SAFE_INTEGER) return;
       let letters = "", number = column + 1;
       while (number) { letters = String.fromCharCode(65 + (number - 1) % 26) + letters; number = Math.floor((number - 1) / 26); }
-      return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: String(sum)};
+      // Writer's default numeric presentation rounds the total, not each input.
+      const result = new Intl.NumberFormat("en-US", {useGrouping: false, maximumFractionDigits: 2}).format(sum);
+      return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: result === "-0" ? "0" : result};
     }
     // Outward search includes initial nonvalues, then the nearest numeric block.
     // Scanning top-down, replace that block only when a later one starts.

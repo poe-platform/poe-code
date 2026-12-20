@@ -105,6 +105,15 @@ it(`uses the owning column/table and preserves cache fonts and standalone fields
   assert.equal(total.fontSize, 12);
   assert.ok(glyphs.find(glyph => glyph.unicode === "E" && glyph.fontName?.includes("Bold")));
 });
+for (const sync of [false, true]) for (const [value, result] of [["12.5%", "3.13"], ["25 %", "3.25"]] as const)
+it(`keeps percentage presentation coherent through the public PDF route (${sync}, ${value})`, async () => {
+  const input = document(table(row(cell(run(value))) + row(cell(run("3"))) + row(cell(run("Answer: ") + field(true) + run(" End.")))));
+  const pdf = await convert(input, sync);
+  assert.equal(pdf.pageCount, 2);
+  assert.ok(pdf.getPage(0).extractText().includes(`Answer: ${result} End.`));
+  assert.ok(pdf.getPage(0).extractText().includes(value));
+  assert.equal(pdf.getPage(1).extractText().trim(), "Body page two.");
+});
 for (const sync of [false, true]) it(`keeps unsupported formula instructions and numeric input opaque (${sync})`, async () => {
   const instructions = ["= SUM(ABOVE)".padEnd(257), "= SUM(ABOVE)+1", "=SUM(LEFT)", "=SUM(A1:A2)", "=2+3"];
   const body = table(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(instructions.map(instruction => field(true, instruction) + run(" ")).join("")))) +
@@ -169,6 +178,8 @@ it("bounds buffered range lookup and refuses ambiguous grids and unsafe sums", (
   assert.deepEqual(inspect(row(cell(run("1"))).repeat(1023) + row(cell(field(false)))), {range: "<A1023:A1>", result: "1023"});
   assert.equal(inspect(row(cell(run("1"))).repeat(1024) + row(cell(field(false)))), undefined);
   assert.equal(inspect(row(cell(run("2"))) + row(cell(field(false))), 63), undefined);
+  assert.deepEqual(inspect(row(cell(run("12.5 %"))).repeat(1023) + row(cell(field(false)))), {range: "<A1023:A1>", result: "127.88"});
+  assert.equal(inspect(row(cell(run("12.5 %"))).repeat(1024) + row(cell(field(false)))), undefined);
   for (const rows of [
     row(cell(run("2"), '<w:vMerge w:val="restart"/>')) + row(cell(field(false))),
     row(cell(run("9007199254740991"))) + row(cell(run("1"))) + row(cell(field(false))),

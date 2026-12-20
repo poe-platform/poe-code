@@ -32,6 +32,11 @@ Includes built-in SoX formats such as WAV, AIFF, and raw PCM, plus FLAC 1.5.0, O
 
 `soxi`, `soxi --help`, and `soxi -h` print the same compact usage and exit
 successfully without opening stdin or starting an audio worker.
+Valid inspection options with no files, such as `soxi -r` or `sox --i -a`, also
+finish without an audio worker. Empty `-Ts` and `-TD` totals print `0.000000`;
+`-Td` prints `00:00:00.00`.
+`sox --i -h` and `sox --i --help` print a warning on stderr and inspection usage
+on stdout, then exit with status 1 without reading input or starting a worker.
 Audio invocations use a disposable worker and the supplied SafeFS filesystem.
 Binary stdin/stdout, exit statuses, and cancellation are preserved. AU annotations
 retain UTF-8 text in `soxi -a`, `sox --i -a`, and full reports; output limits count

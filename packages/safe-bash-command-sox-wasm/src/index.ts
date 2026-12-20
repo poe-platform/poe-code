@@ -8,6 +8,7 @@ export interface SoxCommandsOptions {
   readonly replace?: boolean;
 }
 let runtime: Promise<MediaWasmRuntime> | undefined;
+const inspectionUsage = 'Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n';
 
 /** Load trusted upstream assets before sealing host filesystem access. */
 export function preloadSoxWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<MediaWasmRuntime> {
@@ -19,6 +20,20 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
   return { name: 'sox', runtimeIdentity: commandRuntimeIdentity, description: 'Run upstream sox WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
+      const [mode, option] = context.args;
+      if ((mode === '--i' || mode === '--info') && (option === '-h' || option === '--help')) {
+        context.checkBudget?.();
+        const warning = new TextEncoder().encode(`sox WARN getopt: option \`${option[1]}' not recognized\n`);
+        const usage = new TextEncoder().encode(inspectionUsage);
+        if (warning.byteLength + usage.byteLength > limits.maxOutputBytes) {
+          await writeBytes(context.stderr, new TextEncoder().encode('sox: Media output limit exceeded\n'), context.signal);
+          return { exitCode: 1 };
+        }
+        await writeBytes(context.stderr, warning, context.signal);
+        await writeBytes(context.stdout, usage, context.signal);
+        context.checkBudget?.();
+        return { exitCode: 1 };
+      }
       return runMediaWasm(context, await preloadSoxWasm(), limits);
     } };
 }
@@ -30,7 +45,7 @@ export function createSoxiCommand(options: SoxCommandsOptions = {}): CommandDefi
       context.signal.throwIfAborted();
       if (context.args.length === 0 || context.args[0] === '--help' || context.args[0] === '-h') {
         context.checkBudget?.();
-        const usage = new TextEncoder().encode('Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n');
+        const usage = new TextEncoder().encode(inspectionUsage);
         if (usage.byteLength > limits.maxOutputBytes) {
           await writeBytes(context.stderr, new TextEncoder().encode('soxi: Media output limit exceeded\n'), context.signal);
           return { exitCode: 1 };

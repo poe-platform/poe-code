@@ -209,27 +209,24 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
         add(textBytes(uri), { ...extra, ...(dynamic ? { kind: 'filename-expression', filenameDialect: 'hls' } : {}) });
         if (dynamic) issues.push('HLS variable substitution requires runtime discovery');
       };
-      const lines = [...manifestLines(input)];
-      if (grammar === 'hls' && !lines.length) throw new Error('Missing HLS EXTM3U header');
-      for (let index = 0; index < lines.length; index++) {
-        let { line } = lines[index];
-        const { span } = lines[index];
-        if (grammar === 'hls') {
-          // hls.c reads through ff_get_chomp_line into MAX_URL_SIZE (4096).
-          // The byte alphabet makes length a native byte count, not Unicode
-          // code points. Native drains the line but retains only its prefix.
-          // Do not rewrite a signed URI or interpret later lines using parser
-          // state inferred from different bytes. Runtime owns this capture.
-          if (line.length > 4095) {
-            incomplete = true;
-            (diagnostics ??= []).push({ reason: 'unresolved', detail: 'HLS line exceeds the native 4095-byte reader boundary; remaining dependencies require runtime discovery' });
-            return { references, issues, diagnostics, incomplete, budget };
-          }
-          while (line.length && ' \t\r\n\v\f'.includes(line.at(-1)!)) line = line.slice(0, -1);
-          if (index === 0) {
-            if (line !== '#EXTM3U') throw new Error('Missing HLS EXTM3U header');
-            continue;
-          }
+      if (!input.length) throw new Error('Missing HLS EXTM3U header');
+      let index = 0;
+      for (const { line: rawLine, span } of manifestLines(input)) {
+        let line = rawLine;
+        // hls.c reads through ff_get_chomp_line into MAX_URL_SIZE (4096).
+        // The byte alphabet makes length a native byte count, not Unicode
+        // code points. Native drains the line but retains only its prefix.
+        // Do not rewrite a signed URI or interpret later lines using parser
+        // state inferred from different bytes. Runtime owns this capture.
+        if (line.length > 4095) {
+          incomplete = true;
+          (diagnostics ??= []).push({ reason: 'unresolved', detail: 'HLS line exceeds the native 4095-byte reader boundary; remaining dependencies require runtime discovery' });
+          return { references, issues, diagnostics, incomplete, budget };
+        }
+        while (line.length && ' \t\r\n\v\f'.includes(line.at(-1)!)) line = line.slice(0, -1);
+        if (index++ === 0) {
+          if (line !== '#EXTM3U') throw new Error('Missing HLS EXTM3U header');
+          continue;
         }
         if (!line) continue;
         if (!line.startsWith('#')) { hlsReference(line, { grammar: variant ? 'hls' : undefined, span }); variant = false; continue; }
@@ -249,7 +246,7 @@ export async function parseDependencyContent(grammar: DependencyGrammar, content
           if (uri && !disabledKey) hlsReference(uri, { span, grammar: tag === '#EXT-X-MEDIA' ? 'hls' : undefined });
         }
       }
-      if (grammar === 'hls') issues.push('Playlist selection, protocol policy, byte ranges and reloads are native live accesses');
+      issues.push('Playlist selection, protocol policy, byte ranges and reloads are native live accesses');
     } else if (grammar === 'magick-script') {
       const parsed = imageMagickScriptTokens(content);
       // The existing frontend owns incremental script option grammar. Supplying

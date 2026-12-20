@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; bodyPaintOffset?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export type DocxShapedTab<T = Style> = Pick<DocxShapedGlyph<T>, "font" | "style" | "size" | "x" | "advance">;
@@ -653,7 +653,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
     textAscent, textDescent, mathAscent, mathDescent,
     fontAt(byte: number) { return selected[indices.get(byte)!]; },
     widthAt(byte: number) { return widths.get(byte) ?? 0; },
-    line(startByte: number, endByte: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>) {
+    line(startByte: number, endByte: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>, spacing = 0) {
       const first = indices.get(startByte)!, logicalEnd = indices.get(endByte)!;
       let end = logicalEnd;
       // A wrapped RTL run carries its trailing space on the visual left.
@@ -732,6 +732,36 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           .filter(char => char !== "\ufffc" && !control(char.codePointAt(0)!)).join("");
         const logical = tabs ? source.replaceAll("\t", "") : source;
         if (logical !== glyph.unicode) glyph.actualText = logical;
+      }
+      if (spacing) {
+        signal.throwIfAborted();
+        // Stretch the already shaped blanks, leaving pair advances and fitting
+        // untouched. All painted geometry shares the same visual-space map.
+        const edges = glyphs.filter(glyph => glyph.unicode === " ").map(glyph => glyph.x + glyph.advance).sort((a, b) => a - b);
+        // CalcNewBlock divides the integer glue remaining after each shaped
+        // portion is rounded to twips. Round the budget before dividing so
+        // exact whole-twip allocations do not lose a twip to floating point.
+        const rounding = runs.reduce((sum, run) => sum + run.width - Math.round(run.width * 20) / 20, 0);
+        spacing = edges.length ? Math.floor(Math.round((spacing * edges.length + rounding) * 20) / edges.length) / 20 : 0;
+        const expansion = (x: number) => {
+          let low = 0, high = edges.length;
+          while (low < high) {
+            const middle = (low + high) >>> 1;
+            if (edges[middle]! <= x + 1e-9) low = middle + 1;
+            else high = middle;
+          }
+          return low * spacing;
+        };
+        for (const glyph of glyphs) {
+          signal.throwIfAborted();
+          glyph.x += expansion(glyph.x);
+          if (glyph.unicode === " ") { glyph.advance += spacing; glyph.spaceExpansion = spacing; }
+        }
+        for (const object of [...images, ...equations]) object.x += expansion(object.x);
+        for (const border of borders) {
+          border.left += expansion(border.left); border.right += expansion(border.right);
+        }
+        width += edges.length * spacing;
       }
       const anchors = [...glyphs, ...images, ...equations].sort((a, b) => a.index - b.index);
       return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, borders, tabs: tabPortions, width,

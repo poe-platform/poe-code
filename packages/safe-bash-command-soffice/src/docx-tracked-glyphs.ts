@@ -3,14 +3,14 @@ import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
-export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>(), origin?: number): (character: string, kerning?: number) => number {
+export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>(), origin?: number): (character: string, kerning?: number, expansion?: number) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
   // Only the four Courier faces enter this document-scoped map. Layout and
   // rounding remain local to the portion; PDF blank identity survives it.
   const blankFace = family === "Courier" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family).postScriptName : undefined;
   let painted = 0, previousCollision = false;
   let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
-  return (character, kerning = 0) => {
+  return (character, kerning = 0, expansion = 0) => {
     const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
     if (blankFace && (character === " " || syntheticSpace) && !blankMappings.has(blankFace)) blankMappings.set(blankFace, character);
     const collision = syntheticSpace && blankMappings.get(blankFace!) !== character;
@@ -19,7 +19,7 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       // its raw layout cursor, so remove the same pair from the paint offset.
       layout += kerning;
       offset -= kerning;
-      painted += previousPaintWidth + docxPortionTracking(previous, character, paintedSpacing);
+      painted += previousPaintWidth + docxPortionTracking(previous, character, paintedSpacing) + expansion;
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
       // Ordinary glyphs subtract absolute PDF1 positions as doubles. Moving
       // the portion can change a half-unit tie; subtracting grid integers first
@@ -27,14 +27,14 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       const advance = (origin === undefined
         ? (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 12
         : (origin * 10 + Math.round(layout * 120) / 12) - (origin * 10 + Math.round(previousLayout * 120) / 12))
-        + docxPortionTracking(previous, character, spacing) * 10;
+        + (docxPortionTracking(previous, character, spacing) + expansion) * 10;
       // PDFWriter subtracts in font units before converting to a signed integer.
       // Converting the difference instead loses half-unit ties (Caladea 8pt italic).
       // Scale PDF1 device units (720 DPI), as PDFWriter does: using points
       // changes the half-unit boundary for Noto Serif 12pt italic.
       // Negative adjustments truncate toward zero, not -infinity.
       const adjustment = Math.trunc(previousWidth * 1000 / size - advance * (1000 / (size * 10)) + 0.5);
-      offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing);
+      offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing) - expansion;
     }
     // Reusing the blank for another codepoint splits Writer's ActualText run.
     // Its new matrix rounds the cumulative subpixel origin to whole twips;

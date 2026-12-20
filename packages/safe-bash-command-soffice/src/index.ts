@@ -2274,7 +2274,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         if (line && !line.trim() && !line.includes("\t")) end = start + line.length;
-        const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined);
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
@@ -2327,6 +2326,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             : (offset?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily)) + ascentOffset);
           descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, mathAscent, mathDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
+        const gaps = line.split(" ").length - 1;
+        const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
+        const wordSpacing = (alignment === "distribute" || alignment === "both" && !lastLine || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
+          ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
+        const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined, wordSpacing);
         if (shaped) {
           ascent = 0; descent = 0; natural = 0; covered = end;
           for (const {math} of shaped.equations) {
@@ -2417,14 +2421,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Exact spacing reserves the authored box as well as the painted descent.
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
-        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
+        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
-        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         // Measure at most two following lines: pairs may split 2+2, but a
         // three-line paragraph cannot split without a widow or an orphan.
@@ -2497,10 +2501,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
-        const gaps = line.split(" ").length - 1;
-        const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
-        const wordSpacing = (alignment === "distribute" || alignment === "both" && !lastLine || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
-          ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {

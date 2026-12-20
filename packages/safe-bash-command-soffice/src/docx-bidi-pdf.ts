@@ -33,7 +33,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       && glyph.size === first.size && glyph.y === first.y && glyph.baselineRise === first.baselineRise && !glyph.rotation
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
-  let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
+  let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0, afterSpace = 0;
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let dottedEnd = -1, dottedLeft = 0, dottedWidth = 0;
@@ -56,16 +56,22 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const previous = glyphs[index - 1];
     if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
       || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;
-    let glyphOffset = 0;
+    // Writer divides a blank's integer expansion between its two adjacent
+    // advances inside a portion. Its decoration still owns the whole gap.
+    const beforeSpace = glyph.spaceExpansion && sameDocxRunProperties(previous?.style, style)
+      ? sameDocxRunProperties(glyphs[index + 1]?.style, style) ? Math.floor(glyph.spaceExpansion * 10) / 20 : glyph.spaceExpansion : 0;
+    const expansion = afterSpace + beforeSpace;
+    afterSpace = (glyph.spaceExpansion ?? 0) - beforeSpace;
+    let glyphOffset = beforeSpace;
     if (quantizedKerning) {
       const kern = trackedGlyphs ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
       if (!trackedGlyphs) {
         trackedGlyphs = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
-        origin = glyph.x; painted = 0;
+        origin = glyph.x; painted = beforeSpace;
       } else {
-        painted += docxRunWidth(previous!.unicode, glyph.size, !!style.bold, !!style.italic, style.fontFamily, false, 0, true) + kern;
+        painted += docxRunWidth(previous!.unicode, glyph.size, !!style.bold, !!style.italic, style.fontFamily, false, 0, true) + kern + expansion;
       }
-      glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern) - glyph.x;
+      glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern, expansion) - glyph.x;
     }
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {

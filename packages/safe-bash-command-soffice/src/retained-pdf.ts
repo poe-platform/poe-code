@@ -3498,7 +3498,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && previous.bold === run.bold && previous.italic === run.italic;
             if (odtFooterPaint && previous && "text" in previous && previous.odtPaintPortion !== run.odtPaintPortion) {
               // Writer completes authored portions on its twip device. Keep this
-              // rounding in glyph paint; line fitting and decorations use run.x.
+              // rounding in paint; line fitting retains run.x.
               const width = run.x - footerPortionStart;
               footerPortionRounding = sameFooterFont ? footerPortionRounding + Math.round(width * 20 + 1e-9) / 20 - width : 0;
               footerPortionStart = run.x;
@@ -3584,21 +3584,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             // A whole line or a single/double range bounded by plain text uses
             // its own integer 720dpi span. Keep common and wrapped ranges separate.
-            const deviceUnderlineWidth = textOriginOffset && (line.runs.length === 1
+            const odtFooterUnderline = odtFooterPaint && (run.underline === true || run.underline === 1) && !line.commonUnderline;
+            const deviceUnderlineWidth = (odtFooterUnderline || textOriginOffset && (line.runs.length === 1
               || (run.underline === 1 || run.underline === 2)
-                && [line.runs[runIndex - 1], line.runs[runIndex + 1]].every(adjacent => adjacent && "text" in adjacent && !adjacent.underline))
-              && (run.underline === 1 || run.underline === 2 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
+                && [line.runs[runIndex - 1], line.runs[runIndex + 1]].every(adjacent => adjacent && "text" in adjacent && !adjacent.underline)))
+              && (odtFooterUnderline || run.underline === 1 || run.underline === 2 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
               && !run.baselineRise && !run.smallCaps && !run.emphasis && !run.escapementSize && !run.border
               && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace
               && [...run.text].every(character => character >= " " && character <= "~")
-              ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
+              ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, odtFooterUnderline ? paintFamily : run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
             const underlineAdvance = run.commonUnderlineWidth ?? deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
-            // Keep arithmetic local; common underlines start at layout, not glyph paint.
-            const localUnderline = !!run.underline && !!textOriginOffset;
-            const underlineX = localUnderline ? 0 : finalLayout.left + run.x;
+            // PDFWriterImpl takes the layout draw position and truncates the physical
+            // GetTextWidth() to a 720dpi pixel before drawing an ordinary line.
+            // Keep this separate from both Standard-14 layout and rounded PDF glyph widths.
+            const underlineOrigin = odtFooterUnderline && deviceUnderlineWidth !== undefined ? paintX
+              : finalLayout.left + run.x + (line.commonUnderline ? 0 : textOriginOffset);
+            const localUnderline = !!run.underline && (!!textOriginOffset || odtFooterUnderline && deviceUnderlineWidth !== undefined);
+            const underlineX = localUnderline ? 0 : underlineOrigin;
             const underlineBaseline = localUnderline ? 0 : baseline;
-            if (localUnderline) await pdf.append(`q\n1 0 0 1 ${finalLayout.left + run.x + (line.commonUnderline ? 0 : textOriginOffset)} ${baseline} cm\n`);
+            if (localUnderline) await pdf.append(`q\n1 0 0 1 ${underlineOrigin} ${baseline} cm\n`);
             if (run.shadow) {
               await pdf.append(serializeContentAst(docxUnderlineShadow(run, underlineX, underlineX + underlineAdvance, underlineBaseline, size)));
               await pdf.append("\n");

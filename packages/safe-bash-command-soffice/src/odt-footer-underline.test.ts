@@ -28,7 +28,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    return {footer: glyphs.filter(g => g.baselineY < 100), paths: pdf.getPage(0).evaluateDisplayList().paths};
+    return {glyphs, footer: glyphs.filter(g => g.baselineY < 100), paths: pdf.getPage(0).evaluateDisplayList().paths};
   } finally { await fs.destroy(); }
 }
 
@@ -42,7 +42,10 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(marked.paths.length, 1);
     const path = marked.paths[0]!, [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.ok(Math.abs(end.x - start.x - 90.6) < 0.2);
+    // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten bounds.
+    assert.ok(Math.abs(start.x - 54.1) < 0.001);
+    assert.ok(Math.abs(end.x - 144.7) < 0.001);
+    assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 54.1, marked.footer[0]!.baselineY], "retain device rounding relative to the baseline");
     assert.ok(Math.abs(marked.footer[0]!.baselineY - start.y - 1.3) < 0.06);
     assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
   });
@@ -63,3 +66,42 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     });
   }
 }
+
+// Source-derived physical hmtx widths truncated to the PDF device, not extra
+// oracle observations. Arial 9pt distinguishes this from rounded PDF advances.
+for (const [font, size, wholeWidth, markerWidth] of [
+  ["Arial", 9, 68, 28], ["Arial", 17, 128.4, 52.8],
+  ["Times New Roman", 12, 83.6, 33.9], ["Courier New", 12, 93.6, 43.2]
+] as const) for (const split of [false, true]) it(`uses physical footer underline bounds: ${font} ${size}pt ${split ? "span" : "whole"}`, async () => {
+  const text = split ? 'FOOTER <text:span text:style-name="On">marker</text:span>' : "FOOTER marker";
+  const input = (underline: boolean) => document(`<text:p text:style-name="Footer">${text}</text:p>`,
+    style("Footer", "paragraph", `fo:font-family="${font}" fo:font-size="${size}pt" ${underline && !split ? 'style:text-underline-style="solid"' : ""}`)
+      + style("On", "text", underline && split ? 'style:text-underline-style="solid"' : ""));
+  const plain = await convert(input(false), "command"), marked = await convert(input(true), "command");
+  assert.deepEqual(marked.glyphs, plain.glyphs);
+  assert.equal(marked.paths.length, 1);
+  const [start, end] = marked.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(start.x - marked.footer[split ? 7 : 0]!.matrix[4]) < 0.001);
+  assert.ok(Math.abs(end.x - start.x - (split ? markerWidth : wholeWidth)) < 0.001);
+});
+
+it("preserves wrapped footer glyphs when adding a single underline", async () => {
+  const input = (underline: boolean) => document(`<text:p text:style-name="Footer">${"FOOTER marker ".repeat(12)}</text:p>`,
+    style("Footer", "paragraph", `fo:font-family="Arial" fo:font-size="12pt" ${underline ? 'style:text-underline-style="solid"' : ""}`));
+  const plain = await convert(input(false), "command"), marked = await convert(input(true), "command");
+  // Underlining may split PDF text-show operators; all glyph properties stay fixed.
+  assert.equal(marked.glyphs.length, plain.glyphs.length);
+  for (const [index, glyph] of marked.glyphs.entries()) {
+    const expected = plain.glyphs[index]!;
+    assert.equal(glyph.unicode, expected.unicode);
+    assert.equal(glyph.fontName, expected.fontName);
+    assert.equal(glyph.fontSize, expected.fontSize);
+    assert.deepEqual(glyph.color, expected.color);
+    for (const [component, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - expected.matrix[component]!) < 1e-9);
+    assert.ok(Math.abs(glyph.baselineY - expected.baselineY) < 1e-9);
+    assert.ok(Math.abs(glyph.advanceWidth - expected.advanceWidth) < 1e-9);
+  }
+  assert.ok(new Set(marked.footer.map(glyph => glyph.baselineY)).size > 1);
+  assert.ok(marked.paths.length > 1);
+});

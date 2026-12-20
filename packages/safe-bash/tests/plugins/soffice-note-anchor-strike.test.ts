@@ -28,13 +28,20 @@ test(`bundled soffice applies ${kind} dedicated anchor strike ${strike} (${route
     const page = PdfDocument.load(output).getPage(0).evaluateDisplayList(), glyphs = page.glyphs;
     const marker = kind === "footnote" ? "1" : "i";
     assert.equal(glyphs.map(g => g.unicode).join(""), `Body${marker}After${marker}NOTE`);
-    const reference = glyphs[4]!, middle = reference.matrix[4] + reference.advanceWidth / 2;
-    const strokes = page.paths.filter(path => {
-      const [start, end] = path.segments;
-      return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
-        && start.y === end.y && start.y > reference.baselineY && start.y < reference.baselineY + reference.fontSize / 2;
-    });
-    assert.equal(strokes.length, Number(strike));
+    for (const index of [4, 10]) {
+      const reference = glyphs[index]!, middle = reference.matrix[4] + reference.advanceWidth / 2;
+      const strokes = page.paths.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+          && start.y === end.y && start.y > reference.baselineY && start.y < reference.baselineY + reference.fontSize / 2;
+      });
+      assert.equal(strokes.length, Number(strike));
+      if (index === 10 && strike) {
+        const start = strokes[0]!.segments[0]!;
+        assert.ok(start.kind === "move");
+        assert.ok(Math.abs(start.x - reference.matrix[4]) < 0.00001, "generated label strike starts at its glyph paint origin");
+      }
+    }
     assert.ok(glyphs.every(g => g.fontName === "LiberationSans"));
     assert.ok(glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
     assert.deepEqual(input, original);

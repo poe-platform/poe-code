@@ -24484,7 +24484,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         return {
             exitCode: 2,
             stdout: "",
-            stderr: inputErrors || "compare: missing an image filename\n"
+            stderr: inputErrors ? inputErrors + `compare: missing an image filename \`${operands.at(-2)!.token}'\n` : "compare: missing an image filename\n"
         };
     }
     if (readMask) {

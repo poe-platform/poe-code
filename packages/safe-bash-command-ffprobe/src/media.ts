@@ -1331,7 +1331,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
     if (result.close) retain(result.close.bind(result));
   }
-  if (records.findStreamInfo && (onAudio || plugin.formatName === "wav" && Object.keys(result?.format?.tags ?? {}).length > 0 || plugin.formatName === "flac" || plugin.formatName === "mp3") && !(plugin.formatName === "wav" && result?.format?.tags?.time_reference !== undefined)) {
+  if (records.findStreamInfo && (onAudio && ["wav", "flac", "mp3"].includes(plugin.formatName) || plugin.formatName === "wav" && Object.keys(result?.format?.tags ?? {}).length > 0 || plugin.formatName === "flac" || plugin.formatName === "mp3") && !(plugin.formatName === "wav" && result?.format?.tags?.time_reference !== undefined)) {
     const initialTags = plugin.formatName === "flac" ? new FlacTags(source, context, { flac: true }) : new SourceAudioTags(source, context);
     retain(initialTags.close);
     let checkpoints = 0, hasReplayGain = false, hasPictures = false;
@@ -1400,7 +1400,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
     if (result.close) retain(result.close.bind(result));
   }
-  return { ...result, ...(["wav", "w64", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
+  return { ...result, ...(["wav", "w64", "mp3", "flac", "caf"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
 async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean; advancedEditList: boolean; ignoreEditList: boolean; useTfdt: boolean; exportXmp: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
@@ -1596,7 +1596,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         let automaticAudio = findStreamInfo && !options.asts && (!explicitFormat || explicitFormat === "ogg") && !showPackets && !showFrames && !showChapters && !showPrograms && !countFrames && !countPackets;
         if (automaticAudio) { try { parseAudioArguments(args); } catch { automaticAudio = false; } }
         const automaticPlugins = !explicitFormat
-          ? astPlugins.filter(plugin => plugin.canDemux && (packetPlugins.includes(plugin) || plugin.probeRecords || plugin.probeMetadata || !options.asts && plugin === registry.findByFormatName("ogg")) && (!automaticAudio || ["wav", "flac", "mp3", "ogg"].some(format => plugin === registry.findByFormatName(format)))) : [];
+          ? astPlugins.filter(plugin => plugin.canDemux && (packetPlugins.includes(plugin) || plugin.probeRecords || plugin.probeMetadata || !options.asts && plugin === registry.findByFormatName("ogg")) && (!automaticAudio || ["wav", "flac", "mp3", "ogg", "caf"].some(format => plugin === registry.findByFormatName(format)))) : [];
         const explicitPlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : undefined;
         const audioHeaderOnly = !options.asts && !inlineInput && !isStdin(inputTarget) && !showStreams && !showFormat && !showChapters && !showPrograms && !parsed.showStreamGroups &&
           !showPackets && !showFrames && !countPackets && !countFrames && !showData && !showDataHash && !readIntervals && !selectStreams &&

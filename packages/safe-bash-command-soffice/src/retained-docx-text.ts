@@ -475,9 +475,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
   const autoNumberPdf = async (field: typeof DocxBodyFields.prototype.document, first: number, end: number): Promise<SofficeSnapshot | undefined> => {
-    if (!pdf || field?.name !== "sequence" || !field.formulaFromCache || field.numberFormat !== "I" && field.numberFormat !== "i" && field.numberFormat !== "A" && field.numberFormat !== "a") return;
+    if (!pdf || field?.name !== "sequence" || !field.formulaFromCache) return;
+    const decimal = field.numberFormat === undefined || field.numberFormat === "1";
+    if (!decimal && field.numberFormat !== "I" && field.numberFormat !== "i" && field.numberFormat !== "A" && field.numberFormat !== "a") return;
     // Format the complete authored cache, never the AutoNr sequence counter.
-    // Read signed Roman caches incrementally across run/chunk boundaries.
+    // Read signed Roman/decimal caches incrementally across run/chunk boundaries.
     const roman = field.numberFormat === "I" || field.numberFormat === "i";
     let value = 0, negative = false, digits = false;
     for await (const run of xml.elements(first, end, ["t", "fldChar", "fldSimple", "tab", "br", "cr", "sym", "noBreakHyphen", "softHyphen"], true)) {
@@ -485,13 +487,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (name === "fldChar" && await fieldValue(await xml.attribute(run, "fldCharType")) === "end") break;
       if (name !== "t") return;
       for await (const bytes of read(await runText(xml, run))) for (const byte of bytes) {
-        if (roman && byte === 45 && !negative && !digits) { negative = true; continue; }
+        if ((roman || decimal) && byte === 45 && !negative && !digits) { negative = true; continue; }
         if (byte < 48 || byte > 57) return;
         digits = true;
         value = value * 10 + (byte - 48);
         if (!Number.isSafeInteger(value)) return;
       }
     }
+    if (decimal) return negative && digits ? literal("0") : undefined;
     if (roman && digits && (negative || value === 0)) return literal("");
     if (value > 0) return literal(formatCounter(value, field.numberFormat === "I" ? "upperRoman" : field.numberFormat === "i" ? "lowerRoman" : field.numberFormat === "A" ? "upperLetter" : "lowerLetter"));
   };

@@ -39,7 +39,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
     assert.ok(footer.every(g => g.fontName === font && g.fontSize === 12));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
-    assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
+    assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
   });
 
   it(`restores nested italic on/off without changing bold, family or size (command)`, async () => {

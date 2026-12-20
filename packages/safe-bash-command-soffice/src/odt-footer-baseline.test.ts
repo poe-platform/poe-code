@@ -30,7 +30,7 @@ for (const [fixture, size, font, baselines] of cases) {
     assert.equal(footer.map(g => g.unicode).join(""), baselines.length === 1 ? "FOOTER marker" : "FOOTER markerSECOND marker");
     assert.ok(footer.every(g => g.fontSize === size && g.fontName === font));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
-    assert.ok(body.every(g => g.fontSize === 11 && g.fontName === "Helvetica" && Math.abs(792 - g.baselineY - 64.3) < 0.001));
+    assert.ok(body.every(g => g.fontSize === 11 && g.fontName === "LiberationSans" && Math.abs(792 - g.baselineY - 64.3) < 0.001));
     const actual = [...new Set(footer.map(g => 792 - g.baselineY))];
     assert.equal(actual.length, baselines.length);
     for (const [index, expected] of baselines.entries()) assert.ok(Math.abs(actual[index]! - expected) <= 0.051, `${actual[index]} vs ${expected}`);

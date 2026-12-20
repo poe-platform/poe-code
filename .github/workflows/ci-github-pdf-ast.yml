@@ -80,6 +80,7 @@ on:
       - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
       - scripts/pdf-shared-images.test.ts
       - scripts/qpdf-duplicate-contents.test.ts
+      - scripts/pdf-font-staging.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -159,6 +160,7 @@ on:
       - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
       - scripts/pdf-shared-images.test.ts
       - scripts/qpdf-duplicate-contents.test.ts
+      - scripts/pdf-font-staging.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -1,4 +1,4 @@
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { materializeResourceValue, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { StoredFontEncoding } from "./stored-encoding.js";
 import { readStoredItems, readStoredRecord } from "../content/stored-record.js";
@@ -36,7 +36,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
   const maxStagingBytes = options.maxStagingBytes ?? Infinity;
   if (maxStagingBytes !== Infinity && (!Number.isSafeInteger(maxStagingBytes) || maxStagingBytes < 0)) throw new RangeError("Invalid font maxStagingBytes");
   const { signal } = options;
-  const allocation = new PdfFontAllocation({ ...options, onAllocation(bytes) { signal?.throwIfAborted(); options.onAllocation?.(bytes); } });
+  const allocation = new PdfFontAllocation({ ...options, onAllocation(bytes) { signal?.throwIfAborted(); return options.onAllocation?.(bytes); } });
   signal?.throwIfAborted();
   allocation.admit(1024);
   const identities = new WeakMap<PdfCosStream, PdfCosRef>();
@@ -80,9 +80,8 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
       } else {
         const reference = identities.get(step.value.stream);
         if (!reference) throw new PdfError("E_CAPABILITY", "Font stream is not backed by the retained document");
-        // Source cache, read result, backend response and detached staging write.
-        allocation.admit(defaultStorageCacheBytes);
-        allocation.admit(chunkBytes * 4);
+        // Admit actual resident/spool buffers once, and retire them with the source.
+        const stagingMemory = new PdfMemoryBudget(Infinity, { reserve: bytes => allocation.reserve(bytes, storage.memoryBudget) });
         let staged: PdfFileSource | undefined; let failed = false;
         let malformed: PdfError | undefined;
         async function* decoded() {
@@ -92,7 +91,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
         try {
           staged = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory,
             decoded(),
-            { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
+            { memoryBudget: stagingMemory, chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
           if(step.value.purpose==="cid-map"&&options.resourceStorage){
             allocation.admit(64);
             const storage=options.resourceStorage,position=storage.allocate(staged.size);let offset=0;
@@ -141,7 +140,11 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
           if (malformed && error === malformed) { step = steps.throw(error); continue; }
           throw error;
         }
-        finally { if (staged) { try { await staged.close(); } catch (error) { if (!failed) await Promise.reject(error); } } }
+        finally {
+          try { await staged?.close(); }
+          catch (error) { if (!failed) await Promise.reject(error); }
+          finally { stagingMemory.close(); }
+        }
       }
       signal?.throwIfAborted();
       step = steps.next(value);

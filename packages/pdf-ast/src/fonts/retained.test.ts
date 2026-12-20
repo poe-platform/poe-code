@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosNumber, cosDict, cosName, cosStream } from "../ast.js";
 import { PdfError } from "../errors.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -228,4 +229,91 @@ it("preserves ordinary font results when deferred resources are supplied without
     expect(font?.glyphNames.get(65)).toBe("B");
     expect(font?.differences.get(65)).toBe("B");
   }finally{await f.close();}
+});
+
+
+it.each([false, true])("retires decoded font staging while keeping sequential font mappings live (shared=%s)", async shared => {
+  const f = await fixture(), parent = new PdfMemoryBudget(32 * 1024 * 1024);
+  const retained = new PdfMemoryBudget(undefined, parent);
+  const staging = new PdfMemoryBudget(undefined, parent);
+  const fonts = [];
+  let retainedBytes = 0;
+  try {
+    for (let i = 0; i < 12; i++) {
+      fonts.push(await resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch", ...(shared ? { memoryBudget: staging } : {}) }, f.resources, "Good", {
+        maxWorkingBytes: 2 * 1024 * 1024,
+        onAllocation(bytes) { retainedBytes += bytes; const release = retained.reserve(bytes); return () => { retainedBytes -= bytes; release(); }; },
+      }));
+      expect(staging.liveBytes).toBe(0);
+      expect(parent.liveBytes).toBe(retainedBytes);
+      expect(parent.liveBytes).toBeGreaterThan(0);
+      expect(parent.liveBytes).toBeLessThan((i + 1) * 2 * 1024 * 1024);
+      expect(f.live.size).toBe(0);
+    }
+    for (const font of fonts) {
+      expect(font?.cmap?.map.get(65)).toBe("Ω");
+      expect(await font?.widths.get(65)).toBe(667);
+      expect(font?.standardOutlines?.getGlyphOutline(65).length).toBeGreaterThan(0);
+    }
+  } finally { staging.close(); retained.close(); await f.close(); }
+  expect(parent.liveBytes).toBe(0);
+});
+
+it("retires the spool cache after parsing a larger CMap", async () => {
+  const f = await fixture(), parent = new PdfMemoryBudget(2 * 1024 * 1024), retained = new PdfMemoryBudget(undefined, parent);
+  const staging = new PdfMemoryBudget(undefined, parent), create = vi.spyOn(f.fs, "createAnonymous");
+  const decode = f.doc.objects.decodeStream.bind(f.doc.objects);
+  vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* (...args) {
+    yield new TextEncoder().encode("%" + "x".repeat(8190) + "\n");
+    yield* decode(...args);
+  });
+  try {
+    const font = await resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch", memoryBudget: staging }, f.resources, "Good", {
+      chunkBytes: 4096, maxWorkingBytes: 2 * 1024 * 1024, onAllocation: bytes => retained.reserve(bytes),
+    });
+    expect(create).toHaveBeenCalled();
+    expect(font?.cmap?.map.get(65)).toBe("Ω");
+    expect(staging.liveBytes).toBe(0);
+    expect(retained.liveBytes).toBeGreaterThan(0);
+    expect(parent.liveBytes).toBe(retained.liveBytes);
+    expect(f.live.size).toBe(0);
+  } finally { staging.close(); retained.close(); await f.close(); }
+  expect(parent.liveBytes).toBe(0);
+});
+
+it.each(["local", "parent"])("rejects decoded staging against a held %s allowance before decoding", async owner => {
+  const f = await fixture(), parent = new PdfMemoryBudget(128 * 1024), staging = new PdfMemoryBudget(undefined, parent);
+  const retained = new PdfMemoryBudget(undefined, parent), decode = vi.spyOn(f.doc.objects, "decodeStream");
+  const release = parent.reserve(owner === "parent" ? 100 * 1024 : 0);
+  try {
+    await expect(resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch", memoryBudget: staging }, f.resources, "Good", {
+      maxWorkingBytes: owner === "local" ? 32 * 1024 : Infinity, onAllocation: bytes => retained.reserve(bytes),
+    })).rejects.toMatchObject({ code: "E_LIMIT" });
+    expect(decode).not.toHaveBeenCalled();
+    expect(staging.liveBytes).toBe(0);
+    expect(f.live.size).toBe(0);
+  } finally { release(); staging.close(); retained.close(); await f.close(); }
+  expect(parent.liveBytes).toBe(0);
+});
+
+it.each(["error", "cancel", "malformed"])("retires decoded font staging after %s", async mode => {
+  const f = await fixture(), parent = new PdfMemoryBudget(2 * 1024 * 1024), retained = new PdfMemoryBudget(undefined, parent);
+  const staging = new PdfMemoryBudget(undefined, parent), controller = new AbortController();
+  const failure = mode === "malformed" ? new PdfError("E_PARSE", "malformed stream") : new Error("decode failed");
+  vi.spyOn(f.doc.objects, "decodeStream").mockImplementation(async function* () {
+    yield new Uint8Array(8192);
+    if (mode === "cancel") controller.abort(failure);
+    throw failure;
+  });
+  try {
+    const result = resolveRetainedFont(f.doc, { fs: f.fs, directory: "/scratch", memoryBudget: staging }, f.resources, "Good", {
+      chunkBytes: 4096, signal: controller.signal, onAllocation: bytes => retained.reserve(bytes),
+    });
+    if (mode === "malformed") { expect((await result)?.baseFont).toBe("Helvetica"); }
+    else await expect(result).rejects.toBe(failure);
+    expect(staging.liveBytes).toBe(0);
+    expect(parent.liveBytes).toBe(retained.liveBytes);
+    expect(f.live.size).toBe(0);
+  } finally { staging.close(); retained.close(); await f.close(); }
+  expect(parent.liveBytes).toBe(0);
 });

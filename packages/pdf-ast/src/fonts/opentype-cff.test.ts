@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { trackAnonymousFiles } from "../../testing/fuse.js";
 import { evaluateRetainedContentSteps, type PdfRetainedEvaluationOptions } from "../content/retained-evaluator.js";
 import { PdfFileSource } from "../source.js";
@@ -163,7 +162,7 @@ it.each([8192, 65536, 65537])("extracts a %i-byte embedded font with scratch onl
 it("admits the independent font window to the evaluator before decoding", async () => {
   const f = await retainedFontFixture(8192);
   try {
-    await expect(f.text({ maxResourceBytes: defaultStorageCacheBytes + 128 * 1024 }))
+    await expect(f.text({ maxResourceBytes: 65535 }))
       .rejects.toMatchObject({ code: "E_LIMIT" });
     expect(f.decode).not.toHaveBeenCalled();
     expect(f.create).not.toHaveBeenCalled();

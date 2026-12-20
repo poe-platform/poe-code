@@ -2679,7 +2679,8 @@ export function buildProbeResultFromDoc(
       track.type === "video" && desc?.codecName === "rawvideo" &&
       track.editList?.filter(edit => edit.mediaTime >= 0).length === 1
       ? track.editList.find(edit => edit.mediaTime >= 0) : undefined;
-    const samples = rawVideoEdit ? materialized.samples.filter(sample => sample.pts >= rawVideoEdit.mediaTime &&
+    // Keep the partially covered leading picture as a discarded preroll packet.
+    const samples = rawVideoEdit ? materialized.samples.filter(sample => sample.pts + sample.duration > rawVideoEdit.mediaTime &&
       sample.pts < rawVideoEdit.mediaTime + Math.round(rawVideoEdit.segmentDuration * track.timescale / doc.timescale))
       : materialized.samples;
     // Successive edits can repeat or reverse independently decodable pictures.
@@ -2758,7 +2759,11 @@ export function buildProbeResultFromDoc(
     }
     const videoMediaStart = track.type === "video"
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
-    const mediaStart = videoMediaStart ?? audioMediaStart;
+    // Fractional raw-video edits start on the first presented sample's grid,
+    // while the preceding partial sample keeps its negative timestamp.
+    const mediaStart = rawVideoEdit
+      ? samples.find(sample => sample.pts >= rawVideoEdit.mediaTime)?.pts ?? rawVideoEdit.mediaTime
+      : videoMediaStart ?? audioMediaStart;
     const timestampOffset = replayEdits || mediaStart === undefined ? 0 : firstPts - mediaStart;
     // MOV demuxing shifts decode timestamps for negative composition offsets only.
     const dtsShift = doc.containerFormat === "mp4" || doc.containerFormat === "mov"
@@ -2805,7 +2810,8 @@ export function buildProbeResultFromDoc(
             duration_time: unknownDuration ? undefined : durTime,
             size: String(s.size),
             pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
-            flags: `${s.isKeyframe ? "K" : "_"}${audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart ? "D" : "_"}_`,
+            flags: `${s.isKeyframe ? "K" : "_"}${(audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) ||
+              (rawVideoEdit && rawSample.pts < rawVideoEdit.mediaTime) ? "D" : "_"}_`,
             ...(sideData ? { side_data_list: sideData } : {}),
             ...(s.webvtt?.identifier || s.webvtt?.settings ? {
               side_data_list: [

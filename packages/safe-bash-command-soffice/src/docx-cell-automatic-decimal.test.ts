@@ -104,7 +104,9 @@ it("automatic decimal cell alignment requires Word-compatible tabs and resets on
   for (const route of ["file", "command"] as const)
   for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
   it(`automatic decimal cell tabs preserve bounded storage and atomic output: ${failure} (${route})`, async () => {
-    const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(document(`<w:p><w:pPr><w:tabs>${tab()}</w:tabs></w:pPr>${run("\t12.3")}</w:p>`))), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
+    const unpadded = document(`<w:p><w:pPr><w:tabs>${tab()}</w:tabs></w:pPr>${run("\t12.3")}</w:p>`);
+    const expected = failure === "none" ? await convert(unpadded, route) : undefined;
+    const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(unpadded)), "padding.bin": new Uint8Array(9 * 1024 * 1024)}), fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
     const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
     const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
     try {
@@ -140,7 +142,7 @@ it("automatic decimal cell alignment requires Word-compatible tabs and resets on
       else {
         const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(g => g.unicode).join(""), "12.3Neighbor");
-        assert.ok(Math.abs(glyphs[0]!.matrix[4] - 203.1) < 0.02);
+        assert.deepEqual(glyphs, expected, "bounded storage keeps the unpadded document layout");
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

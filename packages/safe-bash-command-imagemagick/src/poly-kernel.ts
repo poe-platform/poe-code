@@ -104,12 +104,13 @@ export function* polyPixelSteps(size: number, inputs: readonly (Pick<RgbaImage, 
                 // Native GrayAlpha stores alpha in slot 1; our samples are expanded RGBA.
                 const source = gray && input.hasAlpha && channel === 1 ? offset + 2 : offset;
                 const value = terms[image * 2]! * (samples[source]! / range) ** terms[image * 2 + 1]!;
-                values[offset]! += value;
+                // Accumulate in native Q16 units so half-byte sums survive rescaling.
+                values[offset]! += 65535 * value;
                 // Non-CMYK color slots contribute directly to C/M/Y; they have no black ink.
                 if (inks && input.space !== "cmyk" && channel < 3) inks[offset]! += value;
             }
         }
-        for (let offset = 0; offset < length; offset++) values[offset] = offset % 4 === 3 && !hasAlpha && !inactiveAlpha ? 255 : values[offset]! * 255;
+        for (let offset = 0; offset < length; offset++) values[offset] = offset % 4 === 3 && !hasAlpha && !inactiveAlpha ? 255 : values[offset]! / 257;
         if (!colorOutput && channels && !channels[0]) {
             // An unselected Gray channel retains the white polynomial canvas.
             // Selected channels keep their samples, including colored virtual pixels.

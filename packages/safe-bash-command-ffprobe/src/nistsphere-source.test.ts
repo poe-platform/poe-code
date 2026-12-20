@@ -122,3 +122,22 @@ for (const limits of [{ maxSamplesPerTrack: 1 }, { maxDurationSeconds: 0.1 }]) i
   expect(result.diagnostic).toContain(Object.keys(limits)[0]);
   expect(result.spans.every(span => span.offset + span.length <= 1024)).toBe(true);
 });
+
+for (const explicit of [false, true]) for (const resident of [false, true]) {
+  for (const [coding, order, channels] of [["PCM", "01", 1], ["PcM", "10", 2]] as const) {
+    it(`probes NIST ${coding}, channels=${channels}, explicit=${explicit}, resident=${resident}`, async () => {
+      const bytes = Buffer.alloc(1024 + 17 * channels * 2);
+      bytes.write(`NIST_1A\n   1024\nchannel_count -i ${channels}\nsample_count -i 17\nsample_rate -i 16000\nsample_n_bytes -i 2\nsample_byte_format -s2 ${order}\nsample_coding -s3 ${coding}\nend_head\n`);
+      const result = await run(bytes, [
+        ...explicit ? ["-f", "nistsphere"] : [], "-show_entries",
+        "stream=codec_name,sample_rate,channels,duration_ts,bits_per_sample"
+      ], resident ? { asts: [nistSphereAst()] } : {});
+      expect(result.result, result.diagnostic).toEqual({ exitCode: 0 });
+      expect(JSON.parse(result.output)).toEqual({ programs: [], stream_groups: [], streams: [{
+        codec_name: order === "01" ? "pcm_s16le" : "pcm_s16be",
+        sample_rate: "16000", channels, bits_per_sample: 16, duration_ts: 17
+      }] });
+      if (!resident) expect(result.spans.every(span => span.offset + span.length <= 1024)).toBe(true);
+    });
+  }
+}

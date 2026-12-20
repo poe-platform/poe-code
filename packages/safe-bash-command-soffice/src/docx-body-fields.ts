@@ -91,6 +91,13 @@ export function docxArithmeticInstruction(instruction: string, listSeparator = "
         offset++;
       }
       if (!digits) return;
+      if (formula[offset] === "e" || formula[offset] === "E") {
+        offset++;
+        if (formula[offset] === "+" || formula[offset] === "-") offset++;
+        const start = offset;
+        while (offset < formula.length && formula[offset]! >= "0" && formula[offset]! <= "9") offset++;
+        if (offset === start) return;
+      }
       operand = false;
     } else if (char === ")" && groups.length) {
       const group = groups.pop()!;

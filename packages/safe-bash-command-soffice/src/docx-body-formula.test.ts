@@ -248,6 +248,55 @@ it(`retains recorded configured decimal operands (${symbol}, ${complex})`, async
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), [["ooow: 2.5 + 3.5", "N0", "77"]]);
   assert.equal(body, "Answer: 77 End.");
 });
+// Compact recorded Matbee 2.7.2 cases: both encodings preserve N0/cache 77.
+// Fresh actual WASM ODT-to-DOCX rereads retain each scientific instruction;
+// ordinary decimal-comma en-US/de-DE/fr-FR controls also retain their fields.
+for (const [instruction, writer, language, comma] of [
+  ["= 1e3 + 2", " 1e3 + 2", "en-US", false],
+  ["= 1E-3 + 2", " 1E-3 + 2", "en-US", false],
+  ["= 2.5e+2 + 1", " 2.5e+2 + 1", "en-US", false],
+  ["= 2,5e-2 + 1", " 2.5e-2 + 1", "en-US", true],
+  ["= 2,5 + 3,5", " 2.5 + 3.5", "en-US", true],
+  ["= 2,5 + 3,5", " 2.5 + 3.5", "de-DE", true],
+  ["= 2,5 + 3,5", " 2.5 + 3.5", "fr-FR", true]
+] as const) for (const complex of [false, true])
+it(`retains recorded scientific operands and locale controls (${instruction}, ${language}, ${complex})`, async () => {
+  const parts = readZipArchiveEntries(document(run("Answer: ") + field(instruction, run("7") + run("7"), complex) + run(" End."),
+    comma ? '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>' : ""));
+  parts.set("word/styles.xml", encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="${language}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`));
+  const input = createStoredZipArchive(Object.fromEntries(parts)), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const {fields, body} = inspect(files.get("/source.odt")!);
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), [[`ooow:${writer}`, "N0", "77"]]);
+  assert.equal(body, "Answer: 77 End.");
+});
+for (const complex of [false, true]) it(`preserves scientific spelling and existing formula translations (${complex})`, async () => {
+  const formulas = [
+    ["=1e3+2", "1e3+2"],
+    ["= -01.50E+003 + .5e-02", " -01.50E+003 + .5e-02"],
+    ["= SUM(2,5e-2;1E+3)", " SUM(2.5e-2|1E+3)"],
+    ["= ROUND(2,5e+2;1)", " ((2.5e+2) ROUND (1))"],
+    ["= 2E-3<=3e+2", " 2E-3 LEQ 3e+2"],
+    ['= 2,5e-2 + 1 \\# "0.00"', " 2.5e-2 + 1"]
+  ] as const;
+  const {fields, body} = await convert(formulas.map(([instruction]) => field(instruction, run("77"), complex)).join(""),
+    '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), formulas.map(([, writer]) => [`ooow:${writer}`, "77"]));
+  assert.equal(body, "77".repeat(formulas.length));
+  assert.equal(docxArithmeticInstruction("= SUM(1e2,3E-4)", ",", ","), " SUM(1e2|3E-4)");
+  assert.equal(docxArithmeticInstruction("= 2,5e2", ";", "."), undefined);
+});
+for (const complex of [false, true]) it(`bounds scientific operands and rejects incomplete exponent suffixes (${complex})`, async () => {
+  // No numeric conversion: even this exponent retains its authored digits.
+  const bounded = "=1E+" + "9".repeat(252);
+  const unsupported = [bounded + "9", "= 1e", "= 1E+", "= 1e-", "= e3", "= .e3", "= 1e+-2", "= 1e--2", "= 1e 2", "= 1e+ 2", "= 1 e2", "= 1e2e3", "= 1e2.3", "= 1e2,3", "= 1E+3A", "= 1e2 +", "= SUM(1e;2)"];
+  const {fields, body} = await convert(field(bounded, run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""),
+    '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>');
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [[`ooow:${bounded.slice(1)}`, "77"]]);
+  assert.equal(body, "77" + "Cache".repeat(unsupported.length));
+});
 for (const complex of [false, true]) it(`normalizes configured decimals independently of argument separators (${complex})`, async () => {
   const formulas = [
     [" SUM(2,5;3,5)", " SUM(2.5|3.5)"],
@@ -264,7 +313,7 @@ for (const complex of [false, true]) it(`normalizes configured decimals independ
   assert.equal(attr(nodes.find(node => node.name === "text:text-input")!, "text:description"), "Prompt 2,5; unchanged");
 });
 for (const complex of [false, true]) it(`bounds decimal operands and leaves unsupported syntax opaque (${complex})`, async () => {
-  const unsupported = ["= ,5 + 2", "= 2, + 3", "= 2,,5 + 3", "= 2,5,6", "= 2.5,6", "= 2,5.6", "= 2, 5", "= 2,5e2", '= 2,5 + \\# "0.00"', "= 2,5 + 3,5".padEnd(257)];
+  const unsupported = ["= ,5 + 2", "= 2, + 3", "= 2,,5 + 3", "= 2,5,6", "= 2.5,6", "= 2,5.6", "= 2, 5", "= 2,5e", '= 2,5 + \\# "0.00"', "= 2,5 + 3,5".padEnd(257)];
   const settings = '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>';
   const {fields, body} = await convert(field("= 2,5 + 3,5".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache 2,5;"), complex)).join(""), settings);
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2.5 + 3.5", "77"]]);
@@ -294,7 +343,7 @@ it("requires the declared decimal comma and preserves list-separator precedence"
   const {fields} = await convert(field("= SUM(2,3)", run("77"), false), '<w:decimalSymbol w:val=","/>');
   assert.deepEqual(fields.map(node => attr(node, "text:formula")), ["ooow: SUM(2|3)"]);
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)", "= 2,5 + 3,5", '= 2 / 3 \\# "0.00"', "= SUM(2,5;3,5)"])
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3", "= SUM(2;3)", "= 2,5 + 3,5", '= 2 / 3 \\# "0.00"', "= SUM(2,5;3,5)", "= 2,5e-2 + 1"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

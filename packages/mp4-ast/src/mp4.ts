@@ -2875,10 +2875,15 @@ export function buildProbeResultFromDoc(
   const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
   const unknownDuration = unknownIrcamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
-  const overallBitRate =
-    duration > 0
-      ? String((doc.containerFormat === 'mp4' || doc.containerFormat === 'mov' || doc.containerFormat === 'aiff' || doc.containerFormat === 'au' ? Math.trunc : Math.round)((byteLength * 8) / duration))
-      : "0";
+  // Buffered pipe bytes are not an avio_size: IRCAM estimates from its streams,
+  // while SPHERE's declared duration leaves the container bit rate unknown.
+  const overallBitRate = options.seekable === false && doc.containerFormat === "ircam"
+    ? String(streams.reduce((rate, stream) => rate + Number(stream.bit_rate ?? 0), 0))
+    : unknownDuration || options.seekable === false && doc.containerFormat === "nistsphere"
+      ? undefined
+      : duration > 0
+        ? String((doc.containerFormat === 'mp4' || doc.containerFormat === 'mov' || doc.containerFormat === 'aiff' || doc.containerFormat === 'au' ? Math.trunc : Math.round)((byteLength * 8) / duration))
+        : "0";
 
   return {
     streams,
@@ -2893,7 +2898,7 @@ export function buildProbeResultFromDoc(
       start_time: ["wav", "ircam", "nistsphere"].includes(doc.containerFormat) ? undefined : startTime.toFixed(6),
       ...(unknownDuration ? {} : { duration: duration.toFixed(6) }),
       size: String(byteLength),
-      ...(unknownDuration ? {} : { bit_rate: overallBitRate }),
+      ...(overallBitRate === undefined ? {} : { bit_rate: overallBitRate }),
       probe_score: 100,
       tags: formatTags
     },

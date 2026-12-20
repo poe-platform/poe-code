@@ -1,0 +1,306 @@
+[
+  {
+    "args": [
+      "avr-1-32.avr"
+    ],
+    "stdout": "\nInput File     : 'avr-1-32.avr'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "avr-1-32.avr"
+    ],
+    "stdout": "avr\n"
+  },
+  {
+    "args": [
+      "-r",
+      "avr-1-32.avr"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "avr-1-32.avr"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "avr-1-32.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "avr-1-32.avr"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "avr-1-32.avr"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "avr-1-32.avr"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "avr-1-32.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "avr-1-32.avr"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "avr-1-32.avr"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "avr-1-128.avr"
+    ],
+    "stdout": "\nInput File     : 'avr-1-128.avr'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "avr-1-128.avr"
+    ],
+    "stdout": "avr\n"
+  },
+  {
+    "args": [
+      "-r",
+      "avr-1-128.avr"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "avr-1-128.avr"
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "args": [
+      "-s",
+      "avr-1-128.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "avr-1-128.avr"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "avr-1-128.avr"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "avr-1-128.avr"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "avr-1-128.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "avr-1-128.avr"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "avr-1-128.avr"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "avr-2-32.avr"
+    ],
+    "stdout": "\nInput File     : 'avr-2-32.avr'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "avr-2-32.avr"
+    ],
+    "stdout": "avr\n"
+  },
+  {
+    "args": [
+      "-r",
+      "avr-2-32.avr"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "avr-2-32.avr"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "avr-2-32.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "avr-2-32.avr"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "avr-2-32.avr"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "avr-2-32.avr"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "avr-2-32.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "avr-2-32.avr"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "avr-2-32.avr"
+    ],
+    "stdout": ""
+  },
+  {
+    "args": [
+      "avr-2-128.avr"
+    ],
+    "stdout": "\nInput File     : 'avr-2-128.avr'\nChannels       : 2\nSample Rate    : 8000\nPrecision      : 16-bit\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+  },
+  {
+    "args": [
+      "-t",
+      "avr-2-128.avr"
+    ],
+    "stdout": "avr\n"
+  },
+  {
+    "args": [
+      "-r",
+      "avr-2-128.avr"
+    ],
+    "stdout": "8000\n"
+  },
+  {
+    "args": [
+      "-c",
+      "avr-2-128.avr"
+    ],
+    "stdout": "2\n"
+  },
+  {
+    "args": [
+      "-s",
+      "avr-2-128.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-D",
+      "avr-2-128.avr"
+    ],
+    "stdout": "0.000000\n"
+  },
+  {
+    "args": [
+      "-d",
+      "avr-2-128.avr"
+    ],
+    "stdout": "00:00:00.00\n"
+  },
+  {
+    "args": [
+      "-b",
+      "avr-2-128.avr"
+    ],
+    "stdout": "16\n"
+  },
+  {
+    "args": [
+      "-B",
+      "avr-2-128.avr"
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "args": [
+      "-e",
+      "avr-2-128.avr"
+    ],
+    "stdout": "Signed Integer PCM\n"
+  },
+  {
+    "args": [
+      "-a",
+      "avr-2-128.avr"
+    ],
+    "stdout": ""
+  }
+]

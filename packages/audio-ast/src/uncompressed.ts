@@ -78,7 +78,8 @@ export function parseAu(bytes: Uint8Array): AudioAst {
   if (!channels || size % align) throw new Error("Invalid AU sample layout");
   const samples = size / align, seconds = duration(samples, sampleRate);
   const codec = encoding === 1 ? "pcm_mulaw" : encoding === 27 ? "pcm_alaw" : encoding >= 6 ? "pcm_float" : "pcm";
-  const comment = cleanText(r.text(24, start - 24));
+  let comment = r.text(24, start - 24).split("\0", 1)[0]!;
+  while (comment.endsWith("\n")) comment = comment.slice(0, -1);
   return { format: "au", data: bytes,
     nodes: [{ type: "HEADER", offset: 0, size: start, data: r.slice(0, start) },
       { type: "DATA", offset: start, size, data: r.slice(start, size) }],

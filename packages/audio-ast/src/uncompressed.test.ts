@@ -71,3 +71,17 @@ it.each(["alaw", "ALAW", "ulaw", "ULAW"])("inspects AIFC %s with 16-bit COMM pre
 it.each([[1, "pcm_mulaw"], [27, "pcm_alaw"]])("preserves AU companded encoding %i", (encoding, codec) => {
   expect(probeAudio(au(Number(encoding))).streams[0]).toMatchObject({ codec, samples: 8, bitsPerSample: 8 });
 });
+
+it.each([
+  ["  Hello world  \0\0\0", "  Hello world  "],
+  ["  \0padding", "  "],
+  ["First\n\0\0", "First"],
+  ["\0\0\0\0", ""],
+  ["", ""]
+])("preserves AU annotation spaces before the terminator in %j", (annotation, comment) => {
+  const bytes = join([
+    ascii(".snd"), uint32(24 + annotation.length), uint32(1600),
+    uint32(3), uint32(8000), uint32(1), ascii(annotation), new Uint8Array(1600)
+  ]);
+  expect(probeAudio(bytes).tags).toEqual(comment ? { comment } : {});
+});

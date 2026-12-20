@@ -263,7 +263,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     if (!hasBlock && hiddenParagraph) discarded.delete(hiddenParagraph);
     for (const [paragraph, parent] of discarded) parent.children.splice(parent.children.indexOf(paragraph), 1);
   }
-  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
+  const paragraphProperties = docxParagraphProperties(styleRoot, root, pdf, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("DOCX chart PDF conversion requires the asynchronous runSofficeCli API");

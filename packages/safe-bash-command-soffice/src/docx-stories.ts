@@ -1089,7 +1089,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
       const story = parseXml(new TextDecoder().decode(bytes));
       if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
-      const properties = docxParagraphProperties(styleRoot, story);
+      const properties = docxParagraphProperties(styleRoot, story, true);
       const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
       const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
       const visit = (element: XmlElement, style: DocxStoryStyle = {}, paragraph = story) => {

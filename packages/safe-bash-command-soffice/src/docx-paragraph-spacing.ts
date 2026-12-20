@@ -19,3 +19,9 @@ export function docxParagraphLineCount(value: string | undefined): string | unde
   if (!Number.isSafeInteger(twips) || twips > 0xffffffff) throw new Error("Invalid DOCX paragraph spacing");
   return String(twips);
 }
+
+/** Writer retains its base heading margin only without imported paragraph defaults or a parent. */
+export function docxHeadingBeforeSpacing(name: string | undefined, parent: string | undefined, hasImportedDefaults: boolean): string | undefined {
+  if (hasImportedDefaults || parent || name?.length !== 9) return undefined;
+  return (name.slice(0, 8) === "heading " || name.slice(0, 8) === "Heading ") && name[8]! >= "1" && name[8]! <= "9" ? "240" : undefined;
+}

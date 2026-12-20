@@ -1,9 +1,9 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
-import { docxParagraphLineCount } from "./docx-paragraph-spacing.js";
+import { docxHeadingBeforeSpacing, docxParagraphLineCount } from "./docx-paragraph-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops, keep-lines and paragraph/section page breaks in one style walk. */
-export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement, overrideTableStyleJustification = false, doNotUseHTMLParagraphAutoSpacing = false) {
+export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement, pdf = false, overrideTableStyleJustification = false, doNotUseHTMLParagraphAutoSpacing = false) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined, name = "pageBreakBefore"): boolean | undefined => {
@@ -129,7 +129,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       for (let index = 0; index < inherited.length; index++) styleIndent[index] ??= inherited[index];
       const inheritedSpacing = spacing(style);
       for (let index = 0; index < spaces.length; index++) spaces[index] ??= inheritedSpacing[index];
-      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+      const parent = attribute(child(style, "basedOn"), "val");
+      if (pdf) spaces[0] ??= docxHeadingBeforeSpacing(attribute(child(style, "name"), "val"), parent, !!child(defaultTabs, "pPr"));
+      style = definitions.get(parent ?? "");
     }
     // Disabling a numbered style clears its left and first-line indents, including inherited values.
     if (paragraphNumbering === "0" && styleNumbering !== undefined && styleNumbering !== "0") {

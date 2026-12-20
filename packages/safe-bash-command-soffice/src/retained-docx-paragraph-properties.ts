@@ -1,6 +1,6 @@
 import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import { docxParagraphLineCount, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
+import { docxHeadingBeforeSpacing, docxParagraphLineCount, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
@@ -10,7 +10,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, doNotUseHTMLParagraphAutoSpacing = false, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf: boolean, doNotUseHTMLParagraphAutoSpacing = false, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
   // In HTML-compatible mode, suppress automatic before spacing at body/cell
   // starts and automatic after spacing at cell ends (but not the body end).
   const firstParagraphs = new IntegerTable(storage);
@@ -151,6 +151,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const defaultTabs = new Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>();
   let defaultBackground: bigint | undefined, defaultBottomBorder: bigint | undefined, defaultTopBorder: bigint | undefined, defaultLeftBorder: bigint | undefined, defaultRightBorder: bigint | undefined;
   let defaultSpacing: (string | undefined)[] = [];
+  let hasImportedDefaults = false;
   let defaultIndent: (string | undefined)[] = [];
   let defaultKeepNext: boolean | undefined, defaultKeepLines: boolean | undefined;
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
@@ -158,6 +159,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   let defaultRtl: boolean | undefined, defaultWidows: boolean | undefined, defaultContextualSpacing: boolean | undefined;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
+      for await (const ignoredProperties of styles.elements(fallback.open + 1, fallback.end, ["pPr"], true)) hasImportedDefaults = true;
       defaults = await property(styles, fallback);
       defaultKeepNext = await property(styles, fallback, "keepNext");
       defaultKeepLines = await property(styles, fallback, "keepLines");
@@ -239,6 +241,14 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       for (let index = 0; index < inherited.length; index++) styleIndent[index] ??= inherited[index];
       const inheritedSpacing = await spaces(styles, style);
       for (let index = 0; index < paragraphSpacing.length; index++) paragraphSpacing[index] ??= inheritedSpacing[index];
+      if (pdf && paragraphSpacing[0] === undefined && !hasImportedDefaults) {
+        let parent: string | undefined, name: string | undefined;
+        for await (const entry of styles.elements(style.open + 1, style.end, ["basedOn", "name"], true)) {
+          if (await styles.name(entry.name) === "basedOn") parent = await value(styles, entry, "val");
+          else name = await value(styles, entry, "val");
+        }
+        paragraphSpacing[0] = docxHeadingBeforeSpacing(name, parent, hasImportedDefaults);
+      }
       style = await lookup(styles, style, "basedOn");
     }
     // Disabling a numbered style clears its left and first-line indents, including inherited values.

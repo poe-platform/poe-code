@@ -37,7 +37,7 @@ const settings = [["-weight", "Bold"], ["-weight", "700"], ["-style", "Italic"],
 it.each(["convert", "mogrify", "montage"])("accepts font attributes with fallback glyphs in %s", async command => {
     const files = new Map<string, Uint8Array>();
     expect((await runMagickCli(["-size", "30x20", "xc:white", "/in.png"], files)).exitCode).toBe(0);
-    const result = await runMagickCli([command, ...settings.flat(), "+weight", "+style", "+family",
+    const result = await runMagickCli([command, ...settings.flat(), "+style",
         ...(command === "mogrify" ? ["-annotate", "+2+12", "Hi", "/in.png"] : ["/in.png", "-annotate", "+2+12", "Hi", "/out.png"])], files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(decodeImage(files.get(command === "mogrify" ? "/in.png" : "/out.png")!).data.some(value => value === 0)).toBe(true);

@@ -853,7 +853,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         const value = labelUnderline && attribute(labelUnderline, "val");
         styles[0]!.underline = labelUnderline ? docxRunUnderline(value) : 0;
         styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined), pdf) : undefined;
-        styles[0]!.underlineTab = styles[0]!.underline !== 0 && styles[0]!.underline !== 3;
+        // Generated suffix tabs advance layout without extending single/double underlines.
+        styles[0]!.underlineTab = styles[0]!.underline >= 4;
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");

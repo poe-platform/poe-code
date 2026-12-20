@@ -77,6 +77,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await spans.add({position: await storage.append(bytes), size: bytes.length}); offset = end;
     }
   };
+  const openVariableSet = async (output: RetainedSpans, variable: string, value: string) => {
+    const bytes = encoder.encode(variable), key = {position: await storage.append(bytes), size: bytes.length};
+    const name = escape(variable).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+    if (!await variables.get(key)) {
+      await variables.set(key, key);
+      await append(variableDeclarations, `<text:variable-decl office:value-type="string" text:name="${name}"/>`);
+    }
+    const escapedValue = escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+    await append(output, `<text:variable-set text:name="${name}" text:display="none" text:formula="ooow:${escapedValue}" office:value-type="string" office:string-value="${escapedValue}">`);
+  };
   const declareSequence = async (sequence: string) => {
     const name = encoder.encode(sequence), key = {position: await storage.append(name), size: name.length};
     if (!await sequences.get(key)) {
@@ -428,14 +438,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             const name = escape(documentField.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
             await append(output, `<text:user-defined text:name="${name}" style:data-style-name="${documentField.dataStyle}"${documentField.fixed ? ' text:fixed="true"' : ""}>`);
           } else if (documentField?.name === "variable-set") {
-            const bytes = encoder.encode(documentField.variable), key = {position: await storage.append(bytes), size: bytes.length};
-            const name = escape(documentField.variable).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
-            if (!await variables.get(key)) {
-              await variables.set(key, key);
-              await append(variableDeclarations, `<text:variable-decl office:value-type="string" text:name="${name}"/>`);
-            }
-            const value = escape(documentField.value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
-            await append(output, `<text:variable-set text:name="${name}" text:display="none" text:formula="ooow:${value}" office:value-type="string" office:string-value="${value}">`);
+            await openVariableSet(output, documentField.variable, documentField.value);
           } else if (documentField?.name === "table-formula") {
             dataStyles.add("N0");
             await append(output, `<text:table-formula text:formula="ooow:${escape(documentField.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">`);
@@ -613,7 +616,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(masters, `<text:span text:style-name="${name}">`);
           textProperties = properties;
         }
-        if (part.custom) {
+        if (part.assignment) {
+          await openVariableSet(masters, part.assignment.variable, part.assignment.value);
+          await append(masters, "</text:variable-set>");
+        } else if (part.custom) {
           dataStyles.add(part.custom.dataStyle);
           const name = escape(part.custom.property).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
           await append(masters, `<text:user-defined text:name="${name}" style:data-style-name="${part.custom.dataStyle}"${part.custom.fixed ? ' text:fixed="true"' : ""}>${escape(part.text)}</text:user-defined>`);

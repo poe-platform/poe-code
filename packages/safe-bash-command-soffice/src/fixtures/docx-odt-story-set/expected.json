@@ -1,0 +1,44 @@
+[
+  {
+    "name": "hidden-header-simple",
+    "story": "header",
+    "inputSHA256": "dc9cd44f14a0bee8ed448352dad1b9f7f113c774f4e3217fcf0d4b95753997d5",
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "txt": "\ufeffBody page one.\nBody page two.\n"
+  },
+  {
+    "name": "hidden-footer-complex",
+    "story": "footer",
+    "inputSHA256": "a9bb1d858da388b5b98827e4c7569450fa069f111cacd68de6972549f3652d1a",
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "txt": "\ufeffBody page one.\nBody page two.\n"
+  }
+]

@@ -1028,7 +1028,6 @@ export interface SavedVariable {
   superseded?: boolean;
   functionPrefix?: boolean;
   evalLocalDepth?: number;
-  functionExport?: boolean;
 }
 // Saved local exports remain visible to children when an inner binding is unexported.
 // Index them as locals change so child launches never walk unrelated bindings.
@@ -3919,22 +3918,6 @@ export class Runtime {
     typed.watch.close();
     await typed.binding?.release();
     await typed.owner.close();
-  }
-  async propagateFunctionVariable(state: State, name: string, saved: SavedVariable, io: IO): Promise<void> {
-    const monitor = stateMonitor(state)!;
-    const value = monitor.values.scope.hold(monitor.values.get(name, state.variables[name] ?? ""));
-    const exported = state.exported.has(name);
-    try {
-      // Assign through the caller binding so integer attributes and array tails survive.
-      await restoreVariable(state, name, saved);
-      await this.assignVariable(state, name, value.value, io);
-      if (exported) state.exported.add(name);
-      else state.exported.delete(name);
-      for (let index = state.locals.length - 1; index >= 0; index--) {
-        const caller = state.locals[index]!.get(name);
-        if (caller && caller !== saved) { caller.functionExport = true; break; }
-      }
-    } finally { value.release(); }
   }
   async indexedEnvironment(state: State, env: Readonly<Record<string, string>>): Promise<void> {
     const store = requireArrays(state);
@@ -7708,7 +7691,7 @@ export class Runtime {
       if (overlayOpen) {
         let canRestoreSync = true;
         for (const [key, saved] of previous!) {
-          if (saved.superseded || saved.functionExport || typedSavedVariables.has(saved) || arrayStore(state)?.get(key)) {
+          if (saved.superseded || typedSavedVariables.has(saved) || arrayStore(state)?.get(key)) {
             canRestoreSync = false;
             break;
           }
@@ -7721,7 +7704,6 @@ export class Runtime {
         } else {
           for (const [key, saved] of previous!) await originalIO[invocationScope].cleanup(async () => {
             if (saved.superseded) await this.discardVariable(saved);
-            else if (saved.functionExport) await this.propagateFunctionVariable(state, key, saved, originalIO);
             else await restoreVariable(state, key, saved);});
           await originalIO[invocationScope].cleanup(() => stateMonitor(state)?.closeOverlay(previous!));
         }
@@ -8110,11 +8092,8 @@ export class Runtime {
           const restoreLocals = async (): Promise<void> => {
             if (restoredLocals) return;
             restoredLocals = true;
-            // An explicit local shares its function prefix's propagation.
             for (const [name, saved] of assignments) {
               const local = locals.get(name);
-              if (local?.functionExport) saved.functionExport = true;
-              if (saved.functionExport && local) local.superseded = true;
               // A readonly prefix replaces the caller binding entirely.
               if (!state.readonlyVariables?.has(name)) continue;
               saved.superseded = true;
@@ -8127,7 +8106,7 @@ export class Runtime {
             if (!this.signal.aborted && scope.failures.length === 0) {
               let allSync = true;
               for (const [, previous] of locals) {
-                if (previous.superseded || previous.functionExport || typedSavedVariables.has(previous)) { allSync = false; break; }
+                if (previous.superseded || typedSavedVariables.has(previous)) { allSync = false; break; }
               }
               if (allSync) {
                 for (const [name, previous] of locals) {
@@ -8138,7 +8117,6 @@ export class Runtime {
             }
             for (const [name, previous] of locals) await scope.cleanup(async () => {
               if (previous.superseded) { await this.discardVariable(previous); return; }
-              if (previous.functionExport) { await this.propagateFunctionVariable(state, name, previous, io); return; }
               const typed = typedSavedVariables.has(previous);
               await restoreVariable(state, name, previous);
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};
@@ -11874,16 +11852,6 @@ export class Runtime {
         if (removedReference) writableVariableAttributes(state).set(removedReference, state.variableAttributes!.get(removedReference)!.split("n").join(""));
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {
           state.exported.add(attributeName);
-          if (!globalFrame && !assignments.has(attributeName)) {
-            for (let index = state.locals.length - 1; index >= 0; index--) {
-              const saved = state.locals[index]!.get(attributeName);
-              if (!saved) continue;
-              // An explicit local shares its own function's prefix scope.
-              const prefix = saved.functionPrefix ? saved : state.locals[index - 1]?.get(attributeName);
-              if (prefix?.functionPrefix) prefix.functionExport = true;
-              break;
-            }
-          }
         }
         if (command === "export" && enabled.has("n")) state.exported.delete(attributeName);
         if (command === "readonly" || enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(attributeName); }
@@ -12066,13 +12034,6 @@ export class Runtime {
           // Unset rebinds the exposed OPTIND, including its cluster reset at 1.
           if (resolved === "OPTIND") this.syncGetopts(state);
           continue;
-        }
-        const localFrame = state.locals.at(-1)?.has(resolved) ? state.locals.at(-1) : enclosingFrame;
-        const local = localFrame?.get(resolved);
-        if (local) {
-          delete local.functionExport;
-          const prefix = state.locals[state.locals.indexOf(localFrame!) - 1]?.get(resolved);
-          if (prefix?.functionPrefix) delete prefix.functionExport;
         }
         if (resolved === "PATH") state.pathUnset = true;
         if (arrayStore(state)?.get(resolved)) await this.unsetIndexed(state, resolved);

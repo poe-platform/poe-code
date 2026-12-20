@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
@@ -40,7 +40,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.deepEqual(marked.glyphs, plain.glyphs);
     const footer = marked.glyphs.filter(g => g.baselineY < 100);
     assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
-    assert.ok(footer.every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(footer.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
     assert.equal(plain.paths.length, 0);
     assert.equal(marked.paths.length, 1);
     const path = marked.paths[0]!, [start, end] = path.segments;
@@ -51,7 +51,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(start.y, end.y);
     assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
     assert.ok(Math.abs(start.x - footer[0]!.matrix[4]) < 0.001);
-    assert.ok(Math.abs(end.x - footer.at(-1)!.matrix[4] - footer.at(-1)!.advanceWidth) < 0.001);
+    assert.ok(Math.abs(end.x - start.x - measureStandard14TextWidth("FOOTER marker", "Helvetica", 12)) < 0.001);
   });
 
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {

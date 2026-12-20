@@ -40,11 +40,11 @@ for (const left of [54, 90]) it(`aligns inherited footer paragraphs and wrapped 
     for (const line of lines.values()) {
       const text = line.map(glyph => glyph.unicode).join("");
       texts.push(text);
-      const width = line.reduce((sum, glyph) => sum + measureStandard14TextWidth(glyph.unicode, glyph.fontName as "Helvetica", 12), 0);
+      const width = line.reduce((sum, glyph) => sum + measureStandard14TextWidth(glyph.unicode, glyph.fontName === "LiberationSans-Bold" ? "Helvetica-Bold" : "Helvetica", 12), 0);
       const alignment = ["left", "center", "right", "center"][paragraph];
       const expected = left + (612 - left - 54 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
       assert.ok(Math.abs(line[0]!.bbox[0] - expected) < 0.01, `${alignment}: ${line[0]!.bbox[0]} != ${expected} (${text})`);
-      if (text.includes("bold")) assert.equal(line.find(glyph => glyph.unicode === "b")!.fontName, "Helvetica-Bold");
+      if (text.includes("bold")) assert.equal(line.find(glyph => glyph.unicode === "b")!.fontName, "LiberationSans-Bold");
       if (text === "Last") paragraph++;
     }
     assert.equal(paragraph, 4);
@@ -64,7 +64,7 @@ for (const [name, alignment] of [["arial12", "left"], ["center", "center"], ["ri
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY < 72);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "FOOTER marker");
-    assert.ok(glyphs.every(glyph => glyph.fontName === "Helvetica"));
+    assert.ok(glyphs.every(glyph => glyph.fontName === "LiberationSans"));
     const width = measureStandard14TextWidth("FOOTER marker", "Helvetica", 12);
     const expected = 54 + (504 - width) * (alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
     assert.ok(Math.abs(glyphs[0]!.bbox[0] - expected) < 0.01);

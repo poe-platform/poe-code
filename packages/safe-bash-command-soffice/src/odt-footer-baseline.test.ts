@@ -9,13 +9,13 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 // Independent PDFs from @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8).
 // Coordinates below are measured from the top of the Letter page, in points.
 const cases = [
-  ["odt-footer-baseline/arial8", 8, "Helvetica", [731.35]],
-  ["odt-footer-arial11", 11, "Helvetica", [734.15]],
-  ["odt-footer-default-size/odt-footer-arial12", 12, "Helvetica", [735.10]],
-  ["odt-footer-baseline/arial18", 18, "Helvetica", [734.20]],
-  ["odt-footer-size24", 24, "Helvetica", [732.95]],
-  ["odt-footer-font-family/odt-footer-times11", 11, "Times-Roman", [734.10]],
-  ["odt-footer-arial24-two", 24, "Helvetica", [705.35, 732.95]]
+  ["odt-footer-baseline/arial8", 8, "LiberationSans", [731.35]],
+  ["odt-footer-arial11", 11, "LiberationSans", [734.15]],
+  ["odt-footer-default-size/odt-footer-arial12", 12, "LiberationSans", [735.10]],
+  ["odt-footer-baseline/arial18", 18, "LiberationSans", [734.20]],
+  ["odt-footer-size24", 24, "LiberationSans", [732.95]],
+  ["odt-footer-font-family/odt-footer-times11", 11, "LiberationSerif", [734.10]],
+  ["odt-footer-arial24-two", 24, "LiberationSans", [705.35, 732.95]]
 ] as const;
 
 for (const [fixture, size, font, baselines] of cases) {

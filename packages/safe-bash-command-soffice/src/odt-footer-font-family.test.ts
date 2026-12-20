@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
@@ -33,7 +33,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 {
-  for (const [name, font, width] of [["size-only", "Times-Roman", 125.37], ["default-arial", "Helvetica", 135.9], ["default-times", "Times-Roman", 125.37]] as const) {
+  for (const [name, font, width] of [["size-only", "LiberationSerif", 125.37], ["default-arial", "LiberationSans", 135.9], ["default-times", "LiberationSerif", 125.37]] as const) {
     it(`resolves the supplied ${name} footer at 18pt (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}.odt`, import.meta.url)));
       const {footer, body} = await convert(input, "command");
@@ -42,7 +42,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       assert.ok(footer.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558));
       // Advances from the attached LibreOffice WASM PDFs; baseline parity is separate.
       const last = footer.at(-1)!;
-      assert.ok(Math.abs(last.matrix[4] + measureStandard14TextWidth(last.unicode, font, 18) - footer[0]!.matrix[4] - width) < 0.15);
+      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - footer[0]!.matrix[4] - width) < 0.15);
       assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
       assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
     });
@@ -55,11 +55,11 @@ async function convert(input: Uint8Array, route: "command" | "file") {
         style("Parent", "paragraph", 'fo:font-size="18pt"') + style("Child", "paragraph", "", "Parent"));
       const {footer} = await convert(input, "command");
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
-      assert.ok(footer.every(g => g.fontName === "Times-Roman" && g.fontSize === 18));
+      assert.ok(footer.every(g => g.fontName === "LiberationSerif" && g.fontSize === 18));
     });
   }
 
-  for (const [name, font, width] of [["arial", "Helvetica", 83.05], ["times", "Times-Roman", 76.615]] as const) {
+  for (const [name, font, width] of [["arial", "LiberationSans", 83.05], ["times", "LiberationSerif", 76.615]] as const) {
     it(`preserves the supplied ${name} footer family and 11pt size (command)`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}11.odt`, import.meta.url)));
       const {footer, body} = await convert(input, "command");
@@ -69,7 +69,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
       // Independent advances from the supplied LibreOffice WASM controls.
       const last = footer.at(-1)!;
-      assert.ok(Math.abs(last.matrix[4] + measureStandard14TextWidth(last.unicode, font, 11) - footer[0]!.matrix[4] - width) < 0.1);
+      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - footer[0]!.matrix[4] - width) < 0.1);
     });
   }
 
@@ -78,7 +78,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="11pt"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'),
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Sans", "text", 'fo:font-family="Arial"'));
     const {footer, body} = await convert(input, "command");
-    const expected = [["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Sans", "Helvetica"], ["Nested Space Tab", "LiberationMono"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
+    const expected = [["Ré&", "LiberationSerif"], ["Mono", "LiberationMono"], ["Sans", "LiberationSans"], ["Nested Space Tab", "LiberationMono"], ["Serif", "LiberationSerif"], ["Default", "LiberationSerif"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.deepEqual(footer.map(g => g.fontSize), expected.flatMap(([text]) => Array.from(text!, () => text === "Default" ? 12 : 11)));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
@@ -104,7 +104,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       style("Mono", "text", 'fo:font-family="Courier New" fo:font-size="9pt"') +
       style("Sans", "text", 'fo:font-family="Arial" fo:font-size="13pt"'));
     const {footer} = await convert(input, "command");
-    const expected = [["Serif", "Times-Roman", 17], ["Mono", "LiberationMono", 9], ["Sans", "Helvetica", 13], ["Mono", "LiberationMono", 9], ["Serif", "Times-Roman", 17]] as const;
+    const expected = [["Serif", "LiberationSerif", 17], ["Mono", "LiberationMono", 9], ["Sans", "LiberationSans", 13], ["Mono", "LiberationMono", 9], ["Serif", "LiberationSerif", 17]] as const;
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size])));
   });
 }

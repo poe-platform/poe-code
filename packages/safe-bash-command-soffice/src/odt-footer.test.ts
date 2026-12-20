@@ -66,7 +66,7 @@ for (const route of ["command", "file"] as const) {
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     const footer = glyphs.filter(glyph => glyph.baselineY < 72), body = glyphs.filter(glyph => glyph.baselineY >= 72);
     assert.equal(footer.map(glyph => glyph.unicode).join(""), "FOOTER marker");
-    assert.ok(footer.every(glyph => glyph.fontName === (bold ? "Helvetica-Bold" : "Helvetica")));
+    assert.ok(footer.every(glyph => glyph.fontName === (bold ? "LiberationSans-Bold" : "LiberationSans")));
     assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY marker");
     assert.ok(body.every(glyph => glyph.fontName === "LiberationSans"));
   });
@@ -97,7 +97,7 @@ for (const route of ["command", "file"] as const) {
     assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY");
     assert.ok(body.every(glyph => glyph.fontName === (defaultBold ? "Helvetica-Bold" : "Helvetica")));
     assert.equal(footer.map(glyph => glyph.unicode).join(""), "ABCDEFGHI J KLMNOP");
-    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "Times-Bold" : "Times-Roman"));
+    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "LiberationSerif-Bold" : "LiberationSerif"));
     assert.ok(footer.find(glyph => glyph.unicode === "L")!.baselineY < footer.find(glyph => glyph.unicode === "K")!.baselineY);
   });
 

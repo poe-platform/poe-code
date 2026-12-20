@@ -3396,8 +3396,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const line of finalLayout[kind]) {
         // Writer offsets LTR text by one 720dpi device pixel, after layout.
         const textOriginOffset = line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0;
-        // DOCX ordinary stories share body PDF widths, independently of layout.
-        const integerPaintWidths = !!stories?.bodyFontMetrics || !!stories?.headerFontMetrics && line.direction === "ltr";
+        // ODT footers retain standard layout metrics but paint physical Writer fonts.
+        const odtFooterPaint = kind === "footer" && stories?.footerMinHeight !== undefined;
+        const integerPaintWidths = odtFooterPaint || !!stories?.bodyFontMetrics || !!stories?.headerFontMetrics && line.direction === "ltr";
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
           await pdf.append("BT\n");
@@ -3411,6 +3412,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           signal.throwIfAborted();
           await pdf.append(`q\n${border.stroke.r} ${border.stroke.g} ${border.stroke.b} RG\n${border.strokeWidth} w\n${border.style === "dashed" ? "[8 2.5] 0 d\n0 J\n" : border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : ""}${border.x1} ${border.y1} m ${border.x2} ${border.y2} l S\nQ\n`);
         }
+        let footerPaintEnd: number | undefined;
         for (const [runIndex, run] of line.runs.entries()) {
           signal.throwIfAborted();
           if ("text" in run) {
@@ -3418,7 +3420,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             const scale = (run.horizontalScale ?? 100) / 100, size = run.size ?? 11;
-            const paintX = finalLayout.left + run.x + textOriginOffset;
+            const paintFamily = odtFooterPaint && run.fontFamily === "Helvetica" ? "Arial"
+              : odtFooterPaint && run.fontFamily === "Times-Roman" ? "Times New Roman" : run.fontFamily;
+            const previous = line.runs[runIndex - 1];
+            // Decoration-only ODT boundaries must not restart the physical advances.
+            const paintX = odtFooterPaint && previous && "text" in previous && footerPaintEnd !== undefined
+              && previous.fontFamily === run.fontFamily && previous.size === run.size
+              && previous.bold === run.bold && previous.italic === run.italic
+              ? footerPaintEnd : finalLayout.left + run.x + textOriginOffset;
             if (run.highlight && run.text) {
               const portionSize = run.escapementSize ?? size;
               const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)
@@ -3441,13 +3450,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / size / scale
                     + docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics) / size : 0);
                 if (kern) {
-                  if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, integerPaintWidths);
+                  if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, paintFamily, 0, undefined, integerPaintWidths);
                   await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
                   advance += kern * size; segment = "";
                 }
                 segment += char; previous = char;
               }
-              if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, integerPaintWidths);
+              if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, paintFamily, 0, undefined, integerPaintWidths);
               advance += docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics);
               return advance;
             };
@@ -3465,9 +3474,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = await paintText(0);
+            if (odtFooterPaint) footerPaintEnd = paintX + advance * scale;
             // Decorations retain their layout widths after the glyph-only correction.
             advance += docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics)
-              - docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, integerPaintWidths);
+              - docxRunWidth(run.text, size, !!run.bold, !!run.italic, paintFamily, false, 0, integerPaintWidths);
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             await pdf.append("ET\n");

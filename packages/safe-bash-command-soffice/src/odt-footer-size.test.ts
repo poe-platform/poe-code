@@ -36,7 +36,9 @@ it("resolves inherited footer sizes and nested span overrides without leaking to
   const footer = glyphs.slice(0, 6);
   assert.ok(footer.slice(0, 5).every(g => g.baselineY === footer[0]!.baselineY));
   for (let i = 1; i < 5; i++) assert.ok(footer[i]!.bbox[0] >= footer[i - 1]!.bbox[2] - 0.01);
-  assert.ok(footer[5]!.bbox[3] < footer[0]!.bbox[1]);
+  // Embedded font boxes include unused ascender/descender space; compare the A/F ink.
+  const inkY = (glyph: typeof footer[number]) => glyph.outline!.segments.flatMap(segment => "y" in segment ? [segment.y] : []);
+  assert.ok(Math.max(...inkY(footer[5]!)) < Math.min(...inkY(footer[0]!)), "paragraph glyph outlines do not overlap");
 });
 it("wraps large footer text at measured widths and reserves line height", async () => {
   const glyphs = (await convert(document(`<text:p text:style-name="Child">${Array<string>(20).fill("WW").join(" ")}</text:p>`))).slice(0, -4);

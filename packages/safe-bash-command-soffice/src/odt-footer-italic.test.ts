@@ -33,7 +33,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 {
-  for (const [name, font] of [["italic", "Helvetica-Oblique"], ["arial12", "Helvetica"]] as const) it(`preserves supplied ${name} footer at 12pt (command)`, async () => {
+  for (const [name, font] of [["italic", "LiberationSans-Italic"], ["arial12", "LiberationSans"]] as const) it(`preserves supplied ${name} footer at 12pt (command)`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-italic/odt-footer-${name}.odt`, import.meta.url)));
     const {footer, body} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
@@ -50,16 +50,17 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       style("SpanParent", "text", 'fo:font-style="italic"') + style("SpanChild", "text", "", "SpanParent") +
       style("Light", "text", 'fo:font-weight="normal"') + style("Reset", "paragraph", 'fo:font-style="normal"', "Parent"));
     const {footer, body} = await convert(input, "command");
-    const expected = [["A", "Times-BoldItalic", 16], ["B", "LiberationMono-Bold", 9], ["CD", "LiberationMono-BoldItalic", 9], ["E", "LiberationMono-Bold", 9], ["FG", "Times-BoldItalic", 16], ["H", "Times-Italic", 16], ["I", "Times-BoldItalic", 16], ["J", "Times-Bold", 16], ["K", "Times-Roman", 12]] as const;
+    const expected = [["A", "LiberationSerif-BoldItalic", 16], ["B", "LiberationMono-Bold", 9], ["CD", "LiberationMono-BoldItalic", 9], ["E", "LiberationMono-Bold", 9], ["FG", "LiberationSerif-BoldItalic", 16], ["H", "LiberationSerif-Italic", 16], ["I", "LiberationSerif-BoldItalic", 16], ["J", "LiberationSerif-Bold", 16], ["K", "LiberationSerif", 12]] as const;
     const expectedGlyphs = expected.flatMap(([text, font, size]) => Array.from(text, c => [c, font, size] as const));
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName, g.fontSize]), expectedGlyphs);
     assert.ok(footer.slice(0, 9).every(g => g.baselineY === footer[0]!.baselineY));
     assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
-    for (let i = 1; i < 9; i++) {
-      const previous = footer[i - 1]!, current = footer[i]!;
-      const [character, font, size] = expectedGlyphs[i - 1]!;
-      const width = measureStandard14TextWidth(character, font === "LiberationMono-Bold" || font === "LiberationMono-BoldItalic" ? "Courier" : font, size);
-      assert.ok(Math.abs(current.matrix[4] - previous.matrix[4] - width) < 0.002, "adjacent runs use their own font advances");
+    let offset = 0, x = footer[0]!.matrix[4];
+    for (const [text, font, size] of expected.slice(0, 7)) {
+      assert.ok(Math.abs(footer[offset]!.matrix[4] - x) < 0.002, "font changes retain their layout anchors");
+      const layoutFont = font.startsWith("LiberationMono") ? "Courier" : font === "LiberationSerif-Italic" ? "Times-Italic" : "Times-BoldItalic";
+      x += measureStandard14TextWidth(text, layoutFont, size);
+      offset += text.length;
     }
   });
 
@@ -68,8 +69,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       '<style:default-style style:family="paragraph"><style:text-properties fo:font-style="italic" fo:font-family="Times New Roman" fo:font-size="12pt"/></style:default-style>' + style("Reset", "paragraph", 'fo:font-style="normal"'));
     const {footer} = await convert(input, "command");
     assert.equal(footer.map(g => g.unicode).join(""), "a".repeat(100) + "Z");
-    assert.ok(footer.slice(0, 100).every(g => g.fontName === "Times-Italic" && g.fontSize === 12));
-    assert.equal(footer.at(-1)!.fontName, "Times-Roman");
+    assert.ok(footer.slice(0, 100).every(g => g.fontName === "LiberationSerif-Italic" && g.fontSize === 12));
+    assert.equal(footer.at(-1)!.fontName, "LiberationSerif");
     const firstLine = footer.filter(g => g.baselineY === footer[0]!.baselineY);
     assert.equal(firstLine.length, 84); // 504pt / 6pt italic 'a'; upright would fit 94.
   });

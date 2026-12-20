@@ -1366,7 +1366,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
     }
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = 0, natural = 0, hasImage = false;
-    let wordPaintAdjustment = 0, gapPaintAdjustment = 0;
+    let wordPaintAdjustment = 0, gapPaintAdjustment = 0, terminalKern = 0;
     let hasDiscretionaryBreaks = false;
     let pendingBreak: number | undefined;
     let forcedSpaceUnits: number | undefined;
@@ -1404,9 +1404,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Paint keeps its existing PDF advances after fitting with the original font.
       if (bodyFit && alignment) for (const [field, value] of [wordPaintAdjustment, gapPaintAdjustment].entries()) {
         const rounded = Math.round(value);
-        await paintAdjustments.set(BigInt(count * 2 + field), BigInt(rounded < 0 ? -rounded * 2 - 1 : rounded * 2));
+        await paintAdjustments.set(BigInt(count * 3 + field), BigInt(rounded < 0 ? -rounded * 2 - 1 : rounded * 2));
       }
-      wordPaintAdjustment = 0;
+      if (bodyFit && alignment) await paintAdjustments.set(BigInt(count * 3 + 2), BigInt(Math.round(terminalKern * 20)));
+      wordPaintAdjustment = 0; terminalKern = 0;
       // Quantize only completed words for the bounded integer table, at micro-point precision.
       await words.set(BigInt(count * 9 + 2), BigInt(Math.round(wordUnits)));
       await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil(ascent * 1000)));
@@ -1669,6 +1670,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (wordDecimal === undefined && (character === "." || tabNumber && !digit && character !== "," && character !== "'")) wordDecimal = wordUnits;
           if (tab >= 0 && digit) tabNumber = true;
           wordBytes += bytes; wordUnits += units;
+          terminalKern = invisible || image || math || rotation ? 0 : Math.max(0, -tracking);
           wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
           if (softHyphen && !bidi && wordUnits > 0) {
             hasDiscretionaryBreaks = true;
@@ -1820,7 +1822,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
         if ((end > first || end === 0 && retainLeadingGap) && space) gaps++;
         if (bodyFit && alignment) for (let field = 0; field < (end > first || end === 0 && retainLeadingGap ? 2 : 1); field++) {
-          const value = Number(await paintAdjustments.get(BigInt(end * 2 + field)) ?? 0n);
+          const value = Number(await paintAdjustments.get(BigInt(end * 3 + field)) ?? 0n);
           paintAdjustment += value % 2 ? -(value + 1) / 2 : value / 2;
         }
         // Only the paragraph start owns its leading gap; wrapped lines drop theirs.
@@ -1839,6 +1841,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
       }
       const paintWidth = (units + paintAdjustment) / unitScale;
+      // SwKernPortion::FormatEOL gives a negative terminal kern its absolute
+      // layout width; it does not alter the painted glyph advances.
+      const alignmentWidth = paintWidth + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
+        ? Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20 : 0);
       let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
         gaps = 0;
@@ -1915,14 +1921,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const forced = bodyPaint && !hasImage && !hasTab && end === first + 1
         && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine) / unitScale;
       const next = !forced && end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
-      return {end, next, hyphen, shaped, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, hyphen, shaped, paintWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = currentLine.leading;
       // Subsequent lines take proportional leading from their own font height.
@@ -2050,7 +2056,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       // Writer aligns the integer layout width inside an inclusive twip boundary.
       const alignmentOffset = alignment === "center" || alignment === "right"
-        ? bodyPaint ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(paintWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
+        ? bodyPaint ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(alignmentWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
           : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1)
         : 0;
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;

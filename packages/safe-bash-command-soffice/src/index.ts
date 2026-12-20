@@ -2045,13 +2045,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
-        let justificationWidth = lineWidths[lineIndex]!;
+        let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end && !singleSpace; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           hasImage ||= !!style.image;
           const runSize = style.math ? docxMathSize : style.citationSize ?? style.escapementSize ?? style.size ?? size;
+          if (bodyPaint && style.end >= end && text[end - 1] !== "\t" && !style.image && !style.math && !style.rotation) {
+            const character = text[end - 1]!;
+            const script = docxScript(style.size ?? size, style.verticalAlign, style.bold ?? heading, !!style.italic, style.fontFamily, style.emphasis);
+            const fitSize = script.layoutSize * (style.smallCaps && docxDisplayUppercase(character, style.turkishCase) !== character ? 0.8 : 1);
+            // SwKernPortion::FormatEOL reserves the absolute negative kern only
+            // for alignment, leaving the line's internal painted advances alone.
+            alignmentWidth -= Math.min(0, docxFitSpacing(style.characterSpacing, fitSize));
+          }
           if (style.start > covered) {
             natural = Math.max(natural, docxFontHeight(size, heading));
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
@@ -2174,14 +2182,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Exact spacing reserves the authored box as well as the painted descent.
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (twipSpacing && heading ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
-        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
+        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
-        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         // Measure at most two following lines: pairs may split 2+2, but a
         // three-line paragraph cannot split without a widow or an orphan.
@@ -2249,7 +2257,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         // Writer aligns the integer layout width inside an inclusive twip boundary.
         const alignmentOffset = alignment === "center" || alignment === "right"
-          ? bodyPaint ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(lineWidths[lineIndex]! * 20)) / (alignment === "center" ? 2 : 1)) / 20
+          ? bodyPaint ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(alignmentWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
             : (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1)
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;

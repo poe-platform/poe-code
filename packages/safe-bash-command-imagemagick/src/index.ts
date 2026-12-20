@@ -26698,6 +26698,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
             const directory: string[] = [];
             let titleHeight = 0;
             const width = Math.max(1, originX + canvasWidth), height = Math.max(1, originY + canvasHeight);
+            state.resources.check([{ width, height }], true);
             let canvas = { ...await createStoredCanvas(fast ? width : 1, fast ? height : 1, state.background, backend, signal, highDepthBackground), hasAlpha: state.background.a < 255 };
             if (!fast) {
                 // A solid canvas needs one pixel, not a full scratch plane before tiles are placed.

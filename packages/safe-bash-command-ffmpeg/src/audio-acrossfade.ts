@@ -8,7 +8,7 @@ import { validateWeaveGenericOption } from "./weave-generic-option.js";
 import { parseHlsDuration } from "safe-bash-command-ffprobe/media";
 
 export async function acrossfadeAudio(
-  first: MediaTrack, second: MediaTrack, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal, simultaneousEof = false, sampleFormat?: string, eofSamples?: number
+  first: MediaTrack, second: MediaTrack, filter: string, budget: MediaBudgetTracker, signal?: AbortSignal, simultaneousEof = false, sampleFormat?: string, eofSamples?: number, secondSampleFormat?: string
 ): Promise<MediaTrack> {
   const a = first.decodedAudio;
   const b = second.decodedAudio;
@@ -102,7 +102,7 @@ export async function acrossfadeAudio(
   // FFmpeg negotiates the first input's precision and converts the second before fading.
   const pcm32 = sampleFormat === "s32" || sampleFormat === undefined && ["pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be"].includes(first.codecDescriptions[0]?.codecName ?? "");
   const float32 = sampleFormat === "flt" || sampleFormat === undefined && ["pcm_f32le", "pcm_f32be"].includes(first.codecDescriptions[0]?.codecName ?? "");
-  const secondPcm32 = ["pcm_s32le", "pcm_s32be", "pcm_s24le", "pcm_s24be"]
+  const secondPcm32 = secondSampleFormat === "s32" || secondSampleFormat === undefined && ["pcm_s32le", "pcm_s32be", "pcm_s24le", "pcm_s24be"]
     .includes(second.codecDescriptions[0]?.codecName ?? "");
   // Speaker order follows the WAV mask: FL, FR, FC, LFE, BL, BR, ..., BC, SL, SR.
   // Build once, then use the same routing for every sample in the second input.

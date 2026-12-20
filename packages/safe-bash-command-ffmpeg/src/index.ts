@@ -2841,7 +2841,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
             .find(format => format !== undefined && ["s16", "s32", "flt", "dbl"].includes(format)) ?? "s16"
           : inputFormats[0];
         const track = await acrossfadeAudio(sources[0]!.track, sources[1]!.track, filters[0]!, budget, signal, simultaneousEof, format,
-          simultaneousEof ? audioPaddingEof.get(sources[0]!.track) : undefined);
+          simultaneousEof ? audioPaddingEof.get(sources[0]!.track) : undefined, inputFormats[1]);
         return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (filters[0] === "amerge" || filters[0]?.startsWith("amerge=")) {

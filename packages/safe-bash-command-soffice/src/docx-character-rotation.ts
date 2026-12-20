@@ -27,7 +27,7 @@ export function docxRotationMetrics(advance: number, style: RotationStyle) {
 }
 
 /** Text-node boundaries and XML whitespace flags do not split a rotated portion. */
-export function sameRotatedRun<T extends {rotation?: boolean | undefined}>(a: T, b: T): boolean {
+export function sameRotatedRun<T extends {rotation?: boolean | 270 | undefined}>(a: T, b: T): boolean {
   return !!a.rotation && !!b.rotation && (Object.keys({...a, ...b}) as (keyof T)[]).every(key =>
     key === "start" || key === "length" || key === "end" || key === "preserveSpace" || a[key] === b[key]);
 }

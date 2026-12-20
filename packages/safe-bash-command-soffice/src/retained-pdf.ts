@@ -2615,7 +2615,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (rotation) {
               await finishOverline();
               textOriginOffset = decorationOriginOffset = 0;
-              await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+              const downward = active?.rotation === 270;
+              const transform = downward
+                ? `0 -1 1 0 ${x + rotation.width - rotation.fontAscent - y} ${y + rotation.ascent + x}`
+                : `0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x}`;
+              await pdf.append(`ET\nq\n${transform} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();

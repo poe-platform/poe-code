@@ -446,7 +446,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) roundedRtlWidth = true;
       if (style?.rotation && glyphs.length) {
         const metrics = docxRotationMetrics(x, {...style, size});
-        const rotation = direction === "rtl" ? -1 : 1;
+        const rotation = (direction === "rtl" ? -1 : 1) * (style.rotation === 270 ? -1 : 1);
         for (const glyph of glyphs) {
           const along = glyph.x, above = glyph.y;
           glyph.rotation = rotation; glyph.rotationMetrics = metrics;

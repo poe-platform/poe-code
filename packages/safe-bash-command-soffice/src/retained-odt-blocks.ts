@@ -612,7 +612,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setUint16(58, horizontalScale ?? 0);
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
             bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0) | (emphasis === undefined ? 128 : emphasis ? 64 : 0);
-            bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
+            bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
             bytes[63] = overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double");
             bytes[49] = underline === undefined ? 255 : Number(underline);
             stack = storage.allocate(64); await storage.write(stack, bytes);
@@ -624,7 +624,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const bytes = await storage.read(stack, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);
-        rotation = bytes[62]! & 2 ? undefined : !!(bytes[62]! & 1);
+        rotation = (bytes[62]! & 3) === 3 ? 270 : bytes[62]! & 2 ? undefined : !!(bytes[62]! & 1);
         combine = bytes[62]! & 8 ? undefined : !!(bytes[62]! & 4);
         strikeWords = bytes[61]! & 2 ? undefined : !!(bytes[61]! & 1);
         emphasis = bytes[61]! & 128 ? undefined : bytes[61]! & 64 ? 1 : 0;
@@ -739,7 +739,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           view.setUint16(116, horizontalScale ?? 0);
           bytes[118] = ((emphasis === 0 ? 5 : emphasis ?? 0) << 4) | (outline ? 1 : 0) | (shadow ? 4 : 0) | (relief === "engraved" ? 8 : 0);
           // Line breaks separate rotated and combined portions.
-          bytes[119] = (relief === "embossed" ? 1 : 0) | (rotation && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
+          bytes[119] = (relief === "embossed" ? 1 : 0) | (rotation === true && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
           bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(runStrike ?? false)) | (strikeWords ? 4 : 0) | (overline === "bold" ? 24 : overline === "double" ? 16 : overline ? 8 : 0) | (overlineWords === undefined ? 0 : overlineWords ? 32 : 64) | (autoKerning ? 128 : 0);
           // The high underline bit retains displayed revision membership.
           bytes[87] = Number(runUnderline) | (insertion || resume ? 128 : 0);
@@ -784,8 +784,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
-          if (overline === "dotted" || overline === "dash" || overline === "wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
+              rotation: rotation === 270 && !lineBreak ? 270 : undefined,
               overline: overline === "dotted" || overline === "dash" || overline === "wave" ? overline : undefined,
               overlineColor: overlineColor && overlineColor <= 0x1000000n ? (Number(overlineColor) - 1).toString(16).padStart(6, "0") : undefined,
               shading: background && background <= 0x1000000n ? (Number(background) - 1).toString(16).padStart(6, "0") : undefined

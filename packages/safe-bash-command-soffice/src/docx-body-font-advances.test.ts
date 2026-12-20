@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -25,7 +26,8 @@ async function convert(input: Uint8Array, route: Route) {
     assert.deepEqual(files.get("/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
-    return pdf.getPage(0).evaluateDisplayList();
+    const page = pdf.getPage(0);
+    return {...page.evaluateDisplayList(), page};
   } finally { await fs.destroy(); }
 }
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM glyph origins. Normalize
@@ -54,12 +56,12 @@ it(`paints embedded body font advances: ${sample.name} (${route})`, async () => 
   }
 });
 
-function baselineInput(property: string) {
+function baselineInput(property: string, underline = "") {
   return createStoredZipArchive({
     "[Content_Types].xml": new TextEncoder().encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'),
     "_rels/.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
     "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
-    "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/>${underline ? `<w:u w:val="${underline}" w:color="0000FF"/>` : ""}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>`),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${["Before ", "X", " After"].map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${index === 1 ? property : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
   });
 }
@@ -84,6 +86,64 @@ it(`preserves explicit baseline reset paint boundaries (${route})`, async () => 
     }
     assert.equal(glyphs[0]!.matrix[4], 90.1, "independent text-device origin");
   }
+});
+
+// Recorded actual WASM 24.8.8.0.0 (@matbee/libreoffice-converter 2.7.2,
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0): uniform blue underlines.
+// Hashes are full-page RGBA at 144/288/576 DPI rendered from those PDFs.
+// Ordinary double underlines instead freeze the unchanged implementation pixels:
+// their existing word gaps are separate from direct baseline-reset geometry.
+const baselineDecorationPixels = {
+  "baseline-single": [
+    "c3353104bec2dc2b2dde914d72e0593f51a950fac7f0716004b313d9248e0579",
+    "14393c3b85c551f616bf66e0f279ea2cc52a84353697dadd4ca5afe9d23950c3",
+    "4e912eb3cf1a9349ab83c2147ef0e971074ef576ef218cdad1ebaf3eba2efb94"
+  ],
+  "baseline-double": [
+    "85aca88c7e16f768f564b033ded91756873054b4f767128837ab3a99a8666ae5",
+    "0dddcb69f03c6de2a26168f3a2e03a6ceb87c87481bbf477b1dce4a5e1e47e10",
+    "a037fc43284b6c49b365ba514863e4e29289413784f0ebd0b9ca8a28a3c0ee4e"
+  ],
+  "omitted-single": [
+    "458c6a3e7bde8938be3fbb11b07e80b292e3c652e98aaaada4b98642369c2a8a",
+    "90015ac23cb47efce3cf380354e073ddd0fc9244a4a42a77b6533f54c0796b94",
+    "05e5bcb7230ca16f4dccf77bd4a007d306eb3e1d0bd575b0edf3b35d375379c9"
+  ],
+  "omitted-double": [
+    "40124e051e80716b2250314d063eda7076a98d23576b3572f8ec2c5f677ac2b1",
+    "3d191ef7c2811134b5db80170fcd02f14fa1214546e843de6d1f2a69054c77bd",
+    "01a4c12854cbb503ac246eeca9118d4cec30a2cd982a0a59b9041cce7778ac93"
+  ]
+} as const;
+for (const route of ["sync", "command"] as const)
+for (const underline of ["single", "double"] as const)
+for (const [name, property] of [["baseline", '<w:vertAlign w:val="baseline"/>'], ["omitted", ""],
+  ["position-zero", '<w:position w:val="0"/>'], ["style-reset", '<w:rStyle w:val="Reset"/>']] as const)
+it(`retains recorded baseline decoration: ${name} ${underline} (${route})`, async () => {
+  const {page, glyphs, paths} = await convert(baselineInput(property, underline), route);
+  const reset = name === "baseline";
+  assert.equal(page.width, 612); assert.equal(page.height, 792);
+  // WASM extraction synthesizes spaces around decoration boundaries. Compare
+  // visible glyph paint, retaining each real glyph's origin, face and baseline.
+  assert.equal(glyphs.filter(g => g.unicode !== " ").map(g => g.unicode).join(""), "BeforeXAfter");
+  assert.deepEqual(glyphs.filter(g => g.unicode !== " ").map(g => [g.unicode, +g.matrix[4].toFixed(3), g.baselineY, g.fontSize, g.fontName]),
+    [..."BeforeXAfter"].map((char, index) => [char,
+      (reset ? [90.1, 98.092, 104.764, 108.088, 114.76, 118.756, 128.8, 140.124, 148.116, 151.44, 154.764, 161.436]
+        : [90.1, 98.092, 104.764, 108.088, 114.76, 118.756, 128.752, 140.068, 148.06, 151.384, 154.708, 161.38])[index],
+      708.75, 12, "LiberationSans"]));
+  const intervals = reset ? [[90, 128.7], [128.7, 136.7], [136.7, 165.4]] : underline === "single" ? [[90.1, 165.4]]
+    : [[90.1, 125.4], [125.428, 128.728], [128.752, 136.752], [136.744, 140.044], [140.068, 165.368]];
+  assert.deepEqual(paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+    return [start.x, end.x, start.y, path.strokeWidth].map(value => +value!.toFixed(3));
+  }), intervals.flatMap(([left, right]) => (underline === "single" ? [707.45] : [707.85, 706.55])
+    .map(y => [left, right, y, underline === "single" ? 0.6 : 0.4])));
+  const hashes = baselineDecorationPixels[`${reset ? "baseline" : "omitted"}-${underline}`];
+  for (const [index, scale] of [2, 4, 8].entries())
+    assert.equal(createHash("sha256").update(page.renderToBitmap({scale}).data).digest("hex"), hashes[index], `${scale * 72} DPI`);
 });
 
 // Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
@@ -135,10 +195,10 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   }
 });
 
-for (const fixture of ["direct-baseline", "docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
+for (const fixture of ["direct-baseline", "direct-baseline-single", "direct-baseline-double", "docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold", "docx-dejavu-widths/sans-body-font-dejavu-sans-24-bold-b248"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
-  const input = fixture === "direct-baseline" ? baselineInput('<w:vertAlign w:val="baseline"/>')
+  const input = fixture.startsWith("direct-baseline") ? baselineInput('<w:vertAlign w:val="baseline"/>', fixture === "direct-baseline" ? "" : fixture.slice("direct-baseline-".length))
     : new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = new TextEncoder().encode("existing PDF"), scratch = new Set<unknown>();

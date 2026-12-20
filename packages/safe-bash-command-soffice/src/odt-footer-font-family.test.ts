@@ -44,7 +44,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       const last = footer.at(-1)!;
       assert.ok(Math.abs(last.matrix[4] + measureStandard14TextWidth(last.unicode, font, 18) - footer[0]!.matrix[4] - width) < 0.15);
       assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
-      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
+      assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
     });
   }
 
@@ -66,7 +66,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
       assert.ok(footer.every(g => g.fontName === font && g.fontSize === 11));
       assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
-      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
+      assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 11));
       // Independent advances from the supplied LibreOffice WASM controls.
       const last = footer.at(-1)!;
       assert.ok(Math.abs(last.matrix[4] + measureStandard14TextWidth(last.unicode, font, 11) - footer[0]!.matrix[4] - width) < 0.1);

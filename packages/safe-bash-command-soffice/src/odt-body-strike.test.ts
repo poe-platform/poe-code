@@ -49,7 +49,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async") {
     assert.deepEqual(marked.glyphs, plain.glyphs);
     const body = marked.glyphs;
     assert.equal(body.map(g => g.unicode).join(""), "ODT marker");
-    assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
     assert.equal(plain.paths.length, 0);
     assert.ok(marked.paths.length > 0);
     let right = body[0]!.matrix[4] - 0.1;

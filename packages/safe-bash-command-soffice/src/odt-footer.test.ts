@@ -68,7 +68,7 @@ for (const route of ["command", "file"] as const) {
     assert.equal(footer.map(glyph => glyph.unicode).join(""), "FOOTER marker");
     assert.ok(footer.every(glyph => glyph.fontName === (bold ? "Helvetica-Bold" : "Helvetica")));
     assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY marker");
-    assert.ok(body.every(glyph => glyph.fontName === "Helvetica"));
+    assert.ok(body.every(glyph => glyph.fontName === "LiberationSans"));
   });
 
   for (const defaultBold of [false, true]) it(`resolves footer paragraph inheritance and nested bold/plain spans (default ${defaultBold}, ${route})`, async () => {

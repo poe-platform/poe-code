@@ -1315,6 +1315,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset);
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
+    const odtBodyPaint = bodyPaint && text.bodyGlyphOriginOffset !== undefined;
     const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
     const retainLeadingGap = bodyFit && retainGaps;
@@ -2569,10 +2570,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               style = await styles!.next();
             }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            // ODT keeps standard layout metrics and the authored face separately.
+            // Select the existing embedded/integer font only for ordinary body paint.
+            const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
+              ? "Arial" : active?.fontFamily;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
             if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
-            const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+            const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
               || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
               && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
             const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
@@ -2594,6 +2599,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
+              // ODT formatting boundaries keep the embedded paint cursor while
+              // the existing layout-loss cursor retains decoration geometry.
+              const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial";
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Body page fields complete a
               // portion too; equivalent XML runs share one without rounding glyphs.
@@ -2606,18 +2614,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // Preserve half-twip ties after subtracting page coordinates.
                 layoutLoss += Math.round(width * 20 + 1e-9) / 20 - width;
               }
-              const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
+              const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
               // Restore glyph metrics at a baseline reset, but join the unchanged underline.
               if (!sameProperties && paintedStyle && active && (active.underline === 1 || active.underline === 2)
                 && (paintedStyle.baselineRise ?? 0) === (active.baselineRise ?? 0)
                 && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
-              if (!sameProperties) layoutLoss = 0;
+              if (!sameProperties && !continuousOdtPaint) layoutLoss = 0;
               if (endnoteSeparator !== undefined || roundBodySpaces) spacingLoss = 0;
               if (adjustment) {
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
-              if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; }
+              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; scriptWordLayout = 0; }
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);
@@ -2675,7 +2683,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
               const spaceLayoutLoss = preciseLayout && !wordSpacing
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
-                  - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
+                  - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily, false, 0, bodyPaint)) * scale : 0;
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
@@ -2692,7 +2700,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) : 0;
                     pairKerning = 0;
                     await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset + paintOffset} ${y} Tm\n`);
-                    x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                    x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
                     if (tracking > 0) x += tracking;
                     layoutLoss += spaceLayoutLoss + trackingLoss + (active?.spaceExpansion ?? 0) - expansion;
                     previous = active;
@@ -2707,7 +2715,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               }
               else if (!retainGaps) {
-                x += (await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                x += (await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
                 layoutLoss += spaceLayoutLoss;
               }
               else {
@@ -2734,7 +2742,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-                      x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                      x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
                       x += afterSpace;
                       spacingLoss += (justifiedSpaces ? twips / 20 : spacing) - beforeSpace - afterSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2744,13 +2752,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     const adjustment = Math.trunc(-active.spaceExpansion / paintSize * 1000 + 0.5);
                     for (const character of value) {
                       await pdf.append(`[${adjustment}] TJ\n`);
-                      x += -adjustment * paintSize / 1000 + (await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                      x += -adjustment * paintSize / 1000 + (await pdf.text(character, active.bold ?? heading, paintSize, active.italic, paintFamily, 0, !frame && active.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
                       layoutLoss += active.spaceExpansion + adjustment * paintSize / 1000;
                     }
-                  } else x += (await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                  } else x += (await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
                   layoutLoss += spaceLayoutLoss * value.length;
                 }
-                x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                x += (await pdf.text(decoder.decode(), active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
               }
               if (end === limit && wordSpacing && endnoteSeparator === undefined && (!roundBodySpaces || tracking || !retainGaps || range.length !== 1)) {
                 if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
@@ -2830,17 +2838,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const decoder = new TextDecoder();
                       for await (const bytes of text.streamBlock(snapshot, block, {start: sourceStart, length: sourceEnd - sourceStart}))
                         yield decoder.decode(bytes);
-                    })(), active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, undefined, bodyPaint || endnotePaint, deviceSize);
-                  } else await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
+                    })(), active.bold ?? heading, fontSize, active.italic, paintFamily, 0, undefined, bodyPaint || endnotePaint, deviceSize);
+                  } else await pdf.text(value, active.bold ?? heading, fontSize, active.italic, paintFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
                   await pdf.append(`ET\nQ\nEMC\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
                 justifiedSpaces?.append(value);
                 let painted = (active?.emboss || active?.imprint || scriptShadow) && value ? await pdf.reliefText(async () => {
                   await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
-                  return pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
+                  return pdf.text(value, active.bold ?? heading, fontSize, active.italic, paintFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
                 }, paint, scriptShadow ? docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.imprint ? -0.3 : 0.3,
                 undefined, scriptShadow ? docxShadowColor(active.color ?? (heading ? "1A2647" : "000000")) : undefined)
-                  : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
+                  : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
                 if (endnotePaint && !active?.verticalAlign) {
                   // Painting changes internal glyph advances, not the next run's
                   // origin or the layout widths used by tracking and decorations.
@@ -3066,7 +3074,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               if (rise) {
                 await pdf.append("0 Ts\n");
-                await pdf.text("", active?.bold ?? heading, runSize, active?.italic, active?.fontFamily, 0, undefined, bodyPaint, deviceSize);
+                await pdf.text("", active?.bold ?? heading, runSize, active?.italic, paintFamily, 0, undefined, bodyPaint, deviceSize);
               }
             }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`0 Tr\n${paint} rg\n`);
@@ -3077,7 +3085,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0), x + (paintFamily !== active.fontFamily ? layoutLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
@@ -3107,10 +3115,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
         const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
-        let left = x, backgroundLeft = x + layoutLoss, spaceX = x;
+        let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
         while (offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+          const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
+            ? "Arial" : active?.fontFamily;
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
           const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint) * (next - offset);
@@ -3128,7 +3138,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             for (let position = offset; position < next; position++) {
               await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);
               const deviceSize = text.roundBodyFontHeight && !active?.verticalAlign && active?.escapementSize === undefined && !active?.smallCaps ? Math.round(paintSize * 10) / 10 : undefined;
-              spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint, deviceSize) * scale + tracking;
+              spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint, deviceSize) * scale + tracking;
             }
             if (link) link.right = spaceX + textOriginOffset;
             await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

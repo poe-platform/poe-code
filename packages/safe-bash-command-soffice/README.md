@@ -94,6 +94,7 @@ headers, images, tables, styles, relationships, and content types.
 Asynchronous ODT PDF export applies Writer’s 0.1pt glyph paint offset to ordinary LTR body text,
 independently of margins, wrapping and decoration geometry. Shaped text and documents
 declaring other writing modes retain their existing rendering.
+Command ODT PDF export paints authored Arial in ordinary LTR body runs with the bundled Liberation Sans outlines and integer PDF advances, while retaining the existing layout metrics and editable font names. Recorded regular/bold 12pt and 24pt cases match; this does not establish general ODT font fidelity.
 Synchronous ODT PDF export resolves signed `style:font-size-rel` adjustments in named paragraph styles, including inherited parents and absolute-size resets; automatic styles and text spans keep their inherited size.
 Asynchronous ODT PDF export preserves outlined text from paragraph and span styles,
 including inherited defaults and explicit resets, with the authored font, size, and contour color.

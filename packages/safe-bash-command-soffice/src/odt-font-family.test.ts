@@ -55,7 +55,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "Helvetica"], ["Nested", "LiberationMono"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
+    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "LiberationSans"], ["Nested", "LiberationMono"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.ok(glyphs.slice(6, -5).every(g => g.fontSize === 14 && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => g.fontSize === 11));
@@ -90,7 +90,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Serif", "Times-BoldItalic"], ["Mono", "LiberationMono-BoldItalic"], ["Normal", "Helvetica"], ["Mono", "LiberationMono-BoldItalic"], ["Serif", "Times-BoldItalic"], ["After", "Helvetica"]];
+    const expected = [["Serif", "Times-BoldItalic"], ["Mono", "LiberationMono-BoldItalic"], ["Normal", "LiberationSans"], ["Mono", "LiberationMono-BoldItalic"], ["Serif", "Times-BoldItalic"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 
@@ -105,6 +105,37 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Serif", "Times-Roman"], ["Mono", "LiberationMono"], ["GenericList", "Times-Roman"]].flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   });
 }
+
+it("selects inherited Arial only for body paint and keeps layout and table families", async () => {
+  const body = '<text:p text:style-name="Child">Body<text:span>Nested</text:span><text:span text:style-name="Reset">Reset</text:span>After</text:p>' +
+    '<table:table xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><table:table-column/><table:table-row><table:table-cell><text:p text:style-name="Child">Cell</text:p></table:table-cell></table:table-row></table:table>';
+  const childStyles = style("Child", "paragraph", "", "Parent") + style("Reset", "text", 'fo:font-family="Unavailable"');
+  const parent = style("Parent", "paragraph", 'style:font-name="ArialFace"');
+  const faces = '<style:font-face style:name="ArialFace" svg:font-family="&quot;Arial&quot;"/>';
+  // Named styles resolve font-face declarations in their own XML part.
+  const input = document(body, childStyles, parent, faces);
+  const inherited = document(body, childStyles + parent, "", faces);
+  for (const [source, selected] of [[input, "Helvetica"], [inherited, "LiberationSans"]] as const) {
+    const {result, diagnostic, output} = await convert(source, "command");
+    assert.equal(result.exitCode, 0, diagnostic);
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    const expected = [["BodyNested", selected], ["Reset", "Helvetica"], ["After", selected], ["Cell", "Helvetica"]];
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
+  }
+  const lines: number[][] = [], decorations: unknown[] = [];
+  for (const family of ["Arial", "Helvetica"]) {
+    const {result, diagnostic, output} = await convert(document(`<text:p text:style-name="Body">${"Abc Def MW ".repeat(30)}</text:p>`,
+      style("Body", "paragraph", `fo:font-family="${family}" fo:font-size="12.5pt" style:text-underline-style="solid" style:text-line-through-style="solid" fo:background-color="#ffff00"`)), "command");
+    assert.equal(result.exitCode, 0, diagnostic);
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    lines.push([...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y).length));
+    decorations.push(PdfDocument.load(output).getPage(0).evaluateDisplayList().paths);
+  }
+  assert.ok(lines[0]!.length > 1);
+  assert.deepEqual(lines[0], lines[1]);
+  assert.equal(JSON.stringify(decorations[0], (_, value: unknown) => typeof value === "number" ? Number(value.toFixed(8)) : value),
+    JSON.stringify(decorations[1], (_, value: unknown) => typeof value === "number" ? Number(value.toFixed(8)) : value));
+});
 
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves font-family source and existing output on ${failure}`, async () => {
   const input = document('<text:p text:style-name="Mono">Marker</text:p>', style("Mono", "paragraph", 'fo:font-family="Courier New"'));

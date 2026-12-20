@@ -1053,7 +1053,7 @@ impl<'a> PageSource<'a> {
                     corners.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max),
                 ];
                 if let Some(run) = runs.last_mut()
-                    && (spacing.is_none() || run.color == color)
+                    && (spacing.is_none() || (run.color == color && run.family == *family && run.size == size))
                     && run.direction[0] * ux + run.direction[1] * uy > 0.85
                     && (run.baseline - y).abs() < 1e-6
                     && x >= run.along[0]
@@ -1084,15 +1084,15 @@ impl<'a> PageSource<'a> {
             }
             Some(())
         })?;
-        if spacing.is_some() {
-            runs.sort_by(|a, b| {
-                b.baseline.total_cmp(&a.baseline).then(a.along[0].total_cmp(&b.along[0]))
-            });
-        }
+        // Merge in paint order: sorting first can put a raised marker before
+        // unrelated prose and erase the intervening font/baseline boundaries.
         let mut lines: Vec<TextLine> = vec![];
         for run in runs {
             if let Some(last) = lines.last_mut()
-                && (spacing.is_none() || run.color == last.color)
+                && (spacing.is_none() || (run.color == last.color
+                    && run.family == last.family && run.size == last.size
+                    && (run.baseline - last.baseline).abs() < 1e-6
+                    && run.along[0] >= last.along[1] - 1e-6))
                 && run.direction[0] * last.direction[0] + run.direction[1] * last.direction[1] > 0.85
                 && (run.baseline - last.baseline).abs() <= run.size.max(last.size) * 0.45
                 && spacing.is_none_or(|s| {

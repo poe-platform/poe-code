@@ -30,8 +30,8 @@ async function convert(input: Uint8Array, route: Route) {
 // Writer's fntcache.cxx adds one device pixel for LTR frames; its PDF device
 // uses 720 DPI. Thus the label and explicit 18pt tab paint at 90.1 and 108.1pt.
 // Body positions include completed superscript portion rounding.
-// Other controls preserve current layout, including the separate label-advance
-// residual and RTL geometry. Body text and separator paths must not move.
+// Untabbed text follows the generated number's 6.1pt completed advance.
+// RTL geometry, body text and separator paths must not move.
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference.samples)
 it(`uses Writer footnote paint origins for ${sample.name} (${route})`, async () => {

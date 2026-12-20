@@ -426,7 +426,7 @@ export class DocxStoryLines<Image = never> {
   }
   endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
-    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont);
+    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, true, this.roundFootnotePortions);
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();
@@ -816,7 +816,7 @@ export class DocxStoryLines<Image = never> {
         if (this.roundFootnotePortions && end !== undefined && Math.abs(run.x - end) > 0.001) adjustment = 0;
         end = run.x + this.measureText(run.text, run);
         run.x += adjustment;
-        if (!run.noteLabel && !run.tabWidth && (this.roundFootnotePortions || run.fontFamily === "Arial" || run.fontFamily === "Times New Roman")
+        if ((!run.noteLabel || this.roundFootnotePortions) && !run.tabWidth && (this.roundFootnotePortions || run.fontFamily === "Arial" || run.fontFamily === "Times New Roman")
           && !run.characterSpacing && !run.autoKerning && !run.layoutSize && !run.escapementSize
           && !run.rotation && (run.horizontalScale ?? 100) === 100) {
           const size = run.size ?? 11;

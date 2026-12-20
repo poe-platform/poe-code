@@ -41,7 +41,8 @@ it(`paints footnote ${sample.name} with embedded advances (${route})`, async () 
   const note = glyphs.filter(g => g.fontSize === 11 && g.unicode === sample.text[0]);
   assert.equal(note.map(g => g.unicode).join(""), sample.text);
   assert.equal(glyphs.filter(g => !note.includes(g)).map(g => g.unicode).join(""), "Before 1after.Second body paragraph.1");
-  close(note[0]!.matrix[4], sample.origin[0]! + 0.1, "LTR note paint origin");
+  // The generated Arial 11pt number advances 6.1pt from the 90.1pt origin.
+  close(note[0]!.matrix[4], 96.2, "LTR note paint origin");
   for (const [index, glyph] of note.entries()) {
     assert.equal(glyph.fontName, sample.font);
     assert.equal(glyph.fontSize, sample.size);

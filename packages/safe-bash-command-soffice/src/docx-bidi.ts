@@ -71,7 +71,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true) {
+export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundNoteLabels = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   let needed = direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
@@ -424,7 +424,12 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         glyphs[glyphs.length - 1]!.advance += right;
         x += left + right;
       }
-      runs.push({first: start, end: stop, glyphs, width: x, ...(box ? {border: box} : {})});
+      // Generated numbers own a complete layout portion even when kerning
+      // selects the shaper. Keep every glyph's paint position and advance.
+      const width = roundNoteLabels && direction === "ltr" && style?.noteLabel
+        && !tracking && !style.rotation && !style.combine && !style.ruby && !style.verticalAlign && !border
+        && (style.horizontalScale ?? 100) === 100 ? Math.round(x * 20) / 20 : x;
+      runs.push({first: start, end: stop, glyphs, width, ...(box ? {border: box} : {})});
       start = stop;
     }
     for (let i = 0; i < runs.length; i++) {
@@ -587,6 +592,11 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     if (glyph?.rotationMetrics) for (let index = run.first; index < run.end; index++) selected[index]!.rotationMetrics = glyph.rotationMetrics;
     if (glyph?.style?.ruby || glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
+    if (roundNoteLabels && glyph?.style?.noteLabel) {
+      const last = run.glyphs.at(-1)!;
+      const offset = byteOffsets[last.index]!;
+      widths.set(offset, widths.get(offset)! + run.width - run.glyphs.reduce((width, glyph) => width + glyph.advance, 0));
+    }
   }
   return {
     textAscent, textDescent, mathAscent, mathDescent,

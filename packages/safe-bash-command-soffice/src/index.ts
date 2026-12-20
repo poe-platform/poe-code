@@ -1484,7 +1484,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const baselines = footnoteBaselines(pageNotes, layout.bottom);
     let noteBidi: ReturnType<typeof docxBidiText<StoryBidiStyle>>;
     for (const [index, line] of pageNotes.entries()) {
-      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont);
+      if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
         drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions)), left() + span.x, baselines[index]!, 11, line.direction === "ltr" ? bodyTextOriginOffset : 0);

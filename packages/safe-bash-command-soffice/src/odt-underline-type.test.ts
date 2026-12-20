@@ -119,3 +119,12 @@ it("retains local underline combinations and explicit off states in bounded stor
     await assert.rejects(retainOdtFonts(indexed, undefined, storage, signal), {message: "stop local underline retention"});
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });
+
+for (const type of ["single", "double"])
+it(`keeps presentation style=none outside Writer underline resolution (${type})`, async () => {
+  const { odtPdfBlocks } = await import("./odt-blocks.js");
+  const content = encode(`<office:document-content ${namespaces}><office:automatic-styles>${style("Parent", "paragraph", decorations.single)}${style("Local", "text", `style:text-underline-style="none" style:text-underline-type="${type}" style:text-underline-width="auto"`)}</office:automatic-styles><office:body><office:presentation><draw:page><text:p text:style-name="Parent">A<text:span text:style-name="Local">B</text:span>C</text:p></draw:page></office:presentation></office:body></office:document-content>`);
+  const [block] = odtPdfBlocks(content, new Map());
+  assert.equal(block?.text, "ABC");
+  assert.deepEqual(block?.styles?.map(run => run.underline), [1, 0, 1]);
+});

@@ -28,7 +28,9 @@ const attributes = (node: XmlElement) => Object.fromEntries(node.attributes.map(
 // Recorded LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
 // DomainMapper_Impl::handleFieldSet creates a hidden string SetExpression;
 // txtflde.cxx FIELD_ID_VARIABLE_SET exports its authored content, not its cache.
-// Actual DOCX rereads restored SET and the two assignments in source order.
+// FIELD_ID_VARIABLE_GET keeps the named reference and its original body cache.
+// Actual DOCX rereads restored SET/REF and the two assignments in source order;
+// changing only SET value/formula updated the reference on actual PDF reread.
 for (const reference of references) it(`retains hidden string assignments: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-set-field/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
@@ -43,9 +45,15 @@ for (const reference of references) it(`retains hidden string assignments: ${ref
     assert.equal(result.exitCode, 0, diagnostic);
     assert.equal(diagnostic, "");
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
-    const {root, fields, declarations, paragraphs} = inspect(await readFuseFile(fs, "/source.odt"));
+    const {root, nodes, fields, declarations, paragraphs} = inspect(await readFuseFile(fs, "/source.odt"));
     assert.deepEqual(declarations.map(attributes), reference.declarations);
     assert.deepEqual(fields.map(attributes), reference.assignments);
+    const gets = nodes.filter(node => node.name === "text:variable-get");
+    assert.deepEqual(gets.map(node => ({attributes: attributes(node), text: text(node)})), reference.references);
+    assert.deepEqual(nodes.filter(node => ["text:variable-set", "text:variable-get"].includes(node.name)).map(node => node.name),
+      reference.name.startsWith("hidden") ? ["text:variable-set"] : reference.name.startsWith("reference")
+        ? ["text:variable-set", "text:variable-get"] : ["text:variable-set", "text:variable-get", "text:variable-set", "text:variable-get"]);
+    for (const get of gets) assert.equal(get.children.length, 0);
     for (const field of fields) {assert.equal(text(field), ""); assert.equal(field.children.length, 0);}
     assert.equal(attr(root, "xmlns:ooow"), "http://openoffice.org/2004/writer");
     assert.equal(paragraphs[0], "Field 1:  End.");
@@ -119,17 +127,81 @@ it("keeps malformed, unsupported and oversized SET instructions opaque", async (
   assert.equal(paragraphs[0], "Cache".repeat(instructions.length * 2));
 });
 
+for (const complex of [false, true]) it(`binds REF only after the matching SET, preserving assignment order (${complex})`, async () => {
+  const body = field("REF Customer", run("Before assignment"), complex)
+    + field('SET Customer "Ada Lovelace"', run("Hidden"), complex)
+    + '</w:p><w:p>' + field('REF "Customer"', run("Old customer"), complex)
+    + field('SET Other "Other value"', "", complex)
+    + field('SET Customer "Grace Hopper"', run("Hidden again"), complex)
+    + field("REF Customer \\* MERGEFORMAT", run("Old customer two"), complex)
+    + field("REF Other", run("Other cache"), complex)
+    + field("REF Customer", run("Adjacent cache"), complex)
+    + '<w:bookmarkStart w:id="1" w:name="Bookmark"/>' + run("Bookmark value") + '<w:bookmarkEnd w:id="1"/>'
+    + field("REF Bookmark", run("Bookmark cache"), complex)
+    + field("REF customer", run("Different case"), complex);
+  const {nodes, fields, declarations, paragraphs} = await convert(body);
+  const gets = nodes.filter(node => node.name === "text:variable-get");
+  assert.deepEqual(gets.map(node => [attr(node, "text:name"), text(node)]), [["Customer", "Old customer"], ["Customer", "Old customer two"], ["Other", "Other cache"], ["Customer", "Adjacent cache"]]);
+  assert.deepEqual(fields.map(node => [attr(node, "text:name"), attr(node, "office:string-value")]), [["Customer", "Ada Lovelace"], ["Other", "Other value"], ["Customer", "Grace Hopper"]]);
+  assert.deepEqual(declarations.map(node => attr(node, "text:name")), ["Customer", "Other"]);
+  assert.deepEqual(paragraphs, ["Before assignment", "Old customerOld customer twoOther cacheAdjacent cacheBookmark valueBookmark cacheDifferent case"]);
+  assert.deepEqual(nodes.filter(node => node.name.startsWith("text:bookmark")).map(node => [node.name, attr(node, "text:name")]), [["text:bookmark-start", "Bookmark"], ["text:bookmark-end", "Bookmark"]]);
+  const input = document(body), files = new Map([["/source.docx", input]]);
+  const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
+  assert.equal(txt.exitCode, 0, txt.stderr);
+  assert.deepEqual(files.get("/source.txt"), encode("\ufeff" + paragraphs.join("\n") + "\n"));
+});
+
+for (const complex of [false, true]) it(`streams original REF caches as literal field text with closure styling (${complex})`, async () => {
+  const cache = '  R&D <old> "customer"\t🚀\nNext\r  ' + "é🚀".repeat(5000);
+  const styled = run(cache.slice(0, 15000), '<w:b/><w:color w:val="FF0000"/>') + run(cache.slice(15000), '<w:i/><w:color w:val="0000FF"/>');
+  const {nodes, paragraphs} = await convert(run("Before ", '<w:b/><w:color w:val="FF0000"/>')
+    + field('SET Customer "Ada Lovelace"', "", complex) + field("REF Customer", styled, complex)
+    + field("REF Customer", "", complex) + run(" After", '<w:i/><w:color w:val="0000FF"/>'));
+  const gets = nodes.filter(node => node.name === "text:variable-get");
+  assert.deepEqual(gets.map(text), [cache, ""]);
+  assert.ok(gets.every(node => node.children.length === 0));
+  assert.equal(paragraphs[0], "Before " + cache + " After");
+  const outer = nodes.find(node => node.children.includes(gets[0]!))!;
+  assert.equal(outer.name, "text:span");
+  const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(outer, "text:style-name"))!;
+  const properties = style.children.find(node => node.name === "style:text-properties")!;
+  assert.equal(attr(properties, "fo:color"), complex ? undefined : "#0000ff");
+  assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
+  for (const [value, property, expected] of [["Before ", "fo:font-weight", "bold"], [" After", "fo:font-style", "italic"]]) {
+    const span = nodes.find(node => node.name === "text:span" && text(node) === value)!;
+    const surrounding = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+    assert.equal(attr(surrounding.children.find(node => node.name === "style:text-properties")!, property!), expected);
+  }
+});
+
+for (const complex of [false, true]) it(`keeps an empty REF paragraph editable (${complex})`, async () => {
+  const {nodes, paragraphs} = await convert(field('SET Customer "Ada"', "", complex) + '</w:p><w:p>' + field("REF Customer", "", complex));
+  assert.deepEqual(nodes.filter(node => node.name === "text:variable-get").map(attributes), [{"text:name": "Customer"}]);
+  assert.deepEqual(paragraphs, ["", ""]);
+});
+
+it("does not bind unsupported REF syntax or a name without a valid SET", async () => {
+  const instructions = ['REF', 'REF "Customer', 'REF Customer extra', 'REF Customer \\x', 'REF Customer'.padEnd(257), 'REF Missing'];
+  const {nodes, paragraphs} = await convert(field('SET Customer "Ada"', "", false)
+    + field('SET Missing invalid', "", false)
+    + instructions.map(instruction => field(instruction, run("Cache"), false) + field(instruction, run("Cache"), true)).join(""));
+  assert.equal(nodes.filter(node => node.name === "text:variable-get").length, 0);
+  assert.equal(paragraphs[0], "Cache".repeat(instructions.length * 2));
+});
+
+for (const fieldName of ["variable-set", "variable-get"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps hidden assignment export atomic and bounded (${mode})`, async t => {
+it(`keeps ${fieldName} export atomic and bounded (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer "Ada Lovelace"', run("Old assignment"), true));
+  const input = document(field('SET Customer "Ada Lovelace"', run("Old assignment"), true) + field("REF Customer", run("Old customer"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("<text:variable-set")) {
+    if (decode(bytes).includes(`<text:${fieldName}`)) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

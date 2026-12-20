@@ -9,6 +9,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "form-text"} |
   {name: "table-formula"; formula: string} |
   {name: "variable-set"; variable: string; value: string} |
+  {name: "variable-get"; variable: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |
   {name: "database-display"; column: string} |
   {name: "text-input"; description: string} |
@@ -41,6 +42,15 @@ export function docxSetInstruction(instruction: string): {variable: string; valu
   const switches = docxFieldWords(source.slice(offset));
   if (switches.length && !(switches.length === 2 && switches[0] === "\\*" && switches[1]!.toUpperCase() === "MERGEFORMAT")) return;
   return {variable, value};
+}
+
+/** Parse REF identity independently of whether it names a SET or a bookmark. */
+export function docxReferenceInstruction(instruction: string): string | undefined {
+  const words = docxFieldWords(instruction);
+  if (words[0]?.toUpperCase() !== "REF" || !(words.length === 2 ||
+    words.length === 4 && words[2] === "\\*" && words[3]!.toUpperCase() === "MERGEFORMAT")) return;
+  const name = words[1]!.startsWith('"') && words[1]!.endsWith('"') ? words[1]!.slice(1, -1) : words[1]!;
+  if (name && !name.includes('"') && !name.includes("\\")) return name;
 }
 
 /** Translate bounded numeric expressions to Writer syntax; never evaluate the cache. */
@@ -355,6 +365,11 @@ export class DocxBodyFields {
   get stringAssignment(): Extract<DocxDocumentField, {name: "variable-set"}> | undefined {
     const assignment = this.depth === 1 ? docxSetInstruction(this.instruction) : undefined;
     return assignment === undefined ? undefined : {name: "variable-set", id: this.id, fixed: false, ...assignment};
+  }
+
+  get stringReference(): Extract<DocxDocumentField, {name: "variable-get"}> | undefined {
+    const variable = this.depth === 1 && this.result ? docxReferenceInstruction(this.instruction) : undefined;
+    return variable === undefined ? undefined : {name: "variable-get", id: this.id, fixed: false, variable};
   }
 
   arithmeticFormula(listSeparator = ",", decimalSymbol = "."): Extract<DocxDocumentField, {name: "table-formula"}> | undefined {

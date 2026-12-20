@@ -16,7 +16,9 @@
         "office:string-value": "Ada Lovelace"
       }
     ],
-    "inputSHA256": "343df521696179b2f32d99f1f51f9029f5396c327f9f060d24a3997b46116c5b"
+    "references": [],
+    "inputSHA256": "343df521696179b2f32d99f1f51f9029f5396c327f9f060d24a3997b46116c5b",
+    "referenceSHA256": "d31e44ae14e09ecd537fe41e37e3c6414468535d08f6f963dccebae10e752aee"
   },
   {
     "name": "hidden-body-complex",
@@ -35,7 +37,65 @@
         "office:string-value": "Ada Lovelace"
       }
     ],
-    "inputSHA256": "47e0a20ae18f3aa454ef54500d8601d0588149da60fe59466977f5317524ab35"
+    "references": [],
+    "inputSHA256": "47e0a20ae18f3aa454ef54500d8601d0588149da60fe59466977f5317524ab35",
+    "referenceSHA256": "82dd7e936f7cbf34a39de67a6e12ad272d9e0d2051e03b177d71b27961821d39"
+  },
+  {
+    "name": "reference-body-simple",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "references": [
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer"
+      }
+    ],
+    "inputSHA256": "3f91a9981d686b5517d9ac96ef0e0266489f39c3be9c198ec387594f7ac30c75",
+    "referenceSHA256": "7db0346f3230ded7a21d90a46b3fa5b2d2a7bc1c8bf5d68d4190d8fd8b1a2159"
+  },
+  {
+    "name": "reference-body-complex",
+    "declarations": [
+      {
+        "office:value-type": "string",
+        "text:name": "Customer"
+      }
+    ],
+    "assignments": [
+      {
+        "text:name": "Customer",
+        "text:display": "none",
+        "text:formula": "ooow:Ada Lovelace",
+        "office:value-type": "string",
+        "office:string-value": "Ada Lovelace"
+      }
+    ],
+    "references": [
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer"
+      }
+    ],
+    "inputSHA256": "c3cf4ef0e00f4309935fa119b4d086538acee087cff8d6f57e30a2f35949dddd",
+    "referenceSHA256": "c48557e31694cf649d7fb436f1e5638a7a9b64c1832c9bfc560ff3b497e695ba"
   },
   {
     "name": "reassign-body-simple",
@@ -61,7 +121,22 @@
         "office:string-value": "Grace Hopper"
       }
     ],
-    "inputSHA256": "67372f3f06889d6d3a268c38b8c6b10779cc474fc99a1936f46657bc4239f107"
+    "references": [
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer"
+      },
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer two"
+      }
+    ],
+    "inputSHA256": "67372f3f06889d6d3a268c38b8c6b10779cc474fc99a1936f46657bc4239f107",
+    "referenceSHA256": "8637cddf162fc4ecf723598ac2c597bd44bb9faf6fa9ad5882b18fc1008c50fc"
   },
   {
     "name": "reassign-body-complex",
@@ -87,6 +162,21 @@
         "office:string-value": "Grace Hopper"
       }
     ],
-    "inputSHA256": "928e088bd71ec2b93f9ec82c97a97d4e3a715e4a23e5a180586658a12ae990e6"
+    "references": [
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer"
+      },
+      {
+        "attributes": {
+          "text:name": "Customer"
+        },
+        "text": "Old customer two"
+      }
+    ],
+    "inputSHA256": "928e088bd71ec2b93f9ec82c97a97d4e3a715e4a23e5a180586658a12ae990e6",
+    "referenceSHA256": "8feb299c16917b03620dcdca84d3c53c817c0a0ed6091484c6fb1f6f0ecbe180"
   }
 ]

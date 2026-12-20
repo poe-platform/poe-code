@@ -32,7 +32,6 @@ import { probeOggOpusRecords } from "./ogg-records.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { FlacTags } from "./flac-tags.js";
 import { canProbeFlacAudio } from "./flac-audio.js";
-import { probeNistSphereMetadata } from "./nistsphere-source.js";
 import { probeAiffFields } from "./aiff-fields.js";
 import { SourceAudioTags } from "./source-tags.js";
 import { resolveFfprobeLimits } from "./options.js";
@@ -45,7 +44,7 @@ import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, fo
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
-import { parseMp4Boxes, wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
+import { probeNistSphereMetadata, parseMp4Boxes, wavPacketFrames, probeMp4Source, scanMp4Frames, scanMp4Packets, allMediaAsts, probeOggFlacSource, probeOggStreamMetadata, createMediaAstRegistry, encodeUtf8, parseStreamingManifest, MediaBudgetTracker, MediaLimitExceededError,
   type MediaAstPlugin, type MediaProbeSource, type MediaFeatureOptions, type MediaProbeResult, type MediaProbeRecords, type MediaProbeSourceRecords, type MediaProbeStream, type MediaProbeSourceStream, type MediaProbeText, type MediaResourceLimits } from "@poe-code/mp4-ast";
 
 export interface MediaCommandsOptions {
@@ -1270,7 +1269,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   if (!plugin) return undefined;
   if (plugin.id === "ircam" && !plugin.probeRecords && !plugin.probeMetadata) return probeIrcamHeader(source, budget);
   if (plugin.id === "nistsphere" && !plugin.probeRecords && !plugin.probeMetadata) {
-    return probeNistSphereMetadata(source, plugin, filename, budget);
+    return probeNistSphereMetadata(source, { filename, budget });
   }
   if (plugin.id === "aiff" && !plugin.probeRecords && !plugin.probeMetadata) return probeAiffFields(source, context.signal, budget);
   if (plugin.id === "au" && !plugin.probeRecords && !plugin.probeMetadata) return probeAuHeader(source, budget);

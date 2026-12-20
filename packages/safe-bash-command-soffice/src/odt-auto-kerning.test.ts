@@ -3,7 +3,8 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { odtPdfBlocks } from "./odt-blocks.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -12,21 +13,22 @@ const document = (body: string, styles: string, automatic = "") => createStoredZ
   "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
   "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles></office:document-styles>`)
 });
-async function convert(input: Uint8Array, route: "command" | "file" | "async" = "command") {
+async function convert(input: Uint8Array, route: "command" | "file" | "async" | "sync" = "command") {
   const original = input.slice(), files = new Map([["/input.odt", input]]), fs = createMemoryFuseFileSystem();
   const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
   let diagnostic = "";
   const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += new TextDecoder().decode(bytes);}}};
   try {
     await writeFuseFile(fs, "/input.odt", input);
-    const result = route === "async" ? await runSofficeCli(args, files)
+    const result = route === "sync" ? runSofficeCliSync(args, files)
+      : route === "async" ? await runSofficeCli(args, files)
       : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
       : await createSofficeCommand().execute({fs, cwd: "/", signal: new AbortController().signal, command: "soffice", env: {}, ...createCommandArguments(args), stdin: toByteSource(""), ...io});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), original);
     assert.deepEqual(files.get("/input.odt"), original);
-    if (route !== "async") assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
-    return PdfDocument.load(route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+    if (route !== "async" && route !== "sync") assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
+    return PdfDocument.load(route === "async" || route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally { await fs.destroy(); }
 }
 // Enabled-minus-disabled glyph origins from LibreOffice WASM 2.7.2 at 18pt.
@@ -35,22 +37,26 @@ const samples = [
   {family: "Times New Roman", deltas: [0, -2.321998, -2.645996, -2.969993, -4.211991, -4.211991, -4.535988, -6.515991]},
   {family: "Courier New", deltas: [0, 0, 0, 0, 0, 0, 0, 0]}
 ];
-for (const sample of samples) it(`retains ${sample.family} automatic kerning through paragraph, inherited and span styles`, async () => {
+for (const route of ["command", "sync"] as const)
+for (const sample of route === "sync" ? samples.filter(sample => sample.family === "Arial") : samples) it(`retains ${sample.family} automatic kerning through paragraph, inherited and span styles (${route})`, async () => {
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${sample.family}" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>`;
   const enabled = 'style:letter-kerning="true"';
   const styles = defaults + style("Base", "paragraph", enabled);
   const automatic = style("Direct", "paragraph", enabled) + style("Child", "paragraph", "", "Base") +
     style("Span", "text", enabled) + style("Reset", "text", 'style:letter-kerning="false"') + style("Off", "paragraph", 'style:letter-kerning="false"', "Base");
   const body = '<text:p>AV To WA</text:p><text:p text:style-name="Direct">AV To WA</text:p><text:p text:style-name="Child">AV To WA</text:p><text:p><text:span text:style-name="Span">AV To WA</text:span></text:p><text:p text:style-name="Direct"><text:span text:style-name="Reset">AV To WA</text:span></text:p><text:p text:style-name="Off">AV To WA</text:p>';
-  const page = (await convert(document(body, styles, automatic))).getPage(0).evaluateDisplayList();
+  const page = (await convert(document(body, styles, automatic), route)).getPage(0).evaluateDisplayList();
   const lines = [...new Set(page.glyphs.map(g => g.baselineY))].map(y => page.glyphs.filter(g => g.baselineY === y));
   assert.equal(lines.length, 6);
   for (const [lineIndex, glyphs] of lines.entries()) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "AV To WA");
     for (const [index, glyph] of glyphs.entries()) {
       const original = lines[0]![index]!;
-      assert.equal(glyph.fontSize, 18); assert.equal(glyph.fontName, original.fontName);
-      assert.deepEqual(glyph.color, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
+      assert.equal(glyph.fontSize, 18);
+      if (route === "sync") assert.ok(["Helvetica", "LiberationSans"].includes(glyph.fontName), glyph.fontName);
+      else assert.equal(glyph.fontName, original.fontName);
+      assert.deepEqual(glyph.color, original.color);
+      if (route === "command") assert.deepEqual(glyph.color, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
       const delta = glyph.matrix[4] - glyphs[0]!.matrix[4] - (original.matrix[4] - lines[0]![0]!.matrix[4]);
       const expected = lineIndex > 0 && lineIndex < 4 ? sample.deltas[index]! : 0;
       assert.ok(Math.abs(delta - expected) < 0.07, `${lineIndex}:${index}: ${delta} versus ${expected}`);
@@ -58,7 +64,7 @@ for (const sample of samples) it(`retains ${sample.family} automatic kerning thr
   }
 });
 
-for (const route of ["command", "file", "async"] as const)
+for (const route of ["command", "file", "async", "sync"] as const)
 it(`restores nested kerning independently of letter spacing (${route})`, async () => {
   const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" fo:color="#3466A3"/></style:default-style>' +
     style("On", "paragraph", 'style:letter-kerning="true" fo:letter-spacing="1.5pt"') + style("Span", "text", 'style:letter-kerning="true"') + style("Child", "text", "", "Span") +
@@ -68,7 +74,10 @@ it(`restores nested kerning independently of letter spacing (${route})`, async (
   const plain = (await convert(document(body, styles.replaceAll('style:letter-kerning="true"', 'style:letter-kerning="false"')), route)).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "AV".repeat(6));
   for (const [index, glyph] of glyphs.entries()) {
-    assert.equal(glyph.fontSize, 18); assert.equal(glyph.fontName, plain[index]!.fontName); assert.deepEqual(glyph.color, plain[index]!.color);
+    assert.equal(glyph.fontSize, 18);
+    if (route === "sync") assert.ok(["Helvetica", "LiberationSans"].includes(glyph.fontName), glyph.fontName);
+    else assert.equal(glyph.fontName, plain[index]!.fontName);
+    assert.deepEqual(glyph.color, plain[index]!.color);
   }
   for (let pair = 0; pair < 6; pair++) {
     const at = pair * 2;
@@ -156,4 +165,28 @@ it("retains inherited defaults and resets with one storage cache page", async ()
     controller.abort(new Error("stop kerning retention"));
     await assert.rejects(retainOdtFonts(indexed, undefined, storage, signal), {message: "stop kerning retention"});
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
+});
+
+for (const defaultKerning of [undefined, true, false])
+it(`preserves synchronous kerning presence, inheritance and resets with default ${defaultKerning}`, () => {
+  const defaults = defaultKerning === undefined ? "" : `<style:default-style style:family="paragraph"><style:text-properties style:letter-kerning="${defaultKerning}"/></style:default-style>`;
+  const named = defaults + style("On", "paragraph", 'style:letter-kerning="true"') +
+    style("Off", "paragraph", 'style:letter-kerning="false"', "On") +
+    style("Span", "text", 'style:letter-kerning="true"') + style("Child", "text", "", "Span") +
+    style("Reset", "text", 'style:letter-kerning="false"', "Span") + style("ResetChild", "text", "", "Reset");
+  const automatic = style("Direct", "paragraph", 'style:letter-kerning="true"') + style("Inherited", "paragraph", "", "On") + style("Disabled", "paragraph", "", "Off");
+  const content = encode(`<office:document-content ${namespaces}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>
+    <text:p>plain</text:p><text:p text:style-name="Direct">direct</text:p><text:p text:style-name="Inherited">inherited</text:p><text:p text:style-name="Disabled">disabled</text:p>
+    <text:p>before<text:span text:style-name="Child">on<text:span>nested</text:span><text:span text:style-name="ResetChild">off<text:span>nested off</text:span></text:span>on again</text:span>after</text:p>
+    </office:text></office:body></office:document-content>`);
+  const resources = new Map([["styles.xml", encode(`<office:document-styles ${namespaces}><office:styles>${named}</office:styles></office:document-styles>`)]]);
+  const blocks = odtPdfBlocks(content, resources);
+  assert.deepEqual(blocks.slice(0, 4).map(block => block.styles?.[0]?.autoKerning), [defaultKerning, true, true, false]);
+  const mixed = blocks[4]!;
+  assert.equal(mixed.text, "beforeonnestedoffnested offon againafter");
+  assert.deepEqual(mixed.styles?.map(span => [mixed.text!.slice(span.start, span.end), span.autoKerning]), [
+    ...(defaultKerning === undefined ? [] : [["before", defaultKerning]]),
+    ["on", true], ["nested", true], ["off", false], ["nested off", false], ["on again", true],
+    ...(defaultKerning === undefined ? [] : [["after", defaultKerning]])
+  ]);
 });

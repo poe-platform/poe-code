@@ -35,7 +35,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined; sizeDelta: number | undefined} => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const fontSize = text && attribute(text, "font-size");
@@ -66,6 +66,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const emphasize = text && attribute(text, "text-emphasize");
       const combine = text && attribute(text, "text-combine");
       const rotation = text && attribute(text, "text-rotation-angle");
+      const kerning = text && attribute(text, "letter-kerning");
       const shadow = text && attribute(text, "text-shadow");
       const outline = text && attribute(text, "text-outline");
       const underlineMode = text && attribute(text, "text-underline-mode");
@@ -85,6 +86,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         underlineWords: underlineMode === "skip-white-space" ? true : underlineMode === "continuous" ? false : undefined,
         underlineColor: underlineColor === "font-color" ? underlineColor : underlineColor?.length === 7 && underlineColor[0] === "#" && Array.from(underlineColor.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)) ? underlineColor.slice(1).toLowerCase() : undefined,
         emboss: hasRelief ? relief === "embossed" : undefined, imprint: hasRelief ? relief === "engraved" : undefined, shadow: shadow ? shadow !== "none" : undefined, combine: combine === "lines" ? true : combine === "none" ? false : undefined, horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
+        autoKerning: kerning === "true" ? true : kerning === "false" ? false : undefined,
         rotation: rotation === "90" ? true : rotation === "0" ? false : undefined,
         outline: outline === "true" ? true : outline === "false" ? false : undefined,
         textTransform: transform === "uppercase" || transform === "lowercase" || transform === "capitalize" || transform === "none" ? transform : undefined,
@@ -96,7 +98,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     let strike: boolean | "double" | "bold" | undefined, underlineColor: string | undefined;
     let emphasis: number | undefined;
     let underlineWords: boolean | undefined;
-    let turkishCase: boolean | undefined, underline: number | undefined, emboss: boolean | undefined, imprint: boolean | undefined, shadow: boolean | undefined, combine: boolean | undefined, rotation: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, outline: boolean | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
+    let turkishCase: boolean | undefined, underline: number | undefined, emboss: boolean | undefined, imprint: boolean | undefined, shadow: boolean | undefined, combine: boolean | undefined, rotation: boolean | undefined, autoKerning: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, outline: boolean | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Invalid ODT font style inheritance cycle");
       const style = styles.get(`${family}:${name}`);
@@ -111,7 +113,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         }
         if (!Number.isFinite(sizeDelta) || !Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
       }
-      strikeWords ??= resolved.strikeWords; turkishCase ??= resolved.turkishCase; strike ??= resolved.strike; underline ??= resolved.underline; underlineWords ??= resolved.underlineWords; underlineColor ??= resolved.underlineColor; emboss ??= resolved.emboss; imprint ??= resolved.imprint; shadow ??= resolved.shadow; combine ??= resolved.combine; rotation ??= resolved.rotation; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; outline ??= resolved.outline; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
+      strikeWords ??= resolved.strikeWords; turkishCase ??= resolved.turkishCase; strike ??= resolved.strike; underline ??= resolved.underline; underlineWords ??= resolved.underlineWords; underlineColor ??= resolved.underlineColor; emboss ??= resolved.emboss; imprint ??= resolved.imprint; shadow ??= resolved.shadow; combine ??= resolved.combine; rotation ??= resolved.rotation; autoKerning ??= resolved.autoKerning; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; outline ??= resolved.outline; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
       name = attribute(style, "parent-style-name");
     }
     const defaults = family === "paragraph" ? properties(styles.get("paragraph:")) : undefined;
@@ -120,6 +122,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (size !== undefined && (!Number.isFinite(size) || size <= 0)) throw new Error("Invalid ODT font size");
     return {emphasis: emphasis ?? inherited?.emphasis ?? defaults?.emphasis, size, strikeWords: strikeWords ?? inherited?.strikeWords ?? defaults?.strikeWords, turkishCase: turkishCase ?? inherited?.turkishCase ?? defaults?.turkishCase, strike: strike ?? inherited?.strike ?? defaults?.strike, underline: underline ?? inherited?.underline ?? defaults?.underline, underlineWords: underlineWords ?? inherited?.underlineWords ?? defaults?.underlineWords, underlineColor: underlineColor ?? inherited?.underlineColor ?? defaults?.underlineColor, emboss: emboss ?? inherited?.emboss ?? defaults?.emboss, imprint: imprint ?? inherited?.imprint ?? defaults?.imprint,
       shadow: shadow ?? inherited?.shadow ?? defaults?.shadow, combine: combine ?? inherited?.combine ?? defaults?.combine, horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,
+      autoKerning: autoKerning ?? inherited?.autoKerning ?? defaults?.autoKerning,
       rotation: rotation ?? inherited?.rotation ?? defaults?.rotation,
       characterSpacing: characterSpacing ?? inherited?.characterSpacing ?? defaults?.characterSpacing,
       outline: outline ?? inherited?.outline ?? defaults?.outline,
@@ -174,7 +177,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart, turkishCase) : undefined;
             const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(part.text, turkishCase) : part.text);
             if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
-            if (format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+            if (format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;
           }
         }

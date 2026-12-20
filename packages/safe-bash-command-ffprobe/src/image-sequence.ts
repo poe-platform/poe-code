@@ -1,6 +1,8 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
+import type { parseReadIntervals } from "./read-intervals.js";
 import { parseImageFrameRate } from "./image-framerate.js";
 import { ImageSequenceRate } from "./image-sequence-rate.js";
-import type { MediaAstPlugin, MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { MediaLimitExceededError, type MediaAstPlugin, type MediaBudgetTracker } from "@poe-code/mp4-ast";
 import type { ProbeResult, ProbePacket, ProbeFrame } from "./probe-types.js";
 
 export function imageSequenceFilename(pattern: string, number: number): string | undefined {
@@ -31,7 +33,7 @@ export function imagePathMetadata(filename: string) {
 export async function probeImageSequence(
   pattern: string, plugin: MediaAstPlugin, readInput: (path: string) => Promise<Uint8Array>,
   budget: MediaBudgetTracker, signal: AbortSignal, frameRate: string | undefined, startNumber: number, startNumberRange: number,
-  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>, expandSequence = true
+  showPackets: boolean, showFrames: boolean, exportPathMetadata: boolean, tsFromFile: number, readMtime: (path: string) => Promise<bigint>, filenames?: AsyncGenerator<string>, expandSequence = true, loop = false, intervals?: ReturnType<typeof parseReadIntervals>
 ): Promise<ProbeResult> {
   const { numerator, denominator } = parseImageFrameRate(frameRate ?? "25");
   const fps = numerator / denominator;
@@ -39,29 +41,53 @@ export async function probeImageSequence(
   const numbered = expandSequence && !filenames && imageSequenceFilename(pattern, 0) !== undefined;
   let startPts: number | bigint = 0;
   const ticksPerSecond = tsFromFile === 2 ? 1_000_000_000 : 1;
-  let first: ProbeResult | undefined, count = 0;
+  let first: ProbeResult | undefined, count = 0, firstNumber = startNumber;
+  let sequenceLength: number | undefined;
+  const globNames: string[] = [];
+  let reservedNames = 0;
+  const limit = imageSequenceReadLimit(intervals, tsFromFile ? undefined : fps);
   const packets: ProbePacket[] = [], frames: ProbeFrame[] = [];
   try {
-    for (let number = startNumber; ; number++) {
+    for (let number = startNumber; !first || limit === undefined || count < limit; number++) {
       signal.throwIfAborted();
       budget.checkCpu();
-      const next = await filenames?.next();
-      if (next?.done) break;
-      const filename = next ? next.value : numbered ? imageSequenceFilename(pattern, number)! : pattern;
+      if (count && count % 256 === 0) await yieldTurn(signal);
+      const next = sequenceLength === undefined ? await filenames?.next() : undefined;
+      if (next?.done) {
+        if (!loop || !count) break;
+        sequenceLength = count;
+      }
+      const filename = filenames ? next && !next.done ? next.value : globNames[count % sequenceLength!]!
+        : numbered ? imageSequenceFilename(pattern, sequenceLength === undefined ? number : firstNumber + count % sequenceLength)!
+        : pattern;
       let bytes: Uint8Array;
       try { bytes = await readInput(filename); }
       catch (error) {
         if (filenames || (error as { code?: string }).code !== "ENOENT") throw error;
         if (numbered && count === 0 && number - startNumber < startNumberRange - 1) continue;
+        if (loop && numbered && count && sequenceLength === undefined) {
+          sequenceLength = count;
+          continue;
+        }
         break;
       } finally {
         signal.throwIfAborted();
         budget.checkCpu();
       }
+      if (!count) firstNumber = number;
+      if (loop && filenames && sequenceLength === undefined) {
+        reservedNames += filename.length * 2;
+        budget.allocateMemory(filename.length * 2);
+        globNames.push(filename);
+      }
       budget.checkSamples(count + 1);
+      if (budget.limits.maxFrames !== undefined && count >= budget.limits.maxFrames)
+        throw new MediaLimitExceededError("maxFrames", budget.limits.maxFrames, count + 1);
       const probe = plugin.probe(bytes, { filename, budget, showPackets, showFrames });
       first ??= probe;
       const mtime = tsFromFile ? await readMtime(filename) : 0n;
+      signal.throwIfAborted();
+      budget.checkCpu();
       timestampRate?.add(mtime);
       const pts = tsFromFile === 1 ? Number(mtime / 1_000_000_000n - (mtime % 1_000_000_000n < 0n ? 1n : 0n)) : tsFromFile === 2 ? mtime : count;
       if (count === 0) startPts = pts;
@@ -73,9 +99,12 @@ export async function probeImageSequence(
         frames.push({ ...frame, pts, pts_time: time, pkt_dts: pts, pkt_dts_time: time,
           best_effort_timestamp: pts, best_effort_timestamp_time: time, ...duration });
       count++;
-      if (!numbered && !filenames) break;
+      if (!loop && !numbered && !filenames) break;
     }
-  } finally { await filenames?.return(undefined); }
+  } finally {
+    budget.releaseMemory(reservedNames);
+    await filenames?.return(undefined);
+  }
   if (!first) throw new Error(`${pattern}: No matching image sequence files found`);
   const duration = (count / fps).toFixed(6);
   const reportedRate = timestampRate?.rate() ?? (tsFromFile === 1 ? "1/1" : `${numerator}/${denominator}`);
@@ -94,4 +123,27 @@ export async function probeImageSequence(
       ...(tsFromFile ? { start_time: (Number(startPts) / ticksPerSecond).toFixed(6) } : {}) },
     packets, frames
   };
+}
+
+/** Last source packet needed by the interval selector; image2 has one keyframe per file. */
+function imageSequenceReadLimit(intervals: ReturnType<typeof parseReadIntervals> | undefined, fps: number | undefined): number | undefined {
+  if (!intervals) return undefined;
+  let cursor = 0, current = 0, limit = 0;
+  for (const [index, interval] of intervals.entries()) {
+    if (interval.end === undefined) return undefined;
+    if (interval.start !== undefined) {
+      if (fps === undefined) return undefined;
+      cursor = Math.max(0, Math.floor((interval.start + (interval.relativeStart ? current : 0)) * fps));
+    }
+    if (interval.packets) cursor += interval.end;
+    else {
+      if (fps === undefined) return undefined;
+      cursor = Math.max(cursor, Math.ceil((interval.end + (interval.relativeEnd ? cursor / fps : 0)) * fps));
+    }
+    limit = Math.max(limit, cursor);
+    // The selector consumes the boundary packet before continuing to the next interval.
+    if (fps !== undefined) current = cursor / fps;
+    if (index + 1 < intervals.length) cursor++;
+  }
+  return limit;
 }

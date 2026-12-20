@@ -9,6 +9,7 @@ import repeatedPlaceholderCase from "./fixtures/image-repeated-placeholder.json"
 import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import timestampModeCases from "./fixtures/image-timestamp-modes.json" with { type: "json" };
 import exportPathCases from "./fixtures/image-export-path-metadata.json" with { type: "json" };
+import loopCases from "./fixtures/image-loop.json" with { type: "json" };
 import globCases from "./fixtures/image-glob.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import decimalCases from "./fixtures/image-framerate-decimals.json" with { type: "json" };
@@ -445,7 +446,7 @@ it("does not fall back to numbered files when the literal pattern file is missin
 });
 
 // Recorded with FFprobe 7.0.2; path tags, packet sizes and timing are compared.
-it.each([...aliasCases, ...globCases, ...timestampModeCases, ...exportPathCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
+it.each([...aliasCases, ...globCases, ...timestampModeCases, ...exportPathCases, ...loopCases])("matches recorded image2 packets $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -522,4 +523,74 @@ it.each(["2", "maybe", ""])("rejects invalid image2 path metadata %s", async val
   const result = await run(["in1.png"], "in%d.png", ["-export_path_metadata", value]);
   expect(result.exitCode).toBe(1);
   expect(result.diagnostic).toContain("-export_path_metadata requires");
+});
+
+it.each([
+  { interval: "%+#4", points: [0, 1, 2, 3], reads: 4 },
+  { interval: "%+0.16", points: [0, 1, 2, 3], reads: 4 },
+  { interval: "0.08%+#4", points: [2, 3, 4, 5], reads: 6 },
+  { interval: "%+#2,%+#2", points: [0, 1, 3, 4], reads: 5 },
+  { interval: "0.08%+#2,0%+#1", points: [2, 3, 0], reads: 4 }
+])("stops image replay at the required prefix for $interval", async ({ interval, points, reads }) => {
+  const result = await run(["in5.png", "in6.png"], "in%d.png",
+    ["-start_number", "4", "-loop", "1", "-read_intervals", interval], png.length * reads);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets.map((packet: { pts: number }) => packet.pts)).toEqual(points);
+});
+
+it.each([
+  { target: "in*.png", extra: ["-pattern_type", "glob"] },
+  { target: "in1.png", extra: [] },
+  { target: "in%d.png", extra: ["-pattern_type", "none"] }
+])("replays image2 $target within the packet and input limits", async ({ target, extra }) => {
+  const result = await run(["in1.png", "in2.png", "in%d.png"], target,
+    ["-f", "image2", ...extra, "-loop", "true", "-read_intervals", "%+#4"], png.length * 4);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets.map((packet: { pts: number }) => packet.pts)).toEqual([0, 1, 2, 3]);
+});
+
+it("charges replayed file bytes against the cumulative input limit", async () => {
+  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-loop", "1", "-read_intervals", "%+#4"], png.length * 3);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("EFBIG");
+});
+
+it.each(["2", "-1", "maybe", ""])("rejects invalid image2 loop value %s", async value => {
+  const result = await run(["in1.png"], "in%d.png", ["-loop", value]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("-loop requires");
+});
+
+it("leaves literal image replay to the asynchronous command", () => {
+  expect(evalSyncFfprobe(png, ["-f", "image2", "-loop", "1", "in.png"], () => png)).toBeUndefined();
+});
+
+it.each([
+  { limits: { maxSamplesPerTrack: 3 }, expected: "maxSamplesPerTrack" },
+  { limits: { maxFrames: 3, maxSamplesPerTrack: 4 }, expected: "maxFrames" }
+])("bounds unterminated replay with $expected", async ({ limits, expected }) => {
+  const plugin = getDefaultMediaRegistry().registry.findByFormatName("image2")!;
+  await expect(probeImageSequence("in.png", plugin, async () => png, new MediaBudgetTracker(limits),
+    new AbortController().signal, undefined, 0, 5, true, true, false, 0, async () => 0n,
+    undefined, false, true)).rejects.toThrow(expected);
+});
+
+it.each(["cpu", "abort"])("checks %s immediately after reading a replayed image", async stop => {
+  let now = 0, reads = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const controller = new AbortController(), budget = new MediaBudgetTracker({ maxCpuMs: 1 });
+  const plugin = getDefaultMediaRegistry().registry.findByFormatName("image2")!;
+  const probe = vi.spyOn(plugin, "probe");
+  const read = vi.fn(async () => {
+    if (++reads === 3) {
+      if (stop === "cpu") now = 2;
+      else controller.abort(new Error("cancel replay"));
+    }
+    return png;
+  });
+  await expect(probeImageSequence("in.png", plugin, read, budget, controller.signal, undefined, 0, 5,
+    true, false, false, 0, async () => 0n, undefined, false, true))
+    .rejects.toThrow(stop === "cpu" ? "maxCpuMs" : "cancel replay");
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(probe).toHaveBeenCalledTimes(2);
 });

@@ -1036,7 +1036,7 @@ function parseProbeArguments(args: readonly string[]) {
   let exportXmp = false;
   let ignoreLength = false, exportPathMetadata = false, segmentTimeMetadata = false, safe = true;
   let tsFromFile = 0, startNumber = 0, startNumberRange = 5;
-  let patternType = "sequence";
+  let patternType = "sequence", loop = false;
   let maxSize: number | undefined;
   let showOptionalFields: "auto" | "always" | "never" = "auto";
   let showDataHash: ReturnType<typeof packetHashAlgorithm> | undefined;
@@ -1068,6 +1068,12 @@ function parseProbeArguments(args: readonly string[]) {
         throw new Error(`${arg} requires an integer from 0 to ${maximum}`);
       // FFmpeg n7's GIF parser uses authored nonzero delays, otherwise 10,
       // independently of the demuxer's delay options.
+    }
+    else if (arg === "-loop") {
+      const text = value().toLowerCase();
+      if (!["0", "1", "false", "true", "no", "yes", "off", "on"].includes(text))
+        throw new Error("-loop requires 0, 1, true, false, yes, no, on or off");
+      loop = ["1", "true", "yes", "on"].includes(text);
     }
     else if (arg === "-ignore_loop") {
       const loop = value().toLowerCase();
@@ -1265,7 +1271,7 @@ You need to disable such option with '-no${option}'`);
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
     throw new Error("must specify an input file");
   return { advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
-    selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, exportPathMetadata, segmentTimeMetadata, safe };
+    selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
@@ -1604,7 +1610,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           return { exitCode: 0 };
         }
         const { findStreamInfo, ignoreLoop, printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
-          selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
+          selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
           await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation, budget),
@@ -1659,11 +1665,11 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           ? (explicitPlugin.canDemux && (explicitPlugin === nistMetadata || explicitPlugin === amrHeaderPlugin || explicitPlugin === ircamHeaderPlugin || explicitPlugin === auHeaderPlugin || explicitPlugin === aiffFieldsPlugin || packetPlugins.includes(explicitPlugin) || explicitPlugin.probeRecords || explicitPlugin.probeMetadata || !options.asts && explicitPlugin === registry.findByFormatName("ogg")) ? [explicitPlugin] : [])
           : [...automaticPlugins, ...(amrHeaderPlugin ? [amrHeaderPlugin] : []), ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
-        const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (patternType === "glob" || tsFromFile !== 0 || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined);
+        const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (loop || patternType === "glob" || tsFromFile !== 0 || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined);
         let probeResult: SourceProbe | undefined = imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, startNumber, startNumberRange, showPackets, showFrames, exportPathMetadata, tsFromFile,
             async filename => (await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n,
-            patternType === "glob" ? imageGlobPaths(context, inputTarget, budget) : undefined, patternType !== "none")
+            patternType === "glob" ? imageGlobPaths(context, inputTarget, budget) : undefined, patternType !== "none", loop && (showPackets || showFrames || countPackets || countFrames), readIntervals)
           : !options.asts && !ignoreLoop && (!explicitFormat || explicitFormat === "gif")
           ? await probeGifLoops(context, inputTarget, budget, { showPackets, showFrames, countPackets, countFrames }, retain)
           : undefined;
@@ -1896,7 +1902,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
-    if (parsed.outputTarget !== undefined || !parsed.ignoreLoop) return undefined;
+    if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, patternType, tsFromFile, exportPathMetadata } = parsed;

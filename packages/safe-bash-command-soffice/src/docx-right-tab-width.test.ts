@@ -11,8 +11,9 @@ import reference from "./fixtures/docx-right-tab-width.json" with {type: "json"}
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0 (LibreOfficeDev 24.8.8.0.0).
 // Writer core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1,
 // sw/source/core/text/txttab.cxx:515-519,551,557-564 uses integer portion widths/gaps
-// and integer division for centered half-allocation. Left origins retain the
-// pre-fix renderer coordinates. Shaped interior paint is covered separately by
+// and integer division for centered half-allocation. RTL origins match the
+// recorded reference; other left coordinates retain the pre-fix measurements.
+// Shaped interior paint is covered separately by
 // docx-shaped-paint.test.ts; it must not enter tab width or half-allocation.
 for (const mode of ["sync", "command"] as const)
 for (const sample of reference)

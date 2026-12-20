@@ -366,9 +366,9 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       // untouched. Resolved tabs split portions; automatic kerning is already
       // included in the adjacent layout positions used by the signed TJ stage.
       const ordinary = !hasTabs && !style?.autoKerning;
-      const bodyPaint = !ordinary && uniformMixedScript && !(level % 2) && !skew && !latinMarks
+      const bodyPaint = !ordinary && uniformMixedScript && !skew && !latinMarks
         && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
-        && [...value].every(char => char >= " " && char <= "~");
+        && [...value].every(char => char >= " " && (level % 2 || char <= "~"));
       if ((ordinary || bodyPaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
           && (style?.horizontalScale ?? 100) === 100
           && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
@@ -385,24 +385,28 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         // truncates the negative width to integer 720-DPI pixels. This is a
         // body paint correction, independent of the direction pixel above;
         // keep raw widths and relative glyph positions for fitting and anchors.
-        if (ordinary && level % 2 && !style?.border) {
+        if (level % 2 && !style?.border) {
           const origin = Math.round(x * 20) / 20 - Math.floor(x * 10) / 10;
           for (const glyph of glyphs) glyph.bidiOriginOffset = bidiOriginOffset + origin;
         }
-        let previousLayout = glyphs[0]?.x ?? 0;
-        let painted = previousLayout;
-        for (let i = 1; i < glyphs.length; i++) {
-          const glyph = glyphs[i]!, layout = glyph.x;
-          // Use the original hmtx width, independently of parsed metric overrides.
-          const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
-          const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
-          const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
-          painted += (nativeWidth - adjustment) * size / 1000;
-          // Newly qualified portions retain layout X for anchors and shared
-          // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
-          if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
-          else glyph.x = painted;
-          previousLayout = layout;
+        // Newly qualified RTL portions only receive the origin correction;
+        // their relative paint and logical layout keep the existing path.
+        if (ordinary || !(level % 2)) {
+          let previousLayout = glyphs[0]?.x ?? 0;
+          let painted = previousLayout;
+          for (let i = 1; i < glyphs.length; i++) {
+            const glyph = glyphs[i]!, layout = glyph.x;
+            // Use the original hmtx width, independently of parsed metric overrides.
+            const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
+            const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
+            const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
+            painted += (nativeWidth - adjustment) * size / 1000;
+            // Newly qualified portions retain layout X for anchors and shared
+            // non-DOCX hosts. Only the DOCX body/story painters consume this delta.
+            if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
+            else glyph.x = painted;
+            previousLayout = layout;
+          }
         }
       }
       if (style?.rotation && glyphs.length) {

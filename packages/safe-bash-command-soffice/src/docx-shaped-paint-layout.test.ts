@@ -17,9 +17,12 @@ for (const sample of reference) it(`retains shaped layout and shared-host paint:
     fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: !!sample.kern}], false, new AbortController().signal)!;
   const tabs = sample.tab ? new Map([[2, 120]]) : undefined;
   const line = paragraph.line(0, length, 432, tabs);
+  const expectedLayout = {...sample.layout, glyphs: sample.layout.glyphs.map(glyph => glyph.slice(0, 3))};
   const layout = () => ({width: line.width, widths: Array.from({length}, (_, i) => paragraph.widthAt(i)),
-    glyphs: line.glyphs.map(g => [g.x, g.y, g.advance, g.bidiOriginOffset]), anchors: Array.from({length: length + 1}, (_, i) => line.anchor(i))});
-  assert.deepEqual(layout(), sample.layout, "fitting widths, advances, origins and anchors match the pre-change measurements");
+    glyphs: line.glyphs.map(g => [g.x, g.y, g.advance]), anchors: Array.from({length: length + 1}, (_, i) => line.anchor(i))});
+  assert.deepEqual(layout(), expectedLayout, "fitting widths, advances and anchors match the pre-change measurements");
+  assert.ok(Math.abs(line.glyphs[0]!.bidiOriginOffset! - (sample.referenceX[0]! - 72.1)) < 0.00004);
+  assert.deepEqual(line.glyphs.slice(1).map(glyph => glyph.bidiOriginOffset), sample.layout.glyphs.slice(1).map(glyph => glyph[3]));
   assert.deepEqual(paragraph.line(0, length, line.width, tabs).glyphs, line.glyphs, "fitting at the exact width keeps every glyph");
   const pdf = PdfDocument.create(), shared = pdf.addPage(), body = pdf.addPage();
   drawDocxBidiLine(pdf, shared, line, 72, 700, sample.size);
@@ -30,7 +33,7 @@ for (const sample of reference) it(`retains shaped layout and shared-host paint:
     assert.ok(Math.abs(glyph.advanceWidth - adjusted[i]!.advanceWidth) < 0.000001);
     assert.equal(glyph.baselineY, adjusted[i]!.baselineY);
   }
-  assert.deepEqual(layout(), sample.layout, "neither painter mutates layout");
+  assert.deepEqual(layout(), expectedLayout, "neither painter mutates layout");
   assert.deepEqual(paragraph.line(0, length, 432, tabs).glyphs, line.glyphs);
 });
 
@@ -38,11 +41,14 @@ for (const [name, text, properties] of [
   ["positioned mark", "א\tA\u0308\u0301V", {}],
   ["composed mark", "א\tA\u0308V", {}],
   ["Arabic mark", "بَتُ\tAVAV", {}],
+  ["Hebrew mark", "אֶ\tAVAV", {}],
   ["ligature", "لا\tAVAV", {}],
   ["Latin ligature", "א\tffi", {fontFamily: "DejaVu Sans"}],
   ["tracking", "א\tAVAV", {characterSpacing: 1}],
   ["horizontal scale", "א\tAVAV", {horizontalScale: 80}],
   ["rotation", "א\tAVAV", {rotation: true}],
+  ["combined", "א\tAVAV", {combine: true}],
+  ["border", "א\tAVAV", {border: {color: "000000", width: 1, space: 1}}],
   ["synthetic italic", "بب\tAVAV", {italicCs: true}],
   ["small caps", "א\tAvav", {smallCaps: true}],
   ["superscript", "א\tAVAV", {verticalAlign: "superscript"}],
@@ -53,11 +59,13 @@ for (const [name, text, properties] of [
     fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true, ...properties}], false, new AbortController().signal)!.line(0, length, 432, new Map([[encode(text.slice(0, text.indexOf("\t"))).length, 120]]));
   // Latin neighbors can qualify independently of an RTL cluster; the cluster
   // itself keeps its offsets, source ownership and extraction wrapper.
-  const excluded = name === "Arabic mark" || name === "ligature" || name === "synthetic italic" ? line.glyphs.filter(g => g.index < text.indexOf("\t")) : line.glyphs;
+  const excluded = name === "Arabic mark" || name === "Hebrew mark" || name === "ligature" || name === "synthetic italic" ? line.glyphs.filter(g => g.index < text.indexOf("\t")) : line.glyphs;
   assert.ok(excluded.length);
   assert.ok(excluded.every(glyph => glyph.bodyPaintOffset === undefined));
   if (name === "ligature" || name === "Latin ligature") assert.ok(excluded.some(glyph => glyph.unicode.length > 1));
   if (name === "Arabic mark") assert.ok(excluded.some(glyph => glyph.cluster));
+  if (!["positioned mark", "composed mark", "Latin ligature", "ordinary Latin"].includes(name))
+    assert.ok(excluded.filter(glyph => glyph.index < text.indexOf("\t")).every(glyph => glyph.bidiOriginOffset === 0.1), "unqualified RTL origin stays on its previous path");
 });
 
 for (const property of [{fontFamily: "Times New Roman"}, {bold: true}, {color: "FF0000"}] as const)
@@ -67,6 +75,7 @@ it(`preserves unqualified font/style transitions: ${JSON.stringify(property)}`, 
   const line = docxBidiText<Style>(text, [style, {...style, start: 4, end: 5, length: length - 4, ...property}], false, new AbortController().signal)!.line(0, length);
   assert.ok(line.glyphs.every(glyph => glyph.bodyPaintOffset === undefined));
   assert.equal(line.glyphs.map(glyph => glyph.unicode).join(""), text);
+  assert.equal(line.glyphs[0]!.bidiOriginOffset, 0.1);
   if ("fontFamily" in property) assert.notEqual(line.glyphs[1]!.font, line.glyphs[3]!.font);
 });
 
@@ -114,4 +123,33 @@ it("retains the synchronous ordinary-Latin painter on a Latin-only continuation"
   const glyphs = line.glyphs.map(glyph => {const copy = {...glyph}; delete copy.bodyPaintOffset; return copy;});
   drawDocxBidiLine(pdf, control, {...line, glyphs}, 72, 700, 11, 0.1, true);
   assert.deepEqual(page.evaluateDisplayList().glyphs.map(glyph => glyph.matrix), control.evaluateDisplayList().glyphs.map(glyph => glyph.matrix), "existing ordinary-Latin quantization applies once");
+});
+
+for (const [text, size, advances, origin] of [
+  ["אב", 8, [5.34765625, 4.625], 0.05],
+  ["אב", 11, [7.35302734375, 6.359375], 0],
+  ["בב", 12, [6.9375, 6.9375], 0.1]
+] as const)
+for (const direction of ["ltr", "rtl"] as const)
+it(`rounds the measured RTL portion without changing relative layout: ${text} ${size} ${direction}`, () => {
+  const value = text + "\tAVAV", length = encode(value).length;
+  const paragraph = docxBidiText<Style>(value, [{start: 0, end: value.length, length, bold: false, italic: false, size, sizeCs: size,
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true}], false, new AbortController().signal, direction)!;
+  const line = paragraph.line(0, length, 432, new Map([[encode(text).length, 120]]));
+  const rtl = line.glyphs.filter(glyph => glyph.index < text.length);
+  assert.deepEqual(rtl.map(glyph => glyph.advance), advances);
+  assert.equal(rtl[0]!.x - rtl[1]!.x, advances[1], "raw relative positions stay unquantized");
+  for (const glyph of rtl) {
+    assert.ok(Math.abs(glyph.bidiOriginOffset! - origin - (direction === "ltr" ? 0.1 : 0)) < 1e-12);
+    assert.equal(glyph.bodyPaintOffset, undefined, "RTL relative paint remains unchanged");
+    assert.equal(glyph.paintIndex, undefined, "origin correction does not change paint order");
+  }
+});
+
+it("does not treat an unresolved RTL tab as a measured text portion", () => {
+  const text = "אב\tגד", length = encode(text).length;
+  const line = docxBidiText<Style>(text, [{start: 0, end: text.length, length, bold: false, italic: false, size: 11, sizeCs: 11,
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true}], false, new AbortController().signal, "rtl")!.line(0, length);
+  assert.ok(line.glyphs.some(glyph => glyph.unicode === "\t"));
+  assert.ok(line.glyphs.every(glyph => glyph.bidiOriginOffset === 0 && glyph.bodyPaintOffset === undefined));
 });

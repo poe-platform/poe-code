@@ -81,9 +81,10 @@ test(`paint adjustment preserves layout and is opt-in for shared hosts (${direct
 });
 
 for (const direction of ["ltr", "rtl"] as const)
-test(`width rounding shifts only the RTL paint origin in a mixed line (${direction})`, () => {
+for (const autoKerning of [false, true])
+test(`width rounding shifts only the RTL paint origin in a mixed line (${direction}, kerning ${autoKerning})`, () => {
   const text = "A" + "א".repeat(12) + "B", length = new TextEncoder().encode(text).length;
-  const paragraph = docxBidiText<NonNullable<DocBlock["styles"]>[number] & {length: number}>(text, [{start: 0, end: length, length, bold: false, italic: false, size: 12, fontFamily: "Arial", fontFamilyCs: "DejaVu Sans"}], false, new AbortController().signal, direction)!;
+  const paragraph = docxBidiText<NonNullable<DocBlock["styles"]>[number] & {length: number}>(text, [{start: 0, end: length, length, bold: false, italic: false, size: 12, fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning}], false, new AbortController().signal, direction)!;
   const line = paragraph.line(0, length);
   const before = structuredClone({width: line.width, positions: line.glyphs.map(g => [g.x, g.y, g.advance]), anchors: [line.anchor(0), line.anchor(1), line.anchor(25)]});
   const doc = PdfDocument.create(), control = doc.addPage(), body = doc.addPage();
@@ -102,7 +103,7 @@ test(`width rounding shifts only the RTL paint origin in a mixed line (${directi
   assert.equal(line.width, 112.265625, "neighboring Latin runs keep their raw fitting positions");
 });
 
-for (const properties of [{characterSpacing: 1}, {horizontalScale: 80}, {rotation: true}, {autoKerning: true}])
+for (const properties of [{characterSpacing: 1}, {horizontalScale: 80}, {rotation: true}])
 test(`keeps specialized RTL positioning separate: ${JSON.stringify(properties)}`, () => {
   const text = "א".repeat(12), length = new TextEncoder().encode(text).length;
   const paragraph = docxBidiText(text, [{start: 0, length, bold: false, italic: false, size: 12, fontFamilyCs: "DejaVu Sans", ...properties}], false, new AbortController().signal)!;

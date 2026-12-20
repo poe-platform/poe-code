@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {test} from "node:test";
-import {PdfDocument} from "@poe-code/pdf-ast";
+import {PdfDocument, parseTrueTypeFont} from "@poe-code/pdf-ast";
+import {docxEmbeddedFont} from "./docx-pdf-font.js";
 import {createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-bidi-tabs/wasm-metrics.json" with {type: "json"};
 
+const latinFont = parseTrueTypeFont(docxEmbeddedFont("Regular", "Arial").bytes);
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -87,11 +89,13 @@ for (const alignment of ["left", "right"]) {
     assert.ok(baselines.length > 1);
     const first = glyphs.filter(g => g.baselineY === baselines[0]).slice(3);
     if (alignment === "left") {
-      const anchor = direction === "rtl" ? Math.max(...first.map(g => g.matrix[4] + g.advanceWidth)) : Math.min(...first.map(g => g.matrix[4]));
+      // The tab allocates logical advances; signed PDF paint quantization can
+      // move the last Latin glyph without moving the span origin or tab.
+      const anchor = direction === "rtl" ? first[0]!.matrix[4] + first.reduce((sum, glyph) => sum + latinFont.getAdvanceWidthUnits(latinFont.getGlyphId(glyph.unicode.codePointAt(0)!)) * 12 / latinFont.unitsPerEm, 0) : Math.min(...first.map(g => g.matrix[4]));
       assert.ok(Math.abs(anchor - (direction === "rtl" ? 251.95 : 360.1)) < (direction === "rtl" ? 0.0251 : 0.02), `wrapped tab anchor ${anchor}`);
     }
     const continuation = glyphs.filter(g => g.baselineY === baselines[1]);
-    const edge = direction === "rtl" ? Math.max(...continuation.map(g => g.matrix[4] + g.advanceWidth)) : Math.min(...continuation.map(g => g.matrix[4]));
+    const edge = direction === "rtl" ? continuation[0]!.matrix[4] + continuation.reduce((sum, glyph) => sum + latinFont.getAdvanceWidthUnits(latinFont.getGlyphId(glyph.unicode.codePointAt(0)!)) * 12 / latinFont.unitsPerEm, 0) : Math.min(...continuation.map(g => g.matrix[4]));
     assert.ok(Math.abs(edge - (direction === "rtl" ? 503.95 : 108.1)) < (direction === "rtl" ? 0.0251 : 0.02), `continuation edge ${edge}`);
     assert.ok(glyphs.every(g => g.matrix[4] >= 72 && g.matrix[4] + g.advanceWidth <= 540.01));
   });

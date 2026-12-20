@@ -13,8 +13,8 @@ function fixture(sample: typeof reference[number]) {
 }
 
 // Recorded actual @matbee/libreoffice-converter 2.7.2 / LibreOffice WASM 24.8.8.
-// Wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Only relative Latin X is
-// qualified here; the original Hebrew and first-Latin origins remain separate.
+// Wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. RTL origins and relative
+// Latin X are qualified; the joined first-Latin boundary remains separate.
 for (const route of ["sync", "command"] as const)
 for (const sample of reference)
 it(`paints shaped portions: ${sample.size}pt kern${sample.kern} ${sample.tab ? "tab" : "joined"} ${sample.text} (${route})`, async () => {
@@ -37,7 +37,8 @@ it(`paints shaped portions: ${sample.size}pt kern${sample.kern} ${sample.tab ? "
       assert.equal(glyph.fontName.replaceAll("-", ""), i ? "LiberationSans" : "DejaVuSans");
       assert.equal(glyph.fontSize, sample.size);
       assert.ok(Math.abs(page.height - glyph.baselineY - sample.baseline) < 0.00004);
-      if (i < 2) assert.ok(Math.abs(glyph.matrix[4] - sample.originalOrigins[i]!) < 0.00004, "run origins unchanged");
+      if (i === 0) assert.ok(Math.abs(glyph.matrix[4] - sample.referenceX[0]!) < 0.00004, "rounded RTL origin");
+      if (i === 1) assert.ok(Math.abs(glyph.matrix[4] - sample.originalOrigins[1]!) < 0.00004, "first-Latin origin unchanged");
       if (i > 1) {
         const actual = glyph.matrix[4] - glyphs[1]!.matrix[4];
         const expected = sample.referenceX[i]! - sample.referenceX[1]!;

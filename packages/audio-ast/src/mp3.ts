@@ -25,7 +25,7 @@ export function parseMp3(bytes: Uint8Array): AudioAst {
     offset = id3.size;
   }
   if (end >= 128 && r.text(end - 128, 3) === "TAG") {
-    tags = { ...parseId3v1(r.slice(end - 128, 128)), ...tags };
+    if (Object.keys(tags).length === 0) tags = parseId3v1(r.slice(end - 128, 128));
     nodes.push({ type: "ID3v1", offset: end - 128, size: 128, data: r.slice(end - 128, 128) });
     end -= 128;
   }

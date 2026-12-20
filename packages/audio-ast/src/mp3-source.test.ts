@@ -24,12 +24,12 @@ for(const marker of ['Xing','Info','VBRI'])it(`preserves ${marker} timing and de
   if(marker==='VBRI')view.setUint32(50,3);else {view.setUint32(40,1);view.setUint32(44,2);bytes.set(new TextEncoder().encode('LAME'),48);bytes.set([1,32,16],69);}
   await compare(bytes);
 });
-it('preserves ID3v1 order and ID3v2 precedence while streaming long tags',async()=>{
+it('ignores ID3v1 fields when streaming ID3v2 metadata',async()=>{
   const tail=new Uint8Array(128);tail.set(new TextEncoder().encode('TAGold title'));tail[126]=7;tail[127]=13;
   const bytes=join([encodeId3({title:'Écho '.repeat(10000),TZZZ:'extra'}),frames(),tail]);await compare(bytes);
   const tags:Record<string,string>={},events:Mp3Tag[]=[];
   const input=source(bytes),result=await probeMp3Source(input,{onTag:async tag=>{events.push(tag);if('value'in tag)tags[tag.key]=tag.value;else {let text='';for await(const part of readId3Text(input,tag))text+=part;tags[tag.key]=text.split('\0', 1)[0]!;}}});
-  expect(result.tags).toEqual({});expect(tags).toEqual(parseMp3(bytes).tags);expect(Object.keys(tags)).toEqual(Object.keys(parseMp3(bytes).tags));expect(events.map(tag => tag.key)).toEqual(["title", "track", "genre", "title", "TZZZ"]);
+  expect(result.tags).toEqual({});expect(tags).toEqual(parseMp3(bytes).tags);expect(Object.keys(tags)).toEqual(Object.keys(parseMp3(bytes).tags));expect(events.map(tag => tag.key)).toEqual(["title", "TZZZ"]);
 });
 it('rejects malformed frames and inconsistent streams with resident diagnostics',async()=>{
   const invalid=[frames().slice(0,-1),new Uint8Array(4),join([frames(1),frames(1,243)]),encodeId3({title:'no frames'})];
@@ -72,4 +72,17 @@ it('exports the checksum-verified Xing encoder as stream metadata', async () => 
   bytes[190] = bytes[190]! ^ 1;
   expect(parseMp3(bytes).streams[0]!.tags).toBeUndefined();
   expect((await probeMp3Source(source(bytes))).streams[0]!.tags).toBeUndefined();
+});
+
+it.each([false, true])('uses ID3v1 when ID3v2 metadata is absent (empty header: %s)', async emptyHeader => {
+  const tail = new Uint8Array(128);
+  tail.set(new TextEncoder().encode('TAGold title'));
+  tail[126] = 7; tail[127] = 13;
+  const bytes = join([...(emptyHeader ? [encodeId3({})] : []), frames(), tail]);
+  const expected = { title: 'old title', track: '7', genre: '13' };
+  expect(parseMp3(bytes).tags).toEqual(expected);
+  expect((await probeMp3Source(source(bytes))).tags).toEqual(expected);
+  const events: Mp3Tag[] = [];
+  await probeMp3Source(source(bytes), { onTag: async tag => { events.push(tag); } });
+  expect(events).toEqual(Object.entries(expected).map(([key, value]) => ({ key, value })));
 });

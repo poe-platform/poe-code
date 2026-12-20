@@ -10,7 +10,7 @@ export type Mp3Tag = Id3TextSpan | { readonly key: string; readonly value: strin
 
 /** Strict MPEG/ID3 validation with bounded reads and no encoded sample or picture payloads.
  * One bounded first-frame descriptor preserves declared VBR byte rates for probe writers.
- * onTag preserves ID3v1 insertion order and subsequent ID3v2 replacement. It may run
+ * onTag emits ID3v2 metadata, or ID3v1 fields when ID3v2 has no metadata. It may run
  * before later validation fails; keep the caller-owned source alive and publish only on success.
  */
 export async function probeMp3Source(source: AudioProbeSource, options: { signal?: AbortSignal; checkpoint?: () => Promise<void>; onTag?: (tag: Mp3Tag) => Promise<void> } = {}): Promise<Omit<AudioAst, "data" | "pictures">> {
@@ -26,17 +26,28 @@ export async function probeMp3Source(source: AudioProbeSource, options: { signal
   const marker = (await read(0, 3)).text(0, 3);
   let end = source.size, offset = 0;
   const tags: AudioTags = {};
+  let hasId3v2Tags = false;
+  if (marker === "ID3") {
+    const id3 = await probeId3Source(source, {
+      ...options,
+      ...(options.onTag ? { onTag: async (tag: Id3TextSpan) => {
+        hasId3v2Tags = true;
+        await options.onTag!(tag);
+      } } : {})
+    });
+    offset = id3.size; Object.assign(tags, id3.tags);
+    hasId3v2Tags ||= Object.keys(id3.tags).length > 0;
+  }
   if (end >= 128) {
     const tail = await read(end - 128, 128);
     if (tail.text(0, 3) === "TAG") {
-      const values = parseId3v1(tail.bytes); end -= 128;
-      if (options.onTag) for (const [key, value] of Object.entries(values)) { await options.onTag({ key, value }); options.signal?.throwIfAborted(); }
-      else Object.assign(tags, values);
+      end -= 128;
+      if (!hasId3v2Tags) {
+        const values = parseId3v1(tail.bytes);
+        if (options.onTag) for (const [key, value] of Object.entries(values)) { await options.onTag({ key, value }); options.signal?.throwIfAborted(); }
+        else Object.assign(tags, values);
+      }
     }
-  }
-  if (marker === "ID3") {
-    const id3 = await probeId3Source(source, { ...options, ...(options.onTag ? { onTag: options.onTag } : {}) });
-    offset = id3.size; Object.assign(tags, id3.tags);
   }
   let samples = 0, seconds = 0, audioBytes = 0, sampleRate = 0, channels = 0, frames = 0;
   let firstOffset = 0;

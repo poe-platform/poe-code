@@ -1,11 +1,11 @@
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 
-/** Qualify ordinary same-column numeric ranges without retaining table contents. */
+/** Qualify ordinary same-column ranges without retaining table contents. */
 export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, target: OfficeElement, column: number): Promise<{range: string; result: string} | undefined> {
   let candidate = false;
   for await (const ignoredField of xml.elements(target.open + 1, target.end, ["fldSimple", "instrText"], true)) { candidate = true; break; }
   if (!candidate || column >= 63) return;
-  let rows = 0, width: number | undefined, first = 0, sum = 0;
+  let rows = 0, width: number | undefined, first = 1, last = 0, sum = 0;
   for await (const row of xml.elements(table.open + 1, table.end, ["tr"])) {
     // The lexical reader checks cancellation and yields during every traversal.
     if (++rows > 1024) return;
@@ -36,12 +36,18 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
     if (width !== undefined && width !== cells) return;
     width = cells;
     if (found) {
-      if (!first || !Number.isSafeInteger(sum)) return;
+      if (rows === 1 || !Number.isSafeInteger(sum)) return;
       let letters = "", number = column + 1;
       while (number) { letters = String.fromCharCode(65 + (number - 1) % 26) + letters; number = Math.floor((number - 1) / 26); }
       return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: String(sum)};
     }
-    if (numeric === undefined) { first = 0; sum = 0; }
-    else { first ||= rows; sum += numeric; if (!Number.isSafeInteger(sum)) return; }
+    // Outward search includes initial nonvalues, then the nearest numeric block.
+    // Scanning top-down, replace that block only when a later one starts.
+    if (numeric !== undefined) {
+      if (last !== rows - 1) { first = rows; sum = 0; }
+      last = rows;
+      sum += numeric;
+      if (!Number.isSafeInteger(sum)) return;
+    }
   }
 }

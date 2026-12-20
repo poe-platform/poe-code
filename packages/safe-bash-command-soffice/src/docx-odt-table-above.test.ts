@@ -96,7 +96,41 @@ it("keeps the nearest contiguous numeric range and skips ordinary header text", 
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(<A4:A3>)", "1"]]);
   assert.deepEqual(cells, ["100", "Header", "-2", "03", "1"]);
 });
-for (const value of ["1".repeat(257), "1e309", "1.5", "9007199254740992", "not a number", ""]) it(`does not calculate from unqualified numeric input (${value.length})`, async () => {
+// Recorded ODT ranges and displays from the same actual WASM runtime above.
+// The nearest cell belongs to the range even when blank; an all-text range
+// reaches the table border and sums to zero.
+for (const sample of [
+  {name: "base", values: ["2", "3"], range: "A2:A1", result: "5"},
+  {name: "label", values: ["Label", "2", "3"], range: "A3:A2", result: "5"},
+  {name: "separator", values: ["7", "", "2", "3"], range: "A4:A3", result: "5"},
+  {name: "nearblank", values: ["2", "3", ""], range: "A3:A1", result: "5"},
+  {name: "alltext", values: ["one", "two"], range: "A2:A1", result: "0"},
+  {name: "negative", values: ["-2", "3"], range: "A2:A1", result: "1"}
+]) it(`retains the recorded table range and result: ${sample.name}`, async () => {
+  const {fields, cells} = await convert(document(sample.values.map(value => row(cell(run(value)))).join("") + row(cell(field(false)))));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [[`ooow: SUM(<${sample.range}>)`, sample.result]]);
+  assert.deepEqual(cells, [...sample.values, sample.result]);
+});
+it("refreshes the retained near-blank range after editing only the input", async () => {
+  for (const [input, result] of [["2", "5"], ["10", "13"]] as const) {
+    const {fields, cells} = await convert(document(row(cell(run(input))) + row(cell(run("3"))) + row(cell("")) + row(cell(field(true)))));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(<A3:A1>)", result]]);
+    assert.deepEqual(cells, [input, "3", "", result]);
+  }
+});
+it("keeps trailing nonvalues with the nearest numeric block and uses the border without numbers", async () => {
+  for (const [values, range, result] of [
+    [["7", "", "2", "3", "tail", ""], "A6:A3", "5"],
+    [["", ""], "A2:A1", "0"],
+    [["text"], "A1:A1", "0"],
+    [[], "", "77"]
+  ] as const) {
+    const {fields, cells} = await convert(document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(false)))));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), range ? [[`ooow: SUM(<${range}>)`, result]] : []);
+    assert.equal(cells.at(-1), result);
+  }
+});
+for (const value of ["1".repeat(257), "text".repeat(65), "1e309", "1.5", "9007199254740992"]) it(`does not calculate from unqualified numeric input (${value.length})`, async () => {
   const {fields, cells} = await convert(document(row(cell(run(value))) + row(cell(field(false)))));
   assert.equal(fields.length, 0);
   assert.equal(cells.at(-1), "77");
@@ -120,9 +154,10 @@ for (const complex of [false, true]) it(`replaces a complete large cache once, i
 for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
 it(`keeps table formula output atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(row(cell(run("2"))) + row(cell(run("3"))) + row(cell(field(true))));
+  const values = mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
+  const input = document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(true))));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
-  let reached = false, diagnostic = "";
+  let reached = false, diagnostic = "", rangeRows = 0;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
@@ -135,11 +170,8 @@ it(`keeps table formula output atomic and releases scratch storage (${mode})`, a
   });
   const elements = OfficeXml.prototype.elements;
   t.mock.method(OfficeXml.prototype, "elements", async function*(this: OfficeXml, ...args: Parameters<OfficeXml["elements"]>) {
-    for await (const element of elements.apply(this, args)) {
-      if (mode === "cancel range" && args[2].includes("gridBefore")) { reached = true; controller.abort(failure); }
-      yield element;
-    }
-    if (mode === "cancel range" && args[2].includes("gridBefore")) { reached = true; controller.abort(failure); }
+    yield* elements.apply(this, args);
+    if (mode === "cancel range" && args[2].includes("gridBefore") && ++rangeRows === values.length) { reached = true; controller.abort(failure); }
   });
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
@@ -162,10 +194,10 @@ it(`keeps table formula output atomic and releases scratch storage (${mode})`, a
   } finally {await backing.destroy();}
 });
 
-it("bounds range lookup at 1024 rows and 63 columns", async () => {
+for (const value of ["1", "", "text"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
-  const source = `<w:tbl>${row(cell(run("1"))).repeat(1023)}${row(cell(field(false))).repeat(2)}</w:tbl>`;
+  const source = `<w:tbl>${row(cell(run(value))).repeat(1023)}${row(cell(field(false))).repeat(2)}</w:tbl>`;
   const xml = await openRetainedXml(toByteSource(source), {signal, workingStorage: {fs, directory: "/"}});
   try {
     const indexed = new OfficeXml(xml, storage, signal);
@@ -175,7 +207,7 @@ it("bounds range lookup at 1024 rows and 63 columns", async () => {
     let count = 0;
     for await (const target of indexed.elements(table.open + 1, table.end, ["tc"])) {
       if (++count < 1024) continue;
-      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: "1023"} : undefined);
+      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: value === "1" ? "1023" : "0"} : undefined);
       assert.equal(await docxTableAbove(indexed, table, target, 63), undefined);
     }
   } finally {await xml.close(); await storage.close(); await fs.destroy();}

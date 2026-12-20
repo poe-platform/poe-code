@@ -226,7 +226,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const flush = () => {
         const preserved = styles.filter(style => style.preserveSpace);
         const trim = Math.min(text.length - text.trimStart().length, preserved[0]?.start ?? text.length);
-        const end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
+        let end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
+        // Writer keeps the first ordinary terminal space, after leading/raw
+        // whitespace normalization. Counted spans retain their own exact range.
+        if (word && body && end > trim && text[end] === " ") {
+          const terminal = styles.find(style => style.start <= end && style.end > end);
+          styles = styles.filter(style => style.start < end).map(style => ({...style, end: Math.min(end, style.end)}));
+          styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
+          end++;
+        }
         if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
         text = ""; styles = [];
       };

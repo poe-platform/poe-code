@@ -55,7 +55,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "LiberationSans"], ["Nested", "LiberationMono"], ["Serif", "Times-Roman"], ["After", "Helvetica"]];
+    const expected = [["Before", "Helvetica"], ["Ré&", "Times-Roman"], ["Mono", "LiberationMono"], ["Normal", "LiberationSans"], ["Nested", "LiberationMono"], ["Serif ", "Times-Roman"], ["After", "Helvetica"]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.ok(glyphs.slice(6, -5).every(g => g.fontSize === 14 && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
     assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => g.fontSize === 11));

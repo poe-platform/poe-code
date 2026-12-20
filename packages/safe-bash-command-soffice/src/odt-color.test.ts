@@ -44,7 +44,7 @@ for (const route of ["command", "file"] as const) {
     const {result, diagnostic, output} = await convert(input, route);
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Ré&", [255, 0, 0]], ["Blue", [0, 0, 255]], ["Black", [0, 0, 0]], ["Blue", [0, 0, 255]], ["Red", [255, 0, 0]], ["Direct", [17, 34, 51]], ["DefaultUnstyledMissing", [0, 255, 0]]] as const;
+    const expected = [["Ré&", [255, 0, 0]], ["Blue", [0, 0, 255]], ["Black", [0, 0, 0]], ["Blue", [0, 0, 255]], ["Red ", [255, 0, 0]], ["Direct", [17, 34, 51]], ["DefaultUnstyledMissing", [0, 255, 0]]] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]), expected.flatMap(([text, color]) => Array.from(text).map(c => [c, color])));
   });
 

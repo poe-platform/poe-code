@@ -99,16 +99,16 @@ for (const pageHeight of [792, 240]) it(`sync ODT reserves counted blank height 
   for (const glyph of glyphs.slice(-5)) assert.ok(Math.abs(page.height - glyph.matrix[5] - (pageHeight === 240 ? 83.25 : 110.85)) < 0.0001);
 });
 
-it("sync ODT keeps scoped counted-space style ranges through trimmed raw edges", () => {
+it("sync ODT keeps scoped counted-space style ranges through normalized raw edges", () => {
   const parts = document('  <text:span text:style-name="Blue"><text:s text:c="3"/>B<text:span text:style-name="Reset"><text:s/>I</text:span><text:s/>E<text:s text:c="3"/></text:span>  ',
     '<style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#0000ff" fo:font-weight="bold" fo:font-size="18pt"/></style:style><style:style style:name="Reset" style:family="text"><style:text-properties fo:color="#000000" fo:font-weight="normal" fo:font-size="12pt"/></style:style>');
   const blocks = odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts)));
-  assert.equal(blocks[0]!.text, "   B I E   ");
+  assert.equal(blocks[0]!.text, "   B I E    ");
   assert.ok(blocks[0]!.styles!.every(style => style.start >= 0 && style.end <= blocks[0]!.text!.length));
   const glyphs = convert(parts).evaluateDisplayList().glyphs;
-  assert.equal(glyphs.map(g => g.unicode).join(""), "   B I E   ");
+  assert.equal(glyphs.map(g => g.unicode).join(""), "   B I E    ");
   for (const [index, glyph] of glyphs.entries()) {
-    const reset = index === 4 || index === 5;
+    const reset = index === 4 || index === 5 || index === glyphs.length - 1;
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: reset ? 0 : 1});
     assert.equal(glyph.fontName.split("+").at(-1), reset ? "LiberationSans" : "LiberationSans-Bold");
     assert.equal(glyph.fontSize, reset ? 12 : 18);
@@ -118,7 +118,7 @@ it("sync ODT keeps scoped counted-space style ranges through trimmed raw edges",
 
 it("sync ODT preserves counted-only paragraphs and raw whitespace normalization", () => {
   assert.equal(convert(document('<text:s text:c="3"/>')).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "   ");
-  assert.equal(convert(document('  Before   After  ')).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before After");
+  assert.equal(convert(document('  Before   After  ')).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before After ");
   const presentation = document('Before<text:s text:c="3"/>After', "", true);
   assert.equal(odtPdfBlocks(presentation["content.xml"], new Map(Object.entries(presentation)))[0]!.text, "BeforeAfter");
 });

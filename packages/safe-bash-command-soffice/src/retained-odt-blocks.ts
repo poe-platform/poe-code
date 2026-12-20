@@ -377,7 +377,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
-    let wordStart: boolean = true;
+    let wordStart: boolean = true, terminalSpace = false;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -453,7 +453,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
             if (trim < 0) trim = length;
-            last = length += bytes.length;
+            last = length += bytes.length; terminalSpace = false;
           }
           at = image.end; break;
         }
@@ -645,7 +645,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
-        last = ++length; hasTabs = true; wordStart = true;
+        last = ++length; terminalSpace = false; hasTabs = true; wordStart = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
         if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
         if (documentField?.emitted) continue;
@@ -720,7 +720,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const inspect = (text: string) => { for (const char of text) {
           wordStart = char === " " || char === "\t" || lineBreak;
           const point = char.codePointAt(0)!, bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-          if (counted || lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
+          if (counted || lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; terminalSpace = false; }
+          else if (!presentation && !cell && !textFrame && char === " " && trim >= 0 && offset === last && !terminalSpace) {
+            last = offset + bytes; terminalSpace = true;
+          }
           offset += bytes;
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
@@ -829,9 +832,32 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       view.setFloat64(0, Math.min(Math.max(0, last - Math.max(0, trim)), Math.max(0, view.getFloat64(0) - Math.max(0, trim))));
       await storage.write(marks.position + at, bytes);
     }
+    if (terminalSpace) await formats.add({position: await storage.append(new Uint8Array(120)), size: 120});
+    let styles = await formats.finish();
+    if (terminalSpace) {
+      // Split off only the normalized terminal glyph, keeping its original
+      // font and byte offsets without preserving raw internal whitespace.
+      let terminal = new Uint8Array(120);
+      new DataView(terminal.buffer).setFloat64(16, Number(heading));
+      for (let at = styles.size - 240; at >= 0; at -= 120) {
+        await yieldTurn(signal);
+        const bytes = new Uint8Array(await storage.read(styles.position + at, 120)), view = new DataView(bytes.buffer);
+        const start = view.getFloat64(0);
+        if (start > last - 1) { styles = {...styles, size: styles.size - 120}; continue; }
+        if (start + view.getFloat64(8) > last - 1) {
+          terminal = bytes.slice();
+          view.setFloat64(8, last - 1 - start);
+          await storage.write(styles.position + at, bytes);
+        }
+        break;
+      }
+      const view = new DataView(terminal.buffer);
+      view.setFloat64(0, last - 1); view.setFloat64(8, 1); terminal[90]! |= 2;
+      await storage.write(styles.position + styles.size - 120, terminal);
+    }
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
       ...(alignments ? {alignments: await alignments.finish()} : {}),
-      styles: await formats.finish(), trim: Math.max(0, trim), hasTabs, notes, bookmarks: marks};
+      styles, trim: Math.max(0, trim), hasTabs, notes, bookmarks: marks};
   };
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, properties: Awaited<ReturnType<typeof paragraphProperties>>) => {
     const span = await formattedText(first, end, heading, element, false, inlinePictures);

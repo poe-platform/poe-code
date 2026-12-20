@@ -6283,7 +6283,7 @@ async function applyVideoFilterChain(
         throw new Error("drawtext: borderw must be an integer from 0 to 2147483647");
       }
       const borderColor = parseColorRgba(named.bordercolor ?? "black");
-      const drawBox = named.box === "1" || named.box === "true";
+      const drawBox = parseFilterBoolean(named.box ?? "0", "drawtext: box must be a boolean");
       const boxColor = parseColorRgba(named.boxcolor ?? "white");
       const boxBorders = (named.boxborderw ?? "0").split("|");
       const borders = boxBorders.map(Number);

@@ -6830,7 +6830,7 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileS
                 password: String::new(),
             };
             if source
-                .visit(b, None, |key, name, data| {
+                .visit(b, None, |key, name, _, data| {
                     sub.attachments
                         .push((key, name, String::new(), data.to_vec()));
                     Ok(())
@@ -9134,7 +9134,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     doc.attachments.retain(|(ek, _, _, _)| ek != &key);
                     doc.attachments.push((key, fname, mime, data));
                 }
-            } else if let Err(e) = source.visit(&bytes, Some(memory.clone()), |key, filename, data| {
+            } else if let Err(e) = source.visit(&bytes, Some(memory.clone()), |key, filename, _, data| {
                 if doc.attachments.iter().any(|(k, _, _, _)| k == &key) {
                     return Err(format!("duplicate attachment key {key}"));
                 }

@@ -316,12 +316,80 @@ fn pdf_attachment_order_resolves_indirect_keys_without_replacing_references() {
 }
 
 #[test]
+fn pdf_attachment_copy_preserves_source_metadata_and_target_pages() {
+    // Recorded QPDF 11.9.0 results: copy-A, display.bin, exact binary payload,
+    // indirect Unicode description (or no Desc), MIME subtype and creation date.
+    let base = include_bytes!("../../tests/fixtures/qpdf-attachment-copy/base.pdf");
+    for (donor, description) in [
+        (
+            include_bytes!("../../tests/fixtures/qpdf-attachment-copy/indirect.pdf").as_slice(),
+            Some("Receipt Ω 東京"),
+        ),
+        (
+            include_bytes!("../../tests/fixtures/qpdf-attachment-copy/absent.pdf").as_slice(),
+            None,
+        ),
+    ] {
+        let (mut shell, fs) = setup(base);
+        for (path, bytes) in [(b"/donor.pdf".as_slice(), donor), (b"/keep", b"KEEP")] {
+            run_fuse_future(write_fuse_file(&fs.fuse(), path, bytes, &Default::default()))
+                .unwrap();
+        }
+        let output = run(
+            &mut shell,
+            &fs,
+            "qpdf in.pdf out.pdf --copy-attachments-from donor.pdf --prefix=copy- --",
+        );
+        assert_eq!(entries(&output).0, expected(&[(b"copy-A", b"display.bin", b"\x00ABC\xff")]));
+        let (mut objects, trailer) = index(&output, "", false, &Default::default(), None).unwrap();
+        let catalog = objects.resolve(trailer.get(b"Root").unwrap()).unwrap();
+        let names = objects.resolve(catalog.get(b"Names").unwrap()).unwrap();
+        let pairs = objects.tree_pairs(names.get(b"EmbeddedFiles"), b"Names").unwrap();
+        let spec = objects.resolve(&pairs[0].1).unwrap();
+        let actual_description = spec.get(b"Desc").map(|value| {
+            let Value::String { bytes, .. } = objects.resolve(value).unwrap() else {
+                panic!("description must remain a PDF string");
+            };
+            super::text(&bytes)
+        });
+        assert_eq!(actual_description.as_deref(), description);
+        let (_, stream) = objects.filespec(&spec, b"").unwrap();
+        let stream = objects.object(stream).unwrap().0;
+        assert_eq!(stream.get(b"Subtype").and_then(Value::word), Some(b"/application#2Foctet-stream".as_slice()));
+        let params = objects.resolve(stream.get(b"Params").unwrap()).unwrap();
+        assert_eq!(params.get(b"Size").and_then(Value::word), Some(b"5".as_slice()));
+        let Value::String { bytes, .. } = objects.resolve(params.get(b"CreationDate").unwrap()).unwrap() else {
+            panic!("creation date must remain a PDF string");
+        };
+        assert_eq!(bytes, b"D:20261214120000Z");
+
+        // Rewriting attachments retains the target's original page objects.
+        let (mut original, _) = index(base, "", false, &Default::default(), None).unwrap();
+        for id in [(2, 0), (4, 0)] {
+            let mut before = Vec::new();
+            let mut after = Vec::new();
+            super::encode(&original.object(id).unwrap().0, &mut before).unwrap();
+            super::encode(&objects.object(id).unwrap().0, &mut after).unwrap();
+            assert_eq!(after, before);
+        }
+        for (path, bytes) in [
+            (b"/in.pdf".as_slice(), base.as_slice()),
+            (b"/donor.pdf", donor),
+            (b"/keep", b"KEEP"),
+        ] {
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap(), bytes);
+        }
+    }
+}
+
+#[test]
 fn pdf_attachment_order_retires_memory_on_success_failure_and_cancellation() {
     let original = input(&[(b"K1", b"z.txt", b"Z"), (b"K2", b"a.txt", b"A")], false);
     for command in [
         "pdftk in.pdf cat output out.pdf",
         "pdftk in.pdf attach_files z.txt a.txt output out.pdf",
         "qpdf in.pdf out.pdf --add-attachment z.txt -- --add-attachment a.txt --",
+        "qpdf in.pdf out.pdf --copy-attachments-from donor.pdf --prefix=copy- --",
     ] {
         let (name, args) = command.split_once(' ').unwrap();
         let args = args
@@ -335,6 +403,13 @@ fn pdf_attachment_order_retires_memory_on_success_failure_and_cancellation() {
             (8 * 1024 * 1024, 100_000, true, false),
         ] {
             let (_, fs) = setup(&original);
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/donor.pdf",
+                include_bytes!("../../tests/fixtures/qpdf-attachment-copy/indirect.pdf"),
+                &Default::default(),
+            ))
+            .unwrap();
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/out.pdf",

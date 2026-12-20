@@ -2,7 +2,7 @@
 // existing objects: outlines, annotations and unrelated name trees keep their refs.
 use super::{
     ObjectId, Objects, Value, index,
-    pdf_rewrite::{encode, set},
+    pdf_rewrite::{encode, set, write_stream},
     pdf_string::{decode as text, encode as string},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +19,11 @@ pub(in super::super) struct CopyAttachments {
     pub path: String,
     pub prefix: String,
     pub password: String,
+}
+
+pub(in super::super) struct AttachmentMetadata<'a> {
+    description: Option<Value<'a>>,
+    stream: Dict<'a>,
 }
 
 pub(in super::super) const INVALID_SOURCE: &str = "invalid attachment source";
@@ -82,12 +87,40 @@ impl<'a> Objects<'a> {
     }
 }
 
+// Metadata references belong to the donor, so resolve them before writing into
+// the target's object namespace. Bound cycles and charge retained copies.
+fn metadata<'a>(
+    objects: &mut Objects<'a>,
+    value: &Value<'a>,
+    depth: usize,
+) -> Result<Value<'a>, String> {
+    if depth > 128 {
+        return Err(INVALID.into());
+    }
+    if let Some(memory) = &objects.tokens.memory {
+        memory.reserve(value.allocation_bytes())?;
+    }
+    let value = objects.resolve(value).ok_or(INVALID)?;
+    Ok(match value {
+        Value::Ref(_) => return metadata(objects, &value, depth + 1),
+        Value::Array(items) => Value::Array(
+            items.iter().map(|v| metadata(objects, v, depth + 1)).collect::<Result<_, _>>()?,
+        ),
+        Value::Dict(entries) => Value::Dict(
+            entries.into_iter().map(|(key, value)| {
+                Ok((key, metadata(objects, &value, depth + 1)?))
+            }).collect::<Result<_, String>>()?,
+        ),
+        value => value,
+    })
+}
+
 impl CopyAttachments {
-    pub(in super::super) fn visit(
+    pub(in super::super) fn visit<'a>(
         &self,
-        bytes: &[u8],
+        bytes: &'a [u8],
         memory: super::Memory,
-        mut visit: impl FnMut(String, String, &[u8]) -> Result<(), String>,
+        mut visit: impl FnMut(String, String, AttachmentMetadata<'a>, &[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         let (mut src, trailer) = index(bytes, &self.password, false, &Default::default(), memory).map_err(|error| {
             if error == super::PASSWORD {
@@ -116,9 +149,19 @@ impl CopyAttachments {
             let Some((filename, id)) = src.filespec(&spec, &orig) else {
                 continue;
             };
+            let spec = src.resolve(&spec).ok_or(INVALID)?;
+            let description = spec.get(b"Desc")
+                .map(|value| metadata(&mut src, value, 0)).transpose()?;
+            let stream = src.object(id).ok_or(INVALID)?.0;
+            let mut fields = Vec::new();
+            for key in [b"Subtype".as_slice(), b"Params"] {
+                if let Some(value) = stream.get(key) {
+                    fields.push((key.into(), metadata(&mut src, value, 0)?));
+                }
+            }
             let key = format!("{}{}", self.prefix, text(&orig));
             let data = src.decoded_stream(id).ok_or(INVALID)?;
-            visit(key, text(&filename), &data)?;
+            visit(key, text(&filename), AttachmentMetadata { description, stream: fields }, &data)?;
         }
         Ok(())
     }
@@ -207,19 +250,20 @@ pub(super) fn edit<'a>(
     let memory = objects.tokens.memory.clone();
     let mut remaining = limit;
     let mut file =
-        |filename: &str, description: &str, data: &[u8]| -> Result<Value<'static>, String> {
-            if let Some(memory) = &memory { memory.reserve(data.len().saturating_mul(4).saturating_add(filename.len().saturating_add(description.len()).saturating_mul(32)).saturating_add(4096))?; }
-            remaining = remaining.checked_sub(data.len()).ok_or(TOO_LARGE)?;
+        |filename: &str, metadata: AttachmentMetadata<'_>, data: &[u8]| -> Result<Value<'static>, String> {
+            let AttachmentMetadata { description, stream: mut fields } = metadata;
+            if let Some(memory) = &memory { memory.reserve(filename.len().saturating_mul(32).saturating_add(description.as_ref().map_or(0, Value::allocation_bytes)).saturating_add(4096))?; }
             let stream = next;
             next = next.checked_add(2).ok_or(TOO_LARGE)?;
-            let mut body = format!(
-                "<<\n/Type /EmbeddedFile\n/Params <<\n/Size {}\n>>\n/Length {}\n>>\nstream\n",
-                data.len(),
-                data.len()
-            )
-            .into_bytes();
-            body.extend_from_slice(data);
-            body.extend_from_slice(b"\nendstream");
+            set(&mut fields, b"Type", Value::Word(b"/EmbeddedFile".as_slice().into()));
+            if !fields.iter().any(|(key, _)| key.as_ref() == b"Params") {
+                fields.push((b"Params".into(), Value::Dict(vec![
+                    (b"Size".into(), Value::Word(data.len().to_string().into_bytes().into())),
+                ])));
+            }
+            let mut body = Vec::new();
+            write_stream(&mut body, Value::Dict(fields), data, None, remaining, &memory)?;
+            remaining = remaining.checked_sub(body.len()).ok_or(TOO_LARGE)?;
             changed.insert((stream, 0), body);
             let spec = stream + 1;
             let name = string(filename);
@@ -235,19 +279,19 @@ pub(super) fn edit<'a>(
                     ]),
                 ),
             ];
-            if !description.is_empty() {
-                dict.push((b"Desc".into(), string(description)));
+            if let Some(description) = description {
+                dict.push((b"Desc".into(), description.into_owned()));
             }
             store_child(&mut changed, Some((spec, 0)), Value::Dict(dict))
         };
     let mut copied = false;
     for source in copies {
         let bytes = read(&source.path).ok_or_else(|| format!("cannot open {}", source.path))?;
-        source.visit(&bytes, memory.clone(), |key, filename, data| {
+        source.visit(&bytes, memory.clone(), |key, filename, metadata, data| {
             if pairs.iter().any(|(k, _, _)| k == &key) {
                 return Err(format!("duplicate attachment key {key}"));
             }
-            let spec = file(&filename, "", data)?;
+            let spec = file(&filename, metadata, data)?;
             pairs.push((key.clone(), string(&key), spec));
             copied = true;
             Ok(())
@@ -265,7 +309,11 @@ pub(super) fn edit<'a>(
         if pos.is_some() && !a.replace {
             return Err(format!("duplicate attachment key {}", a.key));
         }
-        let spec = file(&a.filename, &a.description, &data)?;
+        let metadata = AttachmentMetadata {
+            description: (!a.description.is_empty()).then(|| string(&a.description)),
+            stream: Vec::new(),
+        };
+        let spec = file(&a.filename, metadata, &data)?;
         if let Some(i) = pos {
             pairs[i].2 = spec;
         } else {

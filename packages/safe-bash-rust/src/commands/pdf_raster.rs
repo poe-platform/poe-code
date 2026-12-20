@@ -1670,6 +1670,21 @@ impl PageSource<'_> {
         } else {
             opt.format
         };
+        if opt.backend == RasterBackend::Splash && opt.format == "PNG" && opt.color == "mono" {
+            // Poppler's 4x4 dispersed screen preserves gray coverage in Splash
+            // monochrome PNGs. Cairo retains its separate threshold encoding.
+            const THRESHOLDS: [u8; 16] = [
+                17, 255, 34, 204,
+                153, 85, 170, 102,
+                51, 221, 1, 238,
+                187, 119, 136, 68,
+            ];
+            for (i, p) in pixels.iter_mut().enumerate() {
+                let lum = (0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2])).round() as u8;
+                let threshold = THRESHOLDS[((i / w) & 3) * 4 + ((i % w) & 3)];
+                p[..3].fill(if lum < threshold { 0 } else { 255 });
+            }
+        }
         encode(w, h, &pixels, format, opt.color, (opt.format == "PNG").then_some(dpi))
     }
 }

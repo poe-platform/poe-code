@@ -38,7 +38,9 @@ fn cairo_png_modes_round_trip_with_odd_rows_and_alpha() {
     for command in ["pdftocairo", "pdftoppm"] {
         for mode in ["", "-gray", "-mono"] {
             for transparent in [false, true] {
-                if transparent && command == "pdftoppm" {
+                // Splash monochrome patterns have their own recorded-pixel
+                // coverage in pdf_monochrome_png; only Cairo uses a threshold.
+                if command == "pdftoppm" && (transparent || mode == "-mono") {
                     continue;
                 }
                 let fs = MemoryVfs::new();

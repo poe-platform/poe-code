@@ -67,8 +67,7 @@ it(`positions ${reference.family} ${mode} spans without moving glyphs (${route})
   for (const [index, path] of actual.paths.entries()) {
     const [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    // The established uniform path retains a sub-device glyph advance.
-    const left = index ? mode === "uniform words" ? reference.glyphs[2] : reference.second : 90.1;
+    const left = index ? reference.second : 90.1;
     assert.ok(Math.abs(start.x - left) < 0.000016, `start ${start.x}, expected ${left}`);
     assert.ok(Math.abs(end.x - left - (words ? reference.width : reference.single)) < 0.000016, `end ${end.x}`);
     assert.ok(Math.abs(start.y - reference.baseline + reference.offset) < 1e-6);

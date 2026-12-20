@@ -2809,7 +2809,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   // Capture the positioned layout origin before painting advances the glyph cursor.
                   const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
                   const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
-                    : isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
+                    : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
@@ -2915,7 +2915,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const local = localUnderline || isolatedWords;
                       const bottom = (local ? 0 : y + rise) - metrics.offset;
                       await pdf.append("ET\nq\n");
-                      if (local) await pdf.append(`1 0 0 1 ${(isolatedWords || scriptWords ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
+                      if (local) await pdf.append(`1 0 0 1 ${(isolatedWords || deviceUnderline ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
                       await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(local ? 0 : patternLeft) + left} ${bottom} m ${(local ? 0 : patternLeft) + end} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                     }
                   }

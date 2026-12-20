@@ -147,8 +147,13 @@ export function processAudio(
       inputPrecision = 32;
       charge(pcm.channels[0]!.length * pcm.channels.length);
       for (const channel of pcm.channels)
-        for (let frame = 0; frame < channel.length; frame++)
-          channel[frame] = channel[frame]! * volume;
+        for (let frame = 0; frame < channel.length; frame++) {
+          if (frame % 4096 === 0) charge(0);
+          // SoX balance_input rounds each scaled input to PCM32 before combining,
+          // including signed half samples away from zero.
+          const sample = channel[frame]! * volume * 2 ** 31;
+          channel[frame] = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
+        }
       clip(pcm, "sox");
     }
     return pcm;

@@ -5387,10 +5387,11 @@ async function applyVideoFilterChain(
       current = await mapWork(current, async (f, n) => {
         const source = f.native?.rgba === f.data && f.native.width === f.width && f.native.height === f.height
           ? f.native : undefined;
-        const planar = source && [0, 4, 5, 12, 13, 14, 29, 30].includes(source.format) ? source : undefined;
+        const planar = source && [0, 4, 5, 12, 13, 14, 29, 30, 33, 79].includes(source.format) ? source : undefined;
+        const planarAlpha = planar?.format === 33 || planar?.format === 79;
         const packed = source && (source.format === 34 || source.format === 104) ? source : undefined;
         const gray = pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "gray16be" || pixelFormat === "gray16le" || pixelFormat === "ya8";
-        const available = packed ? (packed.format === 34 ? 0x07 : 0x0f) : planar ? ((planar.format === 29 || planar.format === 30) ? 0x10 : 0x70) : gray ? (pixelFormat === "ya8" ? 0x18 : 0x10) :
+        const available = packed ? (packed.format === 34 ? 0x07 : 0x0f) : planar ? ((planar.format === 29 || planar.format === 30) ? 0x10 : planarAlpha ? 0x78 : 0x70) : gray ? (pixelFormat === "ya8" ? 0x18 : 0x10) :
           pixelFormat === "rgb24" || pixelFormat === "bgr24" || pixelFormat === "gbrp" ? 0x07 : 0x0f;
         while (nextCommand < commands.length && commands[nextCommand]!.time <= f.ptsSeconds) {
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -5441,13 +5442,14 @@ async function applyVideoFilterChain(
         // both bytes of a gray16 sample is exactly 65535 minus the original value.
         if (planar) {
           const lumaSize = f.width * f.height * ((planar.format === 29 || planar.format === 30) ? 2 : 1);
-          const chromaSize = Math.ceil(f.width / ([5, 14].includes(planar.format) ? 1 : 2)) *
-            Math.ceil(f.height / ([0, 12].includes(planar.format) ? 2 : 1));
+          const chromaSize = Math.ceil(f.width / ([5, 14, 79].includes(planar.format) ? 1 : 2)) *
+            Math.ceil(f.height / ([0, 12, 33].includes(planar.format) ? 2 : 1));
+          budget.allocateMemory(planar.pixels.byteLength + f.data.byteLength);
           const pixels = new Uint8Array(planar.pixels);
-          for (let plane = 0; plane < ((planar.format === 29 || planar.format === 30) ? 1 : 3); plane++) {
-            if (!(selected & (1 << (4 + plane)))) continue;
+          for (let plane = 0; plane < ((planar.format === 29 || planar.format === 30) ? 1 : planarAlpha ? 4 : 3); plane++) {
+            if (!(selected & (1 << (plane === 3 ? 3 : 4 + plane)))) continue;
             const start = plane === 0 ? 0 : lumaSize + (plane - 1) * chromaSize;
-            const end = start + (plane === 0 ? lumaSize : chromaSize);
+            const end = start + (plane === 0 || plane === 3 ? lumaSize : chromaSize);
             for (let i = start; i < end; i++) {
               if (i % 65536 === 0) {
                 await yieldTurn(signal);

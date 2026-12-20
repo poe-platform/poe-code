@@ -31,13 +31,12 @@ for (const littleEndian of [true, false]) {
       assert.equal(probe.streams[0]!.duration_ts, repetitions * 6);
       assert.deepEqual(probe.packets!.map(({ pts, pos, size, duration }) => ({ pts, pos, size, duration })), repetitions === 1
         ? [{ pts: 0, pos: "1024", size: "48", duration: 6 }]
-        : [{ pts: 0, pos: "1024", size: "3528", duration: 441 },
-          { pts: 441, pos: "4552", size: "3528", duration: 441 },
-          { pts: 882, pos: "8080", size: "2544", duration: 318 }]);
+        : [{ pts: 0, pos: "1024", size: "8192", duration: 1024 },
+          { pts: 1024, pos: "9216", size: "1408", duration: 176 }]);
       for (const limits of [{ maxInputBytes: bytes.length - 1 }, { maxMemoryBytes: 1 }, { maxDurationSeconds: 0.0001 }]) {
         assert.throws(() => ast.parse(bytes, { limits }), /limit/i);
       }
-      if (repetitions > 1) assert.throws(() => ast.probe(bytes, { limits: { maxSamplesPerTrack: 2 } }), /limit/i);
+      if (repetitions > 1) assert.throws(() => ast.probe(bytes, { limits: { maxSamplesPerTrack: 1 } }), /limit/i);
       bytes.write("FAIL");
       assert.equal(ast.detect(bytes), false);
       assert.throws(() => ast.parse(bytes), /header/);

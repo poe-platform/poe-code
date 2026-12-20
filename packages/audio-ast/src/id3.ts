@@ -12,6 +12,7 @@ const names: Record<string, string> = {
   TDRC: "date",
   TYER: "date",
   TCOP: "copyright",
+  TENC: "encoded_by",
   TSSE: "encoder",
   TT2: "title",
   TP1: "artist",
@@ -22,7 +23,7 @@ const names: Record<string, string> = {
   TCO: "genre",
   TYE: "date",
   TCR: "copyright",
-  TEN: "encoder"
+  TEN: "encoded_by"
 };
 export function synchsafe(r: Reader, offset: number): number {
   let value = 0;

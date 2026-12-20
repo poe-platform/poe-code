@@ -3568,8 +3568,8 @@ async function applyVideoFilterChain(
         throw new Error("showinfo: checksum must be a boolean");
       }
       if (diagnostics.logLevel < 32) continue;
-      const [timeBase, frameRate] = [1 / timescale, frameRateKnown ? 1 / (frameDuration * frameRateScale) : 0]
-        .map(ratio => timingRatio(ratio).join("/"));
+      const timeBase = timingRatio(1 / timescale).join("/");
+      const frameRate = frameRateKnown ? timingRatio(1 / (frameDuration * frameRateScale)).join("/") : "1/0";
       await diagnostics.write(`[showinfo] config in time_base: ${timeBase}, frame_rate: ${frameRate}\n` +
         "[showinfo] config out time_base: 0/0, frame_rate: 0/0\n");
       const checksumEnabled = !["0", "false", "no", "off"].includes(option ?? "");

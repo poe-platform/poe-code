@@ -36,8 +36,10 @@ test.each([
 test.each([
   "rgb(100%,0,0%)", "rgb(255,0%,0)", "rgb(1..2%,0%,0%)",
   "rgb(100%%,0%,0%)", "rgb(100%junk,0%,0%)", "rgb(100%,,0%)",
-])("rejects malformed percentage paint %s", async paint => {
+])("discards malformed percentage paint but rejects background %s", async paint => {
   const source = `<svg width="4" height="3"><rect width="2" height="2" fill="${paint}"/></svg>`;
-  await expect(renderSvgDocument(source, "png")).rejects.toThrow();
+  const image = decodePng(await renderSvgDocument(source, "png"));
+  expect([...image.data]).toEqual(Array.from({ length: 12 }, (_, index) => index < 8 && index % 4 < 2
+    ? [0, 0, 0, 255] : [0, 0, 0, 0]).flat());
   await expect(renderSvgDocument('<svg width="4" height="3"/>', "png", { backgroundColor: paint })).rejects.toThrow();
 });

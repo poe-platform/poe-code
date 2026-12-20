@@ -32,9 +32,10 @@ test.each([false, true])("preserves invalid hue-unit background diagnostics (art
   }
 });
 
-test("preserves invalid hue-unit primitive paint diagnostics", async () => {
-  await expect(renderSvgDocument('<svg width="4" height="3"><rect width="2" height="2" fill="hsl(120px,100%,50%)"/></svg>', "png"))
-    .rejects.toThrow("Unable to parse color from string");
+test("discards invalid hue-unit primitive paint", async () => {
+  const image = decodePng(await renderSvgDocument('<svg width="4" height="3"><rect width="2" height="2" fill="hsl(120px,100%,50%)"/></svg>', "png"));
+  expect([...image.data]).toEqual(Array.from({ length: 12 }, (_, index) => index < 8 && index % 4 < 2
+    ? [0, 0, 0, 255] : [0, 0, 0, 0]).flat());
 });
 
 test.each([false, true])("normalizes degree hues from CSS and inherited currentColor (artwork=%s)", async artwork => {

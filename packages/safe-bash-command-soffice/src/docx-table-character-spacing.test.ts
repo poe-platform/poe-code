@@ -90,13 +90,23 @@ for (const route of ["command", "sync"] as const) for (const spacing of [-200, -
 it(`keeps split and inherited spacing, contraction bounds and unspaced neighbors (${route}, ${spacing})`, async () => {
   const direct = await convert(table(String(spacing)), route);
   for (const [split, inherited] of [[true, false], [false, true], [true, true]]) {
-    assert.deepEqual(await convert(table(String(spacing), split, inherited), route), direct);
+    const glyphs = await convert(table(String(spacing), split, inherited), route);
+    assert.equal(glyphs.length, direct.length);
+    for (const [index, glyph] of glyphs.entries()) {
+      const expected = direct[index]!;
+      assert.equal(glyph.unicode, expected.unicode);
+      assert.equal(glyph.fontName, expected.fontName);
+      assert.equal(glyph.fontSize, expected.fontSize);
+      assert.deepEqual(glyph.color, expected.color);
+      for (const [axis, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - expected.matrix[axis]!) < 1e-9);
+      for (const [axis, value] of glyph.bbox.entries()) assert.ok(Math.abs(value - expected.bbox[axis]!) < 1e-9);
+    }
   }
   assert.equal(direct.map(g => g.unicode).join(""), "HHHAANext");
   const expected = spacing <= -40 ? 6.672 : spacing === -20 ? 7.668 : spacing === 40 ? 10.656 : 18.66;
   assert.ok(Math.abs(direct[1]!.matrix[4] - direct[0]!.matrix[4] - expected) < 0.001);
   const zero = await convert(table("0"), route);
-  assert.equal(direct[4]!.matrix[4] - direct[3]!.matrix[4], zero[4]!.matrix[4] - zero[3]!.matrix[4]);
+  assert.ok(Math.abs((direct[4]!.matrix[4] - direct[3]!.matrix[4]) - (zero[4]!.matrix[4] - zero[3]!.matrix[4])) < 1e-9);
   assert.deepEqual(direct.slice(5).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName, g.bbox]), zero.slice(5).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName, g.bbox]), "following paragraph is unchanged");
 });
 

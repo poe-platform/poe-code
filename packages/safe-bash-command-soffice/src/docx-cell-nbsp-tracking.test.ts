@@ -61,17 +61,20 @@ it(`preserves table hard-blank advances ${sample.id} (${route})`, async () => {
   }
 });
 
+// Zero tracking now completes hard-blank portions: at 8pt Arial, H/HH/blank
+// occupy 5.8/11.55/2.2pt versus PDF advances 5.776/11.552/2.216. Include the
+// following ordinary space: the existing tracked layout uses 2.224pt per blank.
 for (const [text, shifts] of [
-  ["\u00a0HH", [0, 0, -1.296]],
-  ["HH\u00a0", [0, -1.296, -1.296]],
-  ["H\u00a0\u00a0H", [0, 0, 0, 0]],
-  ["\u00a0H\u00a0H\u00a0", [0, 0, 0, 0, 0]]
+  ["\u00a0HH", [0, 0.016, -1.28, -1.272]],
+  ["HH\u00a0", [0, -1.296, -1.294, -1.27]],
+  ["H\u00a0\u00a0H", [0, -0.024, -0.008, 0.008, 0.024]],
+  ["\u00a0H\u00a0H\u00a0", [0, 0.016, -0.008, 0.008, -0.016, 0.024]]
 ] as const) for (const route of ["command", "sync"] as const)
 it(`preserves repeated and edge cell hard blanks ${JSON.stringify(text)} (${route})`, async () => {
   const plain = await convert(await fixture(text, 0), route), tracked = await convert(await fixture(text), route);
   assert.equal(tracked.glyphs.map(g => g.unicode).join(""), plain.glyphs.map(g => g.unicode).join(""));
-  for (const [index, shift] of [...shifts, shifts.at(-1)!].entries()) {
-    assert.ok(Math.abs(tracked.glyphs[7 + index]!.matrix[4] - plain.glyphs[7 + index]!.matrix[4] - shift) < 0.002);
+  for (const [index, shift] of shifts.entries()) {
+    assert.ok(Math.abs(tracked.glyphs[7 + index]!.matrix[4] - plain.glyphs[7 + index]!.matrix[4] - shift) < 0.002, `index ${index}: shift ${tracked.glyphs[7 + index]!.matrix[4] - plain.glyphs[7 + index]!.matrix[4]}, expected ${shift}`);
     assert.equal(tracked.glyphs[7 + index]!.baselineY, plain.glyphs[7 + index]!.baselineY);
   }
 });
@@ -88,18 +91,35 @@ for (const route of ["command", "sync"] as const)
 it(`measures hard-blank cell portions for right alignment (${route})`, async () => {
   const plain = await convert(await fixture("HH\u00a0HH", 0, "none", 6000, "right"), route);
   const tracked = await convert(await fixture("HH\u00a0HH", -40, "none", 6000, "right"), route);
+  // Alignment rounds the zero-tracking styled widths independently (2.596pt
+  // shift); completing HH and the blank moves the plain suffix back 0.026pt.
   const first = tracked.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4];
-  assert.ok(Math.abs(first - 2.592) < 0.002, `line shift ${first}`);
+  assert.ok(Math.abs(first - 2.596) < 0.002, `line shift ${first}`);
   const after = tracked.glyphs.find(g => g.unicode === "A")!, plainAfter = plain.glyphs.find(g => g.unicode === "A")!;
-  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4]) < 0.002);
+  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] - 0.03) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
 });
 
 for (const route of ["command", "sync"] as const)
-it(`preserves hard-blank advances across cell run boundaries (${route})`, async () => {
+it(`preserves tracked table paint and layout advances across cell run boundaries (${route})`, async () => {
   const whole = await convert(await fixture(), route);
-  const boundary = '</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="16"/><w:spacing w:val="-40"/></w:rPr><w:t xml:space="preserve">';
-  const split = await convert(await fixture(`HH${boundary}\u00a0${boundary}HH`), route);
-  assert.deepEqual(split.glyphs, whole.glyphs);
+  const boundary = '</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="16"/><w:spacing w:val="-40"/><w:u w:val="none"/></w:rPr><w:t xml:space="preserve">';
+  for (const isolatedBlank of [false, true]) {
+    const text = isolatedBlank ? `HH${boundary}\u00a0${boundary}HH` : `H${boundary}H${boundary}\u00a0HH`;
+    const split = await convert(await fixture(text), route);
+    assert.equal(split.glyphs.length, whole.glyphs.length);
+    for (const [index, glyph] of split.glyphs.entries()) {
+      const expected = whole.glyphs[index]!;
+      assert.equal(glyph.unicode, expected.unicode);
+      assert.equal(glyph.fontName, expected.fontName);
+      assert.equal(glyph.fontSize, expected.fontSize);
+      assert.equal(glyph.baselineY, expected.baselineY);
+      // Preserve the existing tracked path: an isolated blank completes its
+      // 2.224pt layout advance instead of the 2.216pt embedded paint advance.
+      // Untracked portion rounding is covered separately with recorded geometry.
+      const shift = isolatedBlank && (index === 10 || index === 11) ? 0.008 : 0;
+      assert.ok(Math.abs(glyph.matrix[4] - expected.matrix[4] - shift) < 1e-9);
+    }
+  }
 });
 
 for (const failure of ["output limit", "cancellation"] as const)

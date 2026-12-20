@@ -3314,6 +3314,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
           const tabOrigin = x - (paragraph.tabOffset ?? 0);
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
+          let hardBlankAt = cellText.indexOf("\u00a0"), portionWidth = 0, portionFit = 0;
           let previousCharacter = "";
           let previousStyle: typeof styles[number] | undefined;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
@@ -3342,17 +3343,32 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (!paragraph.shaped && offset < cellText.length) {
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
-            if (!sameDocxRunProperties(previousStyle, active)) previousCharacter = "";
+            if (!sameDocxRunProperties(previousStyle, active)) {
+              previousCharacter = "";
+              portionFit = portionWidth = 0;
+            }
             previousStyle = active;
             if (cellText[offset] === "\t" && paragraph.defaultTabStop !== undefined) {
               finishCellBorder();
               const measured = paragraph.tabWidth?.(offset);
               x = tabOrigin + nextDocxTab(paragraph.tabStops ?? [], x - tabOrigin, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop);
               previousSpacing = 0; previousCharacter = ""; offset++;
+              portionFit = portionWidth = 0;
               tab = cellText.indexOf("\t", offset);
               continue;
             }
-            const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab);
+            const roundHardBlanks = !!bodyTextOriginOffset && !active?.characterSpacing && !active?.border && !active?.position
+              && !active?.smallCaps && !active?.escapementSize && (active?.horizontalScale ?? 100) === 100
+              && !active?.autoKerning && !active?.rotation && !active?.pageField && !active?.image && !active?.math;
+            if (hardBlankAt >= 0 && hardBlankAt < offset) hardBlankAt = cellText.indexOf("\u00a0", offset);
+            const hardBlank = roundHardBlanks && offset === hardBlankAt;
+            if (hardBlank) {
+              // Complete the preceding layout portion, not each glyph or XML run.
+              if (Number.isFinite(portionFit)) x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
+              portionFit = portionWidth = 0;
+            }
+            const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
+              roundHardBlanks && hardBlankAt >= 0 ? hardBlankAt + (hardBlank ? 1 : 0) : Infinity);
             const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text: value, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             const bodyPaint = block.htmlCellPadding !== undefined;
@@ -3486,6 +3502,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             previousSpacing = active?.characterSpacing ?? 0;
             previousCharacter = value.at(-1) ?? previousCharacter;
             x += advance; draws++;
+            portionWidth += advance;
+            portionFit += roundHardBlanks ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
+            if (hardBlank) {
+              x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
+              portionFit = portionWidth = 0;
+            }
             if (runBox) runBox.right = x - docxCharacterSpacing(Math.max(0, active?.characterSpacing ?? 0), size);
             }
             offset = end;

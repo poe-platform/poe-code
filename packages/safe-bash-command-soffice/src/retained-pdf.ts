@@ -1011,6 +1011,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);
               chunk = "";
             };
+            const finishHardBlankPortion = async () => {
+              await flush();
+              if (Number.isFinite(portionFit)) {
+                runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
+                await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
+              }
+              portionFit = portionWidth = 0;
+            };
             for (const character of value) {
               if (characterPosition === nextLine) {
                 await flush();
@@ -1018,6 +1026,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
+                portionFit = portionWidth = 0;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
@@ -1063,7 +1072,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const display = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
                 const paintSize = originalSize * (display !== character ? 0.8 : 1);
                 if (paintSize !== size) { await flush(); size = paintSize; }
+                // Writer completes the text and each hard blank separately, across
+                // storage chunks and equivalent XML runs, using original hmtx widths.
+                const hardBlank = integerPaintWidths && character === "\u00a0" && !characterSpacing
+                  && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+                  && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
+                if (hardBlank) await finishHardBlankPortion();
                 chunk += display;
+                if (hardBlank) await finishHardBlankPortion();
               }
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;

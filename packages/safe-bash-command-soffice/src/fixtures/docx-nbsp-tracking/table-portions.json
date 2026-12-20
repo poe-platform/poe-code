@@ -1,0 +1,1402 @@
+[
+  {
+    "name": "arial-nbsp",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.099998,
+        "y": 708.75
+      },
+      {
+        "text": " ",
+        "x": 98.099998,
+        "y": 708.75
+      },
+      {
+        "text": "Z",
+        "x": 101.449997,
+        "y": 708.75
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 3,
+    "size": 12,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "arial-space",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.099998,
+        "y": 708.75
+      },
+      {
+        "text": " ",
+        "x": 98.091995,
+        "y": 708.75
+      },
+      {
+        "text": "Z",
+        "x": 101.415993,
+        "y": 708.75
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 3,
+    "size": 12,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "times-nbsp",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.099998,
+        "y": 708.799988
+      },
+      {
+        "text": " ",
+        "x": 98.75,
+        "y": 708.799988
+      },
+      {
+        "text": "Z",
+        "x": 101.75,
+        "y": 708.799988
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 3,
+    "size": 12,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "times-space",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.099998,
+        "y": 708.799988
+      },
+      {
+        "text": " ",
+        "x": 98.764,
+        "y": 708.799988
+      },
+      {
+        "text": "Z",
+        "x": 101.764,
+        "y": 708.799988
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 3,
+    "size": 12,
+    "font": "LiberationSerif"
+  },
+  {
+    "name": "table-nbsp-8",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"16\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 95.875999,
+        "y": 712.5
+      },
+      {
+        "text": " ",
+        "x": 101.650002,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 103.849998,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 109.625999,
+        "y": 712.5
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 687.5
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 687.5
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 687.5
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 687.5
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 687.5
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 687.5
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 687.5
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 687.5
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 687.5
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 687.5
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 687.5
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 687.5
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 687.5
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 687.5
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 687.5
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 687.5
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 687.5
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 687.5
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 687.5
+      }
+    ],
+    "cellLength": 5,
+    "size": 8,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "table-space-8",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"16\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 95.875999,
+        "y": 712.5
+      },
+      {
+        "text": " ",
+        "x": 101.652,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 103.868004,
+        "y": 712.5
+      },
+      {
+        "text": "H",
+        "x": 109.644005,
+        "y": 712.5
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 687.5
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 687.5
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 687.5
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 687.5
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 687.5
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 687.5
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 687.5
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 687.5
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 687.5
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 687.5
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 687.5
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 687.5
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 687.5
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 687.5
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 687.5
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 687.5
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 687.5
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 687.5
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 687.5
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 687.5
+      }
+    ],
+    "cellLength": 5,
+    "size": 8,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "table-nbsp-12",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 98.764,
+        "y": 708.75
+      },
+      {
+        "text": " ",
+        "x": 107.449997,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 110.800003,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 119.464005,
+        "y": 708.75
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 5,
+    "size": 12,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "table-space-12",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 98.764,
+        "y": 708.75
+      },
+      {
+        "text": " ",
+        "x": 107.428001,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 110.751999,
+        "y": 708.75
+      },
+      {
+        "text": "H",
+        "x": 119.416,
+        "y": 708.75
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 682.900024
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 682.900024
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 682.900024
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 682.900024
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 682.900024
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 682.900024
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 682.900024
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 682.900024
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 682.900024
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 682.900024
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 682.900024
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 682.900024
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 682.900024
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 682.900024
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 682.900024
+      }
+    ],
+    "cellLength": 5,
+    "size": 12,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "table-nbsp-18",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"36\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 103.096001,
+        "y": 703.099976
+      },
+      {
+        "text": " ",
+        "x": 116.099998,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 121.099998,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 134.095993,
+        "y": 703.099976
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 676.0
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 676.0
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 676.0
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 676.0
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 676.0
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 676.0
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 676.0
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 676.0
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 676.0
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 676.0
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 676.0
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 676.0
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 676.0
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 676.0
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 676.0
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 676.0
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 676.0
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 676.0
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 676.0
+      }
+    ],
+    "cellLength": 5,
+    "size": 18,
+    "font": "LiberationSans"
+  },
+  {
+    "name": "table-space-18",
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"36\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "H",
+        "x": 90.099998,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 103.096001,
+        "y": 703.099976
+      },
+      {
+        "text": " ",
+        "x": 116.092003,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 121.078003,
+        "y": 703.099976
+      },
+      {
+        "text": "H",
+        "x": 134.074005,
+        "y": 703.099976
+      },
+      {
+        "text": "S",
+        "x": 90.099998,
+        "y": 676.0
+      },
+      {
+        "text": "e",
+        "x": 98.091995,
+        "y": 676.0
+      },
+      {
+        "text": "c",
+        "x": 104.763992,
+        "y": 676.0
+      },
+      {
+        "text": "o",
+        "x": 110.763992,
+        "y": 676.0
+      },
+      {
+        "text": "n",
+        "x": 117.435989,
+        "y": 676.0
+      },
+      {
+        "text": "d",
+        "x": 124.107986,
+        "y": 676.0
+      },
+      {
+        "text": " ",
+        "x": 130.779984,
+        "y": 676.0
+      },
+      {
+        "text": "b",
+        "x": 134.103989,
+        "y": 676.0
+      },
+      {
+        "text": "o",
+        "x": 140.775986,
+        "y": 676.0
+      },
+      {
+        "text": "d",
+        "x": 147.447983,
+        "y": 676.0
+      },
+      {
+        "text": "y",
+        "x": 154.11998,
+        "y": 676.0
+      },
+      {
+        "text": " ",
+        "x": 160.11998,
+        "y": 676.0
+      },
+      {
+        "text": "p",
+        "x": 163.443985,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 170.115982,
+        "y": 676.0
+      },
+      {
+        "text": "r",
+        "x": 176.787979,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 180.783981,
+        "y": 676.0
+      },
+      {
+        "text": "g",
+        "x": 187.455978,
+        "y": 676.0
+      },
+      {
+        "text": "r",
+        "x": 194.127975,
+        "y": 676.0
+      },
+      {
+        "text": "a",
+        "x": 198.123978,
+        "y": 676.0
+      },
+      {
+        "text": "p",
+        "x": 204.795975,
+        "y": 676.0
+      },
+      {
+        "text": "h",
+        "x": 211.467972,
+        "y": 676.0
+      },
+      {
+        "text": ".",
+        "x": 218.139969,
+        "y": 676.0
+      }
+    ],
+    "cellLength": 5,
+    "size": 18,
+    "font": "LiberationSans"
+  }
+]

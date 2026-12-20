@@ -28,7 +28,8 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       }
       value = value.trim();
       if (!ordinary) return;
-      if (value && [...value].every(char => "0123456789+-".includes(char)) && Number.isSafeInteger(Number(value))) numeric = Number(value);
+      const percentage = value.endsWith("%"), digits = percentage ? value.slice(0, -1) : value;
+      if (digits && [...digits].every(char => "0123456789+-".includes(char)) && Number.isSafeInteger(Number(digits))) numeric = Number(digits) / (percentage ? 100 : 1);
       // Do not mistake an unsupported numeric spelling for a text boundary.
       else if ([...value].some(char => char >= "0" && char <= "9")) return;
     }
@@ -36,7 +37,7 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
     if (width !== undefined && width !== cells) return;
     width = cells;
     if (found) {
-      if (rows === 1 || !Number.isSafeInteger(sum)) return;
+      if (rows === 1 || Math.abs(sum) > Number.MAX_SAFE_INTEGER) return;
       let letters = "", number = column + 1;
       while (number) { letters = String.fromCharCode(65 + (number - 1) % 26) + letters; number = Math.floor((number - 1) / 26); }
       return {range: `<${letters}${rows - 1}:${letters}${first}>`, result: String(sum)};
@@ -47,7 +48,7 @@ export async function docxTableAbove(xml: OfficeXml, table: OfficeElement, targe
       if (last !== rows - 1) { first = rows; sum = 0; }
       last = rows;
       sum += numeric;
-      if (!Number.isSafeInteger(sum)) return;
+      if (Math.abs(sum) > Number.MAX_SAFE_INTEGER) return;
     }
   }
 }

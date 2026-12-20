@@ -105,11 +105,22 @@ for (const sample of [
   {name: "separator", values: ["7", "", "2", "3"], range: "A4:A3", result: "5"},
   {name: "nearblank", values: ["2", "3", ""], range: "A3:A1", result: "5"},
   {name: "alltext", values: ["one", "two"], range: "A2:A1", result: "0"},
-  {name: "negative", values: ["-2", "3"], range: "A2:A1", result: "1"}
+  {name: "negative", values: ["-2", "3"], range: "A2:A1", result: "1"},
+  // Actual ODT/PDF reopening retains 25% and displays 3.25, not cache 77.
+  {name: "percent", values: ["25%", "3"], range: "A2:A1", result: "3.25"}
 ]) it(`retains the recorded table range and result: ${sample.name}`, async () => {
   const {fields, cells} = await convert(document(sample.values.map(value => row(cell(run(value)))).join("") + row(cell(field(false)))));
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [[`ooow: SUM(<${sample.range}>)`, sample.result]]);
   assert.deepEqual(cells, [...sample.values, sample.result]);
+});
+it("sums signed percentage text split across runs without changing its spelling", async () => {
+  for (const [value, result] of [["25", "3.25"], ["-25", "2.75"], ["+100", "4"], ["0", "3"]] as const) {
+    const {fields, cells, root} = await convert(document(row(cell(run(value) + run("%"))) + row(cell(run("3"))) +
+      row(cell(run("Answer: ") + field(true) + run(" End.")))));
+    assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(<A2:A1>)", result]]);
+    assert.deepEqual(cells, [value + "%", "3", `Answer: ${result} End.`]);
+    assert.ok(text(root).includes("Body page two."));
+  }
 });
 it("refreshes the retained near-blank range after editing only the input", async () => {
   for (const [input, result] of [["2", "5"], ["10", "13"]] as const) {
@@ -130,7 +141,8 @@ it("keeps trailing nonvalues with the nearest numeric block and uses the border 
     assert.equal(cells.at(-1), result);
   }
 });
-for (const value of ["1".repeat(257), "text".repeat(65), "1e309", "1.5", "9007199254740992"]) it(`does not calculate from unqualified numeric input (${value.length})`, async () => {
+for (const value of ["1".repeat(257), "text".repeat(65), "1e309", "1.5", "9007199254740992", "2,5", "2,5%", "1.5%", "25%%", "9007199254740992%", "0".repeat(254) + "25%"])
+it(`does not calculate from unqualified numeric input (${value.length})`, async () => {
   const {fields, cells} = await convert(document(row(cell(run(value))) + row(cell(field(false)))));
   assert.equal(fields.length, 0);
   assert.equal(cells.at(-1), "77");
@@ -139,6 +151,13 @@ it("keeps merged table ranges opaque", async () => {
   const {fields, cells} = await convert(document(row(cell(run("2"), '<w:vMerge w:val="restart"/>')) + row(cell(run(""), '<w:vMerge/>')) + row(cell(field(false)))));
   assert.equal(fields.length, 0);
   assert.equal(cells.at(-1), "77");
+});
+it("keeps sums outside the safe numeric bounds opaque", async () => {
+  for (const values of [["9007199254740991", "1"], ["-9007199254740991", "-1"], ["9007199254740991", "100%"]]) {
+    const {fields, cells} = await convert(document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(false)))));
+    assert.equal(fields.length, 0);
+    assert.deepEqual(cells, [...values, "77"]);
+  }
 });
 it("uses column names beyond Z without retaining a whole table", async () => {
   const inputs = Array.from({length: 26}, () => cell(run("100")));
@@ -151,10 +170,10 @@ for (const complex of [false, true]) it(`replaces a complete large cache once, i
   assert.deepEqual(fields.map(text), ["5"]);
   assert.equal(cells.at(-1), "Answer: 5 End.");
 });
-for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
-it(`keeps table formula output atomic and releases scratch storage (${mode})`, async t => {
+for (const percentage of [false, true]) for (const mode of ["cancel range", "storage failure", "cancel publication", "output limit"] as const)
+it(`keeps table formula output atomic and releases scratch storage (${mode}, percentage ${percentage})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const values = mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
+  const values = percentage ? ["25%", "3"] : mode === "cancel range" || mode === "storage failure" ? ["2", "3", ""] : ["one", "two"];
   const input = document(values.map(value => row(cell(run(value)))).join("") + row(cell(field(true))));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "", rangeRows = 0;
@@ -194,7 +213,7 @@ it(`keeps table formula output atomic and releases scratch storage (${mode})`, a
   } finally {await backing.destroy();}
 });
 
-for (const value of ["1", "", "text"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
+for (const value of ["1", "", "text", "25%"]) it(`bounds range lookup at 1024 rows and 63 columns (${value})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
   const source = `<w:tbl>${row(cell(run(value))).repeat(1023)}${row(cell(field(false))).repeat(2)}</w:tbl>`;
@@ -207,7 +226,7 @@ for (const value of ["1", "", "text"]) it(`bounds range lookup at 1024 rows and 
     let count = 0;
     for await (const target of indexed.elements(table.open + 1, table.end, ["tc"])) {
       if (++count < 1024) continue;
-      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: value === "1" ? "1023" : "0"} : undefined);
+      assert.deepEqual(await docxTableAbove(indexed, table, target, 0), count === 1024 ? {range: "<A1023:A1>", result: value === "1" ? "1023" : value === "25%" ? "255.75" : "0"} : undefined);
       assert.equal(await docxTableAbove(indexed, table, target, 63), undefined);
     }
   } finally {await xml.close(); await storage.close(); await fs.destroy();}

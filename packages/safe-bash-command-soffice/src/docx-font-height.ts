@@ -343,7 +343,7 @@ export function docxDoubleUnderline(size: number, bold = false, italic = false, 
 /** Writer's waves: reference-device font metrics and alternating PDF v
  * curves. Finish the last half-wave, as PDFPage::appendWaveLine does. Yield
  * segments individually so retained output stays bounded and cancellable. */
-export function* docxWaveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, double = false): Generator<Extract<PdfPathSegment, {kind: "move" | "cubic"}>> {
+export function* docxWaveUnderline(left: number, right: number, baseline: number, size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, double = false, overline = false): Generator<Extract<PdfPathSegment, {kind: "move" | "cubic"}>> {
   if (right <= left) return;
   const {font} = metrics(bold, italic, family, resolved);
   const scale = size * 10 / font.unitsPerEm;
@@ -356,6 +356,7 @@ export function* docxWaveUnderline(left: number, right: number, baseline: number
     delta = Math.ceil(font.underlineThickness * scale * 2);
     offset = Math.ceil((font.underlineThickness - font.underlinePosition) * scale);
   }
+  if (overline) offset = -10 * docxSingleOverline(size, bold, italic, family, resolved).offset;
   // drawWaveTextLine computes DOUBLEWAVE in integer logical twips, after
   // converting the device metrics. Its stroke is one twip (0.05pt).
   let separation = 0;

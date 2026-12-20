@@ -106,16 +106,16 @@ export function* patternUnderlineRanges(text: string, measure: (text: string) =>
 }
 
 /** Writer paints outlined single, thick, dotted, dashed and wave underlines over the same text portions. */
-export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic" | "rect"}>>; strokeWidth: number; dashArray?: number[]; fill?: PdfRgbColor} {
+export function docxPatternUnderline(kind: number | "overline", left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic" | "rect"}>>; strokeWidth: number; dashArray?: number[]; fill?: PdfRgbColor} {
   if (kind === 1) {
     const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved);
     return {segments: [{kind: "rect", x: left, y: baseline - offset - width / 2, width: right - left, height: width}], strokeWidth: 0.25, fill: {r: 1, g: 1, b: 1}};
   }
-  if (kind >= 5 && kind !== 16 && kind !== 17) {
+  if (typeof kind === "number" && kind >= 5 && kind !== 16 && kind !== 17) {
     const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved, (kind >= 9 && kind <= 12) || kind === 14 || kind === 15);
     return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: kind === 10 ? [] : kind === 9 || kind === 13 ? [8 * width, 2 * width] : kind === 8 || kind === 14 ? [4 * width, 2 * width, width, 2 * width, width, 2 * width] : kind === 7 || kind === 15 ? [4 * width, 2 * width, width, 2 * width] : kind === 6 || kind === 11 ? [4 * width, 2 * width] : [width]};
   }
-  return {segments: docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved, kind === 17), strokeWidth: kind === 16 ? 0.15 : 0.05};
+  return {segments: docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved, kind === 17, kind === "overline"), strokeWidth: kind === 16 ? 0.15 : 0.05};
 }
 
 export function drawDocxPatternUnderline(page: PdfPage, pattern: ReturnType<typeof docxPatternUnderline>, color: PdfRgbColor): void {

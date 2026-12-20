@@ -1,0 +1,24 @@
+--- a/libavformat/riffdec.c
++++ b/libavformat/riffdec.c
+@@ -62,7 +62,7 @@
+ static void parse_waveformatex(void *logctx, AVIOContext *pb, AVCodecParameters *par)
+ {
+     ff_asf_guid subformat;
+-    int bps;
++    int bps, container_bits = par->bits_per_coded_sample;
+     uint64_t mask;
+ 
+     bps = avio_rl16(pb);
+@@ -80,6 +80,12 @@
+         !memcmp(subformat + 4,
+                 (const uint8_t[]){ FF_MEDIASUBTYPE_BASE_GUID }, 12)) {
+         par->codec_tag = AV_RL32(subformat);
++        /* Extensible PCM stores valid bits left-aligned in its container.
++         * Keep the byte stride; this is not legacy Cool Edit float PCM. */
++        if (par->codec_tag == 1 && bps > 0 && bps < container_bits) {
++            par->bits_per_raw_sample = bps;
++            par->bits_per_coded_sample = container_bits;
++        }
+         par->codec_id  = ff_wav_codec_get_id(par->codec_tag,
+                                              par->bits_per_coded_sample);
+     } else {

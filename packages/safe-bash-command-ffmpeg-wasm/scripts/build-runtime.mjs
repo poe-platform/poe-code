@@ -69,6 +69,8 @@ await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fo
 const directory = join(root, 'ffmpeg-8.0.1');
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./ffprobe-stdout.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./wav-extensible.patch', import.meta.url))]);
 // Keep only the winning DESCRIPTION/comment group in Ogg stream metadata.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./ogg-description.patch', import.meta.url))]);

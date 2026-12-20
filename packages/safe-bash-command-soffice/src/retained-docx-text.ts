@@ -596,7 +596,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
-          if (pdf && docxAskInstruction(instruction)) continue;
+          if ((pdf || plainText) && docxAskInstruction(instruction)) continue;
           const input = stringVariables ? docxAskInstruction(instruction) : undefined;
           if (input) {
             const key = await literal(stringVariableKey(input.variable));
@@ -728,7 +728,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);
         }
-        if (type === "separate" && pdf && fields.stringInput) fields.suppress = true;
+        if (type === "separate" && (pdf || plainText) && fields.stringInput) fields.suppress = true;
         if (type === "separate" && stringVariables && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;

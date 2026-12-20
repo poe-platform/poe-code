@@ -42,7 +42,7 @@ it("inherits default paragraph weight and explicitly resets it in spans", async 
 it("preserves authored bold in the supplied ODT reproduction", async () => {
   const glyphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-bold.odt", import.meta.url))));
   assert.equal(glyphs.map(g => g.unicode).join(""), "ODT styled");
-  assert.ok(glyphs.every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 11));
+  assert.ok(glyphs.every(g => g.fontName === "LiberationSans-Bold" && g.fontSize === 11));
 });
 
 it("retains table cell paragraph and inline bold without leaking across cells or paragraphs", async () => {

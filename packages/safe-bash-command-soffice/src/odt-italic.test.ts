@@ -36,7 +36,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ODT styled");
-    assert.ok(glyphs.every(g => g.fontName === "Helvetica-Oblique"));
+    assert.ok(glyphs.every(g => g.fontName === "LiberationSans-Italic" && g.fontSize === 11));
   });
 
   it(`inherits paragraph and span italic with nested normal resets and adjacent regular runs (command)`, async () => {

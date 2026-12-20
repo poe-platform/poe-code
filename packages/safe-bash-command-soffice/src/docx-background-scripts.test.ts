@@ -45,7 +45,7 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
       const page = await convert(`${context}-${kind}-${script}`, route);
       assert.deepEqual(geometry(page), geometry(plain), `${kind} preserves every glyph and its layout`);
       const paths = backgrounds(page);
-      assert.ok(paths.length > 0);
+      assert.equal(paths.length, 1, "one continuous background across the whole styled portion");
       assert.deepEqual(page.paths.filter(path => !paths.includes(path)), plain.paths, "other painted paths remain unchanged");
       const target = page.glyphs.filter(g => g.color.r === 0.8 && g.color.g === 0 && g.color.b === 0);
       assert.equal(target.map(g => g.unicode).join(""), "HH HH");
@@ -70,13 +70,14 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
       const expectedLeft = snap ? Math.ceil(Math.round(origin * 20) / 2) / 10 : origin;
       assert.ok(Math.abs(left - expectedLeft) < 0.001);
       const following = page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!;
-      // Script background coverage keeps its raw width; following body text
-      // starts after the completed portion has been rounded to a whole twip.
-      const followingX = context === "body" && script !== "baseline" ? origin + Math.round((right - origin) * 20) / 20 + 0.1 : right + 0.1;
+      // Arial hmtx: four H glyphs (1479) and one space (569), at 12pt / 2048 UPEM.
+      const width = script !== "baseline" ? 22.0072 : (4 * 1479 + 569) * 12 / 2048;
+      // Endnotes and body scripts round completed portions to a whole twip,
+      // independently of the background's raw coverage and paint-grid edges.
+      const followingX = context === "endnote" && script === "baseline" || context === "body" && script !== "baseline"
+        ? origin + Math.round(width * 20) / 20 + 0.1 : right + 0.1;
       assert.ok(Math.abs(followingX - following.matrix[4]) < (snap ? 0.1 : 0.06), `following ${following.matrix[4]}, expected ${followingX}, right ${right}, origin ${origin}`);
-      // Full-precision body hmtx: four H glyphs (1479) and one space (569),
-      // at 12pt / 2048 UPEM. Reference device-grid edges allow one twip of rounding.
-      const width = script !== "baseline" ? 22.0072 : context === "body" ? (4 * 1479 + 569) * 12 / 2048 : 37.992;
+      // Reference device-grid edges allow one twip of rounding.
       const expectedRight = snap ? (Math.floor((Math.round(origin * 20) + Math.round(width * 20) - 1) / 2) * 2 + 1) / 20 : origin + width;
       assert.ok(Math.abs(right - expectedRight) < 0.06, "background follows the script layout width and body paint grid");
       for (let i = 1; i < rectangles.length; i++)

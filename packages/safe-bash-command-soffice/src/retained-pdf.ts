@@ -2569,7 +2569,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     const before = tracking < 0 && sameDocxRunProperties(previous, active) ? tracking : 0;
                     const trackingLoss = Math.max(0, layoutTracking) - Math.max(0, tracking)
                       + (tracking < 0 && sameDocxRunProperties(previous, active) ? layoutTracking - tracking : 0);
-                    if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
+                    if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
                     const expansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / paintSize * 1000 + 0.5) * paintSize / 1000;
                     x += before + expansion;
                     const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) : 0;
@@ -2598,7 +2598,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 let spaceOffset = offset;
                 for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                   const value = decoder.decode(bytes, {stream: true});
-                  if (active?.highlight && !((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale, active, paintSize, rise);
+                  if (active?.highlight && !((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing)) await highlight((!frame && active.verticalAlign ? docxFitWidth(value, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale, active, paintSize, rise);
                   if ((endnoteSeparator !== undefined || roundBodySpaces && range.length === 1) && wordSpacing) {
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
@@ -2795,7 +2795,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let enabled = kernEnabled;
                     let previousStyle = firstCharacter ? previousPaintedStyle : active, previousSize = paintedSize;
                     for (const character of part.text) {
-                      width += (!frame && active.verticalAlign ? docxFitWidth(character, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale;
+                      width += (!frame && active.verticalAlign ? docxFitWidth(character, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale;
                       if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
                       // Match the painted advance: contraction precedes a continued glyph;
                       // expansion follows every glyph, including the run's final one.

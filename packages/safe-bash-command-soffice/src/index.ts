@@ -2688,7 +2688,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const {ascent, descent: portionDescent} = singleSpace ? docxHighlightMetrics(block.paragraphFont?.size ?? size, block.paragraphFont?.bold ?? heading, !!block.paragraphFont?.italic, block.paragraphFont?.fontFamily) : active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
                   : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
                 const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
-                fillBackground(x + layoutLoss, y + portionRise - descent, advance + spaceLayoutLoss + Math.max(0, trackingLoss), ascent + descent, active, portionSize);
+                fillBackground(x + layoutLoss, y + portionRise - descent, advance + spaceLayoutLoss + (endnoteLayout ? docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily) - font.widthOfTextAtSize(" ", spaceSize) : 0) + Math.max(0, trackingLoss), ascent + descent, active, portionSize);
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
@@ -2888,7 +2888,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
                       : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
                     const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
-                    let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
+                    let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : endnoteLayout ? docxFitWidth(segment.text, segment.size, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
                       + Math.max(0, tracking) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
                     if (!lastLine && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily, false, 0, bodyPaint) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;

@@ -9,6 +9,8 @@ pub(super) struct FormFont {
     codes: [u32; 256],
     pub(super) ascent: f64,
     pub(super) descent: f64,
+    pub(super) bbox_top: f64,
+    pub(super) bbox_bottom: f64,
     by_character: [(u32, u8); 256],
 }
 
@@ -62,10 +64,25 @@ impl FormFont {
             "ZapfDingbats" => (0.690, -0.143),
             _ => (0.718, -0.207),
         };
+        // Vertical FontBBox coordinates from the standard fonts' Adobe AFMs.
+        let (bbox_top, bbox_bottom) = match base {
+            "Helvetica-Bold" | "Helvetica-BoldOblique" => (0.962, -0.228),
+            "Times-Roman" => (0.898, -0.218),
+            "Times-Bold" => (0.935, -0.218),
+            "Times-Italic" => (0.883, -0.217),
+            "Times-BoldItalic" => (0.921, -0.218),
+            "Courier" | "Courier-Oblique" => (0.805, -0.250),
+            "Courier-Bold" | "Courier-BoldOblique" => (0.801, -0.250),
+            "Symbol" => (1.010, -0.293),
+            "ZapfDingbats" => (0.820, -0.143),
+            _ => (0.931, -0.225),
+        };
         Self {
             codes,
             ascent,
             descent,
+            bbox_top,
+            bbox_bottom,
             by_character,
         }
     }
@@ -182,6 +199,19 @@ impl FormFont {
         }
         let mut result = Self::new(codes, base_font.as_deref().unwrap_or(""));
         if let Some(descriptor) = font.get(b"FontDescriptor").and_then(|v| objects.resolve(v)) {
+            if let Some(Value::Array(bbox)) =
+                descriptor.get(b"FontBBox").and_then(|v| objects.resolve(v))
+            {
+                for (index, metric) in [(1, &mut result.bbox_bottom), (3, &mut result.bbox_top)] {
+                    let value = bbox
+                        .get(index)
+                        .and_then(|v| objects.resolve(v))
+                        .and_then(|v| v.number())
+                        .filter(|n| n.is_finite())
+                        .ok_or("Invalid form font bounding box")?;
+                    *metric = value / 1000.;
+                }
+            }
             for (key, metric) in [
                 (b"Ascent".as_slice(), &mut result.ascent),
                 (b"Descent", &mut result.descent),

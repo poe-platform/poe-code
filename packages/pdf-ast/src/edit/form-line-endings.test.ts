@@ -71,7 +71,7 @@ it.each([
     width: 200, height: 100, fontSize: 14, multiline: true,
     encodeCharacter(character) { encoded.push(character); return character.charCodeAt(0); },
   })]).toString("ascii");
-  expect(output).toBe(`/Tx BMC q BT /F1 14 Tf 2 84 Td (${lines.join(") Tj 0 -16 Td (")}) Tj ET Q EMC\n`);
+  expect(output).toBe(`/Tx BMC q BT /F1 14 Tf 2 85.966 Td (${lines.join(") Tj 0 -16.184 Td (")}) Tj ET Q EMC\n`);
   expect(encoded).not.toContain("\r");
   expect(encoded).not.toContain("\n");
 });

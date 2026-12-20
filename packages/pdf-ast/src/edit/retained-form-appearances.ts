@@ -81,7 +81,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         height = Math.max(10, Math.abs((values[3] as { value: number }).value - (values[1] as { value: number }).value));
       }
     }
-    const decoration = formAppearanceFrameSteps(target.value, width, height);
+    const decoration = formAppearanceFrameSteps(target.value, width, height, !!(frame.ff & (1 << 12)));
     let step = decoration.next();
     while (!step.done) step = decoration.next((await document.lookup(step.value))?.value);
     ({ width, height } = step.value);

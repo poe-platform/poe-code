@@ -99,6 +99,8 @@ export interface ResolvedPageFont {
   };
   readonly ascent: number;
   readonly descent: number;
+  readonly bboxTop?: number;
+  readonly bboxBottom?: number;
   readonly fontMatrix?: Matrix6 | undefined;
   readonly type3TextScale?: number;
   readonly type3HtmlScale?: number;
@@ -360,6 +362,18 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
         const metrics = STANDARD_14_FONTS[normalizeStandard14FontName(baseFont)];
         const ascent = fDesc ? yield* resolve(yield* field(fDesc, "Ascent")) : undefined;
         const descent = fDesc ? yield* resolve(yield* field(fDesc, "Descent")) : undefined;
+        const fontBox = yield* resolveArray(yield* field(subtype === "Type3" ? fObj : fDesc ?? fObj, "FontBBox"), true);
+        let bboxTop = metrics.bbox[3] / 1000, bboxBottom = metrics.bbox[1] / 1000;
+        if (fontBox) {
+            const cursor = arrayCursor(fontBox);
+            for (let i = 0; i < 4 && cursor.remaining; i++) {
+                const value = yield* resolve(yield* cursor.next());
+                if (value?.kind === "number") {
+                    if (i === 1) bboxBottom = value.value * (subtype === "Type3" ? textMatrixY : 0.001);
+                    if (i === 3) bboxTop = value.value * (subtype === "Type3" ? textMatrixY : 0.001);
+                }
+            }
+        }
         let cidToGid: Uint16Array | undefined;
         let storedCidToGid: StoredCidMap | undefined;
         const cidMap = cidDict ? (yield* resolve((yield* field(cidDict, "CIDToGIDMap")))) : undefined;
@@ -571,6 +585,8 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             ...(verticalMetrics ? { verticalMetrics } : {}),
             ascent: ascent?.kind === "number" && ascent.value !== 0 ? Math.abs(ascent.value) / 1000 : subtype === "Type3" ? 0.95 : metrics.ascender / 1000,
             descent: descent?.kind === "number" && descent.value !== 0 ? -Math.abs(descent.value) / 1000 : subtype === "Type3" ? -0.35 : metrics.descender / 1000,
+            bboxTop,
+            bboxBottom,
             fontMatrix,
             ...(subtype === "Type3" ? { type3HtmlScale, type3TextScale: type3TextScale * (textMatrixX ? Math.abs(textMatrixY / textMatrixX) : 1), type3WidthScale: type3Scale1000 ? textMatrixX * 1000 / type3Scale1000 : 1 } : {}),
             charProcs,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cosDict, cosName, cosNumber } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber } from "../ast.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 
@@ -16,8 +16,10 @@ it.each([
 });
 
 it("resolves vertical metrics from the font descriptor", () => {
-  const descriptor = cosDict({ Ascent: cosNumber(850), Descent: cosNumber(-250) });
+  const descriptor = cosDict({ Ascent: cosNumber(850), Descent: cosNumber(-250), FontBBox: cosArray([-100, -300, 1000, 950].map(v => cosNumber(v))) });
   const steps = formAppearanceFontSteps(cosDict({ Subtype: cosName("TrueType"), BaseFont: cosName("Custom"), Encoding: cosName("WinAnsiEncoding"), FontDescriptor: descriptor }));
   let next = steps.next(); while (!next.done) next = steps.next(next.value);
-  expect(next.value).toMatchObject({ ascent: 0.85, descent: -0.25 });
+  expect(next.value).toMatchObject({ ascent: 0.85, descent: -0.25, bboxTop: 0.95, bboxBottom: -0.3 });
+  const content = Buffer.concat([...serializeFormAppearanceChunks("A\nB", { width: 90, height: 70, fontSize: 12, multiline: true, borderInset: 2, ...next.value })]).toString();
+  expect(content).toContain("2 56.6 Td (A) Tj 0 -15 Td (B) Tj");
 });

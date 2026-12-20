@@ -82,10 +82,10 @@ it("checks cancellation during the width scan without encoding the whole value",
 
 it("wraps multiline text into three fitting lines without losing words", () => {
   const output = Buffer.concat([...serializeFormAppearanceChunks("One two three four five six seven eight nine ten eleven twelve END", { width: 200, height: 70, fontSize: 14, multiline: true })]).toString();
-  expect(output).toContain("2 54 Td (One two three four five six) Tj 0 -16 Td (seven eight nine ten eleven) Tj 0 -16 Td (twelve END) Tj");
+  expect(output).toContain("2 55.966 Td (One two three four five six) Tj 0 -16.184 Td (seven eight nine ten eleven) Tj 0 -16.184 Td (twelve END) Tj");
 });
 
 it("wraps long words and preserves explicit blank lines", () => {
   const output = Buffer.concat([...serializeFormAppearanceChunks("WWWW\r\n\nWW", { width: 24, height: 70, fontSize: 10, multiline: true })]).toString();
-  expect(output).toContain("(WW) Tj 0 -12 Td (WW) Tj 0 -12 Td () Tj 0 -12 Td (WW) Tj");
+  expect(output).toContain("(WW) Tj 0 -11.56 Td (WW) Tj 0 -11.56 Td () Tj 0 -11.56 Td (WW) Tj");
 });

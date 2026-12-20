@@ -8,6 +8,8 @@ export interface FormAppearanceOptions {
   readonly characterWidth?: (character: string) => number;
   readonly ascent?: number;
   readonly descent?: number;
+  readonly bboxTop?: number;
+  readonly bboxBottom?: number;
   readonly borderInset?: number;
   readonly width: number;
   readonly height: number;
@@ -102,7 +104,9 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     automaticWidth = measure(0, text.length);
     if (automaticWidth > 0) fontSize = Math.min(fontSize, Math.max(0, options.width - 4) / automaticWidth);
   }
-  const lineHeight = options.multiline ? fontSize + 2 : 13;
+  const top = (options.bboxTop ?? STANDARD_14_FONTS.Helvetica.bbox[3] / 1000) * fontSize;
+  const bottom = (options.bboxBottom ?? STANDARD_14_FONTS.Helvetica.bbox[1] / 1000) * fontSize;
+  const lineHeight = options.multiline ? top - bottom : 13;
   const ascent = (options.ascent ?? STANDARD_14_FONTS.Helvetica.ascender / 1000) * fontSize;
   const descent = (options.descent ?? STANDARD_14_FONTS.Helvetica.descender / 1000) * fontSize;
   const inset = options.borderInset ?? 1;
@@ -110,7 +114,11 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
   // where the border and available headroom allow it. Keep fractional baselines.
   let startY = Math.max(inset, (options.height - ascent) / 2);
   if (startY - inset < -descent) startY = Math.min(inset - descent, Math.max(startY, options.height - inset - ascent));
-  startY = options.multiline || firstNewline >= 0 ? Math.round(Math.max(4, options.height - lineHeight)) : Number(startY.toFixed(4));
+  // PDFtk spaces multiline baselines by the font box and anchors its top to
+  // the widget's usable height. Single-line/comb centering uses ascent instead.
+  startY = options.multiline ? options.height - 2 * inset + Math.max(inset, 1) - top
+    : firstNewline >= 0 ? Math.round(Math.max(4, options.height - lineHeight)) : startY;
+  startY = Number(startY.toFixed(4));
   if (options.frame) yield options.frame;
   if (comb && options.combBorder && options.maxLength! > 1) {
     const { width: border, stroke } = options.combBorder;
@@ -142,7 +150,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     for (const line of formTextLines(text, Math.max(0, options.width - 4), character => advance(character) * fontSize, password, options.signal)) {
       const x = options.alignment === 1 ? Math.max(2, (options.width - line.width) / 2) : options.alignment === 2 ? Math.max(2, options.width - line.width - 2) : 2;
       if (!first) yield " ";
-      yield `${x - previousX} ${first ? startY : -lineHeight} Td (`;
+      yield `${x - previousX} ${first ? startY : formatPdfNumber(-lineHeight)} Td (`;
       yield* literal(text, line.start, line.end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj";
       previousX = x; first = false;
     }

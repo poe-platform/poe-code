@@ -19,6 +19,7 @@ export type Standard14FontName =
 
 export interface Standard14FontMetrics {
   readonly name: Standard14FontName;
+  readonly bbox: readonly [number, number, number, number];
   readonly ascender: number;
   readonly descender: number;
   readonly capHeight: number;
@@ -185,20 +186,20 @@ function standardWidths(name: Standard14FontName): Record<number, number> {
 }
 
 export const STANDARD_14_FONTS: Readonly<Record<Standard14FontName, Standard14FontMetrics>> = {
-  Helvetica: { name: "Helvetica", ascender: 718, descender: -207, capHeight: 718, defaultWidth: 556, widthsByCode: standardWidths("Helvetica") },
-  "Helvetica-Bold": { name: "Helvetica-Bold", ascender: 718, descender: -207, capHeight: 718, defaultWidth: 610, widthsByCode: standardWidths("Helvetica-Bold") },
-  "Helvetica-Oblique": { name: "Helvetica-Oblique", ascender: 718, descender: -207, capHeight: 718, defaultWidth: 556, widthsByCode: standardWidths("Helvetica-Oblique") },
-  "Helvetica-BoldOblique": { name: "Helvetica-BoldOblique", ascender: 718, descender: -207, capHeight: 718, defaultWidth: 610, widthsByCode: standardWidths("Helvetica-BoldOblique") },
-  "Times-Roman": { name: "Times-Roman", ascender: 683, descender: -217, capHeight: 662, defaultWidth: 500, widthsByCode: standardWidths("Times-Roman") },
-  "Times-Bold": { name: "Times-Bold", ascender: 683, descender: -217, capHeight: 676, defaultWidth: 556, widthsByCode: standardWidths("Times-Bold") },
-  "Times-Italic": { name: "Times-Italic", ascender: 683, descender: -217, capHeight: 653, defaultWidth: 500, widthsByCode: standardWidths("Times-Italic") },
-  "Times-BoldItalic": { name: "Times-BoldItalic", ascender: 683, descender: -217, capHeight: 669, defaultWidth: 556, widthsByCode: standardWidths("Times-BoldItalic") },
-  Courier: { name: "Courier", ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier") },
-  "Courier-Bold": { name: "Courier-Bold", ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-Bold") },
-  "Courier-Oblique": { name: "Courier-Oblique", ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-Oblique") },
-  "Courier-BoldOblique": { name: "Courier-BoldOblique", ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-BoldOblique") },
-  Symbol: { name: "Symbol", ascender: 693, descender: -216, capHeight: 693, defaultWidth: 500, widthsByCode: standardWidths("Symbol") },
-  ZapfDingbats: { name: "ZapfDingbats", ascender: 690, descender: -143, capHeight: 690, defaultWidth: 600, widthsByCode: standardWidths("ZapfDingbats") },
+  Helvetica: { name: "Helvetica", bbox: [-166, -225, 1000, 931], ascender: 718, descender: -207, capHeight: 718, defaultWidth: 556, widthsByCode: standardWidths("Helvetica") },
+  "Helvetica-Bold": { name: "Helvetica-Bold", bbox: [-170, -228, 1003, 962], ascender: 718, descender: -207, capHeight: 718, defaultWidth: 610, widthsByCode: standardWidths("Helvetica-Bold") },
+  "Helvetica-Oblique": { name: "Helvetica-Oblique", bbox: [-170, -225, 1116, 931], ascender: 718, descender: -207, capHeight: 718, defaultWidth: 556, widthsByCode: standardWidths("Helvetica-Oblique") },
+  "Helvetica-BoldOblique": { name: "Helvetica-BoldOblique", bbox: [-174, -228, 1114, 962], ascender: 718, descender: -207, capHeight: 718, defaultWidth: 610, widthsByCode: standardWidths("Helvetica-BoldOblique") },
+  "Times-Roman": { name: "Times-Roman", bbox: [-168, -218, 1000, 898], ascender: 683, descender: -217, capHeight: 662, defaultWidth: 500, widthsByCode: standardWidths("Times-Roman") },
+  "Times-Bold": { name: "Times-Bold", bbox: [-168, -218, 1000, 935], ascender: 683, descender: -217, capHeight: 676, defaultWidth: 556, widthsByCode: standardWidths("Times-Bold") },
+  "Times-Italic": { name: "Times-Italic", bbox: [-169, -217, 1010, 883], ascender: 683, descender: -217, capHeight: 653, defaultWidth: 500, widthsByCode: standardWidths("Times-Italic") },
+  "Times-BoldItalic": { name: "Times-BoldItalic", bbox: [-200, -218, 996, 921], ascender: 683, descender: -217, capHeight: 669, defaultWidth: 556, widthsByCode: standardWidths("Times-BoldItalic") },
+  Courier: { name: "Courier", bbox: [-23, -250, 715, 805], ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier") },
+  "Courier-Bold": { name: "Courier-Bold", bbox: [-113, -250, 749, 801], ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-Bold") },
+  "Courier-Oblique": { name: "Courier-Oblique", bbox: [-27, -250, 849, 805], ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-Oblique") },
+  "Courier-BoldOblique": { name: "Courier-BoldOblique", bbox: [-57, -250, 869, 801], ascender: 629, descender: -157, capHeight: 562, defaultWidth: 600, widthsByCode: standardWidths("Courier-BoldOblique") },
+  Symbol: { name: "Symbol", bbox: [-180, -293, 1090, 1010], ascender: 693, descender: -216, capHeight: 693, defaultWidth: 500, widthsByCode: standardWidths("Symbol") },
+  ZapfDingbats: { name: "ZapfDingbats", bbox: [-1, -143, 981, 820], ascender: 690, descender: -143, capHeight: 690, defaultWidth: 600, widthsByCode: standardWidths("ZapfDingbats") },
 };
 
 /** Keep substitute fonts on our layout advances (Helvetica Euro is 556, not PDFium's fallback 667). */

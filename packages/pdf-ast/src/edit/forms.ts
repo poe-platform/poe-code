@@ -341,7 +341,7 @@ function synthesizeTextAppearanceStream(
       height = Math.max(10, Math.abs(r3.value - r1.value));
     }
   }
-  const frame = formAppearanceFrameSteps(targetDict, width, height);
+  const frame = formAppearanceFrameSteps(targetDict, width, height, isMultiline);
   let step = frame.next();
   while (!step.done) step = frame.next(doc.resolve(step.value));
   ({ width, height } = step.value);

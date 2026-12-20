@@ -51,7 +51,7 @@ function color(values: number[], stroke = false): string {
 }
 
 /** Resolve widget geometry and decoration for both appearance writers. */
-export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; bbox: number[]; matrix: number[]; borderInset: number; content: string; combBorder?: FormAppearanceOptions["combBorder"] }> {
+export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number, multiline = false): FrameWork<{ width: number; height: number; bbox: number[]; matrix: number[]; borderInset: number; content: string; combBorder?: FormAppearanceOptions["combBorder"] }> {
   const mk = yield dictGet(widget, "MK"), bs = yield dictGet(widget, "BS");
   const rotationNode = yield mk?.kind === "dict" ? dictGet(mk, "R") : undefined;
   const rotation = rotationNode?.kind === "number" ? ((rotationNode.value % 360) + 360) % 360 : 0;
@@ -75,7 +75,7 @@ export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, hei
   const oldBorder = yield dictGet(widget, "Border");
   const widthNode = yield bs?.kind === "dict" ? dictGet(bs, "W") : oldBorder?.kind === "array" ? oldBorder.items[2] : undefined;
   if (widthNode && (widthNode.kind !== "number" || !Number.isFinite(widthNode.value))) throw new PdfError("E_PARSE", "Invalid PDF form border width");
-  const border = Math.max(0, widthNode?.kind === "number" ? widthNode.value : 1);
+  const border = Math.max(0, widthNode?.kind === "number" ? widthNode.value : multiline ? 0 : 1);
   const styleNode = yield bs?.kind === "dict" ? dictGet(bs, "S") : undefined;
   const oldDash = oldBorder?.kind === "array" ? oldBorder.items[3] : undefined;
   const style = styleNode?.kind === "name" ? styleNode.decoded : bs?.kind !== "dict" && oldDash ? "D" : "S";

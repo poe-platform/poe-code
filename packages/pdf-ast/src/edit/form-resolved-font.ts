@@ -54,5 +54,6 @@ export function formResolvedFont(resolved: ResolvedPageFont | undefined, admit: 
     const width = font.widths.get(cid);
     if (typeof width !== "number" && width !== undefined) throw new TypeError("Form widths require resident font metrics");
     return (width ?? font.defaultWidth) / 1000;
-  }, ascent: font.ascent, descent: font.descent };
+  }, ascent: font.ascent, descent: font.descent,
+    bboxTop: font.bboxTop ?? font.ascent, bboxBottom: font.bboxBottom ?? font.descent };
 }

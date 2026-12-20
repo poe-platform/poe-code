@@ -16,6 +16,8 @@ export interface FormAppearanceFont {
   characterWidth(character: string): number;
   ascent: number;
   descent: number;
+  bboxTop: number;
+  bboxBottom: number;
 }
 
 /** Invert a simple font's encoding without changing its resources or metrics. */
@@ -65,6 +67,9 @@ export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode
   const ascent = yield descriptor?.kind === "dict" ? dictGet(descriptor, "Ascent") : undefined;
   const descent = yield descriptor?.kind === "dict" ? dictGet(descriptor, "Descent") : undefined;
   const vertical = STANDARD_14_FONTS[normalizeStandard14FontName(baseFont?.kind === "name" ? baseFont.decoded : "Helvetica")];
+  const bbox = yield descriptor?.kind === "dict" ? dictGet(descriptor, "FontBBox") : undefined;
+  const top = yield bbox?.kind === "array" ? bbox.items[3] : undefined;
+  const bottom = yield bbox?.kind === "array" ? bbox.items[1] : undefined;
   const missing = yield descriptor?.kind === "dict" ? dictGet(descriptor, "MissingWidth") : undefined;
   if (explicit?.kind === "array" && first?.kind === "number") {
     for (let code = 0; code < 256; code++) {
@@ -80,5 +85,7 @@ export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode
   };
   return { encodeCharacter, characterWidth: character => (widths.get(encodeCharacter(character)) ?? 0) / 1000,
     ascent: (ascent?.kind === "number" ? ascent.value : vertical.ascender) / 1000,
-    descent: (descent?.kind === "number" ? descent.value : vertical.descender) / 1000 };
+    descent: (descent?.kind === "number" ? descent.value : vertical.descender) / 1000,
+    bboxTop: (top?.kind === "number" ? top.value : vertical.bbox[3]) / 1000,
+    bboxBottom: (bottom?.kind === "number" ? bottom.value : vertical.bbox[1]) / 1000 };
 }

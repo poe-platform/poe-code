@@ -16,9 +16,14 @@ fn input(height: f64, font: &str, size: f64, flags: i32, rotation: i32, border: 
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Annots [4 0 R] >>"
             .into(),
         format!(
-            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (sample) /Rect [20 20 {} {}] /Q 1 /Ff {flags} /MaxLen 3 /MK << /R {rotation} >> {border} >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (sample) /Rect [20 20 {} {}] /Q 1 /Ff {flags} {} /MK << /R {rotation} >> {border} >>",
             20. + width,
-            20. + height
+            20. + height,
+            if flags & (1 << 24) != 0 {
+                "/MaxLen 3"
+            } else {
+                ""
+            }
         ),
         format!("<< /Type /Font /Subtype /Type1 /Encoding /WinAnsiEncoding {font} >>"),
     ];
@@ -150,6 +155,93 @@ fn fixed_form_text_centers_selected_font_ascent_in_local_widget_geometry() {
                     data.as_bytes()
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn multiline_uses_font_bounds_without_clipping_fitting_descenders() {
+    for (font, size, height, first, leading) in [
+        ("/BaseFont /Helvetica", 12., 70., 59.828, 13.872),
+        ("/BaseFont /Helvetica", 10., 60., 51.69, 11.56),
+        ("/BaseFont /Courier", 12., 70., 61.34, 12.66),
+        (
+            "/BaseFont /Custom /FontDescriptor << /Ascent 700 /Descent -200 /FontBBox [-100 -250 1000 900] >>",
+            12.,
+            70.,
+            60.2,
+            13.8,
+        ),
+    ] {
+        for flags in [4096, 4096 | (1 << 23)] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            let source = input(height, font, size, flags, 0, "");
+            let value = "First line\r\nSecond line\r\nThird line\r\nFourth line\r\ngypqj END";
+            let data = format!(
+                "%FDF-1.2\n1 0 obj << /FDF << /Fields [<< /T (sample) /V ({}) >>] >> >> endobj",
+                value.replace('\r', "\\r").replace('\n', "\\n")
+            );
+            for (path, bytes) in [
+                (b"/in".as_slice(), source.as_slice()),
+                (b"/data", data.as_bytes()),
+            ] {
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path,
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let mut filled_paint = None;
+            for command in [
+                "pdftk /in fill_form /data output /filled uncompress",
+                "pdftk /filled output /flat flatten uncompress",
+                "pdftk /in fill_form /data output /flat flatten uncompress",
+            ] {
+                let result = shell.exec(command).unwrap();
+                assert_eq!(result.exit_code, 0, "{result:?}");
+                let path = if command.contains("/filled uncompress") {
+                    b"/filled".as_slice()
+                } else {
+                    b"/flat"
+                };
+                let bytes =
+                    run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap();
+                let output = String::from_utf8_lossy(&bytes);
+                let paint = output
+                    .split("/Tx BMC")
+                    .nth(1)
+                    .unwrap()
+                    .split("EMC")
+                    .next()
+                    .unwrap();
+                let tokens: Vec<_> = paint.split_whitespace().collect();
+                let offsets: Vec<f64> = tokens
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, token)| **token == "Td")
+                    .map(|(i, _)| tokens[i - 1].parse().unwrap())
+                    .collect();
+                assert_eq!(offsets.len(), 5);
+                assert!((offsets[0] - first).abs() < 0.0001, "{paint}");
+                for offset in &offsets[1..] {
+                    assert!((offset + leading).abs() < 0.0001, "{paint}");
+                }
+                assert!(paint.contains(&format!("/F1 {size} Tf")));
+                assert!(paint.contains("(gypqj END) Tj"));
+                if let Some(previous) = &filled_paint {
+                    assert_eq!(previous, paint);
+                } else {
+                    filled_paint = Some(paint.to_owned());
+                }
+            }
+            let fields = shell.exec("pdftk /filled dump_data_fields_utf8").unwrap();
+            assert_eq!(fields.exit_code, 0);
+            assert!(
+                fields.stdout.contains(&format!("FieldValue: {value}")),
+                "{fields:?}"
+            );
         }
     }
 }

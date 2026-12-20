@@ -247,6 +247,7 @@ impl<'a> Fill<'_, 'a> {
                 .number()
                 .filter(|n| n.is_finite())
                 .ok_or("Invalid form border width")?,
+            None if a.flags & (1 << 12) != 0 => 0.,
             None => 1.,
         }
         .max(0.);

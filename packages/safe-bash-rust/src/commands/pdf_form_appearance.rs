@@ -234,7 +234,8 @@ pub(super) fn appearance(
             }
         }
     } else if flags & (1 << 12) != 0 {
-        let leading = size + 2.;
+        let leading = ((encoding.bbox_top - encoding.bbox_bottom) * size * 10000.).round() / 10000.;
+        let top = h - 2. * border_inset + border_inset.max(1.) - encoding.bbox_top * size;
         let mut remaining = Some(text);
         let mut last = 0.;
         let mut first = true;
@@ -249,7 +250,7 @@ pub(super) fn appearance(
                 2.
             };
             let y = if first {
-                (h - leading).round().max(4.)
+                (top * 10000.).round() / 10000.
             } else {
                 -leading
             };
@@ -430,7 +431,9 @@ mod tests {
             )
             .unwrap();
             assert!(
-                paint.contains("2 58 Td (WW) Tj 0 -12 Td (WW) Tj 0 -12 Td () Tj 0 -12 Td (WW) Tj"),
+                paint.contains(
+                    "2 59.69 Td (WW) Tj 0 -11.56 Td (WW) Tj 0 -11.56 Td () Tj 0 -11.56 Td (WW) Tj"
+                ),
                 "{paint}"
             );
         }
@@ -484,7 +487,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            paint.contains("4 58 Td (WWW) Tj 12 -12 Td (W) Tj"),
+            paint.contains("4 60.95 Td (WWW) Tj 12 -10.55 Td (W) Tj"),
             "{paint}"
         );
         let text = "Wi".repeat(1000);
@@ -517,7 +520,7 @@ mod tests {
             |_, font| Ok((FormFont::standard(font), font_widths(font))),
         )
         .unwrap();
-        assert!(paint.contains("2 54 Td (One two three four five six) Tj 0 -16 Td (seven eight nine ten eleven) Tj 0 -16 Td (twelve END) Tj"), "{paint}");
+        assert!(paint.contains("2 55.966 Td (One two three four five six) Tj 0 -16.184 Td (seven eight nine ten eleven) Tj 0 -16.184 Td (twelve END) Tj"), "{paint}");
     }
 
     #[test]
@@ -631,23 +634,23 @@ mod tests {
         for (text, expected) in [
             (
                 "First\rSecond\rThird",
-                "First) Tj 0 -16 Td (Second) Tj 0 -16 Td (Third",
+                "First) Tj 0 -16.184 Td (Second) Tj 0 -16.184 Td (Third",
             ),
             (
                 "\rFirst\r\rSecond\r",
-                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
+                ") Tj 0 -16.184 Td (First) Tj 0 -16.184 Td () Tj 0 -16.184 Td (Second) Tj 0 -16.184 Td (",
             ),
             (
                 "\nFirst\n\nSecond\n",
-                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
+                ") Tj 0 -16.184 Td (First) Tj 0 -16.184 Td () Tj 0 -16.184 Td (Second) Tj 0 -16.184 Td (",
             ),
             (
                 "\r\nFirst\r\n\r\nSecond\r\n",
-                ") Tj 0 -16 Td (First) Tj 0 -16 Td () Tj 0 -16 Td (Second) Tj 0 -16 Td (",
+                ") Tj 0 -16.184 Td (First) Tj 0 -16.184 Td () Tj 0 -16.184 Td (Second) Tj 0 -16.184 Td (",
             ),
             (
                 "\rFirst\r\nSecond\n\rThird\r",
-                ") Tj 0 -16 Td (First) Tj 0 -16 Td (Second) Tj 0 -16 Td () Tj 0 -16 Td (Third) Tj 0 -16 Td (",
+                ") Tj 0 -16.184 Td (First) Tj 0 -16.184 Td (Second) Tj 0 -16.184 Td () Tj 0 -16.184 Td (Third) Tj 0 -16.184 Td (",
             ),
         ] {
             let (_, paint) = appearance(
@@ -666,7 +669,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 paint,
-                format!("/Tx BMC q BT /F1 14 Tf 2 84 Td ({expected}) Tj ET Q EMC\n"),
+                format!("/Tx BMC q BT /F1 14 Tf 2 85.966 Td ({expected}) Tj ET Q EMC\n"),
                 "{text:?}"
             );
         }

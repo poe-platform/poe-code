@@ -229,6 +229,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   // Writer chooses GetExpression only when a preceding SET created its master.
   // Retain identities in caller storage; editable exports keep the REF cache.
   const stringVariables = documentBlocks?.preserveTextCase ? new SpanMap(storage, signal) : undefined;
+  // ASCII case changes classification only, never the authored name or value lookup.
+  const stringVariableKey = (variable: string): string => {
+    for (const character of variable) if (character.charCodeAt(0) > 127) return variable;
+    return variable.toLowerCase();
+  };
   const pdfStringReferences = pdf ? new SpanMap(storage, signal) : undefined;
   if (documentBlocks) documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
   let blocks = 0;
@@ -565,7 +570,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const assignment = docxSetInstruction(instruction);
           if (assignment) {
             if (stringVariables) {
-              const key = await literal(assignment.variable);
+              const key = await literal(stringVariableKey(assignment.variable));
               await stringVariables.set(key, key);
             }
             if (documentBlocks) {
@@ -580,7 +585,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const variable = stringVariables || pdfStringReferences ? docxReferenceInstruction(instruction) : undefined;
-          if (variable !== undefined && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(run.first))) : await stringVariables!.get(await literal(variable)))) {
+          if (variable !== undefined && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(run.first))) : await stringVariables!.get(await literal(stringVariableKey(variable))))) {
             const previous = simpleDocument;
             simpleDocument = {name: "variable-get", id: run.first, fixed: false, variable};
             const start = length;
@@ -689,11 +694,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         if (stringVariables && type === "end" && previous?.name === "variable-set" && !fields.document) {
-          const key = await literal(previous.variable);
+          const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);
         }
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
-        if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(reference.variable)))) fields.document = reference;
+        if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
         const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
         if (arithmetic) fields.document = arithmetic;
         const sequence = fields.sequenceFormula;

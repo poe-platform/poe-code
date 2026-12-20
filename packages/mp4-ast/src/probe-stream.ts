@@ -176,8 +176,9 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     r_frame_rate: containerFormat === "ico" ? "90000/1" : stats.frameRate ?? avgFrameRate,
     avg_frame_rate: containerFormat === "ico" ? "0/0" : timecodeFrameRate ?? avgFrameRate,
     time_base: containerFormat === "ico" ? "1/90000" : aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
-    start_pts: aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
-    start_time: ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
+    // WAV packet timestamps do not declare a stream start.
+    start_pts: containerFormat === "wav" ? undefined : aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
+    start_time: containerFormat === "wav" ? undefined : ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
     duration_ts: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
     duration: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
     bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,

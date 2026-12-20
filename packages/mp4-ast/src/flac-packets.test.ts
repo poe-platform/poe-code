@@ -26,6 +26,8 @@ it("probes actual FLAC packets through bytes, retained reads and borrowed chunks
         size: String(part.length), pos: String(parts.slice(0, index + 1).reduce((sum, part) => sum + part.length, 0)) })));
     assert.deepEqual(Array.from(result.frames!).map(frame => frame.nb_samples), [2048, 2048, 256]);
     assert.equal(result.streams[0]!.nb_frames, undefined);
+    assert.equal(result.streams[0]!.start_pts, 0);
+    assert.equal(result.streams[0]!.start_time, "0.000000");
   }
 });
 

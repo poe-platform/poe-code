@@ -17,14 +17,14 @@ it(`preserves DOCX hyphen semantics in ${table ? "table" : "body"}: ${element}`,
   const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(files.get("/input.pdf")!);
-  assert.equal(pdf.extractText().trim(), table ? expected : expected!.replaceAll("‑", "-"));
+  assert.equal(pdf.extractText().trim(), expected!.replaceAll("‑", "-"));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(new Set(glyphs.map(glyph => glyph.baselineY)).size, 1);
   if (expected!.includes("‑")) {
     const page = pdf.getPage(0);
     const resources = pdf.cos.resolveDict(dictGet(page.pageDict, "Resources"));
     assert.ok([...resolvePageFonts(pdf.cos, resources).values()].some(font =>
-      font.embeddedTrueType?.getGlyphOutline(table ? 0x2011 : 0x2d).length));
+      font.embeddedTrueType?.getGlyphOutline(0x2d).length));
   }
   assert.deepEqual(files.get("/input.docx"), input);
 });

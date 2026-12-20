@@ -3314,7 +3314,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
           const tabOrigin = x - (paragraph.tabOffset ?? 0);
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
-          let hardBlankAt = cellText.indexOf("\u00a0"), portionWidth = 0, portionFit = 0;
+          let hardBlankAt = cellText.indexOf("\u00a0"), hardHyphenAt = cellText.indexOf("\u2011"), portionWidth = 0, portionFit = 0;
           let previousCharacter = "";
           let previousStyle: typeof styles[number] | undefined;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
@@ -3357,20 +3357,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               tab = cellText.indexOf("\t", offset);
               continue;
             }
-            const roundHardBlanks = !!bodyTextOriginOffset && !active?.characterSpacing && !active?.border && !active?.position
+            const roundHardPortions = !!bodyTextOriginOffset && !active?.characterSpacing && !active?.border && !active?.position
               && !active?.smallCaps && !active?.escapementSize && (active?.horizontalScale ?? 100) === 100
               && !active?.autoKerning && !active?.rotation && !active?.pageField && !active?.image && !active?.math;
             if (hardBlankAt >= 0 && hardBlankAt < offset) hardBlankAt = cellText.indexOf("\u00a0", offset);
-            const hardBlank = roundHardBlanks && offset === hardBlankAt;
-            if (hardBlank) {
+            if (hardHyphenAt >= 0 && hardHyphenAt < offset) hardHyphenAt = cellText.indexOf("\u2011", offset);
+            const hardPortionAt = Math.min(hardBlankAt < 0 ? Infinity : hardBlankAt, hardHyphenAt < 0 ? Infinity : hardHyphenAt);
+            const hardPortion = roundHardPortions && offset === hardPortionAt;
+            if (hardPortion) {
               // Complete the preceding layout portion, not each glyph or XML run.
               if (Number.isFinite(portionFit)) x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               portionFit = portionWidth = 0;
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
-              roundHardBlanks && hardBlankAt >= 0 ? hardBlankAt + (hardBlank ? 1 : 0) : Infinity);
+              roundHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
             const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
-            for (const {text: value, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
+            for (const {text, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
+            // Adapt only the PDF paint text, before selecting its current-face font.
+            const value = bodyTextOriginOffset ? text.replaceAll("\u2011", "-") : text;
             const bodyPaint = block.htmlCellPadding !== undefined;
             const integerPaintWidths = bodyPaint || !!bodyTextOriginOffset;
             const font = runFont(active?.fontFamily, active?.bold, active?.italic, value, integerPaintWidths);
@@ -3503,8 +3507,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             previousCharacter = value.at(-1) ?? previousCharacter;
             x += advance; draws++;
             portionWidth += advance;
-            portionFit += roundHardBlanks ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
-            if (hardBlank) {
+            portionFit += roundHardPortions ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
+            if (hardPortion) {
               x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               portionFit = portionWidth = 0;
             }

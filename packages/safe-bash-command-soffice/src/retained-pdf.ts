@@ -1011,7 +1011,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);
               chunk = "";
             };
-            const finishHardBlankPortion = async () => {
+            const finishHardPortion = async () => {
               await flush();
               if (Number.isFinite(portionFit)) {
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
@@ -1069,17 +1069,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 portionWidth = portionFit = 0;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
-                const display = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
-                const paintSize = originalSize * (display !== character ? 0.8 : 1);
+                const uppercase = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
+                const paintSize = originalSize * (uppercase !== character ? 0.8 : 1);
+                // SwBlankPortion paints '-' for logical U+2011 in the current face.
+                const display = integerPaintWidths && character === "\u2011" ? "-" : uppercase;
                 if (paintSize !== size) { await flush(); size = paintSize; }
-                // Writer completes the text and each hard blank separately, across
+                // Writer completes the text and each hard portion separately, across
                 // storage chunks and equivalent XML runs, using original hmtx widths.
-                const hardBlank = integerPaintWidths && character === "\u00a0" && !characterSpacing
+                const hardPortion = integerPaintWidths && (character === "\u00a0" || character === "\u2011") && !characterSpacing
                   && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
                   && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
-                if (hardBlank) await finishHardBlankPortion();
+                if (hardPortion) await finishHardPortion();
                 chunk += display;
-                if (hardBlank) await finishHardBlankPortion();
+                if (hardPortion) await finishHardPortion();
               }
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;

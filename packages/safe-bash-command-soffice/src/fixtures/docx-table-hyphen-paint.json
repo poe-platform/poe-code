@@ -1,0 +1,712 @@
+{
+  "provenance": "Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, embedded LibreOfficeDev 24.8.8.0.0. Original document XML, first-line glyphs and normalized painted hyphen outlines from the returned PDFs. No live oracle.",
+  "paintSource": "https://github.com/LibreOffice/core/blob/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/sw/source/core/text/itrform2.cxx#L1837",
+  "samples": [
+    {
+      "name": "table-hyphen-8",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"16\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 90.1,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 95.87599999999999,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 101.65,
+          "y": 712.5,
+          "width": 2.6640000000000015,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 104.3,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 110.076,
+          "y": 712.5,
+          "width": 5.775999999999996
+        }
+      ]
+    },
+    {
+      "name": "table-hyphen-12",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.764,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 107.45,
+          "y": 708.75,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.45,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.114,
+          "y": 708.75,
+          "width": 8.663999999999987
+        }
+      ]
+    },
+    {
+      "name": "table-hyphen-18",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"36\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 703.1,
+          "width": 12.995999999999995
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 103.09599999999999,
+          "y": 703.1,
+          "width": 12.995999999999995
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 116.1,
+          "y": 703.1,
+          "width": 5.994,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 122.1,
+          "y": 703.1,
+          "width": 12.99600000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 135.096,
+          "y": 703.1,
+          "width": 12.99600000000001
+        }
+      ]
+    },
+    {
+      "name": "body-hyphen-8",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"16\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 90.1,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 95.87599999999999,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 101.65,
+          "y": 712.5,
+          "width": 2.6640000000000015,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 104.3,
+          "y": 712.5,
+          "width": 5.775999999999996
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 8,
+          "x": 110.076,
+          "y": 712.5,
+          "width": 5.775999999999996
+        }
+      ]
+    },
+    {
+      "name": "body-hyphen-12",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.764,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 107.45,
+          "y": 708.75,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 111.45,
+          "y": 708.75,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 120.114,
+          "y": 708.75,
+          "width": 8.663999999999987
+        }
+      ]
+    },
+    {
+      "name": "body-hyphen-18",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"36\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">HH‑HH</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 90.1,
+          "y": 703.1,
+          "width": 12.995999999999995
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 103.09599999999999,
+          "y": 703.1,
+          "width": 12.995999999999995
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 116.1,
+          "y": 703.1,
+          "width": 5.994,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 122.1,
+          "y": 703.1,
+          "width": 12.99600000000001
+        },
+        {
+          "text": "H",
+          "font": "LiberationSans",
+          "size": 18,
+          "x": 135.096,
+          "y": 703.1,
+          "width": 12.99600000000001
+        }
+      ]
+    },
+    {
+      "name": "arial-space",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75,
+          "width": 7.992000000000004
+        },
+        {
+          "text": " ",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.092,
+          "y": 708.75,
+          "width": 3.323999999999998
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 101.416,
+          "y": 708.75,
+          "width": 7.319999999999993
+        }
+      ]
+    },
+    {
+      "name": "arial-hyphen",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A‑Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75,
+          "width": 7.992000000000004
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.1,
+          "y": 708.75,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 102.1,
+          "y": 708.75,
+          "width": 7.319999999999993
+        }
+      ]
+    },
+    {
+      "name": "arial-hyphen-element",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A</w:t><w:noBreakHyphen /><w:t>Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.75,
+          "width": 7.992000000000004
+        },
+        {
+          "text": "-",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 98.1,
+          "y": 708.75,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.044433594,
+              "y": 0.2265625
+            },
+            {
+              "kind": "line",
+              "x": 0.044433594,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.3046875
+            },
+            {
+              "kind": "line",
+              "x": 0.288574219,
+              "y": 0.2265625
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSans",
+          "size": 12,
+          "x": 102.1,
+          "y": 708.75,
+          "width": 7.319999999999993
+        }
+      ]
+    },
+    {
+      "name": "times-space",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.8,
+          "width": 8.664000000000001
+        },
+        {
+          "text": " ",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 98.764,
+          "y": 708.8,
+          "width": 3
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 101.764,
+          "y": 708.8,
+          "width": 7.320000000000007
+        }
+      ]
+    },
+    {
+      "name": "times-hyphen",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A‑Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.8,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "-",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 98.75,
+          "y": 708.8,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.037109375,
+              "y": 0.198242188
+            },
+            {
+              "kind": "line",
+              "x": 0.037109375,
+              "y": 0.272949219
+            },
+            {
+              "kind": "line",
+              "x": 0.296875,
+              "y": 0.272949219
+            },
+            {
+              "kind": "line",
+              "x": 0.296875,
+              "y": 0.198242188
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 102.75,
+          "y": 708.8,
+          "width": 7.319999999999993
+        }
+      ]
+    },
+    {
+      "name": "times-hyphen-element",
+      "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\" /></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\" /></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" /><w:spacing w:val=\"0\" /><w:sz w:val=\"24\" /><w:u w:val=\"none\" /></w:rPr><w:t xml:space=\"preserve\">A</w:t><w:noBreakHyphen /><w:t>Z</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" /><w:sz w:val=\"24\" /></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>",
+      "glyphs": [
+        {
+          "text": "A",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 90.1,
+          "y": 708.8,
+          "width": 8.664000000000001
+        },
+        {
+          "text": "-",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 98.75,
+          "y": 708.8,
+          "width": 3.995999999999995,
+          "outline": [
+            {
+              "kind": "move",
+              "x": 0.037109375,
+              "y": 0.198242188
+            },
+            {
+              "kind": "line",
+              "x": 0.037109375,
+              "y": 0.272949219
+            },
+            {
+              "kind": "line",
+              "x": 0.296875,
+              "y": 0.272949219
+            },
+            {
+              "kind": "line",
+              "x": 0.296875,
+              "y": 0.198242188
+            },
+            {
+              "kind": "close"
+            }
+          ]
+        },
+        {
+          "text": "Z",
+          "font": "LiberationSerif",
+          "size": 12,
+          "x": 102.75,
+          "y": 708.8,
+          "width": 7.319999999999993
+        }
+      ]
+    }
+  ]
+}

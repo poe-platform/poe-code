@@ -103,9 +103,10 @@ it(`keeps a table hard-blank word on one line (${route})`, async () => {
   assert.ok(Math.abs(glyphs[8]!.matrix[4] - 101.45) < 0.002);
 });
 
+for (const separator of ["\u00a0", "\u2011"])
 for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
-it(`bounds table portion storage and preserves atomic output on ${failure}`, async t => {
-  const input = fixture(reference[0]!.xml), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
+it(`bounds table portion storage and preserves atomic output on ${failure} (U+${separator.codePointAt(0)!.toString(16)})`, async t => {
+  const input = fixture(reference[0]!.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {
       const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;

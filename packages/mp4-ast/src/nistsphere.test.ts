@@ -26,7 +26,7 @@ for (const [before, after] of [
   ["end_head", "bad_head"],
   ["sample_coding -s3 pcm", "sample_coding -s3 abc"],
   ["sample_byte_format -s2 01", "sample_byte_format -s2 11"],
-  ["sample_n_bytes -i 2", "sample_n_bytes -i 4"],
+  ["sample_sig_bits -i 16", "sample_sig_bits -i 32"],
   ["channel_count -i 2", "channel_count -i 0"],
   ["sample_rate -i 8000", "sample_rate -i    0"],
   ["sample_count -i 4", "sample_count -i x"],

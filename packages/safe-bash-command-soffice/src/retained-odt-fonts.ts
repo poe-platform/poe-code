@@ -165,7 +165,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       if (strikeStyle === "solid" && strikeType === "none" && strikeWidth === "auto") result.strike = true;
       else if (strikeStyle === "none" && (strikeType === "single" || strikeType === "double") && strikeWidth === "auto") result.strike = strikeType === "double" ? "double" : true;
       else if (strikeStyle === "none" || strikeType === "none") result.strike = false;
-      else if (strikeStyle === "solid" || strikeStyle === "dot-dash" || strikeStyle === "wave" || strikeStyle === "long-dash" || strikeStyle === "dash" || strikeStyle === "dotted" || strikeStyle === undefined && (strikeType === "single" || strikeType === "double")) result.strike = strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true;
+      else if (strikeStyle === "solid" || strikeStyle === "dot-dash" || strikeStyle === "dot-dot-dash" || strikeStyle === "wave" || strikeStyle === "long-dash" || strikeStyle === "dash" || strikeStyle === "dotted" || strikeStyle === undefined && (strikeType === "single" || strikeType === "double")) result.strike = strikeType === "double" ? "double" : strikeWidth === "bold" ? "bold" : true;
       else if (strikeStyle === undefined && strikeType === undefined) {
         if (strikeWidth === "bold") result.strike = "bold";
         else if (strikeWidth === "auto") result.strike = false;

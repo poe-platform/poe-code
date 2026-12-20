@@ -8,6 +8,8 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import references from "./fixtures/docx-odt-ask-field/expected.json" with {type: "json"};
+import quotedReferences from "./fixtures/docx-odt-ask-field/quoted-names.json" with {type: "json"};
+import {docxAskInstruction} from "./docx-body-fields.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -29,7 +31,10 @@ function inspect(output: Uint8Array) {
 // IsInput and the quoted Hint. txtflde FIELD_ID_VARIABLE_INPUT exports the current
 // answer, not the authored default. Actual DOCX rereads restore ASK and REF;
 // answer-only ODT edits change the reread value without changing the REF cache.
-for (const reference of references) it(`retains named ASK input metadata: ${reference.name}`, async () => {
+// Quoted name tokens remain literal, distinct from REF Customer. WASM-saved
+// roundtrips have empty ASK answers; simple/complex source exports are identical.
+// Only optional empty formula/string-value metadata is normalized below.
+for (const reference of [...references, ...quotedReferences]) it(`retains named ASK input metadata: ${reference.name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-ask-field/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
@@ -45,12 +50,16 @@ for (const reference of references) it(`retains named ASK input metadata: ${refe
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     const {root, nodes, inputs, paragraphs} = inspect(await readFuseFile(fs, "/source.odt"));
     for (const [kind, expected] of Object.entries(reference.fields)) {
-      assert.deepEqual(nodes.filter(node => node.name === `text:${kind}`).map(node => ({attributes: attributes(node), cache: text(node)})), expected);
+      const actual = nodes.filter(node => node.name === `text:${kind}`).map(node => ({attributes: attributes(node), cache: text(node)}));
+      if (kind === "variable-input") for (const field of actual) {
+        if (field.attributes["text:formula"] === "ooow:") delete field.attributes["text:formula"];
+        if (field.attributes["office:string-value"] === "") delete field.attributes["office:string-value"];
+      }
+      assert.deepEqual(actual, expected);
     }
     assert.equal(inputs[0]!.children.length, 0);
     assert.equal(attr(root, "xmlns:ooow"), "http://openoffice.org/2004/writer");
-    assert.equal(paragraphs[0], "Field 1:  End.");
-    assert.equal(paragraphs.at(-1), "Body page two.");
+    assert.deepEqual(paragraphs, reference.paragraphs);
   } finally {await fs.destroy();}
 });
 
@@ -108,8 +117,9 @@ it(`streams an ASK answer and retains an empty input anchor (${complex}, ${answe
     assert.ok(bytes.length <= 16384, `unbounded write: ${bytes.length}`);
     return write.call(this, position, bytes);
   });
-  const {inputs, paragraphs} = await convert(field('ASK Customer "Customer name"', run(answer.slice(0, 5000)) + run(answer.slice(5000)), complex));
+  const {inputs, paragraphs} = await convert(field('ASK "Customer" "Customer name"', run(answer.slice(0, 5000)) + run(answer.slice(5000)), complex));
   assert.equal(inputs.length, 1);
+  assert.equal(attr(inputs[0]!, "text:name"), '"Customer"');
   assert.equal(attr(inputs[0]!, "office:string-value"), answer);
   assert.equal(attr(inputs[0]!, "text:formula"), `ooow:${answer}`);
   assert.equal(text(inputs[0]!), "");
@@ -117,15 +127,22 @@ it(`streams an ASK answer and retains an empty input anchor (${complex}, ${answe
 });
 
 it("keeps oversized or unsupported ASK instructions opaque", async () => {
-  const {inputs, paragraphs} = await convert(['ASK', 'ASK "" "Prompt"', 'ASK Customer "' + "x".repeat(257) + '"'].map(instruction => field(instruction, run("Cache"), false) + field(instruction, run("Cache"), true)).join(""));
+  const instructions = ['ASK', 'ASK "" "Prompt"', 'ASK "Customer Name" "Prompt"', 'ASK "Customer "Prompt"', 'ASK Cus"tomer "Prompt"', 'ASK "Cus"tomer" "Prompt"', 'ASK Customer "' + "x".repeat(257) + '"'];
+  const {inputs, paragraphs} = await convert(instructions.map(instruction => field(instruction, run("Cache"), false) + field(instruction, run("Cache"), true)).join(""));
   assert.equal(inputs.length, 0);
-  assert.deepEqual(paragraphs, ["Cache".repeat(6)]);
+  assert.deepEqual(paragraphs, ["Cache".repeat(instructions.length * 2)]);
+});
+
+it("bounds quoted ASK names without removing their quotes", () => {
+  assert.deepEqual(docxAskInstruction('ASK "Customer"'.padEnd(256)), {variable: '"Customer"', description: '"Customer"'});
+  for (const instruction of ['ASK "Customer"'.padEnd(257), 'ASK "Customer\0" "Prompt"'])
+    assert.equal(docxAskInstruction(instruction), undefined);
 });
 
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps ASK output atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('ASK Customer "Customer name"', run("Grace Hopper"), true) + field("REF Customer", run("Old customer"), true));
+  const input = document(field('ASK "Customer" "Customer name"', run("Grace Hopper"), true) + field("REF Customer", run("Old customer"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;

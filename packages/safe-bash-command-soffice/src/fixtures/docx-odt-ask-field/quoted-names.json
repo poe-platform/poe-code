@@ -1,0 +1,358 @@
+[
+  {
+    "name": "quoted-default-complex",
+    "inputSHA256": "5c3a2a60d497c37f9c791410447a7e0ed74b203be4b90b8cc3c9eeff774bc16f",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "quoted-default-simple",
+    "inputSHA256": "e8f40190e1e118aba3758d662b94798ab1db322b400125ea80c72c5b69d68c79",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "quoted-empty-complex",
+    "inputSHA256": "95e43a4902484f645c5998b6dea3c89a984aa5957fa3f33c6c3209ec3d9925bb",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "office:value-type": "string"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "quoted-empty-simple",
+    "inputSHA256": "c5a9110665f2773317f04cc3d30e2c26f8b6df96bf0d3072a3b2ff26f0e1469c",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "office:value-type": "string"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "quoted-saved-complex",
+    "inputSHA256": "e687dd6f38e5b28729a9e3fab612b32882a2de861099578f3d66358e471e3b17",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "quoted-saved-simple",
+    "inputSHA256": "8b98904a7381b0dee9160a4314ffc5ad21cb80a18aaa222ff3cf011fe1ac1777",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "unquoted-complex",
+    "inputSHA256": "2eb7958dfdd1bdeb2f808d6b48eb7d4d5321d438f1e057b6b86be847174451d2",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "unquoted-simple",
+    "inputSHA256": "dda91e7762c1f8f7f15c1ca76ba48faf4b69e150507a86dfa7cc2ec03f85ec98",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "Customer"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "Customer",
+            "text:description": "\"Customer name\"",
+            "text:display": "none",
+            "text:formula": "ooow:Grace Hopper",
+            "office:value-type": "string",
+            "office:string-value": "Grace Hopper"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": [
+        {
+          "attributes": {
+            "text:name": "Customer"
+          },
+          "cache": "Old customer"
+        }
+      ]
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "roundtrip-simple-original",
+    "inputSHA256": "c88d908e0244387c9a2155c59454b29791c7bdc4e0d37912e22d362e10b845ee",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "office:value-type": "string"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  },
+  {
+    "name": "roundtrip-simple-edited",
+    "inputSHA256": "580ab41d2ff0f4cdfad308769cd91110fffa699c6fb0c281ee6c90db58384b77",
+    "fields": {
+      "variable-decl": [
+        {
+          "attributes": {
+            "office:value-type": "string",
+            "text:name": "\"Customer\""
+          },
+          "cache": ""
+        }
+      ],
+      "variable-input": [
+        {
+          "attributes": {
+            "text:name": "\"Customer\"",
+            "text:description": "\"Customer name\" ",
+            "text:display": "none",
+            "office:value-type": "string"
+          },
+          "cache": ""
+        }
+      ],
+      "variable-set": [],
+      "variable-get": []
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
+  }
+]

@@ -27,7 +27,11 @@
       ],
       "variable-set": [],
       "variable-get": []
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Body page two."
+    ]
   },
   {
     "name": "hidden-body-complex",
@@ -57,7 +61,11 @@
       ],
       "variable-set": [],
       "variable-get": []
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Body page two."
+    ]
   },
   {
     "name": "reference-body-simple",
@@ -94,7 +102,12 @@
           "cache": "Old customer"
         }
       ]
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
   },
   {
     "name": "reference-body-complex",
@@ -131,7 +144,12 @@
           "cache": "Old customer"
         }
       ]
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
   },
   {
     "name": "default-body-simple",
@@ -168,7 +186,12 @@
           "cache": "Old customer"
         }
       ]
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
   },
   {
     "name": "default-body-complex",
@@ -205,6 +228,11 @@
           "cache": "Old customer"
         }
       ]
-    }
+    },
+    "paragraphs": [
+      "Field 1:  End.",
+      "Field 2: Old customer End.",
+      "Body page two."
+    ]
   }
 ]

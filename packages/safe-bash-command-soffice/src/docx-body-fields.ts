@@ -59,7 +59,9 @@ export function docxAskInstruction(instruction: string): {variable: string; desc
   let offset = 0;
   while (offset < command.length && command[offset]!.trim()) offset++;
   const variable = command.slice(0, offset);
-  if (!variable || variable.includes('"')) return;
+  // Writer retains quotes in the first name token; they are part of its identity.
+  if (!variable || variable.includes('"') && !(variable.length > 2 && variable.startsWith('"')
+    && variable.endsWith('"') && !variable.slice(1, -1).includes('"'))) return;
   return {variable, description: command.slice(offset + 1) || variable};
 }
 

@@ -39,6 +39,9 @@ fn flattening_respects_annotation_flags_including_the_default_zero() {
     for (flags, visible) in [
         ("", [false, true, true]),
         ("/F 0", [false, true, true]),
+        ("/F 1", [false, false, false]),
+        ("/F 2", [false, false, false]),
+        ("/F 3", [false, false, false]),
         ("/F 4", [true, true, true]),
         ("/F 8 0 R", [true, true, true]),
         ("/F 32", [false, false, true]),
@@ -100,5 +103,50 @@ fn flattening_respects_annotation_flags_including_the_default_zero() {
                 input
             );
         }
+    }
+}
+
+#[test]
+fn invalid_flattening_modes_preserve_input_and_destination() {
+    for mode in ["prnit", ""] {
+        let input = invoice("/F 4");
+        let fs = Arc::new(MemoryVfs::new());
+        for (path, bytes) in [
+            (b"/in.pdf".as_slice(), input.as_slice()),
+            (b"/out.pdf".as_slice(), b"KEEP".as_slice()),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path,
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec(&format!("qpdf in.pdf --flatten-annotations={mode} out.pdf"))
+            .unwrap();
+        assert_eq!(result.exit_code, 2, "mode={mode}");
+        assert_eq!(result.stdout, "");
+        assert_eq!(
+            result.stderr,
+            "qpdf: --flatten-annotations must be given as --flatten-annotations={all,print,screen}\n"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }

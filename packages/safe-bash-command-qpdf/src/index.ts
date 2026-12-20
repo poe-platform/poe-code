@@ -772,8 +772,11 @@ function* parseQpdfArguments(input: readonly string[], limits: Partial<QpdfLimit
     } else if (arg === "--flatten-annotations") {
       flattenAnnotations = "all";
     } else if (arg.startsWith("--flatten-annotations=")) {
-      const m = arg.slice("--flatten-annotations=".length);
-      flattenAnnotations = m === "print" || m === "screen" ? m : "all";
+      const mode = arg.slice("--flatten-annotations=".length);
+      if (mode !== "all" && mode !== "print" && mode !== "screen") {
+        return { result: { exitCode: 2, stdout: "", stderr: "qpdf: --flatten-annotations must be given as --flatten-annotations={all,print,screen}\n" } };
+      }
+      flattenAnnotations = mode;
     } else if (
       arg === "--overlay" ||
       arg === "--underlay" ||

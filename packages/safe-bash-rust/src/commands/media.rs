@@ -7622,7 +7622,14 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             continue;
         }
         if a == "--flatten-annotations" || a.starts_with("--flatten-annotations=") {
-            edits.flatten_annotations = Some(a.split_once('=').map_or("all", |(_, m)| m));
+            let mode = a.split_once('=').map_or("all", |(_, m)| m);
+            if !matches!(mode, "all" | "print" | "screen") {
+                return err_out(
+                    "qpdf: --flatten-annotations must be given as --flatten-annotations={all,print,screen}\n",
+                    2,
+                );
+            }
+            edits.flatten_annotations = Some(mode);
             i += 1;
             continue;
         }

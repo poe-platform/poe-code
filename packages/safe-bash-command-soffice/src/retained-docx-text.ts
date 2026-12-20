@@ -1219,7 +1219,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for (const part of parts) {
           signal.throwIfAborted();
           if ("row" in part) for (const cell of part.row) await evaluate(cell.parts);
-          else if ("text" in part && part.sequence) {
+          else if ("text" in part && part.sequence && !part.formulaFromCache) {
             // A part reused by page variants/sections is still one authored
             // set of fields, even though its story content is parsed again.
             const occurrence = await literal(`${path}:${sequenceIndex++}`);
@@ -1468,7 +1468,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const property = type === "separate" ? content.customProperty : undefined;
                 const custom = property && await customField(property.property, 0, property.fixed);
                 const sequence = content.sequenceFormula;
-                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase ? content.autoNum ?? sequence : sequence);
+                const autoNum = content.autoNum;
+                content.marker(type, style, fixed, custom, documentBlocks.preserveTextCase || pdf && autoNum?.numberFormat === undefined ? autoNum ?? sequence : sequence);
                 const part = content.parts.at(-1);
                 if (type !== "end" || !part || !("text" in part) || !part.custom || part.custom.fixed) return;
                 // Story caches are page-bounded; compare against the shared retained
@@ -1732,7 +1733,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (anchor !== undefined) await schedule(anchor, kind, variant, retainedPath);
               if (kind === "footer") {
                 const inspect = (parts: typeof lines.parts): boolean => parts.some(part => "row" in part
-                  ? part.row.some(cell => inspect(cell.parts)) : "text" in part && !!part.sequence);
+                  ? part.row.some(cell => inspect(cell.parts)) : "text" in part && !!part.sequence && !part.formulaFromCache);
                 hasFooterSequences ||= inspect(lines.parts);
               }
             }

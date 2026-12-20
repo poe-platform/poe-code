@@ -147,16 +147,13 @@ it("bounds story AUTONUM caches before publication", async () => {
   assert.deepEqual(files.get("/source.odt"), saved);
 });
 
-it("keeps story AUTONUM recognition scoped to ODT", async () => {
+it("keeps story AUTONUM unsupported in RTF and omitted from TXT", async () => {
   const input = document(field("AUTONUM", run("91"), false));
-  for (const format of ["pdf", "rtf"]) {
-    const saved = encode("previous output"), files = new Map([["/source.docx", input], [`/source.${format}`, saved]]);
-    const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
-    assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes("field instruction"), result.stderr);
-    assert.deepEqual(files.get(`/source.${format}`), saved);
-  }
-  const files = new Map([["/source.docx", input]]);
+  const saved = encode("previous output"), files = new Map([["/source.docx", input], ["/source.rtf", saved]]);
+  const rtf = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(rtf.exitCode, 1);
+  assert.ok(rtf.stderr.includes("field instruction"), rtf.stderr);
+  assert.deepEqual(files.get("/source.rtf"), saved);
   const result = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(decode(files.get("/source.txt")).trim(), "Body");

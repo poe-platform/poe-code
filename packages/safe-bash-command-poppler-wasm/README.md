@@ -7,7 +7,7 @@ Extract PDF text and images, render pages, and inspect or reorganize documents u
 | `pdftotext` | Text extraction and layout |
 | `pdftoppm` | Page rendering to PPM, PGM, PBM, PNG, or JPEG |
 | `pdftocairo` | Page rendering to PNG, JPEG, TIFF, PDF, PS, EPS, or SVG |
-| `pdfinfo / pdffonts` | Document and font information |
+| `pdfinfo / pdffonts` | Document, structure (including ClassMap attributes), and font information |
 | `pdfimages` | Embedded image extraction |
 | `pdfunite / pdfseparate` | Join and split pages |
 | `pdftohtml / pdftops` | HTML and PostScript conversion |

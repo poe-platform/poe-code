@@ -1,0 +1,40 @@
+--- a/poppler/StructElement.cc
++++ b/poppler/StructElement.cc
+@@ -1015,8 +1015,20 @@
+     // Attributes referenced indirectly through the ClassMap (optional).
+     if (treeRoot->getClassMap()) {
+         Object classes = element->lookup("C");
+-        if (classes.isName()) {
+-            Object attr = treeRoot->getClassMap()->lookup(classes.getNameString());
++        // Later classes override earlier classes; direct /A attributes were
++        // parsed first and remain authoritative through keepExisting.
++        int revision = 0;
++        for (int index = classes.isArray() ? classes.arrayGetLength() - 1 : 0; index >= 0; --index) {
++            Object className = classes.isArray() ? classes.arrayGet(index) : classes.copy();
++            if (className.isInt()) {
++                revision = className.getInt();
++                continue;
++            }
++            if (!className.isName()) {
++                continue;
++            }
++            const unsigned firstAttribute = getNumAttributes();
++            Object attr = treeRoot->getClassMap()->lookup(className.getNameString());
+             if (attr.isDict()) {
+                 parseAttributes(attr.getDict(), true);
+             } else if (attr.isArray()) {
+@@ -1037,7 +1049,13 @@
+                     }
+                 }
+             } else if (!attr.isNull()) {
+-                error(errSyntaxWarning, -1, "C object is wrong type ({0:s})", classes.getTypeName());
++                error(errSyntaxWarning, -1, "C object is wrong type ({0:s})", className.getTypeName());
++            }
++            if (classes.isArray()) {
++                for (unsigned j = firstAttribute; j < getNumAttributes(); ++j) {
++                    getNonConstAttribute(j)->setRevision(revision);
++                }
++                revision = 0;
+             }
+         }
+     }

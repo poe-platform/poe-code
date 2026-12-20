@@ -3,6 +3,7 @@ import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
 import { encodedText } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
+import {docxWord97Footnotes} from "./docx-word97-footnotes.js";
 import { writeWord97 } from "./word97-writer.js";
 import {docxWord97Story, type Word97Story} from "./docx-word97-story.js";
 import { decodeFontBytes } from "./font-bytes.js";
@@ -283,6 +284,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
   const height = docxPageDimension(size && attribute(size, "h"), 792);
   const stories = pdf ? parseDocxStories(root, entries, width, height) : undefined;
   const sections = [...pptxElements(root, "sectPr")];
+  const word97Notes = outputFormat === "doc" ? docxWord97Footnotes([...pptxElements(root, "footnoteReference")], sections, entries) : undefined;
   const word97EndnoteBlocks = outputFormat === "doc" ? docxWord97Endnotes([...pptxElements(root, "endnoteReference")], sections, entries) : undefined;
   const word97Header = outputFormat === "doc" ? docxWord97Story(sections, entries, "header") : undefined;
   const word97Footer = outputFormat === "doc" ? docxWord97Story(sections, entries, "footer") : undefined;
@@ -851,6 +853,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const paragraphFont = {size: markSize ? docxRunSize(attribute(markSize, "val") ?? "") : markFont.size,
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
       let word97Endnotes: NonNullable<DocBlock["word97Endnotes"]> = [];
+      let word97Footnotes: NonNullable<DocBlock["word97Footnotes"]> = [];
       let word97Fields: NonNullable<DocBlock["word97Fields"]> = [];
       let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       const flush = (empty = false) => {
@@ -868,10 +871,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, ...(word97Fields.length ? {word97Fields} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; word97Fields = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; word97Fields = []; word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -1023,6 +1026,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           word97EndnoteBlocks.delete(run);
           text += "\x02";
         }
+        else if (word97Notes?.has(run)) {
+          word97Footnotes.push({start: text.length, note: word97Notes.get(run)!});
+          word97Notes.delete(run);
+          text += "\x02";
+        }
         else if (pdf && resolveNotes.has(run.localName)) {
           let customMark: DocxNoteLabel | undefined;
           if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {
@@ -1162,6 +1170,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
     }
   }
   if (word97EndnoteBlocks?.size) throw new Error("Unsupported DOCX endnote reference location");
+  if (word97Notes?.size) throw new Error("Unsupported DOCX footnote reference location");
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);

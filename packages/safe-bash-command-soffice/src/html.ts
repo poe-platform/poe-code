@@ -29,6 +29,7 @@ type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
   word97Endnotes?: {offset: number; blocks: DocBlock[]}[];
+  word97Footnotes?: {start: number; note: DocBlock}[];
   word97Fields?: {start: number; end: number; instruction: string}[];
   /** Editable single-level decimal list, starting at one. */
   decimalListId?: string | undefined;

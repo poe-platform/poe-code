@@ -99,7 +99,9 @@ export async function joinAudio(
   });
   const used = audio.map(() => new Set<number>());
   const selected = outputNames.map((): Float32Array | Float64Array | undefined => undefined);
-  for (const mapping of map ? map.split("|") : []) {
+  const mappings = map ? map.split("|") : [];
+  if (mappings.at(-1) === "") mappings.pop();
+  for (const mapping of mappings) {
     const [source, output, ...extra] = mapping.split("-");
     const indices = source!.split(".");
     const outputIndex = outputNames.indexOf(output ?? "");

@@ -446,6 +446,7 @@ class NfaStorage {
 }
 
 export class Pattern {
+  private readonly utf16: boolean;
   readonly groupCount: number;
   readonly groupNames = new Map<string, number>();
   readonly captureNames = new Map<number, string>();
@@ -475,7 +476,9 @@ export class Pattern {
 
   private readonly recordSeparator: string;
 
-  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "jq-utf16" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+    this.utf16 = dialect === "jq-utf16";
+    if (this.utf16) this.dialect = dialect = "jq";
     this.recordSeparator = dialect === "sed" && modifiers.includes("z") ? "\0" : "\n";
     const rustRegex = dialect === "rust-regex";
     if (rustRegex) this.dialect = dialect = "rust";
@@ -552,7 +555,7 @@ export class Pattern {
       return reference === "p" ? accepts : character => !accepts(character);
     };
     const escaped = (): string => {
-      const character = offset < source.length ? String.fromCodePoint(source.codePointAt(offset)!) : undefined;
+      const character = offset < source.length ? this.utf16 ? source[offset]! : String.fromCodePoint(source.codePointAt(offset)!) : undefined;
       offset += character?.length ?? 1;
       if (character === undefined) throw new ProgramError("trailing backslash in regular expression");
       if (dialect === "jq" && character === "x") {
@@ -622,7 +625,7 @@ export class Pattern {
           offset--;
         }
         const readBracketChar = (): string => {
-          const ch = String.fromCodePoint(source.codePointAt(offset)!);
+          const ch = this.utf16 ? source[offset]! : String.fromCodePoint(source.codePointAt(offset)!);
           offset += ch.length;
           if (ch !== "\\") return ch;
           if (dialect === "sed") {
@@ -666,7 +669,7 @@ export class Pattern {
       return expansions.length ? { type: "alternate", nodes: [node, ...expansions] } : node;
     };
     const atom = (atStart: boolean, afterBegin: boolean): Node => {
-      const token = offset < source.length ? String.fromCodePoint(source.codePointAt(offset)!) : source[offset];
+      const token = offset < source.length && !this.utf16 ? String.fromCodePoint(source.codePointAt(offset)!) : source[offset];
       offset += token?.length ?? 1;
       if (token === "[") return bracket();
       if (token === "\\") {
@@ -1012,7 +1015,7 @@ export class Pattern {
     }
     // Keep prioritized traversal for ties, comparing longest matches in bytes.
     let bestLength = -1;
-    for (let start = from; start <= (options.end ?? text.length) && (!options.exact || start === from); start += (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1) {
+    for (let start = from; start <= (options.end ?? text.length) && (!options.exact || start === from); start += !this.utf16 && (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1) {
       const pending = [{ pc: options.pc, position: start, captures: options.captures ?? [] }];
       const visited = new Set<string>();
       let storage = 0;
@@ -1087,8 +1090,8 @@ export class Pattern {
         else if (instruction.kind === "begin") { if (position === 0 || instruction.multiline && text[position - 1] === this.recordSeparator) push(state.pc + 1); }
         else if (instruction.kind === "end") { if (position === text.length || instruction.trailingNewlines && position >= trailingStart || (instruction.multiline || !instruction.strict && position === text.length - 1) && text[position] === "\n") push(state.pc + 1); }
         else if (instruction.kind === "boundary") {
-          const previous = position > 1 && text.codePointAt(position - 2)! > 0xffff ? text.slice(position - 2, position) : text.slice(position - 1, position);
-          const next = text.codePointAt(position), current = next === undefined ? "" : String.fromCodePoint(next);
+          const previous = !this.utf16 && position > 1 && text.codePointAt(position - 2)! > 0xffff ? text.slice(position - 2, position) : text.slice(position - 1, position);
+          const next = text.codePointAt(position), current = next === undefined ? "" : this.utf16 ? text[position]! : String.fromCodePoint(next);
           const before = position > 0 && instruction.accepts(previous), after = Boolean(current) && instruction.accepts(current);
           const boundary = instruction.edge === "start" ? !before && after : instruction.edge === "end" ? before && !after : before !== after;
           if (boundary === instruction.positive) push(state.pc + 1);
@@ -1099,7 +1102,7 @@ export class Pattern {
             if (end !== undefined) push(state.pc + 1, end);
           } else {
             const code = text.codePointAt(position);
-            if (code !== undefined) { const character = String.fromCodePoint(code); if (instruction.accepts(character)) push(state.pc + 1, position + character.length); }
+            if (code !== undefined) { const character = this.utf16 ? text[position]! : String.fromCodePoint(code); if (instruction.accepts(character)) push(state.pc + 1, position + character.length); }
           }
         } else if (instruction.kind === "backreference") {
           const begin = captures[instruction.index * 2];

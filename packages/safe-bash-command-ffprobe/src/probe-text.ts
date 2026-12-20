@@ -213,7 +213,7 @@ export function* xmlSection(row: Record<string, unknown>, name: string, depth: n
   for (const [key, value] of Object.entries(row)) {
     if (value === undefined) continue;
     if (value !== null && typeof value === "object" && !isProbeText(value)) {
-      if (key !== "tags" || Object.keys(value).length) children.push([key, value]);
+      children.push([key, value]);
       continue;
     }
     yield `${firstAttribute ? "" : " "}${key}="`;

@@ -27,9 +27,10 @@ it(`embeds the resolved equation serif outlines and compatible advances (${route
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     const page = pdf.getPage(0), resources = pdf.cos.resolve(dictGet(page.pageDict, "Resources"));
     const fonts = [...resolvePageFonts(pdf.cos, resources?.kind === "dict" ? resources : undefined).values()];
-    const glyphs = page.evaluateDisplayList().glyphs;
+    // Buffered output may paint prose before equations; compare their page order.
+    const glyphs = [...page.evaluateDisplayList().glyphs].sort((a, b) => a.matrix[4] - b.matrix[4]);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `Before${expression}+xAfter`);
-    assert.equal(pdf.extractText("raw").trim().replaceAll(" ", ""), `Before${expression}+xAfter`);
+    assert.equal(pdf.extractText("logical").trim().replaceAll(" ", ""), `Before${expression}+xAfter`);
     const math = glyphs.slice(6, -5);
     for (const [style, text] of [["Italic", "xfjW"], ["Regular", "0123456789"]] as const) {
       const name = style === "Italic" ? "LiberationSerif-Italic" : "LiberationSerif";

@@ -19,7 +19,7 @@ for (const placement of ["none", "input", "output"]) {
         args: ["-v", "error", "-y", ...(placement === "input" ? ["-ss", "0.009625"] : []),
           "-i", "/in", ...(placement === "output" ? ["-ss", "0.009625"] : []),
           ...(filter ? ["-af", "anull"] : []), "-c:a", "pcm_s16le", "-f", "s16le", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

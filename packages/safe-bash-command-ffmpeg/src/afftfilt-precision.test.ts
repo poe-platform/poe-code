@@ -19,7 +19,7 @@ for (const [size, dcSample] of [[16, 8192], [64, 4096], [256, 2048]] as const) {
         args: ["-v", "error", "-y", "-f", "f32le", "-ar", "8000", "-ac", "1", "-i", "/in",
           "-af", `afftfilt=real='eq(b,0)*eq(re,0)':imag=0:win_size=${size}:win_func=rect:overlap=0`,
           "-f", "s16le", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

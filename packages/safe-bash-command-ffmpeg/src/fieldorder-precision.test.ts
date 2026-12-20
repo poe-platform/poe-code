@@ -25,7 +25,7 @@ for (const format of ["gray16le", "gray16be", "rgb48le", "rgb48be"]) {
         args: ["-v", "error", "-f", "rawvideo", "-pix_fmt", format, "-s", "2x4", "-r", "5", "-i", "/in",
           "-vf", `setfield=${order},fieldorder=${target}`, "-fps_mode", "passthrough",
           "-pix_fmt", format, "-f", "rawvideo", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

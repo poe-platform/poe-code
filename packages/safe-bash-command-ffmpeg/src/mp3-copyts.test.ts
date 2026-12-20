@@ -22,7 +22,7 @@ for (const [fixture, rate, channels, durations] of [
           ...(mode === "start_at_zero" ? ["-start_at_zero"] : []), "-i", "/in.mp3",
           ...(mode === "anull" ? ["-af", "anull"] : []),
           "-c:a", "pcm_s16le", "-f", "framecrc", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

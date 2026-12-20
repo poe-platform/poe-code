@@ -22,7 +22,7 @@ for (const sync of [false, true]) {
         } else {
           let stderr = "";
           const result = await executeWithVolume(createFfmpegCommand(), {
-            args, cwd: "/", env: {}, signal: new AbortController().signal,
+            args, command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
           }, volume);
@@ -41,7 +41,7 @@ for (const maxOutputBytes of [expected.length - 1, expected.length]) {
     let stderr = "";
     const result = await executeWithVolume(createFfmpegCommand({ limits: { maxOutputBytes } }), {
       args: ["-v", "error", "-f", "srt", "-i", "/in", "-c:s", "subrip", "-f", "srt", "/out"],
-      cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     }, volume);

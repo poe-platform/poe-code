@@ -61,7 +61,7 @@ for (const limits of [{ maxFrames: 0 }, { maxSamplesPerTrack: 0 }, { maxPixelsPe
 it("keeps full-range extrema through the default native YUV lookup table", async () => {
   const budget = new MediaBudgetTracker();
   const track = parseRawVideo(input, "4x2", "yuvj444p", 1, budget).tracks[0]!;
-  const [frame] = await lutyuv(track.decodedVideoFrames!, "", budget);
+  const [frame] = await lutyuv([...track.decodedVideoFrames!], "", budget);
   assert.deepEqual(frame!.native!.pixels, new Uint8Array(input));
   assert.equal(frame!.native!.format, 14);
   assert.equal(frame!.native!.fullRange, 1);

@@ -13,7 +13,7 @@ async function run(bytes: Uint8Array, args: string[]) {
   const files = new Map<string, Uint8Array>([["/in", bytes]]);
   const errors: Uint8Array[] = [];
   const result = await executeWithFiles(createFfmpegCommand(), {
-    args, cwd: "/", env: {}, signal: new AbortController().signal,
+    args, command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
   }, files);

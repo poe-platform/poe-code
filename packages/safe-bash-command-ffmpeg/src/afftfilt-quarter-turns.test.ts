@@ -17,7 +17,7 @@ for (const { size, pcm } of references) for (const quarter of [0, 1, 2, 3]) {
         args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in",
           "-af", `afftfilt=real='eq(b,1)*${predicate}':imag=0:win_size=${size}:win_func=rect:overlap=0`,
           "-f", "s16le", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

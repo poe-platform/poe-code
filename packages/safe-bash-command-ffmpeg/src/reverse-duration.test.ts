@@ -27,7 +27,7 @@ for (const filter of ["null", "reverse", "reverse,reverse"]) {
       const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-copyts", "-i", "/in.mp4", "-vf", `extractplanes=y,${filter},showinfo`,
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-enc_time_base", "1/1000", "-f", format, "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

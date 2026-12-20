@@ -1337,7 +1337,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
       } else if (selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1 && selectionStyle.fontFamily === "Helvetica"
-        && selectionStyle.sourceFontFamily?.toLowerCase() === "arial" && !(selectionStyle.bold ?? heading)
+        && selectionStyle.sourceFontFamily?.toLowerCase() === "arial" && (!(selectionStyle.bold ?? heading) || !selectionStyle.italic)
         && !selectionStyle.verticalAlign && !selectionStyle.revision && (selectionStyle.horizontalScale ?? 100) === 100)
         && (selectionStyle.underline === 1 || selectionStyle.underline === 2) && (selectionStyle.underline === 1 && selectionPaintOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
@@ -1364,10 +1364,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (bodyPaint && typeof style.underline === "number" && style.underline > 0) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
-          // Writer's common underline font spans posture changes too. Keep
-          // the same layout size and weight; only ordinary ODT single lines opt in.
+          // Writer's common underline font spans posture and upright weight changes.
+          // Keep the same layout size; only ordinary ODT single lines opt in.
           selectionPaintOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor,
-            italic: odtBodyPaint && selectionStyle.underline === 1 ? style.italic : selectionStyle.italic}, style);
+            italic: odtBodyPaint && selectionStyle.underline === 1 && !(selectionStyle.bold ?? heading) && !(style.bold ?? heading) ? style.italic : selectionStyle.italic,
+            bold: odtBodyPaint && selectionStyle.underline === 1 && !selectionStyle.italic && !style.italic ? style.bold : selectionStyle.bold}, style);
           selectionBaselineOnly &&= sameDocxRunProperties({...selectionStyle, baselineReset: style.baselineReset}, style);
           // Positive escapement contributes no height to CheckSpecialUnderline.
           // Eligible ordinary portions still share one full-size font.
@@ -2334,7 +2335,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
         if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
           && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1 && active.fontFamily === "Helvetica"
-            && active.sourceFontFamily?.toLowerCase() === "arial" && !(active.bold ?? heading)
+            && active.sourceFontFamily?.toLowerCase() === "arial" && (!(active.bold ?? heading) || !active.italic)
             && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation

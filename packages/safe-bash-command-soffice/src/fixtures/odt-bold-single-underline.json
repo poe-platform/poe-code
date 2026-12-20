@@ -1,0 +1,46 @@
+[
+  {
+    "mode": "whole",
+    "page": [612,792],
+    "size": 12,
+    "y": 83.25,
+    "color": [0,0,1],
+    "fonts": ["LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold"],
+    "x": [72.0999984741211,80.76399993896484,87.43600463867188,91.4320068359375,98.75200653076172,103.42000579833984,110.09201049804688,113.41600799560547,120.73600769042969,128.05601501464844,134.72801208496094,139.39601135253906,148.0600128173828,152.05601501464844,156.05201721191406,162.72401428222656],
+    "outlineSha256": "06dc3457b76d43511bb8bb327e1482f4b274baab1da0b9a87c4b90501dcae265",
+    "lines": [{"start":[72.1,84.54999999999995],"end":[167.39999999999998,84.54999999999995],"width":0.6,"color":[0,0,1]}]
+  },
+  {
+    "mode": "same-split",
+    "page": [612,792],
+    "size": 12,
+    "y": 83.25,
+    "color": [0,0,1],
+    "fonts": ["LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold"],
+    "x": [72.0999984741211,80.76399993896484,87.43600463867188,91.4320068359375,98.75200653076172,103.42000579833984,110.09201049804688,113.41600799560547,120.73600769042969,128.05601501464844,134.72801208496094,139.39601135253906,148.0600128173828,152.05601501464844,156.05201721191406,162.72401428222656],
+    "outlineSha256": "06dc3457b76d43511bb8bb327e1482f4b274baab1da0b9a87c4b90501dcae265",
+    "lines": [{"start":[72.1,84.54999999999995],"end":[167.39999999999998,84.54999999999995],"width":0.6,"color":[0,0,1]}]
+  },
+  {
+    "mode": "mixed",
+    "page": [612,792],
+    "size": 12,
+    "y": 83.25,
+    "color": [0,0,1],
+    "fonts": ["LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold"],
+    "x": [72.0999984741211,80.76399993896484,87.43600463867188,91.4320068359375,98.75200653076172,103.42000579833984,110.0999984741211,113.42399597167969,120.09599304199219,126.76799011230469,133.4399871826172,137.4499969482422,146.11399841308594,150.11000061035156,154.1060028076172,160.7779998779297],
+    "outlineSha256": "f8650ef8c6fedebd2d206588b2c70c67eb649c1adcd010f173aa8a70e782a3f8",
+    "lines": [{"start":[72,84.54999999999995],"end":[110,84.54999999999995],"width":0.6,"color":[0,0,1]},{"start":[110,84.54999999999995],"end":[137.3,84.54999999999995],"width":0.6,"color":[0,0,1]},{"start":[137.35,84.54999999999995],"end":[165.35,84.54999999999995],"width":0.6,"color":[0,0,1]}]
+  },
+  {
+    "mode": "nested-reset",
+    "page": [612,792],
+    "size": 12,
+    "y": 83.25,
+    "color": [0,0,1],
+    "fonts": ["LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold","LiberationSans-Bold"],
+    "x": [72.0999984741211,80.76399993896484,87.43600463867188,91.4320068359375,98.75200653076172,103.42000579833984,110.0999984741211,113.42399597167969,120.09599304199219,126.76799011230469,133.4399871826172,137.4499969482422,146.11399841308594,150.11000061035156,154.1060028076172,160.7779998779297],
+    "outlineSha256": "f8650ef8c6fedebd2d206588b2c70c67eb649c1adcd010f173aa8a70e782a3f8",
+    "lines": [{"start":[72,84.54999999999995],"end":[110,84.54999999999995],"width":0.6,"color":[0,0,1]},{"start":[110,84.54999999999995],"end":[137.3,84.54999999999995],"width":0.6,"color":[0,0,1]},{"start":[137.35,84.54999999999995],"end":[165.35,84.54999999999995],"width":0.6,"color":[0,0,1]}]
+  }
+]

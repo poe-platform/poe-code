@@ -16589,6 +16589,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         audioCommands = audioCommands.filter(command => command.target !== "surround" && command.target !== filterTarget);
                         const surround = await surroundAudio(stretched, origRate, trimmed, budget, context.signal, commands, filteredChannelMask);
                         stretched = surround.channels;
+                        filteredSampleFormat = panSampleFormat = "fltp";
                         const length = stretched[0]?.length ?? 0;
                         budget.allocateMemory(Math.ceil(length / surround.frameSize) * 32);
                         const previous = audioTimestamps;

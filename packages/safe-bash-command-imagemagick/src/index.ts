@@ -17642,7 +17642,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 if (channels.length === 0 && metaPlanes.length === 0) channels.push(null);
                 for (const channel of channels)
                     nextStack.push((yield* separateMagickChannelSteps(im, channel, !state.channelExplicit || state.channels.r)));
-                for (const plane of metaPlanes) nextStack.push({ ...plane, metaChannels: im.metaChannels, ...(im.virtualCanvas ? { virtualCanvas: im.virtualCanvas } : {}) });
+                // Frame cleanup must not detach the auxiliary planes retained by other frames.
+                for (const plane of metaPlanes) nextStack.push({ ...yield* extractChannelImageSteps(plane, 0), metaChannels: im.metaChannels, ...(im.virtualCanvas ? { virtualCanvas: im.virtualCanvas } : {}) });
             }
             stack = nextStack;
         }

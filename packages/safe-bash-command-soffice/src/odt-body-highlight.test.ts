@@ -46,7 +46,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   });
   for (const shaped of [false, true]) it(`inherits, wraps and resets span backgrounds with unchanged glyphs (command, shaped=${shaped})`, async () => {
     const body = `<text:p>Before <text:span text:style-name="Child">${shaped ? "&#x200e;" : ""}${"MARKER ".repeat(30)}<text:span text:style-name="Off">CLEAR</text:span> END</text:span> After</text:p>`;
-    const styles = (paint: string) => style("Parent", "text", paint) + style("Child", "text", "", "Parent") + style("Off", "text", 'fo:background-color="transparent"');
+    // Courier's exact advances isolate background selection from shaped font rounding.
+    const styles = (paint: string) => '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Courier New" fo:font-size="12pt"/></style:default-style>' + style("Parent", "text", paint) + style("Child", "text", "", "Parent") + style("Off", "text", 'fo:background-color="transparent"');
     const marked = await convert(document(body, styles('fo:background-color="#123456"')), "command");
     const plain = await convert(document(body, styles("")), "command");
     const appearance = (page: typeof marked) => page.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 10000) / 10000), width: Math.round(g.advanceWidth * 10000) / 10000}));

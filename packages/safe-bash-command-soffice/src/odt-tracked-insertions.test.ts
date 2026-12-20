@@ -78,7 +78,7 @@ it("anchors revision bars to the page text frame, independent of paragraph inden
   assert.ok(Math.abs(a.x - 82.95) < 0.1);
   assert.ok(Math.abs(height - a.y - 72) < 0.1);
   assert.ok(Math.abs(height - b.y - 85.8) < 0.1);
-  assert.equal(body[0]!.matrix[4], 126);
+  assert.equal(body[0]!.matrix[4], 126.1);
   assert.equal(body.map(g => g.unicode).join(""), "ChangedPlain linePlain paragraph");
 });
 
@@ -91,8 +91,8 @@ it("anchors revision bars to the page text frame, independent of paragraph inden
     assert.ok(marked.paths.length > 0);
     const starts = marked.paths.flatMap(path => path.segments.filter(s => s.kind === "move").map(s => s.x));
     const ends = marked.paths.flatMap(path => path.segments.filter(s => s.kind === "line").map(s => s.x));
-    assert.ok(Math.abs(Math.min(...starts) - marked.body[7]!.matrix[4]) < 0.001);
-    assert.ok(Math.abs(Math.max(...ends) - marked.body[22]!.matrix[4] - marked.body[22]!.advanceWidth) < 0.001);
+    assert.ok(Math.abs(Math.min(...starts) - (marked.body[7]!.matrix[4] - 0.1)) < 0.001);
+    assert.ok(Math.abs(Math.max(...ends) - (marked.body[22]!.matrix[4] - 0.1) - marked.body[22]!.advanceWidth) < 0.001);
     for (const path of marked.paths) {
       const [a, b] = path.segments;
       assert.ok(a?.kind === "move" && b?.kind === "line");
@@ -173,6 +173,6 @@ it(`decorates a wrap space only when the insertion includes it (command)`, async
       assert.ok(Math.abs(segment.y - last.baselineY + 1.3) < 0.001);
       return segment.x;
     });
-    assert.ok(Math.abs(Math.max(...endpoints) - right) < 0.001);
+    assert.ok(Math.abs(Math.max(...endpoints) - (right - 0.1)) < 0.001);
   }
 });

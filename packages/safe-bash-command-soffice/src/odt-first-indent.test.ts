@@ -48,11 +48,11 @@ for (const hanging of [false, true]) {
     const rows = [...lines.values()];
     assert.deepEqual(rows.slice(0, 3).map(line => line.map(g => g.unicode).join("")), ["Before", "Alpha", "Beta"]);
     assert.ok(rows.length > 7);
-    assert.equal(rows.slice(3, -3).map(line => line.map(g => g.unicode).join("")).join(" "), repeated);
+    assert.equal(rows.slice(3, -3).map(line => line.map(g => g.unicode).join("").trimEnd()).join(" "), repeated);
     const left = hanging ? 90 : 54;
     for (const [index, row] of rows.entries()) {
       const expected = index === 0 || index === rows.length - 1 ? 54 : index === 1 || index === 3 ? 72 : left;
-      assert.ok(Math.abs(row[0]!.bbox[0] - expected) < 0.02, `line ${index}: expected ${expected}, got ${row[0]!.bbox[0]}`);
+      assert.ok(Math.abs(row[0]!.bbox[0] - (expected + 0.1)) < 0.02, `line ${index}: expected ${expected}, got ${row[0]!.bbox[0]}`);
     }
   });
 }
@@ -63,9 +63,9 @@ it("inherits default first-line indentation and honors explicit zero", async () 
   const {result, diagnostic, output} = await convert(input, "command");
   assert.equal(result.exitCode, 0, diagnostic);
   const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs[0]!.bbox[0], 72);
-  assert.equal(glyphs[7]!.bbox[0], 54);
-  assert.equal(glyphs[11]!.bbox[0], 54);
+  assert.equal(glyphs[0]!.bbox[0], 72.1);
+  assert.equal(glyphs[7]!.bbox[0], 54.1);
+  assert.equal(glyphs[11]!.bbox[0], 54.1);
 });
 
 for (const [name, first, continuation] of [["plain", 54, 54], ["first-indent", 72, 54], ["hanging-indent", 72, 90]] as const) {
@@ -76,9 +76,9 @@ for (const [name, first, continuation] of [["plain", 54, 54], ["first-indent", 7
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "AlphaBetaAfter");
     // Recorded LibreOffice WASM positions are 0.1 pt to the right of our page origin.
-    assert.ok(Math.abs(glyphs[0]!.bbox[0] - first) < 0.02);
-    assert.ok(Math.abs(glyphs[5]!.bbox[0] - continuation) < 0.02);
-    assert.equal(glyphs[9]!.bbox[0], 54);
+    assert.ok(Math.abs(glyphs[0]!.bbox[0] - (first + 0.1)) < 0.02);
+    assert.ok(Math.abs(glyphs[5]!.bbox[0] - (continuation + 0.1)) < 0.02);
+    assert.equal(glyphs[9]!.bbox[0], 54.1);
   });
 }
 

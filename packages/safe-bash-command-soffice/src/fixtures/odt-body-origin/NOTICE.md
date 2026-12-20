@@ -1,0 +1,5 @@
+Recorded actual @matbee/libreoffice-converter 2.7.2 WASM exports of 32 reduced Courier New ODT body controls. Coordinates are points from the top-left page edge. The controls cover 11, 12, 12.5, 18 and 24pt regular/bold/italic/bold-italic faces and page/paragraph/first-line margins. Reference font names retain the WASM bold-italic truncation. No native LibreOffice or live oracle runs in tests.
+
+The matching source observation was recorded on e96f1a6f3e68325e046c7ed4470627005326f784. Explanatory LibreOffice core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1, sw/source/core/txtnode/fntcache.cxx and vcl/source/gdi/virdev.cxx, adds one horizontal PDF1 device pixel (72/720pt) for LTR frames; this is not an attestation of the WASM build commit. These references establish glyph coordinates, not arbitrary-font, RTL, table or story parity.
+
+The six additional controls and controls.json record the source behavior on a077edb715aa578ea2c50bb4e2b0d9df101846b9. They protect existing decoration/background/image operators, wrapping, font advances and excluded ODP/table/shaped/RTL paths; they are not additional WASM parity references.

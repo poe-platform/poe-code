@@ -25,7 +25,7 @@ it("positions the supplied default tab on the LibreOffice WASM stop", async () =
 it("advances consecutive and leading tabs while preserving adjacent span styles", async () => {
   const glyphs = await convert('<text:p><text:tab/>A<text:tab/><text:tab/><text:span text:style-name="Bold">B</text:span>C</text:p>', '<style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>');
   assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
-  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 54 - 144 / 2.54) < 0.01);
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 54.1 - 144 / 2.54) < 0.01);
   assert.ok(Math.abs(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4] - 288 / 2.54) < 0.01);
   assert.deepEqual(glyphs.map(g => g.fontName), ["Helvetica", "Helvetica-Bold", "Helvetica"]);
 });

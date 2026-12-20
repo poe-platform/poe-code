@@ -156,7 +156,7 @@ for (const route of ["command", "file"] as const) {
     for (const text of ["HEADER", "P0"]) {
       assert.deepEqual(pages[0]!.find(line => line.text === text)!.bbox, pages[1]!.find(line => line.text === text)!.bbox);
     }
-    assert.equal(pages[1]!.find(line => line.text === "P0")!.bbox[0], 85);
+    assert.equal(pages[1]!.find(line => line.text === "P0")!.bbox[0], 85.1);
     assert.equal(pages[1]!.filter(line => line.text === "FOOTER").length, 1);
   });
 

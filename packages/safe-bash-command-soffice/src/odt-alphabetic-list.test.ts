@@ -47,7 +47,7 @@ const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`.
     });
     const glyphs = PdfDocument.load(await convert(input, "command")).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header(z)FirstContinuation(aa)Second(d)Restart(e)Next".repeat(2) + "End");
-    for (const letter of ["F", "C", "S", "R", "N"]) assert.equal(glyphs.find(g => g.unicode === letter)!.matrix[4], 90);
+    for (const letter of ["F", "C", "S", "R", "N"]) assert.equal(glyphs.find(g => g.unicode === letter)!.matrix[4], 90.1);
   });
   it(`retains alphabetic definitions in editable exports (command)`, async () => {
     const input = await fixture("alphabet");

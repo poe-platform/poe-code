@@ -65,7 +65,7 @@ it(`places mixed-size heading lines like matching paragraphs with margins ${marg
   assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDE");
   assert.deepEqual(glyphs.map(g => [g.fontSize, g.baselineY]), control.map(g => [g.fontSize, g.baselineY]));
   assert.deepEqual(glyphs.map(g => g.fontSize), [12, 18, 9, 12, 12]);
-  assert.equal(glyphs[0]!.matrix[4], left);
+  assert.equal(glyphs[0]!.matrix[4], left + 0.1);
   assert.ok(Math.abs(heading.getPage(0).height - glyphs[0]!.baselineY - top) < 0.1);
   assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[3]!.baselineY - 15.05) < 0.1);
   assert.ok(Math.abs(glyphs[3]!.baselineY - glyphs[4]!.baselineY - (13.8 + 8 + 6)) < 0.1);

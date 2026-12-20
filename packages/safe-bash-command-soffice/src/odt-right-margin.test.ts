@@ -57,12 +57,12 @@ it(`wraps inherited right margins and explicit zero with left margins (command)`
     while (words < 70) {
       const line = lines[index++]!;
       assert.ok(line, "all paragraph words survive wrapping");
-      assert.ok(Math.abs(line[0]!.bbox[0] - (54 + left!)) < 0.02);
-      assert.ok(line.at(-1)!.bbox[2] <= 558 - right! + 0.02);
-      words += line.map(g => g.unicode).join("").split(" ").length;
+      assert.ok(Math.abs(line[0]!.bbox[0] - (54.1 + left!)) < 0.02);
+      assert.ok(line.at(-1)!.bbox[2] <= 558.1 - right! + 0.02);
+      words += line.map(g => g.unicode).join("").trimEnd().split(" ").length;
       group.push(line);
     }
-    assert.equal(group.map(line => line.map(g => g.unicode).join("")).join(" "), text);
+    assert.equal(group.map(line => line.map(g => g.unicode).join("").trimEnd()).join(" "), text);
     groups.push(group);
   }
   assert.equal(index, lines.length);
@@ -80,10 +80,10 @@ it("uses default right margins across page overflow without losing words", async
   assert.equal(reset.result.exitCode, 0, reset.diagnostic);
   const pages = rows(narrowed.output);
   assert.ok(pages.length > rows(reset.output).length);
-  assert.equal(pages.flat().map(line => line.map(g => g.unicode).join("")).join(" "), text);
+  assert.equal(pages.flat().map(line => line.map(g => g.unicode).join("").trimEnd()).join(" "), text);
   for (const page of pages) for (const line of page) {
-    assert.equal(line[0]!.bbox[0], 54);
-    assert.ok(line.at(-1)!.bbox[2] <= 342.02);
+    assert.equal(line[0]!.bbox[0], 54.1);
+    assert.ok(line.at(-1)!.bbox[2] <= 342.12);
     assert.ok(line[0]!.baselineY >= 54);
   }
 });
@@ -96,9 +96,9 @@ it("matches recorded WASM right-margin wrapping for the supplied fixture", async
     assert.equal(result.exitCode, 0, diagnostic);
     const lines = rows(output).flat();
     assert.ok(lines.every(line => Math.abs(line[0]!.bbox[0] - 54.1) < 0.15));
-    outputs.push(lines.map(line => line.map(g => g.unicode).join("")));
+    outputs.push(lines.map(line => line.map(g => g.unicode).join("").trimEnd()));
   }
-  assert.ok(outputs[0]![0]!.endsWith("eight nine"));
+  assert.ok(outputs[0]![0]!.trimEnd().endsWith("eight nine"));
   // Recorded LibreOffice WASM lines, with trailing layout spaces removed.
   assert.deepEqual(outputs[1], [
     "One two three four five six seven eight nine ten. One two three four five six seven",

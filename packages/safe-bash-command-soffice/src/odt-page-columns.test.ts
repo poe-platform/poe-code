@@ -29,7 +29,7 @@ for (const columns of [1, 2]) {
         if (glyph.matrix[4] > 100) {
           secondColumn = true;
           assert.ok(Math.abs(glyph.matrix[4] - 189.1) < 0.2);
-        } else assert.equal(glyph.matrix[4], 36);
+        } else assert.equal(glyph.matrix[4], 36.1);
       }
       assert.ok(glyphs.every(g => g.fontSize === 12));
     }

@@ -38,6 +38,8 @@ export interface RetainedLine {
 export interface RetainedTextBlocks {
   readonly writerPageGeometry?: boolean;
   readonly bodyTextOriginOffset?: number;
+  /** Body glyph paint only; does not select DOCX widths or decoration origins. */
+  readonly bodyGlyphOriginOffset?: number;
   resolveFooterSequences?(pages: AsyncIterable<{block: number; row: number; section: number; sectionPage: number; page: number}>): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot} | undefined>;
   renumberFootnotes?(numbers: import("@poe-code/safe-fs/storage").IntegerTable): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot}>;
   readonly slidesAndNotes?: boolean;

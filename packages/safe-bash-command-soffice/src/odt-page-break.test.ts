@@ -48,7 +48,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     for (let index = 0; index < pdf.pageCount; index++) {
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
-      assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
+      assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 306.1) < 0.2);
     }
   });
 

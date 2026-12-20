@@ -1221,5 +1221,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
   }
+  if (!presentation) {
+    // Writer adds one 720dpi PDF1 pixel to ordinary LTR body glyphs. Until
+    // writing modes are imported for layout, leave documents declaring other
+    // frame directions on their existing path (including inherited modes).
+    let ltr = true;
+    for (const source of [definitions, index]) if (source) {
+      for await (const properties of source.elements(0, source.count, ["paragraph-properties", "page-layout-properties"], true)) {
+        const range = await source.attribute(properties, "writing-mode");
+        if (range && (range.length > 16 || await attribute(properties, "writing-mode", 16, source) !== "lr-tb")) ltr = false;
+      }
+    }
+    if (ltr) blocks.bodyGlyphOriginOffset = 0.1;
+  }
   if (!blocks.snapshot().count && !presentation) await blocks.paragraph(await text(0, index.count), false);
 }

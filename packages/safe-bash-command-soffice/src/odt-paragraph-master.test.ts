@@ -47,7 +47,7 @@ function document(assignment: string, parent = "", properties = "") {
       const page = pdf.getPage(index), number = range ? 2 : index + 1;
       assert.deepEqual([page.width, page.height], [360, 504]);
       const glyph = page.evaluateDisplayList().glyphs.find(glyph => glyph.baselineY > page.height / 2)!;
-      assert.equal(glyph.matrix[4], 40);
+      assert.equal(glyph.matrix[4], 40.1);
       assert.ok(Math.abs(page.height - glyph.baselineY - 50.3) < 0.01);
       assert.deepEqual(page.extractText().trim().split("\n").filter(Boolean).sort(), [`${number === 1 ? "First" : "Second"} ${number}/2`, `Page ${number} of 2`].sort());
     }

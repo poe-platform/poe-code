@@ -84,7 +84,7 @@ for (const effect of ["emboss", "imprint"] as const) it(`resolves ${effect} defa
   const plain = (await convert(document(body, styles(false)))).getPage(0).evaluateDisplayList().glyphs;
   const foreground = paint(actual, "ACDFGHJ", effect);
   assert.equal(foreground.map(g => g.unicode).join(""), "ABCDEFGHIJK");
-  const geometry = (g: PdfPlacedGlyph) => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix, advance: g.advanceWidth});
+  const geometry = (g: PdfPlacedGlyph) => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(value => Math.round(value * 1e6) / 1e6), advance: Math.round(g.advanceWidth * 1e6) / 1e6});
   assert.deepEqual(foreground.map(geometry), plain.map(geometry));
 });
 it("lets the closest relief mode override defaults and restores it after nested spans", async () => {

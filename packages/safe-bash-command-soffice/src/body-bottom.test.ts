@@ -35,8 +35,8 @@ for (const kind of ["odt-bottom-lines", "docx-bottom-lines", "docx-bottom-no-wid
           const row = glyphs.filter(glyph => glyph.baselineY === baseline);
           assert.equal(row.map(glyph => glyph.unicode).join(""), `Column line ${String(line++).padStart(2, "0")}`);
           assert.ok(row.every(glyph => glyph.fontSize === 12));
-          // DOCX body text retains its 0.1pt paint-origin offset.
-          assert.ok(Math.abs(row[0]!.matrix[4] - (extension === "docx" ? 36.1 : 36)) < 0.002);
+          // LTR Writer body text retains its 0.1pt paint-origin offset.
+          assert.ok(Math.abs(row[0]!.matrix[4] - 36.1) < 0.002);
         }
       }
     } finally { await fs.destroy(); }

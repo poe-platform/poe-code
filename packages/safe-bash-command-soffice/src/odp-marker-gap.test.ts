@@ -78,5 +78,5 @@ it("wraps over-width labels at the authored body inset", async () => {
 it("keeps Writer over-width labels using ordinary next-tab semantics", async () => {
   const glyphs = await convert(document("Alpha", 18, false), "command", "odt");
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "100.Alpha");
-  assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === "A")!.matrix[4] - 154) < 0.01);
+  assert.ok(Math.abs(glyphs.find(glyph => glyph.unicode === "A")!.matrix[4] - 154.1) < 0.01);
 });

@@ -79,6 +79,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
   writerPageGeometry?: boolean;
   bodyTextOriginOffset?: number;
+  bodyGlyphOriginOffset?: number;
   characterStyleDefinitions?: SofficeSnapshot | undefined;
   documentCustomProperties?: SofficeSnapshot | undefined;
   docxCustomProperties?: SofficeSnapshot | undefined;

@@ -49,7 +49,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeHeader–OuterContinued◦InnerResumed–NextAfter");
     const starts = ["B", "H", "–", "O", "C", "◦", "I", "R", "N", "A"];
     const expected = [54, 72, 54, 72, 72, 72, 90, 72, 72, 54];
-    for (const [i, char] of starts.entries()) assert.ok(Math.abs(glyphs.find(g => g.unicode === char)!.matrix[4] - expected[i]!) < 0.02, char);
+    for (const [i, char] of starts.entries()) assert.ok(Math.abs(glyphs.find(g => g.unicode === char)!.matrix[4] - (expected[i]! + 0.1)) < 0.02, char);
   });
 }
 
@@ -60,15 +60,15 @@ it("keeps wrapped lines at the text indent and renders empty list items", async 
   const lines = new Map<number, (typeof glyphs)[number][]>();
   for (const glyph of glyphs) { if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []); lines.get(glyph.baselineY)!.push(glyph); }
   assert.ok(lines.size > 3);
-  for (const line of [...lines.values()].slice(2)) assert.ok(Math.abs(line[0]!.matrix[4] - 72) < 0.02);
+  for (const line of [...lines.values()].slice(2)) assert.ok(Math.abs(line[0]!.matrix[4] - 72.1) < 0.02);
 });
 
 it("uses label-alignment indentation and preserves inline styles after a bullet entity", async () => {
   const levels = '<text:list-level-style-bullet text:level="1" text:bullet-char="&#x25E6;"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="36pt" fo:text-indent="-18pt" fo:margin-left="36pt"/></style:list-level-properties></text:list-level-style-bullet>';
   const glyphs = await convert(document('<text:list text:style-name="L"><text:list-item><text:p><text:span text:style-name="Bold">Align</text:span>ed</text:p></text:list-item></text:list>', levels), "command");
   assert.equal(glyphs.map(g => g.unicode).join(""), "◦Aligned");
-  assert.equal(glyphs[0]!.matrix[4], 72);
-  assert.equal(glyphs[1]!.matrix[4], 90);
+  assert.equal(glyphs[0]!.matrix[4], 72.1);
+  assert.equal(glyphs[1]!.matrix[4], 90.1);
   assert.ok(glyphs.slice(1, 6).every(g => g.fontName === "Helvetica-Bold"));
   assert.ok(glyphs.slice(6).every(g => g.fontName === "Helvetica"));
 });

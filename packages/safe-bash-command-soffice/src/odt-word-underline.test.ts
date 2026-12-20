@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
+// PDF matrix restarts can differ below numeric serialization precision.
+const appearance = (glyph: PdfPlacedGlyph) => ({text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize, color: glyph.color,
+  matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6), advance: Math.round(glyph.advanceWidth * 1e6) / 1e6});
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
@@ -39,7 +42,7 @@ it(`retains word-only underline through direct, inherited, span and reset styles
   const automatic = style("Direct", "paragraph", decoration("skip-white-space")) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration("skip-white-space")) + style("Reset", "text", decoration("continuous")) + style("Off", "paragraph", decoration("continuous"), "Base");
   const actual = await convert(document(body, styles, automatic));
   const plain = await convert(document(body, styles.replaceAll("skip-white-space", "continuous"), automatic.replaceAll("skip-white-space", "continuous")));
-  assert.deepEqual(actual.glyphs, plain.glyphs);
+  assert.deepEqual(actual.glyphs.map(appearance), plain.glyphs.map(appearance));
   for (const [row, space] of actual.glyphs.filter(g => g.unicode === " ").entries()) {
     const middle = space.matrix[4] + space.advanceWidth / 2;
     const crossing = actual.paths.filter(path => {
@@ -57,7 +60,7 @@ it("restores word mode around nested resets, adjacent runs, explicit spaces and 
   const body = '<text:p>A<text:span>A</text:span><text:s text:c="2"/>B<text:span text:style-name="Reset">C C<text:span text:style-name="Words">D D<text:span>D</text:span></text:span>C C</text:span>B<text:tab/>B<text:line-break/>B ' + 'BB BB '.repeat(20) + '</text:p>';
   const actual = await convert(document(body, styles));
   const plain = await convert(document(body, styles.replaceAll("skip-white-space", "continuous")));
-  assert.deepEqual(actual.glyphs, plain.glyphs);
+  assert.deepEqual(actual.glyphs.map(appearance), plain.glyphs.map(appearance));
   const strikes = (page: typeof actual) => page.paths.filter(path => {
     const start = path.segments[0];
     return start?.kind === "move" && page.glyphs.some(g => start.y > g.baselineY && start.y < g.baselineY + 6);

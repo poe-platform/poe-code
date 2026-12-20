@@ -4,14 +4,19 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {parseXml} from "@poe-code/safe-fs/xml";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {openRetainedXml} from "@poe-code/office-xml";
+import {DocxNumbering} from "./retained-docx-numbering.js";
 import {docxNumbering} from "./docx-numbering.js";
 import {OfficeXml} from "./retained-office-xml.js";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 // Recorded converter 2.7.2 / LibreOfficeDev WASM 24.8.8.0.0:
-// abstract single owns the 90.1–115.3 stroke even with a nested level override.
-// Abstract none has no stroke, including when the instance requests single.
-// All eight inputs explicitly start at one and use space suffixes.
+// Abstract single/double owns the 90.1–115.3 strokes across nested level overrides.
+// Abstract none has no stroke, including when the instance requests single/double.
+// The absent-abstract case and dotted reader checks additionally protect the
+// character-property lookup in Writer NumberingManager::CreateNumberingRules.
+// All inputs explicitly start at one and use space suffixes.
 const parts = {
   "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:left=\"1440\" w:right=\"1440\" w:bottom=\"1440\"/></w:sectPr></w:body></w:document>",
   "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>",
@@ -27,8 +32,11 @@ function document(abstract: string, override: string) {
 }
 
 for (const route of ["command", "sync"] as const)
-for (const abstract of ["single", "none"])
-for (const override of ["single", "none", "absent", "no-level"])
+for (const [abstract, override] of [
+  ...["single", "double"].flatMap(style => [style, "none"].flatMap(abstract =>
+    [style, "none", "absent", "no-level"].map(override => [abstract, override] as const))),
+  ["absent", "double"]
+] as const)
 it(`retains recorded abstract ${abstract} underline with instance ${override} (${route})`, async () => {
   const input = document(abstract, override), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
@@ -71,23 +79,25 @@ it(`retains recorded abstract ${abstract} underline with instance ${override} ($
     assert.ok(Math.abs(glyph.matrix[4] - [90.1, 98.5, 115.3, 123.292, 129.964, 136.636][index]!) < 0.001);
     assert.ok(Math.abs(glyph.baselineY - 708.35) < 0.001);
   }
-  assert.equal(display.paths.length, abstract === "single" ? 1 : 0);
-  for (const path of display.paths) {
+  const lines = abstract === "double" ? [706.75, 704.95] : abstract === "single" ? [706.15] : [];
+  assert.equal(display.paths.length, lines.length);
+  for (const [index, path] of display.paths.entries()) {
     const [start, end] = path.segments;
     assert.equal(path.segments.length, 2);
     assert.ok(start?.kind === "move" && end?.kind === "line");
     assert.ok(Math.abs(start.x - 90.1) < 0.001);
     assert.ok(Math.abs(end.x - 115.3) < 0.001);
-    assert.ok(Math.abs(start.y - 706.15) < 0.001);
+    assert.ok(Math.abs(start.y - lines[index]!) < 0.001);
     assert.equal(end.y, start.y);
-    assert.equal(path.strokeWidth, 1);
+    assert.equal(path.strokeWidth, abstract === "double" ? 0.6 : 1);
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
   }
 });
 
+for (const underline of ["single", "double"] as const)
 for (const failure of ["input limit", "output limit", "cancel numbering", "cancel publication"] as const)
-it(`keeps overridden underline output atomic on ${failure}`, async t => {
-  const input = document("single", "none"), saved = new TextEncoder().encode("saved PDF");
+it(`keeps overridden ${underline} underline output atomic on ${failure}`, async t => {
+  const input = document(underline, "none"), saved = new TextEncoder().encode("saved PDF");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(failure);
   let cancelled = false;
   if (failure === "cancel numbering") {
@@ -122,18 +132,48 @@ it(`keeps overridden underline output atomic on ${failure}`, async t => {
   } finally {await fs.destroy();}
 });
 
-it("preserves the authored override and parsed source while selecting the single underline", () => {
-  const abstract = '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:rPr><w:u w:val="single"/><w:b/></w:rPr></w:lvl>';
-  const paragraph = parseXml(`<w:p ${namespace}><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:p>`);
+for (const [underline, kind] of [["single", 1], ["double", 2], ["dotted", 5]] as const)
+for (const reader of ["buffered", "retained"])
+it(`preserves the authored override and parsed source while selecting ${underline} underline (${reader})`, async () => {
+  const abstract = `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:rPr><w:u w:val="${underline}"/><w:b/></w:rPr></w:lvl>`;
+  const paragraph = `<w:p ${namespace}><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:p>`;
   for (const properties of ['<w:rPr><w:u w:val="none"/><w:color w:val="FF0000"/><w:sz w:val="28"/><w:i/></w:rPr>', ""]) {
-    const root = parseXml(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${abstract}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/><w:lvl w:ilvl="0"><w:start w:val="4"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/>${properties}</w:lvl></w:lvlOverride></w:num></w:numbering>`);
+    const numbering = `<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${abstract}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/><w:lvl w:ilvl="0"><w:start w:val="4"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/>${properties}</w:lvl></w:lvlOverride></w:num></w:numbering>`;
+    if (reader === "retained") {
+      const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+      const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+      const xml = await openRetainedXml(toByteSource(`<root>${numbering}${paragraph}</root>`), {signal, workingStorage: {fs, directory: "/"}});
+      try {
+        const indexed = new OfficeXml(xml, storage, signal);
+        await indexed.retain();
+        const next = new DocxNumbering(indexed, storage, signal);
+        await next.retain();
+        const element = (await indexed.elements(0, indexed.count, ["p"]).next()).value;
+        assert.ok(element);
+        for (const [number, marker] of [[9, "IX)"], [10, "X)"]] as const) {
+          const result = (await next.next(indexed, element, true))!;
+          assert.equal(result.number, number);
+          assert.equal(result.marker, marker);
+          assert.equal(result.suffix, " ");
+          assert.equal(result.underline, kind);
+          assert.equal(result.bold, undefined);
+          assert.equal(result.italic, properties ? true : undefined);
+          assert.equal(result.color, properties ? "FF0000" : undefined);
+          assert.equal(result.size, properties ? 14 : undefined);
+        }
+      } finally {await xml.close(); await storage.close();}
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+      await fs.destroy();
+      continue;
+    }
+    const root = parseXml(numbering);
     const original = structuredClone(root), next = docxNumbering(root, undefined);
     for (const marker of ["IX)", "X)"]) {
-      const result = next(paragraph)!;
+      const result = next(parseXml(paragraph))!;
       assert.equal(result.marker, marker);
       assert.equal(result.suffix, " ");
       const style = result.definition.children.find(child => child.localName === "rPr")!;
-      assert.equal(style.children.find(child => child.localName === "u")!.attributes.find(attribute => attribute.localName === "val")!.value, "single");
+      assert.equal(style.children.find(child => child.localName === "u")!.attributes.find(attribute => attribute.localName === "val")!.value, underline);
       assert.deepEqual(style.children.filter(child => child.localName !== "u"), properties ? parseXml(properties.replace("<w:rPr>", `<w:rPr ${namespace}>`)).children.filter(child => child.localName !== "u") : []);
     }
     assert.deepEqual(root, original);

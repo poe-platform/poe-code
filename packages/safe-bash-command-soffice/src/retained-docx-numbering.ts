@@ -202,15 +202,9 @@ export class DocxNumbering {
     const caps = properties && await this.child(this.xml, properties, "caps");
     const language = properties && await this.child(this.xml, properties, "lang");
     const abstractProperties = await this.child(this.xml, resolved.abstractDefinition ?? definition, "rPr");
-    let underline = properties && await this.child(this.xml, properties, "u");
-    const abstractUnderline = abstractProperties && await this.child(this.xml, abstractProperties, "u");
-    let underlineValue = underline && await this.xml.attribute(underline, "val");
-    const abstractUnderlineValue = abstractUnderline && await this.xml.attribute(abstractUnderline, "val");
-    // Only the recorded single/none underline follows the abstract character style.
-    if ([undefined, "none", "single"].includes(underlineValue ? await this.value(this.xml, underlineValue) : undefined)
-      && [undefined, "none", "single"].includes(abstractUnderlineValue ? await this.value(this.xml, abstractUnderlineValue) : undefined)) {
-      underline = abstractUnderline; underlineValue = abstractUnderlineValue;
-    }
+    // Writer creates the label character style from the abstract level, regardless of underline kind.
+    const underline = abstractProperties && await this.child(this.xml, abstractProperties, "u");
+    const underlineValue = underline && await this.xml.attribute(underline, "val");
     const highlight = properties && await this.child(this.xml, properties, "highlight");
     const shading = properties && await this.child(this.xml, properties, "shd");
     const shadingKind = shading && await this.value(this.xml, await this.xml.attribute(shading, "val"));

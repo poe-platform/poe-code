@@ -85,11 +85,9 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     const spacing = property(abstractProperties, "spacing");
     const properties = child(definition, "rPr");
     const underline = child(properties, "u"), abstractUnderline = child(abstractProperties, "u");
-    // Recorded single/none underline ownership follows the abstract character style.
+    // Writer creates the label character style from the abstract level, regardless of underline kind.
     // Keep other decorations and every instance numbering property as authored.
-    if (abstractDefinition && abstractDefinition !== definition && (underline || abstractUnderline)
-      && [undefined, "none", "single"].includes(attribute(underline, "val"))
-      && [undefined, "none", "single"].includes(attribute(abstractUnderline, "val"))) {
+    if (abstractDefinition && abstractDefinition !== definition && (underline || abstractUnderline)) {
       const resolvedProperties = {...(properties ?? abstractProperties!), children: [
         ...(properties?.children.filter(entry => entry.localName !== "u") ?? []), ...(abstractUnderline ? [abstractUnderline] : [])
       ]};

@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { renderDocxStory } from "./docx-stories.js";
 import commonWidthReference from "./fixtures/docx-story-common-width/metrics.json" with {type: "json"};
 import spaceReference from "./fixtures/docx-story-space-underline/metrics.json" with {type: "json"};
 import commonReference from "./fixtures/docx-story-common-underline/metrics.json" with {type: "json"};
@@ -213,7 +214,7 @@ function commonStoryUnderline(kind: "header" | "footer", inheritance: "paragraph
 for (const route of ["command", "sync"] as const)
 for (const kind of ["header", "footer"] as const)
 for (const inheritance of ["paragraph", "defaults"] as const)
-it(`preserves common ${kind} double underlines inherited from ${inheritance} (${route}${route === "sync" ? "; endpoint parity pending" : ""})`, async t => {
+it(`preserves common ${kind} double underlines inherited from ${inheritance} (${route})`, async () => {
   const pdf = await convert(commonStoryUnderline(kind, inheritance, "double"), route), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   assert.equal(page.width, 612); assert.equal(page.height, 792);
@@ -236,16 +237,10 @@ it(`preserves common ${kind} double underlines inherited from ${inheritance} (${
     close(page.height - start.y, baseline + [0.9, 2.2][index % 2]!, 0.0001); close(start.y, end.y, 0.0001);
     close(path.strokeWidth, 0.4, 0.0001);
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
-    if (route === "command") {
-      close(start.x, [90, 128.7, 170.05][Math.floor(index / 2)]!, 0.0001);
-      close(end.x, [128.7, 170, 198.75][Math.floor(index / 2)]!, 0.0001);
-    }
+    close(start.x, [90, 128.7, 170.05][Math.floor(index / 2)]!, 0.0001);
+    close(end.x, [128.7, 170, 198.75][Math.floor(index / 2)]!, 0.0001);
   }
-  if (route === "sync") {
-    // Inherited common selection is a separate defect: it still uses text
-    // origins and raw widths. This checks glyphs/paint, not endpoint parity.
-    t.diagnostic("Synchronous inherited-common endpoint parity remains unqualified; selection is outside this width fix.");
-  } else if (inheritance === "defaults") {
+  if (inheritance === "defaults") {
     const controls = single.paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(page.height - path.segments[0].y - baseline) < 3);
     assert.equal(controls.length, 3);
     for (const [index, path] of controls.entries()) {
@@ -255,6 +250,28 @@ it(`preserves common ${kind} double underlines inherited from ${inheritance} (${
       close(end.x, [128.7, 170, 198.75][index]!, 0.0001);
     }
   }
+});
+
+// Decoration equivalence must not merge glyph portions or hide real tracking.
+for (const spacing of [undefined, 0, 20])
+it(`selects common story underlines only for equivalent spacing (${spacing})`, () => {
+  const style = {fontFamily: "Arial" as const, size: 12, underline: 2};
+  const [line] = renderDocxStory([
+    {...style, text: "Before "},
+    {...style, text: "HH  HH", color: "FF0000", characterSpacing: spacing},
+    {...style, text: " After"}, {text: "\n", paragraphEnd: true}
+  ], 432, 792, 1, 1, "decimal", true, undefined, false, undefined, false, true);
+  assert.ok(line);
+  assert.equal(!!line.commonUnderline, spacing !== 20);
+  assert.deepEqual(line.runs.map(run => "text" in run && run.text), ["Before ", "HH  HH", " After"]);
+  assert.deepEqual(line.runs.map(run => "text" in run && run.characterSpacing), [undefined, spacing, undefined]);
+  if (spacing !== 20) {
+    for (const [index, run] of line.runs.entries()) {
+      assert.ok("text" in run);
+      close(run.x, [0, 38.7, 80.05][index]!, 0.0001);
+      close(run.commonUnderlineWidth!, [38.7, 41.3, 28.7][index]!, 0.0001);
+    }
+  } else assert.ok(line.runs.every(run => "text" in run && run.commonUnderlineWidth === undefined));
 });
 
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {

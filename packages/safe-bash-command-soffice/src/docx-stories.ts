@@ -854,7 +854,10 @@ export class DocxStoryLines<Image = never> {
     const commonUnderline = !this.hasTab && this.runs.length > 1 && first && "text" in first && !!first.underline
       && !first.border && !first.escapementSize && !first.baselineRise && !first.rotation
       && !first.outline && !first.shadow && !first.emboss && !first.imprint
-      && this.runs.every(run => "text" in run && sameStoryRunProperties({...first, color: run.color, underlineColor: run.underlineColor}, run))
+      // Absent spacing and an explicit zero share decoration metrics. Keep
+      // their glyph portions separate; only common underline selection agrees.
+      && this.runs.every(run => "text" in run && (first.characterSpacing ?? 0) === (run.characterSpacing ?? 0)
+        && sameStoryRunProperties({...first, color: run.color, underlineColor: run.underlineColor, characterSpacing: run.characterSpacing}, run))
       && this.runs.some(run => "text" in run && (run.color !== first.color || run.underlineColor !== first.underlineColor));
     if (this.twipAlignment && commonUnderline && (first.underline === true || first.underline === 1 || first.underline === 2)
       && !first.characterSpacing && !first.autoKerning && !first.layoutSize && !first.smallCaps && !first.emphasis

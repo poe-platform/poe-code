@@ -65,7 +65,7 @@ export async function findPdfStartXref(source: PdfFileSource, options: PdfCrossR
           throw new PdfError("E_PARSE", "Invalid startxref byte offset");
         }
         return token.value;
-      } finally { lexer.close(); }
+      } finally { lexer.releaseMemory(lexer.retainedMemory); lexer.close(); }
     }
     suffix = window.slice(0, marker.length - 1);
     end = start;

@@ -6,6 +6,7 @@ import type { PdfFileSource } from "../source.js";
 import { CosRangeLexer, isPdfDelimiter, isPdfWhitespace } from "./lexer.js";
 import { StoredMetadataStack, appendStoredRecord } from "../content/stored-record.js";
 import { parseValueSteps, type ValueArrayStorage, type ValueContainer } from "./value-parser.js";
+import { parsedValueMemory } from "./parsed-memory.js";
 
 type RangeSource = Pick<PdfFileSource, "size" | "chunkBytes" | "read" | "stream" | "retainMemory" | "memoryBudget"> & Partial<Pick<PdfFileSource, "releaseMemory">>;
 
@@ -166,7 +167,11 @@ export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "c
   const nodes = limit(options.maxNodes, "maxNodes");
   const maxTokenBytes = limit(options.maxTokenBytes, "maxTokenBytes");
   const lexer = new CosRangeLexer(source, { compactNumbers: options.compactNumbers ?? false, compactKeywords: options.compactKeywords ?? false, ...(options.onBackingError ? { onBackingError: options.onBackingError } : {}), start: offset, ...(options.end === undefined ? {} : { end: options.end }), maxTokenBytes, ...(options.signal ? { signal: options.signal } : {}) });
-  try { return { value: await readValue(lexer, depth, nodes, options), offset: lexer.offset }; }
+  try {
+    const value = await readValue(lexer, depth, nodes, options);
+    if (value && lexer.retainedMemory) parsedValueMemory.set(value, { source, bytes: lexer.retainedMemory });
+    return { value, offset: lexer.offset };
+  } catch (error) { lexer.releaseMemory(lexer.retainedMemory); throw error; }
   finally { lexer.close(); }
 }
 
@@ -242,7 +247,9 @@ export async function parseCosRangeObject(source: RangeSource, offset: number, o
       }
     }
     signal?.throwIfAborted();
+    if (lexer.retainedMemory) parsedValueMemory.set(value, { source, bytes: lexer.retainedMemory });
     return { objectNumber: object.value, generationNumber: generation.value, value,
       ...(stream ? { stream } : {}), span: { start: object.span.start, end } };
-  } finally { lexer.close(); }
+  } catch (error) { lexer.releaseMemory(lexer.retainedMemory); throw error; }
+  finally { lexer.close(); }
 }

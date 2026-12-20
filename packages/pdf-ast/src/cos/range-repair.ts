@@ -3,6 +3,7 @@ import { PdfError } from "../errors.js";
 import type { PdfFileSource } from "../source.js";
 import { parseCosRangeObject, parseCosRangeValue, type ParseCosRangeOptions, type PdfRangeObject } from "./range-parser.js";
 import { repairCandidateSteps } from "./repair-scanner.js";
+import { retireParsedValue } from "./parsed-memory.js";
 
 export type PdfRepairEvent =
   | { kind: "object"; object: PdfRangeObject }
@@ -42,6 +43,7 @@ export async function* scanCosRangeObjects(source: PdfFileSource, options: Parse
             const parsed = await parseCosRangeValue(source, request.offset, configured);
             result = parsed.offset;
             if (parsed.value?.kind === "dict") event = { kind: "trailer", offset: request.offset, trailer: parsed.value };
+            else retireParsedValue(parsed.value);
           }
         } catch (error) {
           signal?.throwIfAborted();

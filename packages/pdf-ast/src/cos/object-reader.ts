@@ -14,6 +14,7 @@ import { decryptPdfObjectStrings, decodePdfEncryptedStreamChunks, derivePdfEncry
 import { CosRangeLexer } from "./lexer.js";
 import { PdfObjectIndex, type PdfIndexStorage } from "./object-index.js";
 import { parseCosRangeObject, parseCosRangeValue, type ParseCosRangeOptions, type PdfRangeObject } from "./range-parser.js";
+import { parsedValueMemory, retireParsedValue } from "./parsed-memory.js";
 
 export interface PdfObjectReaderOptions extends Omit<ParseCosRangeOptions, "resolveLength" | keyof ValueArrayStorage>, PdfStreamDecodeOptions {
   /** Default backing for selected values in object and stream dictionary lookups.
@@ -192,7 +193,7 @@ export class PdfObjectReader {
         if (!parsed.value) throw new PdfError("E_PARSE", "Empty compressed object");
         return { objectNumber, generationNumber, value: parsed.value, span: { start, end: parsed.offset } };
       }
-      let object: PdfRangeObject;
+      let object: PdfRangeObject | undefined;
       let pendingLength: Promise<number | undefined> | undefined;
       try {
         object = await parseCosRangeObject(this.source, this.repairedOffsets.get(objectNumber) ?? entry.offset!, {
@@ -201,6 +202,7 @@ export class PdfObjectReader {
         });
         if (object.objectNumber !== objectNumber || object.generationNumber !== generationNumber) throw new PdfError("E_PARSE", "Indirect object identity does not match xref");
       } catch (error) {
+        retireParsedValue(object?.value);
         // The parser races cancellation against its resolver. This resolver is
         // reader-owned, so drain its staging cleanup before publishing failure.
         await pendingLength?.catch(() => {});
@@ -209,9 +211,14 @@ export class PdfObjectReader {
         if (backingFailure && Object.is(backingFailure.error, error)) throw error;
         if (this.options.recovery !== "repair" || !(error instanceof PdfError) || error.code !== "E_PARSE") throw error;
         let recovered: PdfRangeObject | undefined;
-        for await (const event of scanCosRangeObjects(this.source, { ...this.options, ...arrays, onBackingError })) {
-          if (event.kind === "object" && event.object.objectNumber === objectNumber && event.object.generationNumber === generationNumber) recovered = event.object;
-        }
+        try {
+          for await (const event of scanCosRangeObjects(this.source, { ...this.options, ...arrays, onBackingError })) {
+            if (event.kind === "object" && event.object.objectNumber === objectNumber && event.object.generationNumber === generationNumber) {
+              retireParsedValue(recovered?.value);
+              recovered = event.object;
+            } else retireParsedValue(event.kind === "object" ? event.object.value : event.trailer);
+          }
+        } catch (scanError) { retireParsedValue(recovered?.value); throw scanError; }
         if (!recovered) throw error;
         this.options.onWarning?.(`Recovered object ${objectNumber} from damaged cross-reference data`);
         object = recovered;
@@ -219,15 +226,21 @@ export class PdfObjectReader {
         this.repairedOffsets.set(objectNumber, object.span.start);
       }
       if (this.options.encryption && objectNumber !== this.options.encryptionObjectNumber) {
-        let type: PdfCosNode | undefined;
-        if(object.stream && object.value.kind==="dict"){
-          try{type=object.value.storedEntries ? await readPdfDictionaryValue(object.value,"Type",this.options.signal,{preserveDeferred:true}) : dictGet(object.value,"Type");}
-          catch(error){onBackingError(error);throw error;}
-        }
-        if (type?.kind === "ref") type = (await this.load(type.objectNumber, type.generationNumber, active))?.value;
-        const value = await decryptPdfObjectStrings(this.options.encryption, objectNumber, generationNumber, object.value,
-          { ...(type?.kind === "name" ? { streamType: type.decoded } : {}), ...(this.options.signal ? { signal: this.options.signal } : {}) });
-        return { ...object, value };
+        try {
+          let type: PdfCosNode | undefined;
+          if(object.stream && object.value.kind==="dict"){
+            try{type=object.value.storedEntries ? await readPdfDictionaryValue(object.value,"Type",this.options.signal,{preserveDeferred:true}) : dictGet(object.value,"Type");}
+            catch(error){onBackingError(error);throw error;}
+          }
+          if (type?.kind === "ref") type = (await this.load(type.objectNumber, type.generationNumber, active))?.value;
+          const value = await decryptPdfObjectStrings(this.options.encryption, objectNumber, generationNumber, object.value,
+            { ...(type?.kind === "name" ? { streamType: type.decoded } : {}), ...(this.options.signal ? { signal: this.options.signal } : {}) });
+          if (value !== object.value) {
+            const memory = parsedValueMemory.get(object.value);
+            if (memory) { parsedValueMemory.set(value, memory); parsedValueMemory.delete(object.value); }
+          }
+          return { ...object, value };
+        } catch (error) { retireParsedValue(object.value); throw error; }
       }
       return object;
     } finally { active.delete(objectNumber); }
@@ -481,7 +494,7 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
                 generation?.kind !== "number" || generation.value !== (entry.generationNumber ?? 0) ||
                 keyword?.kind !== "keyword" || keyword.value !== "obj")
               throw new PdfError("E_PARSE", "Indirect object identity does not match xref");
-          } finally { lexer.close(); }
+          } finally { lexer.releaseMemory(lexer.retainedMemory); lexer.close(); }
         }
       } finally { await entries.return(undefined); }
     }
@@ -556,10 +569,12 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
       async function* recoveredEntries(): AsyncGenerator<PdfXRefEntry> {
         yield* direct.entries(options.signal);
         for await (const object of recoveredBodies(source, direct, storage, xrefOptions)) {
-          const type = object?.value.kind === "dict" && dictGet(object.value, "Type");
-          if (!object?.stream || !type || type.kind !== "name" || type.decoded !== "ObjStm") continue;
-          try { yield* currentReader.objectStreamEntries(object.objectNumber, object.generationNumber); }
-          catch (error) { if (!canRepair(error)) throw error; }
+          try {
+            const type = object?.value.kind === "dict" && dictGet(object.value, "Type");
+            if (!object?.stream || !type || type.kind !== "name" || type.decoded !== "ObjStm") continue;
+            try { yield* currentReader.objectStreamEntries(object.objectNumber, object.generationNumber); }
+            catch (error) { if (!canRepair(error)) throw error; }
+          } finally { retireParsedValue(object.value); }
         }
       }
       const recovered = await PdfObjectIndex.build(recoveredEntries(), storage, { ...options.xref?.index, maxEntries: Math.min(options.xref?.maxEntries ?? Infinity, options.xref?.index?.maxEntries ?? Infinity), duplicate: "first", ...(options.signal ? { signal: options.signal } : {}) });
@@ -574,18 +589,24 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
       // Only a reconstructed index may replace a dangling trailer root.
       // Resolve after authentication and object-stream discovery so compressed
       // catalogs retain their declared identity.
-      const missingRoot = crossReference.rootRef.objectNumber === 0 ||
-        options.xref?.xrefMode === "qpdf" && !await reader.get(crossReference.rootRef.objectNumber, crossReference.rootRef.generationNumber);
+      let missingRoot = crossReference.rootRef.objectNumber === 0;
+      if (!missingRoot && options.xref?.xrefMode === "qpdf") {
+        const root = await reader.get(crossReference.rootRef.objectNumber, crossReference.rootRef.generationNumber);
+        missingRoot = !root;
+        retireParsedValue(root?.value);
+      }
       if (missingRoot || !crossReference.infoRef) {
         let root = crossReference.rootRef; let info = crossReference.infoRef;
         for await (const entry of recovered.entries(options.signal)) {
           let object: PdfRangeObject | undefined;
           try { object = await reader.get(entry.objectNumber, entry.generationNumber ?? 0); }
           catch (error) { if (canRepair(error)) continue; throw error; }
-          if (object?.value.kind !== "dict") continue;
-          const type = dictGet(object.value, "Type");
-          if (missingRoot && type?.kind === "name" && type.decoded === "Catalog") root = cosRef(object.objectNumber, object.generationNumber);
-          if (!crossReference.infoRef && ["Title", "Producer", "Author"].some(key => dictGet(object.value as PdfCosDict, key))) info = cosRef(object.objectNumber, object.generationNumber);
+          try {
+            if (object?.value.kind !== "dict") continue;
+            const type = dictGet(object.value, "Type");
+            if (missingRoot && type?.kind === "name" && type.decoded === "Catalog") root = cosRef(object.objectNumber, object.generationNumber);
+            if (!crossReference.infoRef && ["Title", "Producer", "Author"].some(key => dictGet(object.value as PdfCosDict, key))) info = cosRef(object.objectNumber, object.generationNumber);
+          } finally { retireParsedValue(object?.value); }
         }
         crossReference = { ...crossReference, rootRef: root, ...(info ? { infoRef: info } : {}) };
       }

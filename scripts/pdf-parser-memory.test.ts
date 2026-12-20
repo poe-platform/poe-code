@@ -1,9 +1,10 @@
 import { findPackageJSON } from "node:module";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, PdfRetainedDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictGet, dictSet } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictGet, dictSet } from "../packages/pdf-ast/src/index.js";
 
 for (const command of ["qpdf", "pdftk"]) {
   const dependency = findPackageJSON("@poe-code/pdf-ast", new URL(`../packages/safe-bash-command-${command}/src/index.ts`, import.meta.url))!;
@@ -11,6 +12,54 @@ for (const command of ["qpdf", "pdftk"]) {
 }
 const { createQpdfCommand } = await import("../packages/safe-bash-command-qpdf/src/index.js");
 const { createPdftkCommand, runPdftkCli, runPdftkCliSync } = await import("../packages/safe-bash-command-pdftk/src/index.js");
+
+it.each([32, 256])("qpdf count-only recovery preserves %i unused dictionaries and page contents", async count => {
+  const damaged = new Uint8Array(readFileSync(new URL(`../packages/pdf-ast/src/fixtures/recovery-memory-${count}.pdf`, import.meta.url)));
+  const intact = damaged.slice(), text = new TextDecoder("latin1").decode(damaged);
+  const offset = text.lastIndexOf("startxref\n") + 10;
+  intact.set(new TextEncoder().encode(String(Number(text.slice(offset, text.indexOf("\n", offset))) - 1)), offset);
+  for (const [input, expectedStatus] of [[intact, 0], [damaged, 3]] as const) {
+    const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024);
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input.pdf", input);
+    await writeFuseFile(fs, "/keep", new TextEncoder().encode("KEEP"));
+    let stdout = "", stderr = "";
+    const revisions: number[] = [], pages = PdfRetainedDocument.prototype.pages;
+    const spy = vi.spyOn(PdfRetainedDocument.prototype, "pages").mockImplementation(function () {
+      revisions.push(this.crossReference.revisionCount);
+      return pages.call(this);
+    });
+    try {
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: ["--show-npages", "input.pdf"],
+        fs, cwd: "/", env: { TMPDIR: "/scratch" }, memoryBudget, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      expect(result.exitCode).toBe(expectedStatus);
+      expect(stdout).toBe("1\n");
+      if (expectedStatus === 3) expect(stderr).toContain("WARNING: input.pdf: Damaged cross-reference data; reconstructing cross-reference table\n");
+      else expect(stderr).toBe("");
+      expect(revisions[0]).toBe(expectedStatus === 3 ? 0 : 1);
+      expect(memoryBudget.liveBytes).toBe(0);
+      expect(await readFuseFile(fs, "/input.pdf")).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/keep"))).toBe("KEEP");
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+      const source = await PdfFileSource.open(fs, "/input.pdf", { memoryBudget });
+      const document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch", memoryBudget }, { recovery: "repair" });
+      try {
+        let pageCount = 0;
+        for await (const page of document.pages()) {
+          pageCount++;
+          expect((await page.attributes()).mediaBox).toEqual([0, 0, 200, 160]);
+          let content = "";
+          for await (const bytes of page.streamContents()) content += new TextDecoder().decode(bytes);
+          expect(content).toBe("1 0 0 rg 20 30 50 40 re f\n0 0 1 rg 100 80 60 30 re f\n");
+        }
+        expect(pageCount).toBe(1);
+      } finally { await document.close(); await source.close(); }
+      expect(memoryBudget.liveBytes).toBe(0);
+    } finally { spy.mockRestore(); await fs.destroy(); }
+  }
+});
 
 it.each(["qpdf", "pdftk"])("%s edits many pages within a configurable shared budget", async command => {
   const fs = createMemoryFuseFileSystem(), document = PdfDocument.create();

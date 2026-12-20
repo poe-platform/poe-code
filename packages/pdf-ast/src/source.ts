@@ -86,7 +86,7 @@ export class PdfFileSource {
    * Closing transfers any remaining caller-held values outside this allowance. */
   retainMemory(bytes: number): void { this.parserMemory.retain(bytes); }
 
-  /** Retire parser allocations after their only surviving copy is in backing. */
+  /** Retire discarded parser allocations or values transferred into backing. */
   releaseMemory(bytes: number): void { this.parserMemory.release(bytes); }
 
   static async open(fs: FuseFileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {

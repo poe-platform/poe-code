@@ -201,5 +201,5 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
       return dict;
     } catch (error) { failed = true; throw error; }
     finally { await reader.close().catch(error => { if (!failed) throw error; }); }
-  } finally { lexer.close(); }
+  } finally { lexer.releaseMemory(lexer.retainedMemory); lexer.close(); }
 }

@@ -64,7 +64,7 @@ it(`retains ODT ${family} ${variant} text shadow (${route})`, async () => {
   assert.equal(foreground.map(g => g.unicode).join(""), "Test");
   assert.equal(pdf.getPage(0).extractText().trim(), "Test");
   for (const glyph of foreground) {
-    assert.equal(glyph.fontSize, route === "sync" ? 11 : 18);
+    assert.equal(glyph.fontSize, 18);
     assert.equal(glyph.fontName, family === "arial" ? "Helvetica" : family === "times" ? "Times-Roman" : "LiberationMono");
   }
 });

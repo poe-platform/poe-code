@@ -54,14 +54,14 @@ for (const sample of route === "sync" ? samples.filter(sample => sample.family =
     const enabled = lineIndex > 0 && lineIndex < 4;
     for (const [index, glyph] of glyphs.entries()) {
       const original = lines[0]![index]!;
-      assert.equal(glyph.fontSize, route === "sync" ? original.fontSize : 18); assert.equal(glyph.fontName, original.fontName);
+      assert.equal(glyph.fontSize, 18); assert.equal(glyph.fontName, original.fontName);
       assert.deepEqual(glyph.color, original.color);
       if (route !== "sync") assert.deepEqual(glyph.color, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
       // The renderer places the blank at the end of positive tracking; check visible glyph positions.
       if (route === "sync" && glyph.unicode === " ") continue;
       const advance = glyph.matrix[4] - glyphs[0]!.matrix[4];
-      const expected = enabled && route !== "sync" ? sample.advances[index]!
-        : original.matrix[4] - lines[0]![0]!.matrix[4] + (enabled ? index * (sample.value === "1.5pt" ? 1.5 : -0.75) : 0);
+      const expected = enabled ? sample.advances[index]!
+        : original.matrix[4] - lines[0]![0]!.matrix[4];
       assert.ok(Math.abs(advance - expected) < 0.07, `${lineIndex}:${index}: ${advance} versus ${expected}`);
     }
   }

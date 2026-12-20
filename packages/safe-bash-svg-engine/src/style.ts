@@ -62,10 +62,11 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
     const winners = new Map<string, { rank: number[]; value: string }>();
     const apply = (entries: Declaration[], specificity: number[], user = false) => {
       for (const entry of entries) {
+        const property = entry.property.startsWith("--") ? entry.property : entry.property.replace(/[A-Z]/g, character => character.toLowerCase());
         const rank = [Number(entry.important), Number(user), ...specificity];
-        const previous = winners.get(entry.property);
+        const previous = winners.get(property);
         const comparison = previous ? rank.findIndex((value, i) => value !== previous.rank[i]) : -1;
-        if (!previous || comparison === -1 || rank[comparison]! > previous.rank[comparison]!) winners.set(entry.property, { rank, value: generate(entry.value) });
+        if (!previous || comparison === -1 || rank[comparison]! > previous.rank[comparison]!) winners.set(property, { rank, value: generate(entry.value) });
       }
     };
     for (const rule of rules) if (matches(node, rule.selector)) apply(rule.declarations, [0, ...rule.specificity], rule.user);

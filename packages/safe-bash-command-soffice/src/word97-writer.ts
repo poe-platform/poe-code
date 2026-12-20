@@ -185,6 +185,12 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     if (!Number.isSafeInteger(right) || right < -32768 || right > 32767)
       throw new Error("DOC paragraph right indent exceeds the Word97 signed 16-bit twip range");
     if (right) properties.push(0x5d, 0x84, right & 255, (right >> 8) & 255); // sprmPDxaRight.
+    if (block.indent && block.indent.left !== 0) {
+      const twips = Math.round(block.indent.left * 20);
+      if (!Number.isSafeInteger(twips) || twips < -32768 || twips > 32767)
+        throw new Error("DOC paragraph left indent exceeds the Word97 signed 16-bit twip range");
+      properties.push(0x5e, 0x84, twips & 255, twips >>> 8 & 255); // sprmPDxaLeft.
+    }
     const previous = paragraphRuns.at(-1);
     if (!properties.length && previous?.properties.length === 0) previous.end = position;
     else paragraphRuns.push({end: position, properties});

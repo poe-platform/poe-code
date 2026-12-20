@@ -129,12 +129,16 @@ it("measures wrapped small caps with the existing spacing and decoration rendere
   assert.ok(new Set(actualPage.glyphs.map(g => g.baselineY)).size > 1);
   assert.deepEqual(actualPage.glyphs, expectedPage.glyphs);
   assert.ok(actualPage.paths.length > 0);
+  const control = (await convert(document('<text:p>ABC</text:p>', styles))).getPage(0).evaluateDisplayList();
+  const underline = control.paths[0]!, start = underline.segments[0]!;
+  assert.equal(start.kind, "move");
+  const offset = start.kind === "move" ? control.glyphs[0]!.baselineY - start.y : 0;
   for (const path of actualPage.paths) {
-    assert.equal(path.strokeWidth, 0.9, "small caps keep the original underline thickness");
+    assert.equal(path.strokeWidth, underline.strokeWidth, "small caps keep the original underline thickness");
     assert.deepEqual(path.strokeColor, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
     const first = path.segments[0]!;
     assert.equal(first.kind, "move");
-    if (first.kind === "move") assert.ok(actualPage.glyphs.some(g => Math.abs(g.baselineY - first.y - 1.95) < 0.001));
+    if (first.kind === "move") assert.ok(actualPage.glyphs.some(g => Math.abs(g.baselineY - first.y - offset) < 0.001));
   }
 });
 

@@ -10,6 +10,7 @@ function document(kind: "footnote" | "endnote", content: string) {
   const encode = (text: string) => new TextEncoder().encode(text);
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
+    "word/settings.xml": encode(`<w:settings xmlns:w="${w}"><w:defaultTabStop w:val="720"/></w:settings>`),
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${content}</w:p></w:${kind}></w:${kind}s>`)

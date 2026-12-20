@@ -396,6 +396,7 @@ export class DocxStoryLines<Image = never> {
   roundFootnotePortions = false;
   lineSpacing: DocxLineSpacing | undefined;
   tabStops: readonly DocxTabStop[] = [];
+  defaultTabStop: number | undefined;
   private hasTab = false;
   private overflowingSpace = 0;
   private runs: DocxStoryLine<Image>["runs"] = [];
@@ -496,7 +497,7 @@ export class DocxStoryLines<Image = never> {
           fieldWidth += bidi.widthAt(byte);
           byte += new TextEncoder().encode(following).length;
         }
-        const next = nextDocxTab(this.tabStops, x + breaker.width, this.maximum - this.right, fieldWidth, decimalWidth ?? fieldWidth);
+        const next = nextDocxTab(this.tabStops, x + breaker.width, this.maximum - this.right, fieldWidth, decimalWidth ?? fieldWidth, this.defaultTabStop);
         // Absolute paragraph byte keys, with logical positions relative to this line.
         tabPositions.set(offset, next - x);
         advance = next - x - breaker.width;
@@ -643,7 +644,7 @@ export class DocxStoryLines<Image = never> {
     this.changeBorder();
     this.hasTab = true;
     this.flushText();
-    const next = nextDocxTab(this.tabStops, this.width, this.maximum - this.right, fieldWidth, decimalWidth);
+    const next = nextDocxTab(this.tabStops, this.width, this.maximum - this.right, fieldWidth, decimalWidth, this.defaultTabStop);
     const dots = fieldWidth === undefined ? "" : docxTabLeader(this.tabStops, this.width, next, character => this.measure(character, style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100);
     if (dots) this.runs.push({...style, text: dots, x: this.width});
     if (next > this.width && style.underlineTab && (style.underline === true || style.underline === 1 || style.underline === 2))

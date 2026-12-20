@@ -66,6 +66,7 @@ for (const kind of ["footnote", "endnote"] as const) {
     it(`resets ${kind} authored stops after an underlined ${alignment} paragraph (${mode})`, async () => {
       const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
       const input = createStoredZipArchive(Object.fromEntries(Object.entries({
+        "word/settings.xml": `<w:settings ${ns}><w:defaultTabStop w:val="720"/></w:settings>`,
         "word/document.xml": `<w:document ${ns}><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`,
         "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
         [`word/${kind}s.xml`]: `<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:pPr><w:pStyle w:val="Child"/><w:jc w:val="${alignment}"/><w:tabs><w:tab w:val="clear" w:pos="2880"/><w:tab w:val="left" w:pos="4320"/></w:tabs></w:pPr><w:r><w:${kind}Ref/><w:t>A</w:t></w:r><w:r><w:rPr><w:u w:val="single"/><w:color w:val="0000FF"/></w:rPr><w:tab/></w:r><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>C</w:t><w:tab/><w:t>D</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,

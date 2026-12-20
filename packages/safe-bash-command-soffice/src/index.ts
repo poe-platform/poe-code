@@ -427,12 +427,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       let portionBoundaries: number[] = [];
       const flush = (empty = false) => {
         if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, portionBoundaries, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, direction: noteDirection, doNotExpandShiftReturn, indent: noteIndent,
-          ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
+          defaultTabStop, tabStops: noteTabStops});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
         text = ""; styles = []; portionBoundaries = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
-      if (lines) lines.roundFootnotePortions = true;
+      if (lines) { lines.roundFootnotePortions = true; lines.defaultTabStop = defaultTabStop; }
       try {
         for (const paragraph of pptxElements(note, "p")) {
           const firstLine = lines?.lines.length ?? 0;

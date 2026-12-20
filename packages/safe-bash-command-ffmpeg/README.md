@@ -59,6 +59,8 @@ console.log(result.exitCode, result.stdout);
 
 `stereo3d=in=sbsl:out=arch`, `out=agmh`, and `out=aybh` produce red-cyan, green-magenta, and yellow-blue half-color anaglyphs. They put the left eye’s weighted luminance in red, green, or blue respectively and retain the other channels from the right eye, with half-width output and unchanged height and frame timing.
 
+`stereo3d=in=sbsl:out=arcd` mixes side-by-side eyes with the Dubois red-cyan matrix. Use `out=agmd` for green-magenta or `out=aybd` for yellow-blue. These modes halve width, retain height and frame timing, and apply fixed-point truncation and clipping for RGB24 and GBRP output.
+
 `-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin.
 
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.

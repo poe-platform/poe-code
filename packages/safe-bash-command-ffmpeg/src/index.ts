@@ -4182,10 +4182,22 @@ async function applyVideoFilterChain(
         [0, 0, 0, 65536, 0, 0],
         [0, 0, 0, 0, 65536, 0],
         [19595, 38470, 7471, 0, 0, 0]
+      ] : options.out === "agmd" ? [
+        [-4063, -10354, -2556, 34669, 46203, 1573],
+        [18612, 43778, 9372, -1049, -983, -4260],
+        [-983, -1769, 1376, 590, 4915, 61407]
+      ] : options.out === "arcd" ? [
+        [29884, 32768, 11534, -2818, -5767, -131],
+        [-2621, -2490, -1049, 24773, 48103, -1180],
+        [-983, -1376, -328, -4719, -7406, 80347]
+      ] : options.out === "aybd" ? [
+        [69599, -13435, 19595, -1048, -8061, -1114],
+        [-1704, 59507, 4456, 393, 4063, -1114],
+        [-2490, -11338, 1442, 6160, 12124, 59703]
       ] : undefined;
       if (interleavedRows || halfWidth || halfHeight ? !["ml", "mr"].includes(options.out ?? "") :
           options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? ""))) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc, agmc, agmh, arch or aybh, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc, agmc, agmh, arch, aybh, agmd, arcd or aybd, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows || halfHeight) {

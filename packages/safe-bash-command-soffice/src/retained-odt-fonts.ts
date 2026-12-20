@@ -145,7 +145,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       else if (underlineStyle === "wave") result.underline = underlineType === "double" ? 17 : underlineWidth === "bold" ? 16 : 4;
       else if (underlineStyle === "dotted") result.underline = underlineWidth === "bold" ? 12 : 5;
       else if (underlineStyle === "dash") result.underline = underlineWidth === "bold" ? 11 : 6;
-      else if (underlineStyle === "dot-dash") result.underline = 7;
+      else if (underlineStyle === "dot-dash") result.underline = underlineWidth === "bold" ? 15 : 7;
       else if (underlineStyle === "dot-dot-dash") result.underline = 8;
       else if (underlineStyle === "long-dash") result.underline = underlineWidth === "bold" ? 9 : 13;
       else if (underlineStyle === undefined && underlineType === undefined) {

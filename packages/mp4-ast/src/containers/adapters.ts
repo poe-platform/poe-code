@@ -276,6 +276,7 @@ export function parseY4m(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       cursor = fEnd + 1;
       if (cursor + frameByteSize > bytes.byteLength) break;
       budget.checkSamples(samples.length + 1);
+      budget.recordFrame(width, height);
 
       const yPlane = bytes.subarray(cursor, cursor + ySize);
       const uPlane = bytes.subarray(cursor + ySize, cursor + ySize + uvSize);

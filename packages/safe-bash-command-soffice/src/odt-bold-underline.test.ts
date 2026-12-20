@@ -42,11 +42,21 @@ it(`preserves bold underline through direct, inherited, span and reset styles ($
   const plain = await convert(document(body, styles.replaceAll('width="bold"', 'width="auto"'), automatic.replaceAll('width="bold"', 'width="auto"')));
   assert.deepEqual(actual.glyphs, plain.glyphs, "width must not move or repaint glyphs");
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Abc Def".repeat(6));
-  assert.equal(actual.paths.length, 6);
-  for (const [row, path] of actual.paths.entries()) {
+  const baselines = [...new Set(actual.glyphs.map(glyph => glyph.baselineY))];
+  assert.equal(baselines.length, 6);
+  for (const glyph of actual.glyphs) {
+    const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+    const strokes = (page: typeof actual) => page.paths.filter(path => {
+      const [start, end] = path.segments;
+      return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+        && start.y < glyph.baselineY && start.y > glyph.baselineY - 5;
+    });
+    const paths = strokes(actual), controls = strokes(plain), row = baselines.indexOf(glyph.baselineY);
+    assert.equal(paths.length, 1, `one continuous underline beneath ${glyph.unicode}, row ${row}`);
+    const path = paths[0]!;
     if (row > 0 && row < 4) assert.equal(path.strokeWidth, width);
-    else assert.deepEqual(path, plain.paths[row], "explicit auto resets to the original underline");
-    assert.deepEqual(path.strokeColor, plain.paths[row]!.strokeColor);
+    else assert.deepEqual(paths, controls, "explicit auto resets to the original underline");
+    assert.deepEqual(path.strokeColor, controls[0]!.strokeColor);
     assert.deepEqual(path.dashArray ?? [], []);
   }
 });

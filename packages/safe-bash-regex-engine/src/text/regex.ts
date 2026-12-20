@@ -684,7 +684,10 @@ export class Pattern {
         }
         if (dialect === "sed" && (reference === "`" || reference === "'")) {
           offset++;
-          return reference === "`" ? { type: "begin" } : { type: "end", strict: true };
+          // GNU sed scopes absolute anchors to each NUL record only in multiline mode.
+          const recordAnchor = multiline && this.recordSeparator === "\0";
+          return reference === "`" ? { type: "begin", multiline: recordAnchor }
+            : { type: "end", strict: true, multiline: recordAnchor };
         }
         if (dialect === "jq" && (reference === "A" || reference === "z" || reference === "Z")) {
           offset++;

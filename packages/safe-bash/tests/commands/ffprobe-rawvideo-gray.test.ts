@@ -12,10 +12,12 @@ const formats = [
   ["gray", "gray", 15], ["gray8", "gray", 15], ["gray10le", "gray10le", 30],
   ["gray16le", "gray16le", 30], ["gray16be", "gray16be", 30],
   ["grayf32le", "grayf32le", 60], ["ya8", "ya8", 30],
+  ["gbrp", "gbrp", 45], ["gbrap", "gbrap", 60],
+  ["gbrpf32le", "gbrpf32le", 180], ["gbrapf32le", "gbrapf32le", 240],
   ["rgb24", "rgb24", 45], ["yuv420p", "yuv420p", 27]
 ] as const;
 
-test("bundled ffprobe inspects grayscale rawvideo and retains partial packets", async () => {
+test("bundled ffprobe inspects grayscale and planar GBR rawvideo and retains partial packets", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(ffprobeCommands());
   try {
@@ -47,7 +49,8 @@ test("bundled ffprobe inspects grayscale rawvideo and retains partial packets", 
     const rows = JSON.parse(discovery.stdout).pixel_formats;
     for (const [name, components, bits] of [
       ["gray", 1, 8], ["gray10le", 1, 10], ["gray16le", 1, 16],
-      ["gray16be", 1, 16], ["grayf32le", 1, 32], ["ya8", 2, 16]
+      ["gray16be", 1, 16], ["grayf32le", 1, 32], ["ya8", 2, 16],
+      ["gbrp", 3, 24], ["gbrap", 4, 32], ["gbrpf32le", 3, 96], ["gbrapf32le", 4, 128]
     ] as const) {
       const row = rows.find((row: { name: string }) => row.name === name);
       assert.ok(row, name);
@@ -55,6 +58,11 @@ test("bundled ffprobe inspects grayscale rawvideo and retains partial packets", 
       assert.equal(row.bits_per_pixel, bits, name);
       assert.deepEqual(row.components, Array.from({ length: components }, (_, index) =>
         ({ index: index + 1, bit_depth: bits / components })));
+      if (name.startsWith("gbr")) {
+        assert.equal(row.flags.planar, 1, name);
+        assert.equal(row.flags.rgb, 1, name);
+        assert.equal(row.flags.alpha, components === 4 ? 1 : 0, name);
+      }
     }
   } finally {
     await shell.dispose();
@@ -62,19 +70,21 @@ test("bundled ffprobe inspects grayscale rawvideo and retains partial packets", 
   }
 });
 
-test("combined ffmpeg plugin exposes grayscale ffprobe through stdin", async () => {
-  const fs = createMemoryFuseFileSystem();
-  const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
-  try {
-    await writeFuseFile(fs, "/clip.raw", Uint8Array.from({ length: 15 }, (_, i) => i));
-    const result = await shell.exec("ffprobe -f rawvideo -pixel_format gray8 -video_size 5x3 -count_frames -show_entries stream=width,height,pix_fmt,nb_read_frames -of json pipe:0 < /clip.raw");
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stderr, "");
-    assert.deepEqual(JSON.parse(result.stdout).streams, [
-      { width: 5, height: 3, pix_fmt: "gray", nb_read_frames: "1" }
-    ]);
-  } finally {
-    await shell.dispose();
-    await fs.destroy();
-  }
-});
+for (const [format, canonical, frameBytes] of [["gray8", "gray", 15], ["gbrapf32le", "gbrapf32le", 240]] as const) {
+  test(`combined ffmpeg plugin exposes ${format} ffprobe through stdin`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
+    try {
+      await writeFuseFile(fs, "/clip.raw", Uint8Array.from({ length: frameBytes }, (_, i) => i % 251));
+      const result = await shell.exec(`ffprobe -f rawvideo -pixel_format ${format} -video_size 5x3 -count_frames -show_entries stream=width,height,pix_fmt,nb_read_frames -of json pipe:0 < /clip.raw`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(result.stdout).streams, [
+        { width: 5, height: 3, pix_fmt: canonical, nb_read_frames: "1" }
+      ]);
+    } finally {
+      await shell.dispose();
+      await fs.destroy();
+    }
+  });
+}

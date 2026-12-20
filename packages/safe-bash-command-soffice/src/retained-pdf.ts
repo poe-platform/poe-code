@@ -150,8 +150,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const [index, line] of pageNotes.entries()) {
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
-        const span = line.bidiSpan;
-        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions)), left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0);
+        const span = line.bidiSpan, shaped = noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions));
+        await pdf.shapedLine(shaped, left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0, line.direction === "ltr" && !!text.bodyTextOriginOffset && shaped.glyphs.some(glyph => !!glyph.bidiOriginOffset)
+          && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
       }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;

@@ -51,8 +51,9 @@ for (const [name, left, right] of cases) it(`retains resolved ${name} inline pic
     const {images, glyphs} = pdf.getPage(0).evaluateDisplayList();
     assert.equal(images.length, 1);
     assert.deepEqual(images[0]!.matrix.slice(0, 4), [72, 0, 0, 36]);
-    // Compare the retained inset separately from the ODT reader's page origin.
-    assert.ok(Math.abs(images[0]!.matrix[4] - (glyphs[0]!.matrix[4] - (format === "docx" ? 0.1 : 0)) - left) < 0.01, `${format} image inset`);
+    // Recorded WASM output paints the first glyph 0.1pt past the layout origin
+    // for both DOCX and ODT; compare the image inset in that layout space.
+    assert.ok(Math.abs(images[0]!.matrix[4] - (glyphs[0]!.matrix[4] - 0.1) - left) < 0.01, `${format} image inset`);
     if (format === "docx") assert.equal(images[0]!.matrix[4], 90 + left);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
   }

@@ -484,6 +484,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
+  const setCache = async (first: number, end: number): Promise<SofficeSnapshot> => {
+    const spans = new RetainedSpans(storage, signal);
+    for await (const run of xml.elements(first, end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"], true)) {
+      const name = await xml.name(run.name);
+      await spans.add(name === "t" ? await runText(xml, run) : name === "tab" ? tab
+        : name === "noBreakHyphen" ? await literal("\u2011") : name === "softHyphen" ? await literal("\u00ad") : newline);
+    }
+    return spans.finish();
+  };
   const autoNumberPdf = async (field: typeof DocxBodyFields.prototype.document, first: number, end: number): Promise<SofficeSnapshot | undefined> => {
     if (!pdf || field?.name !== "sequence" || !field.formulaFromCache) return;
     const decimal = field.numberFormat === undefined || field.numberFormat === "1";
@@ -533,6 +542,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
+    let setCacheStart: number | undefined;
     let hiddenAssignment = false, variableReference = false, formText = false;
     let evaluatedReference: number | undefined;
     let evaluatedConditional: number | undefined;
@@ -576,7 +586,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (documentBlocks) {
               const previous = simpleDocument;
               simpleDocument = {name: "variable-set", id: run.first, fixed: false, ...assignment};
-              // The hidden cache supplies only its final style, never visible text.
+              if (documentBlocks.preserveTextCase && assignment.value === "")
+                simpleDocument.cache = await setCache(run.open + 1, run.end);
+              // The hidden cache supplies its final style, never visible text.
               let anchor = run;
               for await (const cached of xml.elements(run.open + 1, run.end, ["t", "sym", "tab", "br", "cr"])) anchor = cached;
               yield anchor;
@@ -705,6 +717,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (documentBlocks?.preserveTextCase && type === "separate" && !previous && fields.document?.name === "variable-set" && fields.document.value === "")
+          setCacheStart = run.end + 1;
+        if (type === "end" && previous?.name === "variable-set" && !fields.document && setCacheStart !== undefined) {
+          previous.cache = await setCache(setCacheStart, run.first);
+          setCacheStart = undefined;
+        }
         if (stringVariables && type === "end" && (previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) {
           const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);

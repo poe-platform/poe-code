@@ -77,7 +77,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await spans.add({position: await storage.append(bytes), size: bytes.length}); offset = end;
     }
   };
-  const openStringVariable = async (output: RetainedSpans, field: {variable: string; value: string} | {variable: string; description: string}) => {
+  const openStringVariable = async (output: RetainedSpans, field: {variable: string; value: string; cache?: SofficeSnapshot} | {variable: string; description: string}) => {
     const {variable} = field;
     const bytes = encoder.encode(variable), key = {position: await storage.append(bytes), size: bytes.length};
     const name = escape(variable).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
@@ -88,6 +88,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if ("description" in field) {
       const description = escape(field.description).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
       await append(output, `<text:variable-input text:name="${name}" text:description="${description}" text:display="none" text:formula="ooow:`);
+    } else if (field.cache) {
+      await append(output, `<text:variable-set text:name="${name}" text:display="none" text:formula="ooow:`);
     } else {
       const escapedValue = escape(field.value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
       await append(output, `<text:variable-set text:name="${name}" text:display="none" text:formula="ooow:${escapedValue}" office:value-type="string" office:string-value="${escapedValue}">`);
@@ -458,6 +460,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           } else if (documentField?.name === "variable-set" || documentField?.name === "variable-input") {
             await openStringVariable(output, documentField);
             if (documentField.name === "variable-input") inputAnswer = new RetainedSpans(storage, signal);
+            else if (documentField.cache) {
+              // Empty SET Content adopts its saved result. Reuse the hidden
+              // input serialization without buffering the complete value.
+              inputAnswer = new RetainedSpans(storage, signal);
+              const cacheDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(documentField.cache))
+                await append(inputAnswer, escape(cacheDecoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+              await append(inputAnswer, escape(cacheDecoder.decode()));
+            }
           } else if (documentField?.name === "variable-get") {
             await append(output, `<text:variable-get text:name="${escape(documentField.variable)}">`);
           } else if (documentField?.name === "table-formula") {

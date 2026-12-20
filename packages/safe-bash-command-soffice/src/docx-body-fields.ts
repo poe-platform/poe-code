@@ -8,7 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"} |
   {name: "table-formula"; formula: string} |
-  {name: "variable-set"; variable: string; value: string} |
+  {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |
   {name: "variable-get"; variable: string} |
   {name: "conditional-text"; conditional: DocxConditionalInstruction} |

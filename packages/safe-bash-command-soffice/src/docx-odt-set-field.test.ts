@@ -10,6 +10,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 import {docxSetInstruction, DocxBodyFields} from "./docx-body-fields.js";
 import references from "./fixtures/docx-odt-set-field/expected.json" with {type: "json"};
+import emptySetReferences from "./fixtures/docx-odt-empty-set-field/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -287,18 +288,24 @@ it("does not bind unsupported REF syntax or a name without a valid SET", async (
   assert.equal(paragraphs[0], "Cache".repeat(instructions.length * 2));
 });
 
-for (const [fieldName, referenceName] of [["variable-set", "Customer"], ["variable-get", "Customer"], ["variable-get", "CUSTOMER"]])
-for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
-it(`keeps ${fieldName} ${referenceName} export atomic and bounded (${mode})`, async t => {
+for (const [fieldName, referenceName, value = "Ada Lovelace"] of [["variable-set", "Customer"], ["variable-get", "Customer"], ["variable-get", "CUSTOMER"], ["variable-set", "Customer", ""]])
+for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit", ...(value === "" ? ["cache failure", "cancel cache"] as const : [])] as const)
+it(`keeps ${fieldName} ${referenceName} ${value} export atomic and bounded (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(field('SET Customer Ada Lovelace', run("Old assignment"), true) + field(`REF ${referenceName}`, run("Old customer"), true));
+  const input = document(field(`SET Customer "${value}"`, run(value ? "Old assignment" : "Saved ".repeat(3000) + "🚀 & <answer>"), true) + field(`REF ${referenceName}`, run("Old customer"), true));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes(`<text:${fieldName}`)) {
+    if (mode === "cache failure" || mode === "cancel cache") {
+      if (decode(bytes).includes("🚀 & <answer>")) {
+        reached = true;
+        if (mode === "cache failure") throw failure;
+        controller.abort(failure);
+      }
+    } else if (decode(bytes).includes(`<text:${fieldName}`)) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -308,6 +315,7 @@ it(`keeps ${fieldName} ${referenceName} export atomic and bounded (${mode})`, as
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
     async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
   };
   try {
@@ -316,9 +324,9 @@ it(`keeps ${fieldName} ${referenceName} export atomic and bounded (${mode})`, as
     const pending = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem: fs, signal: controller.signal,
       ...(mode === "output limit" ? {limits: {maxOutputBytes: 100}} : {}),
       stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
-    if (mode === "storage failure") {
+    if (mode === "storage failure" || mode === "cache failure") {
       assert.equal((await pending).exitCode, 1);
-      assert.ok(diagnostic.includes("storage failure"), diagnostic);
+      assert.ok(diagnostic.includes(mode), diagnostic);
     } else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
     assert.ok(reached);
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
@@ -326,4 +334,66 @@ it(`keeps ${fieldName} ${referenceName} export atomic and bounded (${mode})`, as
     assert.equal(scratch.size, 0);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await backing.destroy();}
+});
+
+// Recorded actual LibreOffice WASM 2.7.2 (same wrapper as above), including
+// actual ODT/PDF reopenings. SetFieldResult adopts the entire saved result only
+// when Content is exactly empty; a single authored space remains authoritative.
+// Empty-cache exports differ only in optional empty attributes.
+for (const reference of emptySetReferences) it(`retains the recorded empty SET value: ${reference.name}`, async () => {
+  const body = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-empty-set-field/${reference.name}.xml`, import.meta.url)));
+  assert.equal(createHash("sha256").update(body).digest("hex"), reference.documentSHA256);
+  // All other package parts are byte-identical in the ten recorded inputs.
+  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-set-field/hidden-body-simple.docx", import.meta.url))));
+  parts.set("word/document.xml", body);
+  const input = createStoredZipArchive(Object.fromEntries(parts));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), input);
+  const {nodes, fields, declarations, paragraphs} = inspect(files.get("/source.odt")!);
+  assert.deepEqual(fields.map(attributes), [{"text:name": "Alias", "text:display": "none",
+    "text:formula": reference.formula, "office:value-type": "string", "office:string-value": reference.value}]);
+  assert.deepEqual(fields.map(text), [""]);
+  assert.deepEqual(declarations.map(attributes), [{"office:value-type": "string", "text:name": "Alias"}]);
+  const gets = nodes.filter(node => node.name === "text:variable-get");
+  assert.deepEqual(gets.map(node => [attr(node, "text:name"), text(node)]), [["Alias", reference.reference]]);
+  assert.deepEqual(nodes.filter(node => ["text:variable-set", "text:variable-get"].includes(node.name)).map(node => node.name),
+    ["text:variable-set", "text:variable-get"]);
+  assert.deepEqual(paragraphs, ["Field 3:  End.", `Field 4: ${reference.reference} End.`, "Body page two."]);
+});
+
+for (const complex of [false, true]) it(`streams the complete empty SET cache without exposing it (${complex})`, async () => {
+  const cache = "a".repeat(16383) + '🚀 & <saved> "answer"\tNext\nLine\r  ';
+  const {nodes, fields, paragraphs} = await convert(run("Before ", "<w:b/>")
+    + field('SET Alias ""', run(cache.slice(0, 100), '<w:b/><w:color w:val="FF0000"/>')
+      + run(cache.slice(100), '<w:i/><w:color w:val="0000FF"/>'), complex)
+    + field("REF Alias", run("Saved reference"), complex) + field('SET Other "Authored"', run("Ignored"), complex)
+    + field('SET Empty ""', "", complex) + run(" After", "<w:i/>"));
+  assert.deepEqual(fields.map(node => attr(node, "office:string-value")), [cache, "Authored", ""]);
+  assert.deepEqual(fields.map(node => attr(node, "text:formula")), [`ooow:${cache}`, "ooow:Authored", "ooow:"]);
+  assert.ok(fields.every(node => attr(node, "text:display") === "none" && text(node) === "" && node.children.length === 0));
+  assert.deepEqual(paragraphs, ["Before Saved reference After"]);
+  const outer = nodes.find(node => node.children.includes(fields[0]!))!;
+  const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(outer, "text:style-name"))!;
+  const properties = style.children.find(node => node.name === "style:text-properties")!;
+  assert.equal(attr(properties, "fo:color"), complex ? undefined : "#0000ff");
+  assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
+  for (const [value, property, expected] of [["Before ", "fo:font-weight", "bold"], [" After", "fo:font-style", "italic"]]) {
+    const span = nodes.find(node => node.name === "text:span" && text(node) === value)!;
+    const surrounding = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
+    assert.equal(attr(surrounding.children.find(node => node.name === "style:text-properties")!, property!), expected);
+  }
+});
+
+for (const complex of [false, true]) it(`keeps ASK prompts distinct from adjacent empty SET values (${complex})`, async () => {
+  const {nodes, fields, paragraphs} = await convert(field('ASK Alias "Prompt"', run("Input answer"), complex)
+    + field('SET Alias ""', run("Saved answer"), complex)
+    + field('ASK Other "Other prompt"', run("Other answer"), complex)
+    + field("REF Alias", run("Saved reference"), complex));
+  assert.deepEqual(fields.map(node => [attr(node, "text:name"), attr(node, "office:string-value"), text(node)]), [["Alias", "Saved answer", ""]]);
+  assert.deepEqual(nodes.filter(node => node.name === "text:variable-input").map(node =>
+    [attr(node, "text:name"), attr(node, "text:description"), attr(node, "office:string-value"), text(node)]),
+  [["Alias", '"Prompt"', "Input answer", ""], ["Other", '"Other prompt"', "Other answer", ""]]);
+  assert.deepEqual(paragraphs, ["Saved reference"]);
 });

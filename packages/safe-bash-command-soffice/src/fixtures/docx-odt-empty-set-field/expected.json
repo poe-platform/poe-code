@@ -1,0 +1,82 @@
+[
+  {
+    "name": "cached-simple",
+    "value": "Saved answer",
+    "formula": "ooow:Saved answer",
+    "reference": "Old customer two",
+    "documentSHA256": "4a7c543c2f17e8f71a6bec13d836f884c5c45fc58b7057391db89fcbbb7f934b",
+    "referenceSHA256": "c4ba37097cbbaabfcf01d696080a337fdfcf1d9274b5c66f78f09ec598777efd"
+  },
+  {
+    "name": "split-cache-simple",
+    "value": "Saved answer",
+    "formula": "ooow:Saved answer",
+    "reference": "Old customer two",
+    "documentSHA256": "8e954734c3f1e58e759ed4317d47694bdc63bbe5a8b6f96811c6c0f710fb3650",
+    "referenceSHA256": "33db9df20d1bceb40dffab9e62d5b06700cab32bcbd5602a467355432934d18f"
+  },
+  {
+    "name": "empty-cache-simple",
+    "value": "",
+    "formula": "ooow:",
+    "reference": "Old customer two",
+    "documentSHA256": "8cee67eb686cd9a327e61d2eb1dc799ad8aa831540c51fe195991bd9782a4b68",
+    "referenceSHA256": "4ee76616910962c5d71082e8b840b00378a9354bb0020afc595f26473ac04469"
+  },
+  {
+    "name": "authored-simple",
+    "value": "Authored answer",
+    "formula": "ooow:Authored answer",
+    "reference": "Old customer two",
+    "documentSHA256": "421e19e72dd73ae0629e5e2adcda92d21c94663b4c92caa962fa16f0d1876f24",
+    "referenceSHA256": "736dcfe52c00561423f5ec6dee72284d8d169bd5069cfca6d381519b1b0b005f"
+  },
+  {
+    "name": "space-value-simple",
+    "value": " ",
+    "formula": "ooow: ",
+    "reference": "Old customer two",
+    "documentSHA256": "cefc41a3c26f4eedc517e76506ee3eac4f8bb70279448d54478cd53b3f2092ac",
+    "referenceSHA256": "e44476a7767b6cfad1fce291d275f863f7c116bff02f83e048d9dfc0a5120a39"
+  },
+  {
+    "name": "cached-complex",
+    "value": "Saved answer",
+    "formula": "ooow:Saved answer",
+    "reference": "Old customer two",
+    "documentSHA256": "a2960c1c62ca9f5e42a56189c95316322b63b22472a4479af00052199eb29e71",
+    "referenceSHA256": "d92c34f5a2961c10409d1f6a26d3d5df9c195ad5442790a00d0204a9f019f796"
+  },
+  {
+    "name": "split-cache-complex",
+    "value": "Saved answer",
+    "formula": "ooow:Saved answer",
+    "reference": "Old customer two",
+    "documentSHA256": "5377346ddbdebcea5578cbf896d07d185ffc81184db1bf15a683e4efdba4dd4a",
+    "referenceSHA256": "e4f246d4f32fa691a8f9576be9076c52f05c4876e527702bdebee46effe6861a"
+  },
+  {
+    "name": "empty-cache-complex",
+    "value": "",
+    "formula": "ooow:",
+    "reference": "Old customer two",
+    "documentSHA256": "a3fa01eda05abc772b98559c67a00dec0ae80d8f601d48b1abe5c2a7f951ce17",
+    "referenceSHA256": "677e47cfaae081a4e03a8a1ac457826566fa836cac971397155934682111d250"
+  },
+  {
+    "name": "authored-complex",
+    "value": "Authored answer",
+    "formula": "ooow:Authored answer",
+    "reference": "Old customer two",
+    "documentSHA256": "665d6b8f59a8888f37c07e159e3c9b8d564625a29fc707dd1308240fc2f12103",
+    "referenceSHA256": "c0f0b2d783eb0f33e7e8271173316a7f4ba0edffffdcc4a79304076e6c272b7f"
+  },
+  {
+    "name": "space-value-complex",
+    "value": " ",
+    "formula": "ooow: ",
+    "reference": "Old customer two",
+    "documentSHA256": "0e046337bd87bc96768d13bcc63dc5044f99b4771a358e438d9edbaae341bcfe",
+    "referenceSHA256": "640dfbc5d9364b89a2fe2934a33e8415200b9e3b58110b6de19fd36f2fec02d7"
+  }
+]

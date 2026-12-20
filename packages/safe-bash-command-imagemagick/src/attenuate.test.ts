@@ -54,6 +54,44 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("attenuate (
     }
   });
 
+  it.each(["Uniform", "Gaussian"])("applies %s noise attenuation before and after input", async distribution => {
+    const image = "xc:rgba(40,80,120,0.5)";
+    for (const before of [true, false]) {
+      const outputs: Buffer[] = [];
+      for (const strength of ["0", "0.25", "1", "2"]) {
+        const settings = ["-attenuate", strength];
+        const result = await run(["-seed", "7", "-size", "2x1",
+          ...(before ? [...settings, image] : [image, ...settings]),
+          "+noise", distribution, "-depth", "16", "-endian", "MSB", "rgba:-"]);
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(result.stderr).toBe("");
+        const expected = await run(["-seed", "7", "-size", "2x1", image,
+          ...(strength === "0" ? [] : ["-evaluate", `${distribution}-noise`, strength]),
+          "-depth", "16", "-endian", "MSB", "rgba:-"]);
+        expect(expected.exitCode, expected.stderr).toBe(0);
+        expect(result.output).toEqual(expected.output);
+        outputs.push(result.output);
+      }
+      expect(new Set(outputs.map(output => output.toString("hex"))).size).toBe(4);
+    }
+  });
+
+  it.each(["Uniform", "Gaussian"])("resets %s attenuation without changing channel sampling", async distribution => {
+    for (const channels of [[], ["-channel", "R"], ["-channel", "A"]]) {
+      const args = ["-seed", "7", "-size", "2x1", "xc:rgba(40,80,120,0.5)", ...channels];
+      const suffix = ["+noise", distribution, "-depth", "8", "rgba:-"];
+      const baseline = await run([...args, ...suffix]);
+      const reset = await run([...args, "-attenuate", "0", "+attenuate", ...suffix]);
+      expect(baseline.exitCode, baseline.stderr).toBe(0);
+      expect(reset).toEqual(baseline);
+      const attenuated = await run([...args, "-attenuate", "2", ...suffix]);
+      const evaluated = await run([...args, "-evaluate", `${distribution}-noise`, "2", "-depth", "8", "rgba:-"]);
+      expect(attenuated.exitCode, attenuated.stderr).toBe(0);
+      expect(evaluated.exitCode, evaluated.stderr).toBe(0);
+      expect(attenuated.output).toEqual(evaluated.output);
+    }
+  });
+
   it.each(["", "abc", "nan"])("rejects invalid attenuation %j", async value => {
     const result = await run(["xc:red", "-attenuate", value, "null:"]);
     expect(result.exitCode).toBe(1);

@@ -38,6 +38,7 @@ export class GifPalette {
         if (!this.retained.has(key)) this.retained.set(key, i === transparent ? 255 : opaque++);
       }
     }
+    if (forceOpaque) return;
     if (transparentColor) {
       this.bytes.set([transparentColor.r, transparentColor.g, transparentColor.b], 255 * 3);
       this.hasTransparentColor = true;
@@ -61,8 +62,19 @@ export class GifPalette {
     }
   }
   add(r: number, g: number, b: number, a: number) {
+    if (this.forceOpaque) {
+      // Explicit indexed PNG retains alpha-distinct entries, then omits tRNS.
+      const key = (r * 65536 + g * 256 + b) * 256 + a;
+      if (!this.colors.has(key) && this.colors.size < 256) {
+        const index = this.colors.size;
+        this.colors.set(key, index);
+        this.used.add(index);
+        this.bytes.set([r, g, b], index * 3);
+      }
+      return;
+    }
     if (this.retained && !this.retained.has((r * 65536 + g * 256 + b) * 256 + a)) this.retained = undefined;
-    if (!this.forceOpaque && a < 128) {
+    if (a < 128) {
       if (!this.hasTransparentColor) {
         this.bytes.set([r, g, b], 255 * 3);
         this.hasTransparentColor = true;
@@ -83,6 +95,7 @@ export class GifPalette {
     else if (this.missing.size < 257) this.missing.add(key);
   }
   finish() {
+    if (this.forceOpaque) return;
     if (this.retained) {
       for (const [key, index] of this.retained) if (index !== 255 || !this.transparentColor) this.bytes.set([key >>> 24, (key >>> 16) & 255, (key >>> 8) & 255], index * 3);
       return;
@@ -128,6 +141,7 @@ export class GifPalette {
     return { bytes, indices, transparency };
   }
   index(r: number, g: number, b: number, a: number) {
+    if (this.forceOpaque) return this.colors.get((r * 65536 + g * 256 + b) * 256 + a) ?? 0;
     if (this.retained) {
       const exact = this.retained.get((r * 65536 + g * 256 + b) * 256 + a);
       if (exact !== undefined) return exact;
@@ -135,7 +149,7 @@ export class GifPalette {
       for (const [key, index] of this.retained) if (key >>> 8 === ((r << 16) | (g << 8) | b)) return index;
       return 0;
     }
-    if (!this.forceOpaque && a < 128) return 255;
+    if (a < 128) return 255;
     if (this.quantized) {
       if (r === 255 && g === 255 && b === 255) return 254;
       return this.quantized[((r >>> 3) << 10) | ((g >>> 3) << 5) | (b >>> 3)]!;

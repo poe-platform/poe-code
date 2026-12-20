@@ -9,12 +9,19 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (!Number.isInteger(pageWidthTwips) || pageWidthTwips <= 0 || pageWidthTwips > 65535)
     throw new Error("Invalid Word97 page width");
   const paragraphs: {block: DocBlock; ending: string; properties: number[]}[] = [];
+  let pageBreakBefore = false;
   for (const block of blocks) {
     signal.throwIfAborted();
+    if (block.kind === "pageBreakBefore") {
+      pageBreakBefore = true;
+      continue;
+    }
     if (block.kind === "paragraph" || block.kind === "heading") {
       const alignment = block.alignment === "center" ? 1 : block.alignment === "right" ? 2 : block.alignment === "both" ? 3 : 0;
       // sprmPJc80 applies to this paragraph, including its terminating mark.
       const properties = alignment ? [0x03, 0x24, alignment] : [];
+      if (pageBreakBefore) properties.push(0x07, 0x24, 1); // sprmPFPageBreakBefore.
+      pageBreakBefore = false;
       const before = Math.round((block.spaceBefore ?? 0) * 20);
       if (!Number.isSafeInteger(before) || before < 0 || before > 0xffff)
         throw new Error("DOC paragraph before-spacing exceeds the Word97 unsigned 16-bit twip range");
@@ -47,6 +54,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       paragraphs.push({block, ending: "\r", properties});
       continue;
     }
+    if (pageBreakBefore) throw new Error("DOC page-break-before requires a body paragraph");
     if (block.kind !== "table") throw new Error("DOC export: embedded objects and non-paragraph blocks are unsupported");
     const widths = block.columnWidths, rows = block.rows;
     if (!widths?.length || !rows?.length || rows.some(row => row.length !== widths.length))
@@ -80,6 +88,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\x07", properties: row});
     }
   }
+  if (pageBreakBefore) throw new Error("DOC page-break-before requires a body paragraph");
   // Word's main story must finish with a paragraph outside the final table.
   if (!paragraphs.length || paragraphs.at(-1)!.ending === "\x07")
     paragraphs.push({block: {kind: "paragraph", text: ""}, ending: "\r", properties: []});

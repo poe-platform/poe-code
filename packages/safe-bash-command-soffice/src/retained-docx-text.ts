@@ -1010,7 +1010,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleSize = characterStyle && Boolean(await runProperties?.characterStyleSizes.get(BigInt(run.name.start))) || undefined;
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
-        const automaticTextColor = documentBlocks?.preserveTextCase && !table && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
+        const automaticTextColor = documentBlocks?.preserveTextCase && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
         if (heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;

@@ -10,6 +10,7 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-automatic-color/${name}.docx`, import.meta.url)));
+const cellFixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-cell-automatic-color/${name}.docx`, import.meta.url)));
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 function inspect(output: Uint8Array) {
@@ -69,6 +70,42 @@ for (const [name, automatic, color] of [
   } finally {await fs.destroy();}
 });
 
+// Recorded LibreOffice WASM 2.7.2: automatic cell text follows the table
+// backdrop (black on cyan, white after a red edit); the opaque green cell stays
+// white. Named/direct black and direct white remain fixed on both backgrounds.
+for (const [name, automatic, color] of [
+  ["default-none", true, undefined], ["explicit-auto", true, undefined],
+  ["default-auto", true, undefined], ["named-auto", true, undefined],
+  ["auto-over-black", true, undefined], ["named-black", false, "#000000"],
+  ["explicit-black", false, "#000000"], ["explicit-white", false, "#ffffff"]
+] as const) it(`preserves editable automatic table-cell text color (${name})`, async () => {
+  const input = cellFixture(name), original = input.slice(), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      ...createCommandArguments(["--headless", "--convert-to", "odt", "/source.docx"]), stdin: toByteSource(""),
+      stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}
+    });
+    assert.equal(result.exitCode, 0, diagnostic);
+    const output = await readFuseFile(fs, "/source.odt"), runs = inspect(output);
+    assert.deepEqual(runs.map(({text, automatic, color}) => ({text, automatic, color})), [
+      {text: "Before", automatic: false, color: "#000000"},
+      {text: "Target cell", automatic, color},
+      {text: "Fixed green", automatic, color},
+      {text: "After", automatic: false, color: "#000000"}
+    ]);
+    for (const run of runs) {assert.equal(run.font, "Times New Roman"); assert.equal(run.size, "12pt");}
+    const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml"))))];
+    assert.deepEqual(nodes.filter(node => node.localName === "table" || node.localName === "table-cell").map(node => {
+      const style = nodes.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
+      return attr(style.children.find(child => child.localName === `${node.localName}-properties`)!, "background-color")?.toLowerCase() ?? "transparent";
+    }), ["#00ffff", "transparent", "#007f00"]);
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), original);
+  } finally {await fs.destroy();}
+});
+
 it("keeps adjacent automatic and fixed black runs distinct without explicit defaults", async () => {
   const cases = [["Fixed", "000000"], ["Automatic", "auto"], ["Black", "000000"], ["Default", undefined]] as const;
   const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:shd w:val="clear" w:fill="00FFFF"/></w:pPr>${cases.map(([text, color]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${color ? `<w:color w:val="${color}"/>` : ""}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)});
@@ -79,9 +116,9 @@ it("keeps adjacent automatic and fixed black runs distinct without explicit defa
   assert.deepEqual(inspect(files.get("/source.odt")!).map(({text, automatic, color}) => ({text, automatic, color})), cases.map(([text, color]) => ({text, automatic: color !== "000000", color: color === "000000" ? "#000000" : undefined})));
 });
 
-for (const mode of ["command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps automatic text metadata bounded and output atomic (${mode})`, async t => {
+for (const scope of ["body", "cell"] as const) for (const mode of ["command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps automatic text metadata bounded and output atomic (${scope}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("auto-over-black"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = (scope === "body" ? fixture : cellFixture)("auto-over-black"), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", metadata = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

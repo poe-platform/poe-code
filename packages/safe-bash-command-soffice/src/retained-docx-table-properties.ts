@@ -602,7 +602,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
               let themed = false;
               for (const name of ["themeColor", "themeTint", "themeShade"])
                 if (await styles.attribute(selectedColor, name)) themed = true;
-              paint = BigInt(parseInt(docxRunColor(await value(styles, selectedColor, "val"), themed)!, 16) + 1);
+              const color = await value(styles, selectedColor, "val");
+              paint = color === "auto" ? 0x1000001n : BigInt(parseInt(docxRunColor(color, themed)!, 16) + 1);
             }
             const selectedFonts = fontSlots.map(regions => docxTableParagraphProperty(regions, look, index, !!next.done, header, column, !!following.done));
             const selectedUnderline = docxTableParagraphProperty(regionalUnderlines, look, index, !!next.done, header, column, !!following.done);

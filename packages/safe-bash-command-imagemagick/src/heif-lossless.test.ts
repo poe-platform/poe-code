@@ -3,6 +3,7 @@ import * as raster from "@poe-code/image-ast/portable";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { runConvertCli, runMagickCli } from "./index.js";
 
+vi.hoisted(() => vi.resetModules());
 vi.mock("@poe-code/image-ast/portable", { spy: true });
 
 // Nontrivial alpha samples expose quantization even at the highest lossy quality.

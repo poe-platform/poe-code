@@ -16671,7 +16671,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         else if (t === "-canny") {
             const spec = tokens[++i] ?? "0x1+10%+30%", channels = state.channelExplicit ? { ...state.channels } : undefined, virtualPixel = state.virtualPixel, background = state.background;
             stack = yield* mapMagickImagesSteps(stack, function* (im) {
-                return yield* applyMagickRasterSteps(im, cannyPixelSteps(im, spec, channels, virtualPixel, background), signal, { ...im, hasAlpha: false });
+                return { ...yield* applyMagickRasterSteps(im, cannyPixelSteps(im, spec, channels, virtualPixel, background), signal, { ...im, hasAlpha: false }), space: "b-w", magickColorspace: "Gray", channels: 1 };
             });
         }
         else if (t === "-edge") {
@@ -21376,7 +21376,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }, { maskAlpha: "unmasked" as const, handlesRegion: true }));
         } else if (!operandsOnly && token === "-canny") {
             const spec = tokens[++i] ?? "0x1+10%+30%", channels = state.channelExplicit ? { ...state.channels } : undefined, virtualPixel = state.virtualPixel, background = state.background;
-            steps.push(async (image, backend) => image ? transformStoredMagickRaster(image, backend, cannyPixelSteps(image, spec, channels, virtualPixel, background), signal, { ...image, hasAlpha: false }) : undefined);
+            steps.push(async (image, backend) => image ? { ...await transformStoredMagickRaster(image, backend, cannyPixelSteps(image, spec, channels, virtualPixel, background), signal, { ...image, hasAlpha: false }), space: "b-w", magickColorspace: "Gray", channels: 1 } : undefined);
         } else if (!operandsOnly && token === "-white-balance") {
             const toLab = parseMagickPixelOperation(["-colorspace", "Lab"], state, 0, signal)!;
             const vibrance = state.whiteBalanceVibrance;

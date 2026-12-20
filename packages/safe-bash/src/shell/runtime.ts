@@ -8094,14 +8094,6 @@ export class Runtime {
             restoredLocals = true;
             for (const [name, saved] of assignments) {
               const local = locals.get(name);
-              // A readonly prefix replaces the caller binding entirely.
-              if (!state.readonlyVariables?.has(name)) continue;
-              saved.superseded = true;
-              if (local) local.superseded = true;
-              for (const frame of state.locals) {
-                const previous = frame.get(name);
-                if (previous) previous.superseded = true;
-              }
             }
             if (!this.signal.aborted && scope.failures.length === 0) {
               let allSync = true;

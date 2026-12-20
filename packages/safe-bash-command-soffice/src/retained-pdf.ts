@@ -257,10 +257,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold");
           const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, !!style.bold, !!style.italic, style.fontFamily);
           const ranges = style.strikeWords ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, advance]];
+          const local = style.noteLabel && !!single;
+          if (local) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
           for (const [start, end] of ranges) for (const offset of metrics.offsets) {
-            const y = baseline + offset;
-            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x + start!} ${y} m ${left + run.x + end!} ${y} l S\n`);
+            const x = local ? 0 : left + run.x, y = (local ? 0 : baseline) + offset;
+            await pdf.append(`${rgb} RG\n${metrics.width} w\n${x + start!} ${y} m ${x + end!} ${y} l S\n`);
           }
+          if (local) await pdf.append("Q\n");
         }
         await pdf.append(rotation ? "Q\nQ\n" : "Q\n");
       }
@@ -2314,10 +2317,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline || isolated
-            : bodyPaint && !!decorationOriginOffset && !active.characterSpacing && !active.rotation;
+            : active.noteLabel && active.strike === true || bodyPaint && !!decorationOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
           // The supplied width includes layout loss; glyph paint advances stay unchanged.
-          const deviceStrike = offset > 0 && local && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
+          const deviceStrike = offset > 0 && local && bodyPaint && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
             && !active.smallCaps && !active.emphasis && !wordSpacing;
           const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;

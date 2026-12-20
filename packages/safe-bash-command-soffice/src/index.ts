@@ -1570,7 +1570,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ("strike" in run && run.strike) {
           const single = run.strike === "double" ? undefined : docxSingleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
           const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, "bold" in run && run.bold, "italic" in run && run.italic, family);
-          for (const offset of metrics.offsets) page.drawLine({x1: x, x2: x + width, y1: baseline + offset, y2: baseline + offset, stroke: color, strokeWidth: metrics.width});
+          const local = "noteLabel" in run && run.noteLabel && !!single;
+          for (const offset of metrics.offsets) {
+            const left = local ? 0 : x, y = (local ? 0 : baseline) + offset;
+            page.drawLine({x1: left, x2: left + width, y1: y, y2: y, stroke: color, strokeWidth: metrics.width});
+            if (local) {
+              const content = page.getContentAst(), drawing = content.pop()!;
+              content.push({kind: "graphics-group", ops: [
+                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, paintX, baseline].map(value => cosNumber(value))}, drawing
+              ]});
+              page.setContentAst(content);
+            }
+          }
         }
         const underlinePaint = "underlineColor" in run ? run.underlineColor : undefined;
         if ("shadow" in run && run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + (("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)]);
@@ -2436,8 +2447,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             joinedStrike = undefined;
           };
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
-            const local = bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
-            const device = local && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing;
+            const local = style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
+            const device = local && bodyPaint && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing;
             const join = bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();

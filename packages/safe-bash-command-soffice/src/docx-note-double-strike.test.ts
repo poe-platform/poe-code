@@ -51,13 +51,15 @@ it(`preserves ${kind} double strike variants (${route})`, async t => {
         assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
         const covering = strokes.filter(path => {
           const [left, right] = path.segments;
-          return left?.kind === "move" && right?.kind === "line" && left.x <= glyph.matrix[4] + 0.001 && right.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001;
+          // Ordinary note strikes retain layout origins; LTR glyph paint is
+          // shifted by one 720dpi device pixel. Only generated labels move.
+          return left?.kind === "move" && right?.kind === "line" && left.x <= glyph.matrix[4] - 0.1 + 0.001 && right.x >= glyph.matrix[4] - 0.1 + glyph.advanceWidth - 0.001;
         });
         assert.equal(covering.length, count, "full glyph and space coverage");
         for (const [index, path] of covering.entries()) {
           const start = path.segments[0]!, end = path.segments[1]!;
           assert.ok("x" in start && "y" in start && "x" in end);
-          assert.ok(start.x <= glyph.matrix[4] + 0.001 && end.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001, "full run coverage including spaces");
+          assert.ok(start.x <= glyph.matrix[4] - 0.1 + 0.001 && end.x >= glyph.matrix[4] - 0.1 + glyph.advanceWidth - 0.001, "full layout coverage including spaces");
           if (count === 2) {
             assert.equal(path.strokeWidth, variant === "small" ? 0.4 : 0.8);
             assert.ok(Math.abs(start.y - glyph.baselineY - (variant === "small" ? [3.5, 2.2] : [7.1, 4.7])[index]!) < 0.001);
@@ -130,7 +132,7 @@ function note(kind: "footnote" | "endnote", properties: string, definitions = ""
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="6000" w:h="15840"/></w:sectPr></w:body></w:document>`,
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="${size * 2}"/></w:rPr></w:rPrDefault></w:docDefaults>${definitions}</w:styles>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before")}${run(text, properties)}${run("After")}</w:p></w:${kind}></w:${kind}s>`
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before")}${run(text, '<w:color w:val="FF0000"/>' + properties)}${run("After")}</w:p></w:${kind}></w:${kind}s>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
 for (const route of ["command", "sync"] as const)
@@ -168,7 +170,8 @@ it(`${kind} double strike retains inheritance, resets and neighbors at ${size}pt
 });
 for (const route of ["command", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
-for (const [family, offsets, width] of [["Courier New", [6.7, 3.4], 1.1], ["Cambria", [7.2, 4.8], 0.8]] as const)
+// Bundled cros-extra Caladea bold: 290-unit position, 76-unit thickness, 1000 units/em.
+for (const [family, offsets, width] of [["Courier New", [6.7, 3.4], 1.1], ["Cambria", [7.3, 3.4], 1.3]] as const)
 it(`${kind} double strike follows selected font, wrapping and raised baseline (${family}, ${route})`, async () => {
   const properties = `<w:position w:val="4"/><w:color w:val="FF0000"/>${family === "Cambria" ? "<w:b/>" : ""}`;
   const text = "HH HH HH HH HH HH";

@@ -9,11 +9,11 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const style = (id: string, name: string, properties = "", base = "", type = "character") =>
   `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
-function fixture(kind: "footnote" | "endnote", definitions = "", label = "", anchor = "", custom = false) {
+function fixture(kind: "footnote" | "endnote", definitions = "", label = "", anchor = "", custom = false, family = "Arial", size = 11) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document ${ns}><w:body><w:p><w:r><w:t>Body</w:t></w:r><w:r><w:rPr>${anchor}</w:rPr><w:${kind}Reference w:id="1"${custom ? ' w:customMarkFollows="1"' : ""}/>${custom ? "<w:t>*</w:t>" : ""}</w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    "word/styles.xml": `<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>${definitions}</w:styles>`,
+    "word/styles.xml": `<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/></w:rPr></w:rPrDefault></w:docDefaults>${definitions}</w:styles>`,
     [`word/${kind}s.xml`]: `<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:r><w:rPr>${label}</w:rPr><w:${kind}Ref/></w:r><w:r><w:t>NOTE</w:t></w:r></w:p></w:${kind}></w:${kind}s>`
   }).map(([name, value]) => [name, encode(value)])));
 }
@@ -92,9 +92,47 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
     assert.deepEqual(strikeCoverage(display), [0, 0, 0, 0, 1, 1, 0, 0, 0, 0]);
   });
 }
-for (const route of ["async", "file"] as const) it(`generated note-label strike API parity (${route})`, async () => {
-  const input = fixture("footnote", style("Dedicated", "footnote reference", on), off);
+// Recorded LibreOffice WASM 2.7.2: generated single-strike starts at the label's
+// glyph paint origin. This does not assert the independently measured widths.
+function labelStrikeOrigin(display: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>) {
+  const glyph = display.glyphs[5]!;
+  const strokes = display.paths.filter(path => {
+    const [start, end] = path.segments;
+    return start?.kind === "move" && end?.kind === "line" && start.y === end.y
+      && start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2
+      && Math.abs(start.x - glyph.matrix[4]) < 1;
+  });
+  assert.equal(strokes.length, 1);
+  const start = strokes[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.ok(Math.abs(start.x - glyph.matrix[4]) < 0.00001, `strike ${start.x}, glyph ${glyph.matrix[4]}`);
+  return strokes[0]!;
+}
+// Existing label widths and single-strike vertical metrics, in points. Keep
+// these independent of the origin correction (width uses a font-em fraction).
+for (const kind of ["footnote", "endnote"] as const) for (const route of ["command", "sync"] as const)
+  for (const [family, footnoteWidth, endnoteWidth, metrics] of [
+    ["Arial", 0.556, 0.222, [[10, 2.6, 0.5], [11, 2.9, 0.6], [12, 3.1, 0.6], [18, 4.7, 1]]],
+    ["Times New Roman", 0.5, 0.278, [[10, 2.6, 0.6], [11, 2.8, 0.6], [12, 3.1, 0.7], [18, 4.7, 1]]],
+    ["Courier New", 0.6, 0.6, [[10, 2.3, 0.7], [11, 2.5, 0.8], [12, 2.8, 0.8], [18, 4.2, 1.3]]]
+  ] as const) for (const [size, offset, thickness] of metrics)
+    it(`${kind} label strike follows glyph origin at ${size}pt ${family} (${route})`, async () => {
+      const definitions = style("Dedicated", `${kind} reference`, on);
+      const input = fixture(kind, definitions, '<w:rStyle w:val="Dedicated"/>', "", false, family, size);
+      const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
+      const stroke = labelStrikeOrigin(display), [start, end] = stroke.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.ok(Math.abs(end.x - start.x - size * (kind === "footnote" ? footnoteWidth : endnoteWidth)) < 0.00001);
+      assert.ok(Math.abs(start.y - display.glyphs[5]!.baselineY - offset) < 0.00001);
+      assert.equal(stroke.strokeWidth, thickness);
+      const control = (await convert(fixture(kind, "", "", "", false, family, size), route)).getPage(0).evaluateDisplayList();
+      assert.deepEqual(display.glyphs, control.glyphs, "label strike leaves all glyph paint and layout unchanged");
+      assert.ok(strikeCoverage(display).slice(6).every(count => count === 0));
+    });
+for (const kind of ["footnote", "endnote"] as const) for (const route of ["async", "file"] as const) it(`${kind} generated note-label strike API parity (${route})`, async () => {
+  const input = fixture(kind, style("Dedicated", `${kind} reference`, on), off);
   const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
+  labelStrikeOrigin(display);
   assert.equal(strikeCoverage(display)[5], 1);
   assert.ok(strikeCoverage(display).slice(6).every(count => count === 0));
 });

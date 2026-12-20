@@ -6,12 +6,12 @@ import { odtPdfBlocks } from "./odt-blocks.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
-function document(body: string, styles = "", presentation = false) {
+function document(body: string, styles = "", presentation = false, pageHeight = 792) {
   const kind = presentation ? "presentation" : "text";
   const paragraph = `<text:p text:style-name="P">${body}</text:p>`;
   return {
     "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/><style:text-properties fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="normal" style:letter-kerning="false"/></style:style>${styles}</office:automatic-styles><office:body><office:${kind}>${presentation ? `<page>${paragraph}</page>` : paragraph}</office:${kind}></office:body></office:document-content>`),
-    "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="72pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`)
+    "styles.xml": encode(`<office:document-styles ${ns}><office:automatic-styles><style:page-layout style:name="PM"><style:page-layout-properties fo:page-width="612pt" fo:page-height="${pageHeight}pt" fo:margin="72pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM"/></office:master-styles></office:document-styles>`)
   };
 }
 function convert(parts: ReturnType<typeof document>) {
@@ -47,6 +47,56 @@ for (const sample of recorded) it(`sync ODT retains recorded ${sample.name} coun
     assert.ok(Math.abs(page.height - glyph.matrix[5] - 83.25) < 0.0001);
     if (glyph.unicode === " ") assert.ok(Math.abs(glyph.advanceWidth - 3.324) < 0.0001);
   }
+});
+
+// Compact records from the same actual WASM build: the 24pt blank span
+// raises all glyphs to 94.55pt from the page top, including terminal blanks.
+for (const [name, body, fontSize, baseline] of [
+  ["trailing-large", 'Before<text:span text:style-name="Blank"><text:s text:c="3"/></text:span>', 24, 94.55],
+  ["leading-large", '<text:span text:style-name="Blank"><text:s text:c="3"/></text:span>After', 24, 94.55],
+  ["middle-large", 'Before<text:span text:style-name="Blank"><text:s text:c="3"/></text:span>After', 24, 94.55],
+  ["trailing-equal", 'Before<text:span text:style-name="Blank"><text:s text:c="3"/></text:span>', 12, 83.25],
+  ["trailing-small", 'Before<text:span text:style-name="Blank"><text:s text:c="3"/></text:span>', 8, 83.25],
+  ["blank-only", '<text:s text:c="3"/>', 12, 83.25],
+] as const) it(`sync ODT measures ${name} counted-space height`, () => {
+  const page = convert(document(body, `<style:style style:name="Blank" style:family="text"><style:text-properties fo:font-size="${fontSize}pt" fo:color="#0000ff"/></style:style>`));
+  const glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(glyphs.filter(g => g.unicode === " ").length, 3);
+  for (const glyph of glyphs) {
+    const styled = glyph.unicode === " " && name !== "blank-only";
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+    assert.equal(glyph.fontSize, styled ? fontSize : 12);
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: styled ? 1 : 0});
+    assert.ok(Math.abs(page.height - glyph.matrix[5] - baseline) < 0.0001,
+      `baseline ${page.height - glyph.matrix[5]}, expected ${baseline}`);
+  }
+});
+
+for (const repeats of [1, 25]) it(`sync ODT measures final counted spans after ${repeats} normalized source gaps`, () => {
+  const page = convert(document('Before     '.repeat(repeats) + 'After<text:s/><text:span text:style-name="Large"><text:s/></text:span><text:s/>',
+    '<style:style style:name="Large" style:family="text"><style:text-properties fo:font-size="24pt"/></style:style>'));
+  const glyphs = page.evaluateDisplayList().glyphs;
+  const baselines = [...new Set(glyphs.map(g => page.height - g.matrix[5]))];
+  if (repeats === 1) assert.equal(glyphs.map(g => g.unicode).join(""), "Before After   ");
+  else assert.ok(baselines.length > 1);
+  assert.deepEqual(glyphs.slice(-3).map(g => g.fontSize), [12, 24, 12]);
+  for (const [index, baseline] of baselines.entries()) {
+    const expected = 83.25 + 13.8 * index + (index === baselines.length - 1 ? 11.3 : 0);
+    assert.ok(Math.abs(baseline - expected) < 0.0001, `baseline ${baseline}, expected ${expected}`);
+  }
+});
+
+for (const pageHeight of [792, 240]) it(`sync ODT reserves counted blank height for following paragraphs on a ${pageHeight}pt page`, () => {
+  const parts = document('Before<text:span text:style-name="Large"><text:s text:c="3"/></text:span></text:p><text:p text:style-name="P">After' + (pageHeight === 240 ? '</text:p><text:p text:style-name="P">After'.repeat(4) : ""),
+    '<style:style style:name="Large" style:family="text"><style:text-properties fo:font-size="24pt"/></style:style>', false, pageHeight);
+  const input = createStoredZipArchive(parts), files = new Map([["/input.odt", input]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.equal(pdf.pageCount, pageHeight === 240 ? 2 : 1);
+  const page = pdf.getPage(pdf.pageCount - 1), glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(glyphs.slice(-5).map(g => g.unicode).join(""), "After");
+  for (const glyph of glyphs.slice(-5)) assert.ok(Math.abs(page.height - glyph.matrix[5] - (pageHeight === 240 ? 83.25 : 110.85)) < 0.0001);
 });
 
 it("sync ODT keeps scoped counted-space style ranges through trimmed raw edges", () => {

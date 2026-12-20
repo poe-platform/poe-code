@@ -2281,6 +2281,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         if (line && !line.trim() && !line.includes("\t")) end = start + line.length;
+        // Final counted blanks retain source offsets even when earlier raw gaps collapse.
+        if (odtFonts && lastLine && line.endsWith(" ") && styles.some(style => style.preserveSpace && style.end === text.length)) end = text.length;
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);

@@ -529,6 +529,12 @@ it.each([
   { interval: "%+#4", points: [0, 1, 2, 3], reads: 4 },
   { interval: "%+0.16", points: [0, 1, 2, 3], reads: 4 },
   { interval: "0.08%+#4", points: [2, 3, 4, 5], reads: 6 },
+  { interval: "0.059999%+#2", points: [1, 2], reads: 3 },
+  { interval: "0.06%+#2", points: [2, 3], reads: 4 },
+  { interval: "0.060001%+#2", points: [2, 3], reads: 4 },
+  { interval: "0.020%+#1", points: [1], reads: 2 },
+  { interval: "0.58%+#1", points: [15], reads: 16 },
+  { interval: "0.06%+#1,+0.02%+#1", points: [2, 4], reads: 5 },
   { interval: "%+#2,%+#2", points: [0, 1, 3, 4], reads: 5 },
   { interval: "0.08%+#2,0%+#1", points: [2, 3, 0], reads: 4 }
 ])("stops image replay at the required prefix for $interval", async ({ interval, points, reads }) => {

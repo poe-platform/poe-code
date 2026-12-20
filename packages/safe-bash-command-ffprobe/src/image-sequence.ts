@@ -1,5 +1,5 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { parseReadIntervals } from "./read-intervals.js";
+import { readIntervalTicks, type parseReadIntervals } from "./read-intervals.js";
 import { parseImageFrameRate } from "./image-framerate.js";
 import { ImageSequenceRate } from "./image-sequence-rate.js";
 import { MediaLimitExceededError, type MediaAstPlugin, type MediaBudgetTracker } from "@poe-code/mp4-ast";
@@ -45,7 +45,7 @@ export async function probeImageSequence(
   let sequenceLength: number | undefined;
   const globNames: string[] = [];
   let reservedNames = 0;
-  const limit = imageSequenceReadLimit(intervals, tsFromFile ? undefined : fps);
+  const limit = imageSequenceReadLimit(intervals, tsFromFile ? undefined : `${denominator}/${numerator}`);
   const packets: ProbePacket[] = [], frames: ProbeFrame[] = [];
   try {
     for (let number = startNumber; !first || limit === undefined || count < limit; number++) {
@@ -126,14 +126,16 @@ export async function probeImageSequence(
 }
 
 /** Last source packet needed by the interval selector; image2 has one keyframe per file. */
-function imageSequenceReadLimit(intervals: ReturnType<typeof parseReadIntervals> | undefined, fps: number | undefined): number | undefined {
+function imageSequenceReadLimit(intervals: ReturnType<typeof parseReadIntervals> | undefined, timeBase: string | undefined): number | undefined {
   if (!intervals) return undefined;
+  const [numerator, denominator] = timeBase?.split("/").map(Number) ?? [];
+  const fps = timeBase === undefined ? undefined : denominator! / numerator!;
   let cursor = 0, current = 0, limit = 0;
   for (const [index, interval] of intervals.entries()) {
     if (interval.end === undefined) return undefined;
     if (interval.start !== undefined) {
       if (fps === undefined) return undefined;
-      cursor = Math.max(0, Math.floor((interval.start + (interval.relativeStart ? current : 0)) * fps));
+      cursor = Math.max(0, readIntervalTicks(interval.start + (interval.relativeStart ? current : 0), timeBase!));
     }
     if (interval.packets) cursor += interval.end;
     else {

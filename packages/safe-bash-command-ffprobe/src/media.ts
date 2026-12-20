@@ -1798,6 +1798,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
 
         if (readIntervals && "packets" in probeResult && probeResult.packets) {
           let streams = probeResult.streams;
+          if (imageSequence && tsFromFile === 0 && Array.isArray(streams) && streams[0]?.time_base)
+            intervalVideo = { time_base: streams[0].time_base, format_name: "image2" };
           const selected = selectStreams ? new Set<number>() : undefined;
           if (selected) {
             const matchesStream = createStreamSelector(selectStreams, probeResult.programs);

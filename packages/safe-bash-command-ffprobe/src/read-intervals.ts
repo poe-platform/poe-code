@@ -71,6 +71,14 @@ export function parseReadIntervals(value: string): ReadInterval[] {
   });
 }
 
+/** Rescale microseconds with FFprobe's AV_ROUND_NEAR_INF, keeping half ticks exact. */
+export function readIntervalTicks(target: number, timeBase: string): number {
+  const [numerator, denominator] = timeBase.split("/").map(BigInt);
+  const scaled = BigInt(Math.round(Math.abs(target) * 1e6)) * denominator!;
+  const divisor = 1000000n * numerator!;
+  return Number((scaled + divisor / 2n) / divisor) * Math.sign(target);
+}
+
 /** Keep replayable packet descriptors in caller backing, with only one head per stream resident. */
 export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
@@ -217,12 +225,7 @@ export async function readPacketIntervals(
     let chosen = await read(stream.first);
     let ticks: number | undefined;
     if (video) {
-      const [numerator, denominator] = video.time_base.split("/").map(BigInt);
-      // FFprobe rescales microseconds to stream ticks with AV_ROUND_NEAR_INF
-      // before selecting the preceding keyframe. Keep half ticks exact.
-      const scaled = BigInt(Math.round(Math.abs(target) * 1e6)) * denominator!;
-      const divisor = 1000000n * numerator!;
-      ticks = Number((scaled + divisor / 2n) / divisor) * Math.sign(target);
+      ticks = readIntervalTicks(target, video.time_base);
       // The Y4M demuxer backs up one tick for AVSEEK_FLAG_BACKWARD.
       if (video.format_name === "yuv4mpegpipe") ticks = Math.max(0, ticks - 1);
     }

@@ -223,6 +223,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     return {kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
   };
+  const stylesByName = styles;
   const visit = (element: XmlElement, inBody = false) => {
     let body = element.localName === "text" || inBody && !["frame", "note", "annotation"].includes(element.localName);
     if (element.localName === "presentation") {
@@ -241,6 +242,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+      let portionBoundaries: number[] = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
       const flush = (empty = false) => {
@@ -255,8 +257,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = []; explicitTabs = false; ignoreLeadingSpace = true;
+        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        text = ""; styles = []; portionBoundaries = []; explicitTabs = false; ignoreLeadingSpace = true;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
         if (word) {
@@ -318,7 +320,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }
             }
-            else inline(part, part.localName === "span" ? font(part, "text", format) : format);
+            else {
+              const start = text.length;
+              inline(part, part.localName === "span" ? font(part, "text", format) : format);
+              // Writer retains a named span hint even when lexical whitespace
+              // collapse leaves its range empty. It ends the preceding portion.
+              if (word && body && part.localName === "span" && stylesByName.has(`text:${attribute(part, "style-name")}`)
+                && text.length === start && portionBoundaries.at(-1) !== start) portionBoundaries.push(start);
+            }
           } else if (part.kind === "text" || part.kind === "cdata") {
             append(part.text, format);
           }

@@ -2625,8 +2625,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
-            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary) {
-              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && sameDocxRunProperties(paintedStyle, active);
+            const emptyInlineBoundary = odtBodyPaint && active?.portionStart === offset;
+            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || emptyInlineBoundary) {
+              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !emptyInlineBoundary && sameDocxRunProperties(paintedStyle, active);
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
               const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"
@@ -2638,7 +2639,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
               // Effective weight or posture changes complete a layout portion;
               // equivalent declarations keep the current portion's glyph advances.
-              const odtPortionBoundary = paintedStyle && (paintedStyle.color !== active?.color
+              const odtPortionBoundary = paintedStyle && (emptyInlineBoundary || paintedStyle.color !== active?.color
                 || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary);
               const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
                 && !odtPortionBoundary;

@@ -378,6 +378,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let wordStart: boolean = true, terminalSpace = false, rawSpace = false;
+    let portionStart: number | undefined;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -603,8 +604,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (emptyParagraph && length === emptyParagraph.start) emptyParagraph = {start: length,
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
-          if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(80), view = new DataView(bytes.buffer);
+          const hintStart = !presentation && !cell && !textFrame && !endnotesStarted && !hidden
+            && resolved.hasStyle ? length : -1;
+          if ((await index.token(span.open)).empty) {
+            if (hintStart >= 0) portionStart = length;
+          } else {
+            const bytes = new Uint8Array(88), view = new DataView(bytes.buffer);
+            view.setFloat64(80, hintStart);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
@@ -616,13 +622,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
             bytes[49] = underline === undefined ? 255 : Number(underline);
             view.setFloat64(64, face?.position ?? 0); view.setFloat64(72, face?.size ?? 0);
-            stack = storage.allocate(80); await storage.write(stack, bytes);
+            stack = storage.allocate(88); await storage.write(stack, bytes);
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 80), view = new DataView(bytes.buffer, bytes.byteOffset, 80);
+        const bytes = await storage.read(stack, 88), view = new DataView(bytes.buffer, bytes.byteOffset, 88);
+        // Compare effective byte offsets, after ordinary whitespace collapse.
+        // Empty hints carry a boundary, never the discarded font's metrics.
+        if (view.getFloat64(80) === length) portionStart = length;
         face = view.getFloat64(72) ? {position: view.getFloat64(64), size: view.getFloat64(72)} : undefined;
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);
@@ -756,7 +765,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const runUnderline = underlineWords && (underline === true || underline === 1) ? 3 : underline || insertion;
         const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
-        if (combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
+        if (portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
@@ -815,8 +824,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase() === "arial") {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (portionStart !== undefined && run.size || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
+              portionStart: run.size ? portionStart : undefined,
               rotation: rotation === 270 && !lineBreak ? 270 : undefined,
               overline: overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" ? overline : undefined,
               overlineColor: overlineColor && overlineColor <= 0x1000000n ? (Number(overlineColor) - 1).toString(16).padStart(6, "0") : undefined,
@@ -831,6 +841,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const position = storage.allocate(120); await storage.write(position, bytes);
           await formats.add({position, size: 120});
         }
+        if (run.size) portionStart = undefined;
         await runs.add(run); length += run.size;
         if (pageCount) {
           // Retain one field marker; cached contents are not document text.

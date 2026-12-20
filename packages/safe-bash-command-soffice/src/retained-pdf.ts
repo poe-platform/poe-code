@@ -2932,7 +2932,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
                   const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
                     : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
-                  let patternLeft = x, firstWaveCharacter = true;
+                  let patternLeft = x + (paintFamily !== active?.fontFamily ? layoutLoss + odtDecorationLoss : 0), firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);

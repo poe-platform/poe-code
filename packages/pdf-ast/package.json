@@ -92,7 +92,8 @@
       "scripts/pdf-form-comb.test.ts",
       "scripts/pdf-form-vertical.test.ts",
       "scripts/pdf-form-fonts.test.ts",
-      "scripts/pdf-shared-images.test.ts"
+      "scripts/pdf-shared-images.test.ts",
+      "scripts/qpdf-duplicate-contents.test.ts"
     ]
   },
   "devDependencies": {

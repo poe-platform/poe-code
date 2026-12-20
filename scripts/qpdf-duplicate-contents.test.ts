@@ -4,12 +4,12 @@ import { dirname, join } from "node:path";
 import { it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, dictGet } from "../index.js";
-import fixtures from "../fixtures/duplicate-contents.json" with { type: "json" };
+import { PdfDocument, PdfMemoryBudget, dictGet } from "../packages/pdf-ast/src/index.js";
+import fixtures from "../packages/pdf-ast/src/fixtures/duplicate-contents.json" with { type: "json" };
 
-const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../../../safe-bash-command-qpdf/src/index.ts", import.meta.url))!;
-vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../index.js"));
-const { createQpdfCommand, runQpdfCliSync } = await import("../../../safe-bash-command-qpdf/src/index.js");
+const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-qpdf/src/index.ts", import.meta.url))!;
+vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
+const { createQpdfCommand, runQpdfCliSync } = await import("../packages/safe-bash-command-qpdf/src/index.js");
 
 // QPDF 12.4.3: duplicate input exits 3, last Contents wins, rewritten output checks cleanly.
 for (const [name, pdf] of Object.entries(fixtures)) {

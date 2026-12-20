@@ -1,0 +1,218 @@
+[
+  {
+    "name": "-thumbnail/3x2!/sinc",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-define",
+      "filter:lobes=2",
+      "-thumbnail",
+      "3x2!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "85a05a677f90716a7d937b698197676a7883757672957779"
+  },
+  {
+    "name": "-thumbnail/10x8!/sinc",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-define",
+      "filter:lobes=2",
+      "-thumbnail",
+      "10x8!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "7b6c266c81714b70848166718188746f7d86776f7884676f787f6f7080757871898385718d8ba76e827f4b707c79726f7e7f7c6f868380708882847187807a7182827f707e81846f79838a6f7984a470828767717e877c6f8080746f817d79708482807085827a7088847c7081868570777f7e6f7b7c84707483726f81877d7188857870868189708381886f787e736f7b817c7079838870817d7b718d7f7b6f7f7c766f808183717b868070828288708480846f7c7d716f797e73707a7d7e707b7c7c7179828170977b6671897f796f78807a6f7882747075857170797c73707c78757085787d6f8179826f738184707b7e6c7180827c6f7e7f7b6f7c7e7a707a7e7271797a73717c7979707c7e866f8184886f888684715e8a7f6e70898a707a7a85707f72866f86757f6f887d7b70878384707b8795707e8793718a7e8d71"
+  },
+  {
+    "name": "-thumbnail/2x19!/sinc",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-define",
+      "filter:lobes=2",
+      "-thumbnail",
+      "2x19!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "727a166e857e436f7d836672848aa66e8775806f7a7a9a7285907c6f7e83826e7e757771808882707a856e6e847e837184876b718188806e897f717084778372838d926e7f85846f7f767f72767f756f7c857a6e73817c7280838970787c7a6e7d826c7182787a717f816a6e848483707f766b717d747c6e8285776f7d8a76727b77816f7f7e776e76837f72847990707375896e8883a171"
+  },
+  {
+    "name": "7x5!/thumb/lobes",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-define",
+      "filter:lobes=2",
+      "-thumbnail",
+      "7x5!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "768d4777787568758068777482807875819b7075808d72747b758c737c9662727d8078707e727e6f807e857081908970808a836f83788b6f8081676f7f867b6f7a8b806f79837e6f7b78836f7d7b806f81867c6f816a6276818477737c977d73798176737b6675737b737a737f9480747c6e6b767d7b78757e9076747e847374846b7674806f817481878d73"
+  },
+  {
+    "name": "7x5!/thumb/plain",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-thumbnail",
+      "7x5!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "6e7924777c7c68758067847578886b7586a45f75867d65757b82a27684b75c73796f8c727c4d6f70887f827285c099728585856f844990757f7161677eac7b6977aca26a76615e69795e8b69728d8e6b8bad6c668b56567d83646c7974a6887874a27c7a845568797e5372777496857e6981796b7976746d8294776c7b79706c8d6d7a6d8973916c7e8d8d6c"
+  },
+  {
+    "name": "7x5!/thumb/center",
+    "args": [
+      "/in.pam",
+      "-define",
+      "sample:offset=50x50",
+      "-filter",
+      "LanczosSharp",
+      "-thumbnail",
+      "7x5!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "6e7823767c7d68748067847578876a7586a45f74867d64757c83a37684b85c74796e8c737b4c6e70887f837285c199738685856f834990767f7161667eae7a6878ada46a755f5d68795d8c68718e8e6b8caf6c658c57567e83636b7974a6887874a37c7a8455687a7e5272777496857f69827a6b7976736d8294786c7b78706c8d6d7a6d8a73926c7e8d8d6c"
+  },
+  {
+    "name": "7x5!/thumb/blur",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Triangle",
+      "-define",
+      "filter:blur=1.5",
+      "-thumbnail",
+      "7x5!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "7a8c55767c7175768367787687877576879e7b7683877f767a6c97757b91706f7d807d6f81747b6f867e7d6f878e896f8687846f8a7c8c6d797773707c8781707d9285707e827d707e7183707f7b7c70849479717b696e747e7f7a747b937e747b8178747e6878747c73797480957a737877757780827a77828f7677887977778a6b7f777f7887767e8f8c73"
+  },
+  {
+    "name": "9x7!/thumb/lobes",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-define",
+      "filter:lobes=2",
+      "-thumbnail",
+      "9x7!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "7a712e6d8175527081816d708188707077836b717c7e71707f7c7b70858085708884a16e808352707c7d74707d807d7081857a70857f7b708780827082848c707a808b707c819b6f80826d7080827e708282797080857f7082837c6f82827c70817f85707b7d7d707f8581717d82737183847d7086817e708682896f7c827b6f7980756f797d7b707a7d79707c8283718c826b7085817a7079807b707b7d7a707b7d746f7c7f747080807c707e7c7f70797e8270817b6d707f817f707c817c707a7977707e7a74707b7c74707f7e8270828388708682827067837c6e71858a6f7c78867085728271887b7c7184827c707d858c7080849570857c8e6f"
+  },
+  {
+    "name": "9x7!/thumb/plain",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Lanczos",
+      "-thumbnail",
+      "9x7!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "68730d6e8f6d40708689666f7d8579716e835a6f6c946a708a706d7093807d709390ad6f958841705c79a9708e7a7170788b967081878070998073706c7e8d70798c72706485b3708e8661718987746f75736170887b706f818f756f8e7e76708c868b70707482708d7f7a705f7c766f82838970858f79709581b06f807b7170667a6b7079808f707a78716f808f8471a4795f708392877078797970637868706f82767096797670747970709777987057798470857e69708c8772707a777970868777707d786e6f76736b707b8281707b8a7670a0878f6f4e896c6f7e758d70687c887090718f7092777c717c857f70917da5706f81966f8b788471"
+  },
+  {
+    "name": "9x7!/thumb/center",
+    "args": [
+      "/in.pam",
+      "-define",
+      "sample:offset=50x50",
+      "-filter",
+      "LanczosSharp",
+      "-thumbnail",
+      "9x7!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "67730d6e916c3f708689666f7c84787170825a6f6b956a708b706c7092807d709390ad6f968840705978ac7091796f70778c9770818780709b8073706a7d8d707a8d71706385b4708f8561718a88736f747362708a7a6f6f7f90756f8f7d76708c868a706f7383708e7f79705e7c766f83838970848f79709581b16f827b7070647a6c707a818f707a786f6f808f8571a5795f708293877079797970627867706f82767098797670737870709976997055788370867e69708c8772707a777870888877707c786d6f77736b707b8282707a8a7470a288906f4d8a6b6f7f748d70667d887091708f7093777c717b857f70937da5706e81976f8b788371"
+  },
+  {
+    "name": "9x7!/thumb/blur",
+    "args": [
+      "/in.pam",
+      "-filter",
+      "Triangle",
+      "-define",
+      "filter:blur=1.5",
+      "-thumbnail",
+      "9x7!",
+      "-depth",
+      "8",
+      "-write",
+      "rgba:/out.raw",
+      "-format",
+      "%wx%h%O;",
+      "info:/out.meta"
+    ],
+    "expected": "7d753b6b817c5e6a8381716a7f827f6a7c80766a797e706a7d7d7f6a8384866a89899e6a7f815e6a787d776a7d7c776a81857f6a84847f6a86807d6a8182896a7b81866a78828f6a8088716a8283776a807f746a8085816a7e837f6a81827d6a82848a6a7d7f856a84837d6a78837f6a81817f6a8482816a87818d6a7f7e7d6a7980746a7a807f6a7c7c7f6a83837e6a8a81766a81847f6a7b827f6a7c7e7d6a7d7f786a7f7d736a807b7a6a817b846a787c866a847f706a82837d6a7d7f7d6a7d7e746a7b80736a7e7b716a807e7c6a8483866a867a836a6d7e7f6a78828b6a7b7a896a837a7f6a867d796a867a786a8081876a7f86906a897e886b"
+  }
+]

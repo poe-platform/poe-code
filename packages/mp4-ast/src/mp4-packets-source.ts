@@ -11,11 +11,13 @@ import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './
 import { BinaryReader, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
 import { scanMp4Boxes, type Mp4BoxSpan } from './mp4-source.js';
 import { scanMp4Fragment, type Mp4FragmentDefaults } from './mp4-fragment-source.js';
-import { consumeMp4SampleSteps, readMp4SampleRange, scanMp4SampleTable, type Mp4SampleScanOptions, type Mp4SampleSpan, type Mp4SampleSteps, type Mp4SampleTables } from './mp4-sample-source.js';
+import { consumeMp4SampleSteps, readMp4SampleRange, scanMp4SampleTable, type Mp4SampleScanOptions, type Mp4SampleSpan, type Mp4SampleTables } from './mp4-sample-source.js';
 import { MediaBudgetTracker, type MediaProbePacket, type MediaProbeFrame, type MediaProbeSource, type MediaResourceLimits, type MediaTrackType, type MediaProbeSourceStream, type MediaProbeSourceRecords, type MediaProbeText } from './types.js';
 
 export interface Mp4PacketScanOptions extends Omit<Mp4SampleScanOptions, 'type' | 'syncSamples'> {
   readonly limits?: MediaResourceLimits;
+  readonly advancedEditList?: boolean;
+  readonly ignoreEditList?: boolean;
   /** A fresh caller-owned membership index for each track; its lifetime belongs to the caller. */
   readonly syncSamples?: (trackIndex: number) => Mp4SampleScanOptions['syncSamples'] | Promise<Mp4SampleScanOptions['syncSamples']>;
 }
@@ -130,7 +132,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       if (['stts', 'ctts', 'stsc', 'stsz', 'stco', 'co64', 'stss'].includes(box.type)) { const name = box.type as keyof Mp4SampleTables; tables[name] ??= box; }
     }
     let codec: Mp4CodecMetadata | undefined;
-    if (withCodec || (mode === 'packets' && type === 'audio')) {
+    if (withCodec || type === 'audio') {
       const stsd = await first(stbl, 'stsd');
       if (stsd) for await (const description of scanMp4CodecDescriptions(source, stsd, work)) { codec = description; break; }
     }
@@ -190,37 +192,48 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         reorderSpan = Math.max(reorderSpan, highestPts - sample.pts);
       }
     }
-    const elst = await first(await first(trak, 'edts'), 'elst');
-    function* editDuration(): Mp4SampleSteps<{ duration: number; start: number; mediaStart: number } | undefined> {
+    const elst = options.ignoreEditList ? undefined : await first(await first(trak, 'edts'), 'elst');
+    async function* trackEdits() {
       if (!elst || elst.payloadSize < 8) return;
-      const header = new BinaryReader((yield { kind: 'read', table: elst, offset: elst.payloadOffset, length: 8 }) as Uint8Array);
-      const version = header.readU8(); header.skip(3); const count = header.readU32BE(), width = version === 1 ? 20 : 12;
-      let total = 0, entries = 0, delay = 0, mediaStart = 0, foundMedia = false;
-      for (let i = 0; i < count && 8 + i * width < elst.payloadSize; i++) {
-        const row = new BinaryReader((yield { kind: 'read', table: elst, offset: elst.payloadOffset + 8 + i * width, length: Math.min(width, elst.payloadSize - 8 - i * width) }) as Uint8Array);
-        let segment = version === 1 ? row.readU64BE() : row.readU32BE();
+      const header = await read(elst, 8);
+      const version = header.readU8(); header.skip(3);
+      const entries = header.readU32BE(), width = version === 1 ? 20 : 12;
+      for (let i = 0; i < entries && 8 + (i + 1) * width <= elst.payloadSize; i++) {
+        budget.checkCpu();
+        const row = new BinaryReader(await readMp4SampleRange(source, elst.payloadOffset + 8 + i * width, width, work));
+        const segment = version === 1 ? row.readU64BE() : row.readU32BE();
         const mediaTime = version === 1 ? row.readI64BE() : row.readI32BE();
-        if (fragmented && segment === 0 && mediaTime >= 0) segment = Math.round(Math.max(0, mediaEnd - mediaTime) * movieTimescale / timescale);
-        if (mediaTime >= 0 && !foundMedia) { mediaStart = mediaTime; foundMedia = true; }
-        else if (!foundMedia) delay += segment;
-        total += segment; entries++;
+        yield { duration: fragmented && segment === 0 && mediaTime >= 0 ? Math.max(0, mediaEnd - mediaTime)
+          : Math.round(segment * timescale / movieTimescale), mediaTime };
       }
-      return entries ? { duration: Math.round(total * timescale / movieTimescale), start: Math.round(delay * timescale / movieTimescale), mediaStart } : undefined;
     }
-    const edits = consumeMp4SampleSteps(source, editDuration(), sampleOptions), result = await edits.next();
-    // The edit coroutine only reads rows and returns timing scalars; it never emits samples.
-    if (!result.done) throw new Error('Unexpected MP4 edit sample');
-    const trackDuration = result.value?.duration ?? (duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale));
+    let editInfo: { duration: number; start: number; mediaStart: number } | undefined;
+    let editCount = 0, mediaEdits = 0;
+    for await (const edit of trackEdits()) {
+      editInfo ??= { duration: 0, start: 0, mediaStart: 0 };
+      editInfo.duration += edit.duration; editCount++;
+      if (edit.mediaTime >= 0) {
+        if (!mediaEdits) editInfo.mediaStart = edit.mediaTime;
+        mediaEdits++;
+      } else if (!mediaEdits) editInfo.start += edit.duration;
+    }
+    // FFmpeg disables advanced indexing for empty fragmented sample tables.
+    const advanced = options.advancedEditList !== false;
+    const replayEdits = advanced && mediaEdits > 1 && !(fragmented && !declaredSampleCount);
+    const trackDuration = (advanced ? editInfo?.duration : undefined)
+      ?? (duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale));
     maxDuration = Math.max(maxDuration, trackDuration / Math.max(1, timescale)); budget.checkDuration(maxDuration);
-    const startPts = result.value?.start ?? firstPts;
-    const probeDuration = Math.max(0, trackDuration - (result.value?.start ?? 0));
+    const timestampOffset = editInfo ? editInfo.start - editInfo.mediaStart : 0;
+    const simpleAudioPadding = !advanced && editCount === (editInfo?.start ? 2 : 1) && codec?.codecName === 'aac';
+    const startPts = advanced ? editInfo?.start ?? firstPts
+      : simpleAudioPadding ? Math.max(0, firstPts + timestampOffset) : firstPts + timestampOffset;
+    const probeDuration = Math.max(0, trackDuration - (advanced ? editInfo?.start ?? 0 : 0));
     const start = startPts / Math.max(1, timescale);
     formatStart = Math.min(formatStart, start);
     formatEnd = Math.max(formatEnd, start + probeDuration / Math.max(1, timescale));
     if (mode === 'summary') continue;
-    const timestampOffset = result.value ? result.value.start - result.value.mediaStart : 0;
     const audioMediaStart = type === 'audio' && ['aac', 'amr_nb', 'amr_wb', 'opus'].includes(codec?.codecName ?? '')
-      ? result.value?.mediaStart : undefined;
+      && (advanced || simpleAudioPadding) ? editInfo?.mediaStart : undefined;
     let firstPacket = true;
     let previousPts = -Infinity, hiddenFrames = 0;
     const stats: ProbeSampleStats = { totalBytes: 0, count: 0, ticks: 0, firstPts: startPts, hasReorderedSamples: false };
@@ -232,13 +245,51 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       }
       return { sample, track, frameDts: sample.dts };
     };
-    async function* frameSamples(): AsyncGenerator<Mp4SampleSpan, void> {
+    type EditedSample = Mp4SampleSpan & { discard?: boolean; skipTicks?: number };
+    async function* editedSamples(): AsyncGenerator<EditedSample, void> {
+      if (!replayEdits) { yield* samples(); return; }
+      let timeline = 0, mediaIndex = 0, emitted = 0;
+      let pending: EditedSample | undefined;
+      for await (const edit of trackEdits()) {
+        const start = timeline; timeline += edit.duration;
+        if (edit.mediaTime < 0) continue;
+        const firstAudioEdit = type === 'audio' && mediaIndex++ === 0;
+        const search = type === 'audio' ? Math.max(0, edit.mediaTime - timescale) : edit.mediaTime;
+        let seekIndex = 0, anchor: number | undefined, index = 0;
+        // Two bounded table passes replace FFmpeg's resident index and preroll buffer.
+        for await (const sample of samples()) {
+          if (sample.isKeyframe && sample.pts <= search) seekIndex = index;
+          if (anchor === undefined && (sample.pts >= edit.mediaTime || firstAudioEdit && sample.pts + sample.duration > edit.mediaTime))
+            anchor = firstAudioEdit ? Math.max(sample.pts, edit.mediaTime) : sample.pts;
+          index++;
+        }
+        const offset = start - (anchor ?? edit.mediaTime);
+        index = 0;
+        let foundEndKeyframe = false;
+        for await (const sample of samples()) {
+          if (index++ < seekIndex) continue;
+          budget.checkSamples(++emitted);
+          const partialAudio = firstAudioEdit && sample.pts < edit.mediaTime && sample.pts + sample.duration > edit.mediaTime;
+          const row: EditedSample = { ...sample, pts: sample.pts + offset, dts: sample.dts + offset - dtsShift,
+            discard: (sample.pts < edit.mediaTime && !partialAudio) || sample.pts >= edit.mediaTime + edit.duration,
+            skipTicks: firstAudioEdit ? Math.max(0, edit.mediaTime - sample.pts) : 0 };
+          if (pending) yield pending;
+          pending = row;
+          if (sample.pts + sample.duration >= edit.mediaTime + edit.duration && (sample.isKeyframe || type === 'audio')) {
+            if (tables.ctts && type !== 'audio' && !foundEndKeyframe) foundEndKeyframe = true;
+            else break;
+          }
+        }
+      }
+      if (pending) yield { ...pending, duration: tables.ctts && type !== 'audio' ? pending.duration : Math.max(0, trackDuration - pending.dts) };
+    }
+    async function* frameSamples(): AsyncGenerator<EditedSample, void> {
       // The first pass bounds how far any future PTS can fall behind the highest
       // PTS seen so far. Keep only that reorder window, never media payloads.
-      const pending: Mp4SampleSpan[] = [];
+      const pending: EditedSample[] = [];
       let highest = -Infinity;
       try {
-        for await (const sample of samples()) {
+        for await (const sample of editedSamples()) {
           highest = Math.max(highest, sample.pts);
           // Descending order lets pop() emit the earliest sample; ties stay stable.
           const index = pending.findIndex(row => row.pts <= sample.pts);
@@ -262,11 +313,11 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     // Decoder output consumes packet DTS in decode order after the codec delay.
     // Flushed frames have no corresponding packet, even when their PTS is known.
     const depth = mode === 'frames' && type === 'video' ? (codec?.maxNumReorderFrames ?? 0) : 0;
-    const decodeSamples = depth > 0 ? samples() : undefined;
+    const decodeSamples = depth > 0 ? editedSamples() : undefined;
     if (frameRate) budget.allocateMemory(Mp4FrameRate.memoryBytes);
     try {
       for (let i = 0; i < Math.min(depth, count); i++) await decodeSamples!.next();
-      for await (const rawSample of reorderSpan > 0 ? frameSamples() : samples()) {
+      for await (const rawSample of reorderSpan > 0 ? frameSamples() : editedSamples()) {
         if (mode === 'streams' && stats.count === 0 && codec?.h264PictureTiming && codec.fieldOrder !== 'progressive') {
           const timing = consumeMp4SampleSteps(source, h264FieldOrderSteps({
             payloadOffset: rawSample.offset, payloadSize: rawSample.size
@@ -275,18 +326,20 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
           if (order.done && order.value) codec = { ...codec, fieldOrder: order.value };
         }
         // Map media time to the movie timeline, retaining negative decoder preroll.
-        const sample = { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift };
-        const hiddenVideo = type === 'video' && result.value !== undefined &&
-          (sample.pts < startPts || sample.pts >= trackDuration);
+        const sample = replayEdits ? { ...rawSample } : { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift };
+        if (!advanced && !tables.ctts && rawSample.dts + rawSample.duration === duration)
+          sample.duration = Math.max(0, trackDuration - sample.dts);
+        const hiddenVideo = type === 'video' && (replayEdits ? rawSample.discard : advanced && editInfo !== undefined &&
+          (sample.pts < startPts || sample.pts >= trackDuration));
         if (hiddenVideo) hiddenFrames++;
         // Audio packets wholly before the edit's media start only prime the decoder.
-        if (audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) {
+        if (replayEdits ? type === 'audio' && rawSample.discard : audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) {
           hiddenFrames++;
           if (mode === 'frames') continue;
         }
         // Samples at the edit's end (including the terminal clear cue) are not packets.
-        if (mode !== 'streams' && type === 'subtitle' && result.value && sample.pts >= trackDuration) continue;
-        const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, audioMediaStart - rawSample.pts);
+        if (mode !== 'streams' && type === 'subtitle' && advanced && editInfo && sample.pts >= trackDuration) continue;
+        const skipTicks = replayEdits ? rawSample.skipTicks ?? 0 : audioMediaStart === undefined ? 0 : Math.max(0, audioMediaStart - rawSample.pts);
         if (mode === 'frames' && skipTicks) {
           sample.pts += skipTicks;
           sample.dts += skipTicks;
@@ -294,7 +347,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         }
         frameRate?.add(rawSample.dts, rawSample.duration);
         const row = packet(sample);
-        if (mode === 'packets' && audioMediaStart !== undefined) row.discard = rawSample.pts + rawSample.duration <= audioMediaStart;
+        if (mode === 'packets') row.discard = replayEdits ? rawSample.discard ?? false : advanced && audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart;
         if (mode === 'frames' || mode === 'packets' && firstPacket) {
           row.skipSamples = Math.round(skipTicks * (codec?.sampleRate ?? timescale) / timescale);
         }
@@ -307,7 +360,7 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
         firstPacket = false;
         if (decodeSamples) {
           const decoded = await decodeSamples.next();
-          row.frameDts = decoded.done ? undefined : decoded.value.dts + timestampOffset - dtsShift;
+          row.frameDts = decoded.done ? undefined : decoded.value.dts + (replayEdits ? 0 : timestampOffset - dtsShift);
         }
         // Advance decoder DTS even for preroll; only visible pictures are reported.
         if (mode === 'frames' && hiddenVideo) continue;
@@ -327,8 +380,8 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
       ...buildProbeStream({ ...track, duration: probeDuration, ...(timecode === undefined ? {} : { metadata: { timecode } }) }, codec, {
         ...stats,
         frameRate: frameRate?.rate(),
-        initialPadding: result.value && count
-          ? Math.max(0, Math.round((result.value.mediaStart - firstPts) * (codec?.sampleRate ?? timescale) / timescale)) : 0
+        initialPadding: audioMediaStart !== undefined && editInfo && count
+          ? Math.max(0, Math.round((editInfo.mediaStart - firstPts) * (codec?.sampleRate ?? timescale) / timescale)) : 0
       }, index, 'mp4'),
       ...(hiddenFrames ? { nb_read_frames: String(stats.count - hiddenFrames) } : {})
     };

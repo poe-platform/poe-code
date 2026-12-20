@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const tab = (position = 2880, alignment = "left", leader = "hyphen") => `<w:tab w:val="${alignment}" w:pos="${position}" w:leader="${leader}"/>`;
-const run = (text: string, font = "Arial", size = 12) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
+const run = (text: string, font = "Arial", size = 12) => `<w:r><w:rPr><w:kern w:val="0"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
 const paragraph = (runs: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:tabs>${stops}</w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runs}</w:p>`;
 const document = (body: string, styles = "", margin = 90) => createStoredZipArchive({
   "word/document.xml": encode(`<w:document ${ns}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="${margin * 20}" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
@@ -46,7 +46,7 @@ const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(
 // controls independently of the separately tested 0.1pt text-device origin.
 for (const route of ["command", "sync"] as const) for (const [font, alignment, count, dotCount, underscoreCount, underscoreStart, underscoreAdvance, beta, y] of [
   ["Arial", "left", 28, 33, 18, 120.7, 6.276, 234, 708.75],
-  ["Arial", "right", 22, 26, 14, 120.7, 6.3, 209.316, 708.75],
+  ["Arial", "right", 22, 26, 14, 120.7, 6.3, 209.3, 708.75],
   ["Courier New", "left", 15, 15, 16, 126, 6.72, 234, 710],
   ["Courier New", "right", 11, 11, 12, 126, 6.54, 205.2, 710]
 ] as const) it(`fills ${font} ${alignment} body tabs with supported leaders and preserves none/dot controls (${route})`, async () => {

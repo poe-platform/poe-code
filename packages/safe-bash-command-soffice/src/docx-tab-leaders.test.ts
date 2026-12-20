@@ -6,7 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const document = (text: string, stops = [4320], properties = "", section = "", leaders: (string | undefined)[] = []) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map((position, index) => `<w:tab w:val="left" w:pos="${position}"${leaders[index] === undefined ? "" : ` w:leader="${leaders[index]}"`}/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section}</w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map((position, index) => `<w:tab w:val="left" w:pos="${position}"${leaders[index] === undefined ? "" : ` w:leader="${leaders[index]}"`}/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section || '<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1080" w:bottom="1080"/></w:sectPr>'}</w:body></w:document>`),
+  "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="22"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>')
 });
 
 for (const mode of ["sync", "async", "command"] as const) {
@@ -90,7 +91,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(chars[a]!.matrix[4], 198.1);
     assert.equal(chars.at(-1)!.matrix[4], 126.1);
     // Recorded LibreOffice WASM single spacing for the default Arial 11pt run.
-    assert.equal(chars.at(-1)!.baselineY, chars[a]!.baselineY - 12.65);
+    assert.ok(Math.abs(chars.at(-1)!.baselineY - (chars[a]!.baselineY - 12.65)) < 1e-9);
   });
 
   it(`clips an out-of-page leader and preserves following text wrapping (${mode})`, async () => {
@@ -100,7 +101,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(dots.length > 50);
     assert.ok(dots.every(g => g.matrix[4] >= 54 && g.matrix[4] + g.advanceWidth <= 558.101));
     assert.deepEqual(dotted.filter(g => g.unicode !== ".").map(g => [g.unicode, ...g.matrix]), plain.map(g => [g.unicode, ...g.matrix]));
-    assert.equal(dotted.at(-1)!.baselineY, dotted[0]!.baselineY - 12.65);
+    assert.ok(Math.abs(dotted.at(-1)!.baselineY - (dotted[0]!.baselineY - 12.65)) < 1e-9);
   });
 
 }

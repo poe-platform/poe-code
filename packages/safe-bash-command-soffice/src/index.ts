@@ -1981,7 +1981,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
               if (whitespace && space) { units += space; line += gap; }
-              units = (nextDocxTab(tabStops, lineIndent(lineIndex === 0) + units / unitScale, contentWidth(), span.width, span.decimal, block.defaultTabStop) - lineIndent(lineIndex === 0)) * unitScale;
+              units = (nextDocxTab(tabStops, lineIndent(lineIndex === 0) + units / unitScale, contentWidth(), span.width, span.decimal, block.defaultTabStop, writerPageGeometry && bodyFit) - lineIndent(lineIndex === 0)) * unitScale;
               tabPositions.set(byteOffsets[offset]!, units / unitScale);
               line += (line ? " " : "") + "\t";
               space = 0; gap = " "; gapPaintAdjustment = 0; paintAdjustment = 0; whitespace = false; offset += char.length; continue;

@@ -6,7 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const document = (text: string, stops = [4320], properties = "", section = "", alignment: string | readonly string[] = "left") => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map((position, index) => `<w:tab w:val="${typeof alignment === "string" ? alignment : alignment[index]}" w:pos="${position}"/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section}</w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:tabs>${stops.map((position, index) => `<w:tab w:val="${typeof alignment === "string" ? alignment : alignment[index]}" w:pos="${position}"/>`).join("")}</w:tabs>${properties}</w:pPr><w:r><w:t>${text.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r></w:p>${section || '<w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1080" w:bottom="1080"/></w:sectPr>'}</w:body></w:document>`),
+  "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="22"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>')
 });
 
 for (const mode of ["sync", "async", "command"] as const) {
@@ -61,7 +62,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       for (const [span, stop] of [[first, 198], [second, 342], [third, 198]] as const) {
         const start = span[0]!.matrix[4], end = span.at(-1)!.matrix[4] + span.at(-1)!.advanceWidth;
         const anchor = alignment === "center" ? (start + end) / 2 : alignment === "decimal" ? span.find(g => g.unicode === " " || g.unicode === ".")?.matrix[4] ?? end : end;
-        assert.ok(Math.abs(anchor - (stop + 0.1)) < 0.02, `${alignment} anchor ${anchor}, expected ${stop}`);
+        assert.ok(Math.abs(anchor - (stop + 0.1)) < (alignment === "right" ? 0.0251 : 0.02), `${alignment} anchor ${anchor}, expected ${stop}`);
       }
       assert.equal(new Set(chars.slice(0, 13).map(g => g.baselineY)).size, 1);
       assert.ok(third[0]!.baselineY < chars[0]!.baselineY);

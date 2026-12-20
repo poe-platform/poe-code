@@ -58,3 +58,55 @@ for (const channelCount of [1, 2]) {
     });
   }
 }
+
+// SoX 14.4.2 effects_i.c rejects exponent times, but parses sample counts with
+// strtod; trim.c requires the complete position to be consumed.
+for (const { effects, indices } of [
+  { effects: ["trim", "1e-4"], indices: null },
+  { effects: ["trim", "0e0"], indices: null },
+  { effects: ["trim", "=0e0"], indices: null },
+  { effects: ["trim", "+0e0"], indices: null },
+  { effects: ["trim", "-0e0"], indices: null },
+  { effects: ["trim", "0", "1e-4"], indices: null },
+  { effects: ["trim", "0e0t"], indices: null },
+  { effects: ["trim", "0:00:0e0"], indices: null },
+  { effects: ["trim", "1e1s"], indices: [10] },
+  { effects: ["trim", "=1e1s"], indices: [10] },
+  { effects: ["trim", "-1e1s", "2s"], indices: [1, 2] },
+  { effects: ["trim", "0", "1e1s"], indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
+  { effects: ["trim", "0:00:00.000125"], indices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+  { effects: ["vol", "1e0", "trim", "1e1s"], indices: [10] }
+]) {
+  test(`bundled SoX distinguishes exponent times and samples: ${effects.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const samples = Float64Array.from({ length: 11 }, (_, index) => (index + 1) * 1000 / 2 ** 31);
+    const input = encodeWav({ sampleRate: 8000, channels: [samples] }, { bitsPerSample: 32 });
+    try {
+      await writeFuseFile(fs, "/in.wav", input);
+      const errors: Uint8Array[] = [];
+      const result = await createSoxCommand({ limits: {
+        maxInputBytes: 4096, maxOutputBytes: 4096, maxOperations: 256, timeoutMs: 5000
+      } }).execute({
+        command: "sox", args: ["/in.wav", "/out.wav", ...effects],
+        cwd: "/", env: {}, fs, signal: AbortSignal.timeout(5000),
+        stdin: (async function* () {})(),
+        stdout: { async write(bytes) { assert.equal(bytes.length, 0); } },
+        stderr: { async write(bytes) { errors.push(bytes.slice()); } }
+      });
+      const stderr = Buffer.concat(errors).toString();
+      assert.equal(result.exitCode, indices === null ? 1 : 0, stderr);
+      if (indices === null) {
+        assert.match(stderr, /trim/);
+        await assert.rejects(readFuseFile(fs, "/out.wav"), { code: "ENOENT" });
+      } else {
+        assert.equal(stderr, "");
+        const output = decodePcm(await readFuseFile(fs, "/out.wav"));
+        assert.equal(output.sampleRate, 8000);
+        assert.deepEqual(output.channels, [Float64Array.from(indices, index => samples[index]!)]);
+      }
+      assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
+    } finally {
+      await fs.destroy();
+    }
+  });
+}

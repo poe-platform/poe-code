@@ -4201,8 +4201,8 @@ async function applyVideoFilterChain(
         [-2490, -11338, 1442, 6160, 12124, 59703]
       ] : undefined;
       if (interleavedRows || halfWidth || halfHeight ? !["ml", "mr"].includes(options.out ?? "") :
-          options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "irl", "irr", "arcc", "agmc"].includes(options.out ?? ""))) {
-        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, irl, irr, arcc, agmc, agmh, arch, aybh, agmd, arcd or aybd, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
+          options.in !== "sbsl" || (!matrix && !["ml", "mr", "abl", "abr", "irl", "irr", "arcc", "agmc"].includes(options.out ?? ""))) {
+        throw new Error("stereo3d: supported conversions are sbsl to ml, mr, abl, abr, irl, irr, arcc, agmc, agmh, arch, aybh, agmd, arcd or aybd, and irl/irr, sbs2l/sbs2r or ab2l/ab2r to ml or mr");
       }
       current = await mapWork(current, async f => {
         if (interleavedRows || halfHeight) {
@@ -4210,7 +4210,7 @@ async function applyVideoFilterChain(
         } else if (f.width % 2 !== 0) throw new Error("stereo3d: side-by-side input width must be even");
         const width = interleavedRows || halfHeight ? f.width : f.width / 2;
         const height = interleavedRows || halfHeight ? f.height / 2 :
-          options.out === "abl" || interleavedOutput ? f.height * 2 : f.height;
+          options.out === "abl" || options.out === "abr" || interleavedOutput ? f.height * 2 : f.height;
         const source = f.native?.format === 5 && f.native.rgba === f.data &&
           f.native.width === f.width && f.native.height === f.height ? f.native : undefined;
         budget.recordFrame(width, height);
@@ -4222,6 +4222,7 @@ async function applyVideoFilterChain(
           // Row output alternates eyes; above-below keeps each eye's rows together.
           const right = halfWidth ? (options.in === "sbs2r") !== (options.out === "mr") :
             interleavedOutput ? (row % 2 === 0) === (options.out === "irr") :
+            options.out === "abr" ? row < f.height :
             matrix !== undefined || leftChannel !== undefined || options.out === "mr" || row >= f.height;
           const sourceRow = interleavedOutput ? Math.floor(row / 2) : row % f.height;
           // FFmpeg selects the same row parity for irl and irr mono output.

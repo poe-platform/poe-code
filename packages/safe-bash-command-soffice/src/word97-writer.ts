@@ -185,7 +185,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const fieldRecords: {cp: number; marker: number; flags: number}[] = [];
   const paragraphEnds: number[] = [];
   const start = 2048;
-  const runs: {insertion?: NonNullable<DocBlock["styles"]>[number]["word97Insertion"]; end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean}[] = [];
+  const runs: {insertion?: NonNullable<DocBlock["styles"]>[number]["word97Insertion"]; end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number; picture: number | undefined; fieldData: boolean; special: boolean; deletion?: NonNullable<DocBlock["word97Deletions"]>[number] | undefined}[] = [];
   const fonts = new Map([["Times New Roman", 0]]);
   const revisionAuthors = new Map<string, number>();
   let authorBytes = 0;
@@ -193,6 +193,15 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   for (const {block, ending, footnote, endnote, annotation} of paragraphs) {
     signal.throwIfAborted();
     const source = block.text ?? "", styles = block.styles ?? [];
+    const deletions = block.word97Deletions ?? [];
+    let deletionIndex = 0, deletionEnd = 0;
+    for (const deletion of deletions) {
+      if (!Number.isInteger(deletion.start) || !Number.isInteger(deletion.end) || deletion.start < deletionEnd || deletion.end <= deletion.start || deletion.end > source.length)
+        throw new Error("Invalid Word97 deletion range");
+      if (deletion.author.length > 0xffff || !Number.isInteger(deletion.date) || deletion.date < 0 || deletion.date > 0xffffffff)
+        throw new Error("Invalid Word97 deletion metadata");
+      deletionEnd = deletion.end;
+    }
     const annotationRange = block.word97Comment;
     if (annotationRange && (!Number.isInteger(annotationRange.start) || !Number.isInteger(annotationRange.end)
       || annotationRange.start < 0 || annotationRange.end < annotationRange.start || annotationRange.end !== annotationRange.reference
@@ -235,12 +244,14 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       if (source[i] === "\r" && source[i + 1] === "\n") continue;
       while (styles[styleIndex] && styles[styleIndex]!.end <= i) styleIndex++;
       const style = styles[styleIndex];
+      while (deletions[deletionIndex] && deletions[deletionIndex]!.end <= i) deletionIndex++;
+      const deleted = deletions[deletionIndex];
       const insertion = i < source.length && style && style.start <= i ? style.word97Insertion : undefined;
-      if (insertion && !revisionAuthors.has(insertion.author)) {
-        authorBytes += 2 + insertion.author.length * 2;
-        if (insertion.author.length > 0xfffe || revisionAuthors.size >= 0x7fff || authorBytes > defaultSsconvertLimits.outputBytes - 6)
+      for (const revision of [insertion, deleted]) if (revision && !revisionAuthors.has(revision.author)) {
+        authorBytes += 2 + revision.author.length * 2;
+        if (revision.author.length > 0xfffe || revisionAuthors.size >= 0x7fff || authorBytes > defaultSsconvertLimits.outputBytes - 6)
           throw new Error("DOC revision authors exceed Word97 limits");
-        revisionAuthors.set(insertion.author, revisionAuthors.size);
+        revisionAuthors.set(revision.author, revisionAuthors.size);
       }
       let picture: number | undefined;
       if (i < source.length && style?.start === i && style.image) {
@@ -294,6 +305,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
       fonts.set(name, font);
       for (let index = 0; index < characters.length; index++) {
         if (index && index % 4096 === 0) signal.throwIfAborted();
+        const deletion = index >= inserted.length && deleted && deleted.start <= i && i < deleted.end ? deleted : undefined;
         const fieldData = index === hyperlinkPosition;
         const data = fieldData ? hyperlinkData : index < inserted.length ? undefined : picture;
         const special = fieldData || (index < inserted.length ? "\x13\x14\x15".includes(characters[index]!) : annotationReference || annotation === true && i === 0 || noteReference || footnote === true && i === 0 || endnoteReference || endnote === true && i === 0 && source[i] === "\x02");
@@ -302,8 +314,8 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         if (position > defaultSsconvertLimits.outputBytes) throw new Error("DOC field text exceeds output limit");
         const revision = index < inserted.length ? undefined : insertion;
         const previous = runs.at(-1);
-        if (previous?.special === special && previous.insertion === revision && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === data && previous.fieldData === fieldData) previous.end = position;
-        else runs.push({insertion: revision, end: position, bold, italic, underline, strike, color, size, font, picture: data, fieldData, special});
+        if (previous?.special === special && previous.deletion === deletion && previous.insertion === revision && previous.bold === bold && previous.italic === italic && previous.underline === underline && previous.strike === strike && previous.color === color && previous.size === size && previous.font === font && previous.picture === data && previous.fieldData === fieldData) previous.end = position;
+        else runs.push({insertion: revision, end: position, bold, italic, underline, strike, color, size, font, picture: data, fieldData, special, deletion});
       }
     }
     paragraphEnds.push(position);
@@ -335,6 +347,12 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
         // CFRMarkIns, CIbstRMark, CDttmRMark: editable insertion, author and UTC DTTM.
         property.push(0x01, 0x08, 1, 0x04, 0x48, author & 255, author >>> 8,
           0x05, 0x68, date & 255, date >>> 8 & 255, date >>> 16 & 255, date >>> 24);
+      }
+      if (run.deletion) {
+        const author = revisionAuthors.get(run.deletion.author)!, date = run.deletion.date;
+        // CFRMarkDel, CIbstRMarkDel and CDttmRMarkDel retain editable review data.
+        property.push(0x00, 0x08, 1, 0x63, 0x48, author & 255, author >>> 8,
+          0x64, 0x68, date & 255, date >>> 8 & 255, date >>> 16 & 255, date >>> 24);
       }
       if (run.bold) property.push(0x35, 0x08, 1); // sprmCFBold.
       if (run.italic) property.push(0x36, 0x08, 1); // sprmCFItalic.

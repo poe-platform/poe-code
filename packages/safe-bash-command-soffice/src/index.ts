@@ -1,3 +1,4 @@
+import {docxWord97Deletions} from "./docx-word97-deletions.js";
 import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
@@ -859,6 +860,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       let word97Endnotes: NonNullable<DocBlock["word97Endnotes"]> = [];
       let word97Footnotes: NonNullable<DocBlock["word97Footnotes"]> = [];
       let word97Comment: DocBlock["word97Comment"];
+      const deletedText = outputFormat === "doc" ? docxWord97Deletions(element) : undefined;
+      let word97Deletions: NonNullable<DocBlock["word97Deletions"]> = [];
       let word97Fields: NonNullable<DocBlock["word97Fields"]> = [];
       let word97Bookmarks: NonNullable<DocBlock["word97Bookmarks"]> = [];
       const bookmarkStarts = new Map<string, {name: string; start: number}>();
@@ -878,10 +881,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
               sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
             }
           }
-          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (outputFormat === "doc" || pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles, portionBoundaries, ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; portionBoundaries = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
@@ -1056,11 +1059,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (conditionalText !== undefined || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
+        else if (conditionalText !== undefined || deletedText?.has(run) || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
           const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
             .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
           let start = 0, end = run.text.length;
-          if (run.localName === "t" && space !== "preserve") {
+          if ((run.localName === "t" || run.localName === "delText") && space !== "preserve") {
             while (start < end && " \t\r\n".includes(run.text[start]!)) start++;
             while (end > start && " \t\r\n".includes(run.text[end - 1]!)) end--;
           }
@@ -1074,6 +1077,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
             else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
           }
           else if (word97Insertion || fontFamily || size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({word97Insertion, start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size, fontFamily});
+          const deletion = deletedText?.get(run);
+          if (deletion && value.length) word97Deletions.push({start: text.length, end: text.length + value.length, ...deletion});
           text += value;
           const retainedField = word97Field ?? word97Complex.at(-1)?.field;
           if (retainedField) retainedField.end = text.length;

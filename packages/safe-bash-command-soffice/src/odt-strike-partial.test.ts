@@ -59,16 +59,21 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
   return Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList());
 }
 
-// Recorded LibreOffice WASM 2.7.2 ODT reexports resolve width-only bold to
-// solid/bold and width-only auto to none, independently of the parent decoration.
+// Recorded LibreOffice WASM 2.7.2 ODT reexports resolve width-only bold/auto
+// to solid/bold and none, and type-only single/double to solid/single and
+// solid/double, independently of the parent decoration.
 for (const route of ["command", "sync"] as const)
 for (const family of ["Arial", "Times New Roman", "Courier New"])
-for (const width of ["bold", "auto"])
-it(`resolves width-only strike ${width} across direct, named, span and nested styles (${family}, ${route})`, async () => {
-  const partial = `style:text-line-through-width="${width}"`;
-  const complete = width === "bold" ? decorations[3]! : decorations[0]!;
+for (const [property, value, complete] of [
+  ["width", "bold", decorations[3]!], ["width", "auto", decorations[0]!],
+  ["type", "single", decorations[1]!], ["type", "double", decorations[2]!],
+  ["type", "none", decorations[0]!], ["style", "none", decorations[0]!],
+  ["style", "solid", decorations[1]!]
+] as const)
+it(`resolves ${property}-only strike ${value} across direct, named, span and nested styles (${family}, ${route})`, async () => {
+  const partial = `style:text-line-through-${property}="${value}"`;
   const actual = await convert(document(family, partial), route);
   const expected = await convert(document(family, complete), route);
   assert.equal(actual.flatMap(page => page.glyphs).map(glyph => glyph.unicode).join(""), "ABC".repeat(16));
-  assert.deepEqual(actual, expected, "width-only declaration must match the complete decoration, including A/C restoration and independent underline");
+  assert.deepEqual(actual, expected, "partial declaration must match the complete decoration, including A/C restoration and independent underline");
 });

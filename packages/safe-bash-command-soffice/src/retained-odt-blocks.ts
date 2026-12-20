@@ -788,7 +788,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";
             if (Math.abs(runPosition.offset) <= 100) {
-              const reduced = Math.floor(base * 20 * runPosition.scale / 100) / 20;
+              // VCL uses a 12pt device font when the logical height is zero.
+              // Keep the original size below for escapement and line metrics.
+              const reduced = Math.floor(base * 20 * runPosition.scale / 100) / 20 || 12;
               view.setFloat64(72, Math.round(reduced * 10) / 10);
               view.setFloat64(64, Math.trunc(Math.round(docxFontHeight(base, !!bold, !!italic, face) * 20) * runPosition.offset / 100) / 20);
               // Positioned ODT runs reserve these slots for the original line-metric size.

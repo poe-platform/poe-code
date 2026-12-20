@@ -21,6 +21,10 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   const topTwips = topMargin === undefined ? undefined : Math.round(topMargin * 20);
   if (topTwips !== undefined && (!Number.isSafeInteger(topTwips) || topTwips < 0 || topTwips > 0x7fff))
     throw new Error("DOC top page margin exceeds the Word97 signed 16-bit twip range");
+  const bottomMargin = blocks[0]?.pageSize?.margins?.bottom;
+  const bottomTwips = bottomMargin === undefined ? undefined : Math.round(bottomMargin * 20);
+  if (bottomTwips !== undefined && (!Number.isSafeInteger(bottomTwips) || bottomTwips < 0 || bottomTwips > 0x7fff))
+    throw new Error("DOC bottom page margin exceeds the Word97 signed 16-bit twip range");
   const text = blocks.map(block => (block.text ?? "").replaceAll("\r\n", "\n").replaceAll("\n", "\v")).join("\r") + "\r";
   const start = 2048, end = start + text.length * 2;
   const runs: {end: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean; color: string | undefined; size: number; font: number}[] = [];
@@ -116,6 +120,7 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
   if (leftTwips !== undefined) sectionProperties.push(0x21, 0xb0, leftTwips & 255, leftTwips >>> 8); // sprmSDxaLeft.
   if (rightTwips !== undefined) sectionProperties.push(0x22, 0xb0, rightTwips & 255, rightTwips >>> 8); // sprmSDxaRight.
   if (topTwips !== undefined) sectionProperties.push(0x23, 0x90, topTwips & 255, topTwips >>> 8); // sprmSDyaTop.
+  if (bottomTwips !== undefined) sectionProperties.push(0x24, 0x90, bottomTwips & 255, bottomTwips >>> 8); // sprmSDyaBottom.
   const word = new Uint8Array(section + (sectionProperties.length ? 2 + sectionProperties.length : 0)), fib = new DataView(word.buffer);
   fib.setUint16(0, 0xa5ec, true); fib.setUint16(2, 0xc1, true); fib.setUint16(6, 0x409, true);
   fib.setUint16(10, 0x1204, true); fib.setUint16(12, 0xbf, true);

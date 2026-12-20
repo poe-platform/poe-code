@@ -72,7 +72,8 @@ it("preserves wired page dimensions and side margins when changing the top margi
       0x20, 0xb0, 0x50, 0x46, // Page height: 18000 twips.
       0x21, 0xb0, 0xa0, 0x05, // Left margin: 1440 twips.
       0x22, 0xb0, 0xa0, 0x05, // Right margin: 1440 twips.
-      0x23, 0x90, top & 255, top >>> 8
+      0x23, 0x90, top & 255, top >>> 8,
+      0x24, 0x90, 0xa0, 0x05 // Bottom margin: 1440 twips.
     ]);
   }
 });

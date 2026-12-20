@@ -35,6 +35,51 @@ it("reads actual 48 kHz frames, excluding ID3 and Info metadata", async () => {
     assert.equal(frames[0]!.nb_samples, 1152);
   }
 });
+it("skips later MPEG bodies in seekable metadata probes", async () => {
+  const bytes = fixture(), reads: [number, number][] = [];
+  const result = await mp3Ast().probeMetadata!({ size: bytes.length, async read(offset, length) {
+    reads.push([offset, length]);
+    return bytes.subarray(offset, offset + length);
+  } }, options);
+  assert.equal(result.streams[0]!.sample_rate, "48000");
+  assert.equal(result.streams[0]!.nb_read_packets, "51");
+  assert.equal(result.streams[0]!.nb_read_frames, "51");
+  assert.equal(Array.from(result.packets!).length, 51);
+  assert.equal(Array.from(result.frames!).length, 51);
+  assert.deepEqual(reads, [
+    [0, 4], [4, 6], [10, 4], [14, 380],
+    ...Array.from({ length: 51 }, (_, i): [number, number] => [394 + i * 384, 4]),
+    [bytes.length - 128, 4], [bytes.length - 124, 124]
+  ]);
+});
+it("checks later MPEG headers and frame ends before skipping bodies", async () => {
+  const complete = fixture().subarray(0, 10 + 384 * 3);
+  const invalid = complete.slice();
+  invalid[10 + 384 * 2] = 0;
+  for (const bytes of [
+    complete.subarray(0, complete.length - 1),
+    ...[1, 2, 3].map(length => complete.subarray(0, 10 + 384 * 2 + length)),
+    invalid
+  ]) {
+    await assert.rejects(mp3Ast().probeMetadata!({ size: bytes.length, async read(offset, length) {
+      return bytes.subarray(offset, offset + length);
+    } }), /MPEG/);
+  }
+});
+it("observes cancellation at a later MPEG header", async () => {
+  const bytes = fixture(), controller = new AbortController();
+  await assert.rejects(mp3Ast().probeMetadata!({ size: bytes.length, async read(offset, length) {
+    if (offset === 394) controller.abort(new Error("cancelled header"));
+    return bytes.subarray(offset, offset + length);
+  } }, { signal: controller.signal }), { message: "cancelled header" });
+});
+it("keeps full packet bytes when parsing MP3 audio", () => {
+  const bytes = fixture();
+  bytes.fill(37, 398, 10 + 384 * 2);
+  const samples = mp3Ast().parse(bytes).tracks[0]!.samples;
+  assert.equal(samples.length, 51);
+  assert.deepEqual(samples[0]!.data, bytes.subarray(394, 10 + 384 * 2));
+});
 it("preserves late source errors and completion cancellation", async () => {
   const plugin = mp3Ast();
   await assert.rejects(plugin.probeMetadataStream!({ async *[Symbol.asyncIterator]() { yield new Uint8Array(4); throw new Error("late source"); } }), { message: "late source" });

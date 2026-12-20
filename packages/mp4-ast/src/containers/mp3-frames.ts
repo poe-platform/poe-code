@@ -44,8 +44,8 @@ export interface Mp3Frame {
   discardPadding: number;
 }
 
-/** Read bounded frame payloads; retain only packet boundaries, never encoded audio. */
-function* scanMp3Frames(): Generator<{ offset: number; length: number }, Mp3Frame[], Uint8Array> {
+/** Retain packet boundaries; known source sizes let later frame bodies be skipped. */
+function* scanMp3Frames(size = Infinity): Generator<{ offset: number; length: number }, Mp3Frame[], Uint8Array> {
   const frames: Mp3Frame[] = [];
   let offset = 0, first = true, skipSamples = 0, discardPadding = 0;
   while (true) {
@@ -67,22 +67,25 @@ function* scanMp3Frames(): Generator<{ offset: number; length: number }, Mp3Fram
       continue;
     }
     const header = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0);
-    const frame = mpegFrame(header, offset, Infinity);
-    const payload = yield { offset: offset + 4, length: frame.frameSize - 4 };
-    if (payload.length !== frame.frameSize - 4) throw new Error("Truncated MPEG frame");
-    const side = frame.version === 1 ? (frame.channels === 1 ? 17 : 32) : frame.channels === 1 ? 9 : 17;
-    const xing = side + (header & 0x10000 ? 0 : 2);
-    const text = (pos: number) => String.fromCharCode(...payload.subarray(pos, pos + 4));
-    const metadata = first && (["Xing", "Info"].includes(text(xing)) || text(32) === "VBRI");
-    if (metadata && ["Xing", "Info"].includes(text(xing)) && xing + 8 <= payload.length) {
-      const flags = new DataView(payload.buffer, payload.byteOffset, payload.length).getUint32(xing + 4);
-      const encoder = xing + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
-      if (encoder + 24 <= payload.length && ["LAME", "Lavc", "Lavf"].includes(text(encoder))) {
-        const delay = payload[encoder + 21]! * 16 + (payload[encoder + 22]! >>> 4);
-        const padding = (payload[encoder + 22]! & 15) * 256 + payload[encoder + 23]!;
-        // Layer III decoding adds 529 samples beyond the encoder's delay.
-        skipSamples = delay + 529;
-        discardPadding = Math.max(0, padding - 529);
+    const frame = mpegFrame(header, offset, size);
+    let metadata = false;
+    if (first || size === Infinity) {
+      const payload = yield { offset: offset + 4, length: frame.frameSize - 4 };
+      if (payload.length !== frame.frameSize - 4) throw new Error("Truncated MPEG frame");
+      const side = frame.version === 1 ? (frame.channels === 1 ? 17 : 32) : frame.channels === 1 ? 9 : 17;
+      const xing = side + (header & 0x10000 ? 0 : 2);
+      const text = (pos: number) => String.fromCharCode(...payload.subarray(pos, pos + 4));
+      metadata = first && (["Xing", "Info"].includes(text(xing)) || text(32) === "VBRI");
+      if (metadata && ["Xing", "Info"].includes(text(xing)) && xing + 8 <= payload.length) {
+        const flags = new DataView(payload.buffer, payload.byteOffset, payload.length).getUint32(xing + 4);
+        const encoder = xing + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+        if (encoder + 24 <= payload.length && ["LAME", "Lavc", "Lavf"].includes(text(encoder))) {
+          const delay = payload[encoder + 21]! * 16 + (payload[encoder + 22]! >>> 4);
+          const padding = (payload[encoder + 22]! & 15) * 256 + payload[encoder + 23]!;
+          // Layer III decoding adds 529 samples beyond the encoder's delay.
+          skipSamples = delay + 529;
+          discardPadding = Math.max(0, padding - 529);
+        }
       }
     }
     first = false;
@@ -103,7 +106,7 @@ function* scanMp3Frames(): Generator<{ offset: number; length: number }, Mp3Fram
 }
 
 export function readMp3Frames(bytes: Uint8Array): Mp3Frame[] {
-  const scan = scanMp3Frames();
+  const scan = scanMp3Frames(bytes.length);
   let step = scan.next();
   while (!step.done) {
     const { offset, length } = step.value;
@@ -115,7 +118,7 @@ export function readMp3Frames(bytes: Uint8Array): Mp3Frame[] {
 export async function readMp3SourceFrames(source: MediaProbeSource, signal?: AbortSignal): Promise<Mp3Frame[]> {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(source.size) || source.size < 0) throw new RangeError("Invalid MP3 source size");
-  const scan = scanMp3Frames();
+  const scan = scanMp3Frames(source.size);
   let step = scan.next();
   while (!step.done) {
     const { offset, length } = step.value;

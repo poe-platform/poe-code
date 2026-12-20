@@ -2990,11 +2990,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
-              const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              const gridSpaces = bodyFit && wordSpacing > 0 && (active?.fontFamily === "Courier" || odtFonts && bodyPaint && alignment === "both" && !lastLine && paintFamily === "Arial") && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
-              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, paintFamily, paintFamily === "Arial" ? x + glyphOriginOffset : undefined);
               changeRunBorder(active);
               const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
@@ -3041,8 +3041,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
               const roundSpace = twipSpacing || block.endnoteSeparator !== undefined || roundBodySpaces;
+              // Reuse Writer's inclusive twip boundary for ordinary ODT glue.
               const spacingTwips = roundSpace ? justifiedSpaces
-                ? Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(wordSpacing * 20) : 0;
+                ? odtFonts && paintFamily === "Arial" && alignment === "both"
+                  ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(lineWidths[lineIndex]! * 20)) / gaps)
+                  : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(wordSpacing * 20) : 0;
               const beforeTwips = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < offset
                 ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
               let beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
@@ -3160,11 +3163,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
-              const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              const gridSpaces = bodyFit && wordSpacing > 0 && (active?.fontFamily === "Courier" || odtFonts && bodyPaint && alignment === "both" && !lastLine && paintFamily === "Arial") && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
-              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, paintFamily, paintFamily === "Arial" ? x + glyphOriginOffset : undefined);
               changeRunBorder(active);
               let underlineGap = 0;
               while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;

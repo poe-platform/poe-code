@@ -56,16 +56,19 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "defaultTabStop" | "tabStops" | "indent"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
+    let alignment: "left" | "center" | "right" | "justify" | undefined;
     let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], right: number | undefined;
     while (true) {
       if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
       const style = styles.get(`paragraph:${name}`);
       const properties = style?.children.find(child => child.localName === "paragraph-properties");
+      const align = properties && attribute(properties, "text-align");
+      if (alignment === undefined && (align === "left" || align === "center" || align === "right" || align === "justify")) alignment = align;
       const top = properties && attribute(properties, "margin-top"), bottom = properties && attribute(properties, "margin-bottom");
       if (!spacing && (top !== undefined || bottom !== undefined || !name)) {
         // Writer imports vertical margins as a pair. A missing half uses
@@ -94,7 +97,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
         }
       }
-      if (!name) return {...spacing, ...(right === undefined ? {} : {indent: {left: 0, firstLine: 0, right}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(right === undefined ? {} : {indent: {left: 0, firstLine: 0, right}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

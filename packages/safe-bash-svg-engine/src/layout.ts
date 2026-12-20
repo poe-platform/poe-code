@@ -30,14 +30,34 @@ export interface SvgRenderOptions {
   readonly backgroundColor?: string;
 }
 
+function isDecimal(value: string): boolean {
+  let i = value[0] === "+" || value[0] === "-" ? 1 : 0;
+  let digits = 0;
+  while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") { i++; digits++; }
+  if (value[i] === ".") {
+    i++;
+    while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") { i++; digits++; }
+  }
+  if (digits === 0) return false;
+  if (value[i] === "e" || value[i] === "E") {
+    i++;
+    if (value[i] === "+" || value[i] === "-") i++;
+    const start = i;
+    while (value[i] !== undefined && value[i]! >= "0" && value[i]! <= "9") i++;
+    if (i === start) return false;
+  }
+  return i === value.length;
+}
+
 export function svgLength(value: string | undefined, fallback: number, dpi = 96, relative?: number, fontSize = 16): number {
   if (value === undefined) return fallback;
   value = value.trim();
   const units: Record<string, number> = { px: 1, pt: dpi / 72, in: dpi, cm: dpi / 2.54, mm: dpi / 25.4, pc: dpi / 6, em: fontSize, ex: fontSize / 2 };
   const scale = units[value.slice(-2).toLowerCase()];
   const percent = value.endsWith("%");
-  const number = Number(scale !== undefined ? value.slice(0, -2) : percent ? value.slice(0, -1) : value);
-  if (!value || !Number.isFinite(number) || percent && relative === undefined) throw new SyntaxError(`Unsupported SVG length ${value}`);
+  const decimal = scale !== undefined ? value.slice(0, -2) : percent ? value.slice(0, -1) : value;
+  const number = Number(decimal);
+  if (!isDecimal(decimal) || !Number.isFinite(number) || percent && relative === undefined) throw new SyntaxError(`Unsupported SVG length ${value}`);
   return number * (scale ?? (percent ? relative! / 100 : 1));
 }
 

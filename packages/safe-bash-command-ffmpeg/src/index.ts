@@ -3028,7 +3028,8 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
       throw new Error(`Audio filter has an unconnected output: ${label}`);
     }
   }
-  if (maps.some(map => !map.startsWith("[") || !map.endsWith("]"))) {
+  const sinkOnly = sinks.length > 0 && Array.from(nodes.keys()).every(label => sinks.includes(label) || consumed.has(label));
+  if (!sinkOnly && maps.some(map => !map.startsWith("[") || !map.endsWith("]"))) {
     throw new Error("Unsupported audio filter output map");
   }
   if (!outputs.length && unlabeled.length && !maps.length) {
@@ -3036,7 +3037,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
       .filter(track => track.type === "audio").map(track => ({ track, expression: "" })),
       sinks: await Promise.all(sinks.map(label => resolve(label))), invalidData };
   }
-  if (!outputs.length) throw new Error("Audio filter graph has no output");
+  if (!outputs.length && !sinkOnly) throw new Error("Audio filter graph has no output");
   return { outputs: await Promise.all(outputs.map(label => resolve(label))),
     sinks: await Promise.all(sinks.map(label => resolve(label))), invalidData };
 }
@@ -14514,7 +14515,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               throw new Error("invalid start_number: expected an integer from 0 to 2147483647");
             }
             // Combine inputs according to `-filter_complex`, `-map`, or default mux
-            let workingDoc: MediaDocument;
+            let graphDoc: MediaDocument | undefined;
             const videoAutoscale = new Map<number, boolean>();
             let videoEndTimeSeconds: number | undefined;
             let audioOrdinal = 0;
@@ -14691,7 +14692,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const doc = loadedDocs[feedback.input];
                 const track = doc?.tracks.filter(track => track.type === "video")[feedback.ordinal];
                 if (!doc || !track) throw new Error("feedback: video input is unavailable");
-                workingDoc = { ...doc, tracks: [track] };
+                graphDoc = { ...doc, tracks: [track] };
                 vfFilters.push("null");
               } else if (alphaInputs) {
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
@@ -14710,7 +14711,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const frames = await alphamerge(
                   await ensureDecodedFrames(main.track, main.doc.timescale, budget, context.signal),
                   await ensureDecodedFrames(matte.track, matte.doc.timescale, budget, context.signal), budget, context.signal);
-                workingDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
+                graphDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
                   codecDescriptions: main.track.codecDescriptions.map(description => ({ ...description, pixFmt: "rgba" })),
                   decodedVideoFrames: frames }] };
               } else if (blendGraph) {
@@ -14731,7 +14732,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal),
                   separator < 0 ? "" : spec.slice(separator + 1), budget, context.signal);
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
-                workingDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
+                graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
               } else if (decimateGraph) {
                 if (vfFilters.length) throw new Error("decimate: cannot combine simple and complex video filters");
                 const selected = decimateGraph.inputs.map(({ input, ordinal }) => {
@@ -14742,7 +14743,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 });
                 const main = selected[0]!;
                 decimateSource = selected[1];
-                workingDoc = { ...main.doc, tracks: [main.track] };
+                graphDoc = { ...main.doc, tracks: [main.track] };
                 vfFilters.push(decimateGraph.expression);
               } else if (filterComplex.includes("showwavespic")) {
                 const automaticAudio = frameChecksumOutput && !maps.length && !stripAudio
@@ -14803,20 +14804,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                 }
                 vfFilters.push(...filters);
-                workingDoc = { ...doc, duration: waveform.duration * doc.timescale,
+                graphDoc = { ...doc, duration: waveform.duration * doc.timescale,
                   durationSeconds: waveform.duration, tracks: [waveform, ...(automaticAudio ? [automaticAudio] : [])] };
               } else if (concat && !videoConcat && (concat.v !== 0 || concat.a === 0)) {
-                workingDoc = concatMp4(loadedDocs, { limits: options.limits, budget });
+                graphDoc = concatMp4(loadedDocs, { limits: options.limits, budget });
                 if (concat.a === 0) {
-                  workingDoc = {
-                    ...workingDoc,
-                    tracks: workingDoc.tracks.filter((t) => t.type !== "audio")
+                  graphDoc = {
+                    ...graphDoc,
+                    tracks: graphDoc.tracks.filter((t) => t.type !== "audio")
                   };
                 }
                 if (concat.v === 0) {
-                  workingDoc = {
-                    ...workingDoc,
-                    tracks: workingDoc.tracks.filter((t) => t.type !== "video")
+                  graphDoc = {
+                    ...graphDoc,
+                    tracks: graphDoc.tracks.filter((t) => t.type !== "video")
                   };
                 }
               } else if (filterComplex.includes("freezeframes")) {
@@ -14881,7 +14882,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   throw new Error("freezeframes: input dimensions must match");
                 }
                 vfFilters.push(...filters);
-                workingDoc = { ...source.doc, tracks: [{ ...source.track, samples: [],
+                graphDoc = { ...source.doc, tracks: [{ ...source.track, samples: [],
                   decodedVideoFrames: await mapWork(frames, (frame, index) => {
                     if (index < values.first || index > values.last) return frame;
                     if (!replacement) throw new Error("freezeframes: replacement frame is unavailable");
@@ -14970,7 +14971,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   outFrames.push({ ...b, ptsSeconds: cursor });
                   cursor += b.durationSeconds;
                 }
-                workingDoc = {
+                graphDoc = {
                   ...loadedDocs[0]!,
                   durationSeconds: cursor,
                   tracks: loadedDocs[0]!.tracks.map((t) =>
@@ -15100,7 +15101,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const first = inputTracks[0]!;
                   const sar = inputTracks.map(track => track.codecDescriptions[0])
                     .find(description => description?.sarWidth && description.sarHeight);
-                  workingDoc = { ...loadedDocs[0]!, durationSeconds: offset,
+                  graphDoc = { ...loadedDocs[0]!, durationSeconds: offset,
                     duration: offset * loadedDocs[0]!.timescale,
                     tracks: [{ ...first, samples: [], decodedVideoFrames: frames,
                       duration: offset * first.timescale,
@@ -15310,7 +15311,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     });
                     timestamp = nextTimestamp;
                   }
-                  workingDoc = {
+                  graphDoc = {
                     ...loadedDocs[0]!,
                     tracks: loadedDocs[0]!.tracks.map((t) =>
                       t.type === "video"
@@ -15326,7 +15327,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     )
                   };
                   if (frameSequence) {
-                    workingDoc = rescaleVideoTracks(workingDoc, inputTracks[0]!.timescale * 2, budget);
+                    graphDoc = rescaleVideoTracks(graphDoc, inputTracks[0]!.timescale * 2, budget);
                   }
                   if (!framepack) {
                     // Framesync reports EOF at the final synchronized PTS, independent of frame duration.
@@ -15334,7 +15335,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     // Preserve every input's timestamp grid when the first stream has a coarser clock.
                     const timescale = inputTracks.reduce((scale, track) =>
                       lcm(scale, Number.isInteger(track.timescale) ? track.timescale : 1_000_000), 1);
-                    workingDoc = rescaleVideoTracks(workingDoc, timescale, budget);
+                    graphDoc = rescaleVideoTracks(graphDoc, timescale, budget);
                   }
                 }
               } else if (filterComplex.includes("overlay")) {
@@ -15479,7 +15480,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   overlaid.push({ ...a, ptsSeconds: timing.ptsSeconds, durationSeconds: timing.durationSeconds, data: outData });
                 }
-                workingDoc = {
+                graphDoc = {
                   ...loadedDocs[0]!,
                   tracks: loadedDocs[0]!.tracks.map((t) =>
                     t.type === "video" ? { ...inputTracks[0]!, samples: [], decodedVideoFrames: overlaid } : t
@@ -15515,9 +15516,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         pixFmt: diagnostics.pixelFormat, sarWidth: diagnostics.sarWidth, sarHeight: diagnostics.sarHeight })) };
                   }
                   audioSinks = sinks.filter(sink => sink.track.type === "audio");
-                  workingDoc = await muxMp4Cooperatively(
-                    [{ ...loadedDocs[0]!, tracks: outputs.map(output => output.track) }],
-                    { stripAudio, stripVideo, stripSubtitles }, context.signal);
+                  if (outputs.length) {
+                    graphDoc = await muxMp4Cooperatively(
+                      [{ ...loadedDocs[0]!, tracks: outputs.map(output => output.track) }],
+                      { stripAudio, stripVideo, stripSubtitles }, context.signal);
+                  }
                   afFilters.push(...outputs.filter(output => output.track.type === "audio")
                     .map((output, ordinal) => ({ ordinal, expression: output.expression })));
                 } else if (filterComplex.trim().endsWith("]")) {
@@ -15546,15 +15549,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     : doc?.tracks[Number(selector)];
                   if (!doc || !track || track.type !== "video") throw new Error(`Invalid video filter input: ${input}`);
                   if (!expression || expression.startsWith("[")) throw new Error("Unsupported video filter graph");
-                  workingDoc = await muxMp4Cooperatively(
+                  graphDoc = await muxMp4Cooperatively(
                     [{ ...doc, tracks: [track] }], { stripAudio, stripVideo, stripSubtitles }, context.signal);
                   vfFilters.push(expression);
                 } else {
-                  workingDoc = await muxMp4Cooperatively(loadedDocs, {}, context.signal);
+                  graphDoc = await muxMp4Cooperatively(loadedDocs, {}, context.signal);
                   const cleanedComplex = filterComplex.replace(/\[[^\]]+\]/g, "").trim();
                   if (cleanedComplex) vfFilters.push(cleanedComplex);
                 }
               }
+            }
+            let workingDoc: MediaDocument;
+            if (graphDoc) {
+              workingDoc = graphDoc;
             } else if (maps.length > 0) {
               let selectedTracks: { input: number; track: MediaTrack | MediaAttachment }[] = [];
               let mapped = false;

@@ -91,7 +91,7 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 `hue=b='n/10'` adjusts brightness per incoming frame on 8-bit planar YUV420/422/444. Brightness expressions accept the frame number `n` and timestamp in seconds `t`; values are clipped to -10…10. Chroma stays unchanged unless `s=0` is supplied, for example `hue=s=0:b=0.2` for brighter grayscale video. Use `enable` to apply hue only on selected frames, such as `hue=s=0:enable='between(t,0.5,1)'`; disabled frames retain their original bytes.
 
-`astreamselect=inputs=2:map='1 0'[second][first]` routes audio inputs to separate output pads in map order. Map the labels you need and connect unused pads to `anullsink`.
+`astreamselect=inputs=2:map='1 0'[second][first]` routes audio inputs to separate output pads in map order. Map the labels you need and connect unused pads to `anullsink`. A sink-only graph such as `[0:a]anullsink` can run alongside an ordinary `-map 0:a` output or automatic stream selection; the sink does not change the mapped input audio.
 
 `ebur128=video=1` exposes the loudness meter as its first output and unchanged audio as its second: `[0:a]ebur128=video=1[v][a];[v]nullsink` with `-map "[a]"` keeps the audio. Map `[v]` and connect `[a]` to `anullsink` to export the 10 fps meter. The display supports `size` (minimum 640x480), `meter`, `gauge`, `target`, and `scale`; `video=0` retains audio-only operation.
 

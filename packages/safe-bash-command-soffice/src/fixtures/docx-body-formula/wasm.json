@@ -108,5 +108,137 @@
     "size": "12pt",
     "txt": "Answer: 77 End.\nBody page two.\n",
     "rereadInstruction": "=sum(2|3)"
+  },
+  {
+    "name": "less-simple",
+    "inputSHA256": "52bc438ed1d09e146f07b36ab45869632a67c783f52fc8477e788efbcc05c87b",
+    "formula": "ooow: 2 L 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 L 3"
+  },
+  {
+    "name": "less-complex",
+    "inputSHA256": "cdf979a5a01b53a39ea9761f1816f63150792e020aaf82e6d8504863f4aab92b",
+    "formula": "ooow: 2 L 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 L 3"
+  },
+  {
+    "name": "less-equal-simple",
+    "inputSHA256": "23ee2a4869c6ad300eccf2e9c91f2bfaf269e3514184b120f57e03d1625cc29d",
+    "formula": "ooow: 2 LEQ 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 LEQ 3"
+  },
+  {
+    "name": "less-equal-complex",
+    "inputSHA256": "b054da33b071250e954836ce1a6e82470fe7139db000328f817acd78aef35605",
+    "formula": "ooow: 2 LEQ 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 LEQ 3"
+  },
+  {
+    "name": "greater-simple",
+    "inputSHA256": "a4739bda3e47f7ab51bc913c517fb886dbfeac976575c4a0ee2f2bbcd8dd3289",
+    "formula": "ooow: 3 G 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=3 G 2"
+  },
+  {
+    "name": "greater-complex",
+    "inputSHA256": "25152eed49548e66ad421f6999936d64678cbd27c7496a223dfda68defd70040",
+    "formula": "ooow: 3 G 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=3 G 2"
+  },
+  {
+    "name": "greater-equal-simple",
+    "inputSHA256": "cbd345f2acaf63f6a121bec34f9b932cc7cab2fa4d49dc710b2f694fa9286cec",
+    "formula": "ooow: 3 GEQ 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=3 GEQ 2"
+  },
+  {
+    "name": "greater-equal-complex",
+    "inputSHA256": "9232faff6fd9c06acc72b55ff7e3f3b4bca5f0c13666817263df6c1c6ea2a61a",
+    "formula": "ooow: 3 GEQ 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=3 GEQ 2"
+  },
+  {
+    "name": "equal-simple",
+    "inputSHA256": "367c4741b239631a003669e11aad7e9421500ada54bcdc014bfef93d42d9e3f3",
+    "formula": "ooow: 2 EQ 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 EQ 2"
+  },
+  {
+    "name": "equal-complex",
+    "inputSHA256": "78b3d30aea5b4d88a2bddd4a8509a583e7a18b93a8099d5ab1307df6616d955d",
+    "formula": "ooow: 2 EQ 2",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 EQ 2"
+  },
+  {
+    "name": "not-equal-simple",
+    "inputSHA256": "70e240801741d884025e01e2983efc4a845b863330903dc7fe37c8bb47df544d",
+    "formula": "ooow: 2 NEQ 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 NEQ 3"
+  },
+  {
+    "name": "not-equal-complex",
+    "inputSHA256": "a61919f2720decb217bb6a1dfa15f176a192e0fb42cb67a2ad7d514a087f67d9",
+    "formula": "ooow: 2 NEQ 3",
+    "dataStyle": "N0",
+    "cache": "77",
+    "font": "Arial",
+    "size": "12pt",
+    "txt": "Answer: 77 End.\nBody page two.\n",
+    "rereadInstruction": "=2 NEQ 3"
   }
 ]

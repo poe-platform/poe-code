@@ -117,6 +117,15 @@ it("keeps unsupported arithmetic instructions as opaque cached RTF text", async 
   assert.equal(inspect(output).text, "77".repeat(instructions.length) + "\n");
 });
 
+for (const complex of [false, true]) it(`retains translated comparison identity through the shared RTF formula path (${complex})`, async () => {
+  const output = await convert(field("= 2<=3", run("77"), complex));
+  const fields = fieldGroups(decode(output));
+  assert.equal(fields.length, 1);
+  // The shared parsed identity uses Writer operators, as in actual ODT-to-DOCX rereads.
+  assert.equal(decode(fields[0]).split("\\fldinst ")[1]!.split("}")[0], "=2 LEQ 3");
+  assert.equal(inspect(fields[0]!).text, "77");
+});
+
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF formula export atomic and releases scratch storage (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

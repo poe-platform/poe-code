@@ -100,6 +100,17 @@ export function docxArithmeticInstruction(instruction: string): string | undefin
       operand = true;
     }
     else if ("+-*/^".includes(char)) operand = true;
+    else if (char === "<" || char === ">" || char === "=") {
+      const start = offset - 1;
+      let operator = char === "<" ? "L" : char === ">" ? "G" : "EQ";
+      if (char !== "=" && formula[offset] === "=" || char === "<" && formula[offset] === ">") {
+        operator = formula[offset] === ">" ? "NEQ" : char === "<" ? "LEQ" : "GEQ";
+        translated[offset++] = "";
+      }
+      // Writer reuses surrounding ASCII spaces only when both are present.
+      translated[start] = formula[start - 1] === " " && formula[offset] === " " ? operator : ` ${operator} `;
+      operand = true;
+    }
     else return;
   }
   return !operand && groups.length === 0 ? translated.join("") : undefined;

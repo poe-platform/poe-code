@@ -5,7 +5,19 @@
     "precedence-body-simple": "ab543398dec9d20e6e83281b5961d0b8a5726f5ddd213f477281aed0cc90df91",
     "precedence-body-complex": "4bcc175bb75e9450daf2f88ae13767126ee80279f35c5260443260ca1230c517",
     "abs-simple": "49138d9adb0e644b4cc50350f240cd5cd23b64d9c04ce863dd092bd9a343716f",
-    "abs-complex": "488d6ff622157fc2869f2605e56f00d15b157cc83da96b57f5ae8c830c3152bf"
+    "abs-complex": "488d6ff622157fc2869f2605e56f00d15b157cc83da96b57f5ae8c830c3152bf",
+    "less-simple": "f5cd40bfb641d65accff86f30cfd495cc3ff8eeacd10fd247b41153a29a9a96c",
+    "less-complex": "bbe45c98db58424afbcf7aeb5756e261d3f84b9e42137bcdb4956bee49fd8a1d",
+    "less-equal-simple": "870769cfb64ab94a74bd572ebaca67b7ece7c6bc455135da69a46bd36c622a63",
+    "less-equal-complex": "4b412992d4d7c52b1f11ac4d7b94b5be1532793c7f30e9c67b0807c0c8da8b84",
+    "greater-simple": "bdea74c5fe51f06489455414d320eb36378975a5d330c45675220bcb3527375a",
+    "greater-complex": "5eb4a3a6ca63f009c92798264f1d5da2d708f57f978a30f1faa78a94716d9dbd",
+    "greater-equal-simple": "b86746e33a95f62582b217b762c00f6f253de03096cc79441011b62a79aa9ef1",
+    "greater-equal-complex": "d7c01e670d44342114cc4f4e4a0b1a65b66ddfb9f52e18a11b08a970c9b613e6",
+    "equal-simple": "a0844b50b6da5ab09919e6afbafc58405f89de7d88f639896bec9fe0bb310cb3",
+    "equal-complex": "5a92f6cff312084e56bfe4d87bb83e0cbb6eb4f4391781b2135338fee749a165",
+    "not-equal-simple": "0e6615233cd0b2ae4cabff538cc17b629dae30faab3ba0e2ac9646ff40cdcedd",
+    "not-equal-complex": "e6abf455b3a3a46203369e4c03788e63a868f3517c3fafc5a144227c73456b97"
   },
   "pages": [
     {

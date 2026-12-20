@@ -106,8 +106,9 @@ function source(complex: boolean, instruction = "= (2 + 3) * 4", cache = "77") {
     "word/story.xml": encode(`<w:hdr ${ns}><w:p>${run('<w:t xml:space="preserve">Before </w:t>')}${field}${field}${run('<w:t xml:space="preserve"> After</w:t>', complex ? "<w:i/>" : "<w:b/>")}<w:fldSimple w:instr="PAGE">${run("<w:t>99</w:t>")}</w:fldSimple></w:p></w:hdr>`)
   });
 }
-for (const complex of [false, true]) it(`retains arithmetic story boundaries, split caches and closure style (${complex})`, async () => {
-  const files = new Map([["/source.docx", source(complex)]]);
+for (const [instruction, formula] of [["= (2 + 3) * 4", " (2 + 3) * 4"], ["= ABS(-2)", " ABS(-2)"], ["= SUM(2,3)", " SUM(2|3)"], ["= ROUND(2.125,2)", " ((2.125) ROUND (2))"], ["= 2<=3", " 2 LEQ 3"]])
+for (const complex of [false, true]) it(`retains arithmetic story boundaries, split caches and closure style (${instruction}, ${complex})`, async () => {
+  const files = new Map([["/source.docx", source(complex, instruction)]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const {nodes, story, fields} = inspect(files.get("/source.odt")!, "header");
@@ -116,7 +117,8 @@ for (const complex of [false, true]) it(`retains arithmetic story boundaries, sp
   for (const field of fields) {
     assert.equal(text(field), "77");
     assert.equal(field.children.length, 0);
-    assert.equal(attr(field, "text:formula"), "ooow: (2 + 3) * 4");
+    assert.equal(attr(field, "text:formula"), `ooow:${formula}`);
+    assert.equal(attr(field, "style:data-style-name"), "N0");
     const span = nodes.find(node => node.children.includes(field))!;
     const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!;
     const properties = style.children.find(node => node.name === "style:text-properties")!;

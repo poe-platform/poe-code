@@ -8,6 +8,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+import {docxArithmeticInstruction} from "./docx-body-fields.js";
 import references from "./fixtures/docx-body-formula/wasm.json" with {type: "json"};
 import pdfReference from "./fixtures/docx-body-formula/wasm-pdf.json" with {type: "json"};
 
@@ -32,7 +33,7 @@ function inspect(output: Uint8Array) {
 // not the original Word commas. Text assertions do not establish PDF pixel parity.
 // Explanatory source d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl::convertFieldFormula/handleFieldFormula and txtflde FIELD_ID_TABLE_FORMULA.
-// All ten actual WASM PDFs have the same recorded glyph metrics. Formula fields
+// The arithmetic and comparison WASM PDFs have the same recorded glyph metrics. Formula fields
 // create separate Writer portions: their cache and following text have their own
 // origins, even though the visible cache is unchanged. No live oracle runs here.
 for (const reference of references) it(`retains standalone arithmetic identity and cache: ${reference.name}`, async () => {
@@ -120,9 +121,37 @@ for (const complex of [false, true]) it(`retains function operands and operator-
   assert.equal(body, "77".repeat(formulas.length));
 });
 for (const complex of [false, true]) it(`bounds instructions and leaves unsupported formulas opaque (${complex})`, async () => {
-  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", "= 2 < 3", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4", "= ABS(-2)".padEnd(257), "= ABS", "= ABS -2", "= ABS()", "= ABS(-2", "= ABS(-2))", "= ABS(2+)", "= ABS(2)3", "= ABS(2)(3)"];
+  const unsupported = ["= SUM(ABOVE)", "= A1 + 2", '= 2 + 3 \\# "0.00"', "= 2 + 3".padEnd(257), "=", "= (2 + 3", "= 2 3", "= 2 +", "= 2.3.4", "= ABS(-2)".padEnd(257), "= ABS", "= ABS -2", "= ABS()", "= ABS(-2", "= ABS(-2))", "= ABS(2+)", "= ABS(2)3", "= ABS(2)(3)"];
   const {fields, body} = await convert(field("= (2 + 3) * 4".padEnd(256), run("77"), complex) + field("= ABS(-2)".padEnd(256), run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: (2 + 3) * 4", "77"], ["ooow: ABS(-2)", "77"]]);
+  assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
+});
+for (const complex of [false, true]) it(`translates comparisons without changing operands, grouping or whitespace (${complex})`, async () => {
+  // DomainMapper_Impl::convertFieldFormula translates compound operators first,
+  // preserves existing spaces on both sides, and otherwise inserts both spaces.
+  const formulas = [
+    [" 2<=3", " 2 LEQ 3"], [" 2 <= 3", " 2 LEQ 3"],
+    [" 2  <=  3", " 2  LEQ  3"], [" 2 <=3", " 2  LEQ 3"],
+    [" 2<= 3", " 2 LEQ  3"],
+    [" -(2 + .5)<=+3.00^2", " -(2 + .5) LEQ +3.00^2"],
+    [" (2<3) + (3>=2) = (2<>3)", " (2 L 3) + (3 GEQ 2) EQ (2 NEQ 3)"],
+    [" SUM(ABS(-2),3)>ROUND(2.125,2)", " SUM(ABS(-2)|3) G ((2.125) ROUND (2))"],
+    [" AND(2<3,NOT(3=2))", " ((2 L 3) AND (NOT(3 EQ 2)))"]
+  ];
+  const {fields, body} = await convert(formulas.map(([source]) => field(`=${source}`, run("77"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), attr(node, "style:data-style-name"), text(node)]), formulas.map(([, writer]) => [`ooow:${writer}`, "N0", "77"]));
+  assert.equal(body, "77".repeat(formulas.length));
+});
+it("preserves comparison instruction whitespace and bounds input before translation", () => {
+  assert.equal(docxArithmeticInstruction("= 2\t<=\t3"), " 2\t LEQ \t3");
+  assert.equal(docxArithmeticInstruction("= 2<=3".padEnd(256)), " 2 LEQ 3");
+  assert.equal(docxArithmeticInstruction("= 2<=3".padEnd(257)), undefined);
+});
+for (const complex of [false, true]) it(`bounds comparison instructions and keeps malformed operands opaque (${complex})`, async () => {
+  const unsupported = ["= <2", "= 2<=", "= 2<>", "= 2==3", "= 2!=3", "= 2><3", "= 2< =3", "= 2<<3", "= 2<+", "= (2<3", "= 2<A1", "= SUM(ABOVE)<3", "= 2<=3".padEnd(257)];
+  const deep = "= " + "(".repeat(120) + "2<=3" + ")".repeat(120);
+  const {fields, body} = await convert(field("= 2=3".padEnd(256), run("77"), complex) + field(deep, run("77"), complex) + unsupported.map(instruction => field(instruction, run("Cache"), complex)).join(""));
+  assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: 2 EQ 3", "77"], [`ooow: ${"(".repeat(120)}2 LEQ 3${")".repeat(120)}`, "77"]]);
   assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
 });
 for (const complex of [false, true]) it(`maps function argument separators without evaluating the cache (${complex})`, async () => {
@@ -145,7 +174,7 @@ for (const complex of [false, true]) it(`bounds argument lists and keeps malform
   assert.deepEqual(fields.map(node => [attr(node, "text:formula"), text(node)]), [["ooow: SUM(2|3)", "77"], [`ooow:${deep.slice(1).replaceAll(",", "|")}`, "77"]]);
   assert.equal(body, "7777" + "Cache".repeat(unsupported.length));
 });
-for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)"])
+for (const formula of ["= (2 + 3) * 4", "= ABS(-2)", "= SUM(2,3)", "= 2<=3"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps formula output atomic and releases scratch storage (${formula}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

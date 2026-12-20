@@ -5,6 +5,8 @@ use std::{fmt::Write, sync::Arc};
 
 const RICH: &str = "<body xmlns=\"http://www.w3.org/1999/xhtml\"><p style=\"color:#ff0000\">OLD RICH VALUE</p></body>";
 
+const INCOMING: &str = "<body xmlns=\"http://www.w3.org/1999/xhtml\"><p><span style=\"font-weight:bold\">NEW</span> <span style=\"color:#ff0000\">VALUE</span></p></body>";
+
 fn input(rich: bool) -> Vec<u8> {
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 6 0 R >> >> >> >>".to_owned(),
@@ -13,13 +15,18 @@ fn input(rich: bool) -> Vec<u8> {
     ];
     for (i, name) in ["value", "untouched"].iter().enumerate() {
         objects.push(format!(
-            "<< /FT /Tx /T ({name}) /V (OLD RICH VALUE) /Ff {} {} /Type /Annot /Subtype /Widget /P 3 0 R /Rect [10 {} 250 {}] >>",
+            "<< /FT /Tx /T ({name}) /V (OLD RICH VALUE) /Ff {} {} /Type /Annot /Subtype /Widget /P 3 0 R /Rect [10 {} 250 {}] /AP << /N 7 0 R >> >>",
             if rich { 1 << 25 } else { 0 },
             if rich { format!("/RV ({RICH})") } else { String::new() },
             10 + i * 40, 40 + i * 40,
         ));
     }
     objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned());
+    let stream = "BT /Helv 12 Tf 0 g 2 10 Td (OLD RICH VALUE) Tj ET";
+    objects.push(format!(
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 240 30] /Resources << /Font << /Helv 6 0 R >> >> /Length {} >>\nstream\n{stream}\nendstream",
+        stream.len()
+    ));
     let mut pdf = "%PDF-1.7\n".to_owned();
     let mut offsets = vec![];
     for (i, object) in objects.iter().enumerate() {
@@ -27,13 +34,13 @@ fn input(rich: bool) -> Vec<u8> {
         writeln!(pdf, "{} 0 obj\n{object}\nendobj", i + 1).unwrap();
     }
     let xref = pdf.len();
-    writeln!(pdf, "xref\n0 7\n0000000000 65535 f ").unwrap();
+    writeln!(pdf, "xref\n0 8\n0000000000 65535 f ").unwrap();
     for offset in offsets {
         writeln!(pdf, "{offset:010} 00000 n ").unwrap();
     }
     writeln!(
         pdf,
-        "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+        "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
     )
     .unwrap();
     pdf.into_bytes()
@@ -93,6 +100,87 @@ fn appearance(shell: &mut Shell, path: &str, field: &Value) -> String {
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     result.stdout
+}
+
+fn need_appearances(shell: &mut Shell, path: &str) -> bool {
+    let result = shell
+        .exec(&format!("qpdf {path} --json --json-key=qpdf"))
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    let report = json::parse(result.stdout.as_bytes(), Default::default()).unwrap();
+    let objects = &array(report.get("qpdf").unwrap())[1];
+    let trailer = objects.get("trailer").unwrap().get("value").unwrap();
+    let catalog = resolve(objects, trailer.get("/Root").unwrap());
+    let form = resolve(objects, catalog.get("/AcroForm").unwrap());
+    form.get("/NeedAppearances") == Some(&Value::Bool(true))
+}
+
+#[test]
+fn fdf_fill_preserves_supplied_rich_value_and_plain_fallback() {
+    for indirect in [false, true] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let source = input(true);
+        let rich_entry = if indirect {
+            "2 0 R".to_owned()
+        } else {
+            format!("({INCOMING})")
+        };
+        let answers = format!(
+            "%FDF-1.2\n1 0 obj << /FDF << /Fields [<< /T (value) /V (NEW VALUE) /RV {rich_entry} >>] >> >> endobj\n2 0 obj ({INCOMING}) endobj\ntrailer << /Root 1 0 R >>\n%%EOF"
+        );
+        let plain = b"%FDF-1.2\n1 0 obj << /FDF << /Fields [<< /T (value) /V (NEW VALUE) >>] >> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF";
+        for (path, data) in [
+            (b"/in".as_slice(), source.as_slice()),
+            (b"/answers", answers.as_bytes()),
+            (b"/plain", plain.as_slice()),
+        ] {
+            run_fuse_future(write_fuse_file(&fs.fuse(), path, data, &Default::default())).unwrap();
+        }
+        let original = fields(&mut shell, "/in");
+        let untouched_ap = appearance(&mut shell, "/in", &original[1]);
+        for (data, output) in [("/answers", "/rich-filled"), ("/plain", "/plain-filled")] {
+            let result = shell
+                .exec(&format!("pdftk /in fill_form {data} output {output}"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert!(!result.used_typescript_bridge);
+            let actual = fields(&mut shell, output);
+            assert_eq!(text(actual[0].get("/V").unwrap()), "u:NEW VALUE");
+            assert_eq!(actual[0].get("/Ff"), original[0].get("/Ff"));
+            assert_eq!(actual[1], original[1]);
+            assert_eq!(appearance(&mut shell, output, &actual[1]), untouched_ap);
+            if data == "/answers" {
+                assert_eq!(
+                    actual[0].get("/RV").map(text),
+                    Some(format!("u:{INCOMING}"))
+                );
+            } else {
+                assert!(actual[0].get("/RV").is_none());
+            }
+            assert_eq!(need_appearances(&mut shell, output), data == "/answers");
+            assert!(appearance(&mut shell, output, &actual[0]).contains("(NEW VALUE) Tj"));
+        }
+        let rich = fields(&mut shell, "/rich-filled");
+        let plain = fields(&mut shell, "/plain-filled");
+        assert_eq!(
+            appearance(&mut shell, "/rich-filled", &rich[0]),
+            appearance(&mut shell, "/plain-filled", &plain[0])
+        );
+        let refilled = shell
+            .exec("pdftk /rich-filled fill_form /plain output /refilled")
+            .unwrap();
+        assert_eq!(refilled.exit_code, 0, "{refilled:?}");
+        assert!(fields(&mut shell, "/refilled")[0].get("/RV").is_none());
+        assert!(!need_appearances(&mut shell, "/refilled"));
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+            source
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/answers", &Default::default())).unwrap(),
+            answers.as_bytes()
+        );
+    }
 }
 
 #[test]
@@ -213,13 +301,18 @@ fn duplicated_rich_fields_can_be_refilled_independently() {
 fn failed_rich_fill_preserves_input_and_destination_and_allows_retry() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let bytes = input(true);
+    let answers = format!("%FDF-1.2\n<< /T (value) /V (NEW VALUE) /RV ({INCOMING}) >>");
     for (path, data) in [
         (b"/in".as_slice(), bytes.as_slice()),
-        (b"/answers", b"value=NEW"),
+        (b"/answers", answers.as_bytes()),
     ] {
         run_fuse_future(write_fuse_file(&fs.fuse(), path, data, &Default::default())).unwrap();
     }
     for limits in [
+        ShellLimits {
+            max_input_bytes: 1,
+            ..Default::default()
+        },
         ShellLimits {
             max_memory_bytes: 1024,
             ..Default::default()
@@ -236,6 +329,7 @@ fn failed_rich_fill_preserves_input_and_destination_and_allows_retry() {
             &Default::default(),
         ))
         .unwrap();
+        let before = fs.export_entries().unwrap();
         shell.set_limits(limits);
         let result = shell.exec("pdftk /in fill_form /answers output /out");
         assert!(
@@ -250,11 +344,15 @@ fn failed_rich_fill_preserves_input_and_destination_and_allows_retry() {
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
             bytes
         );
+        assert_eq!(fs.export_entries().unwrap(), before);
         shell.set_limits(Default::default());
         let retried = shell
             .exec("pdftk /in fill_form /answers output /out")
             .unwrap();
         assert_eq!(retried.exit_code, 0, "{retried:?}");
-        assert!(fields(&mut shell, "/out")[0].get("/RV").is_none());
+        assert_eq!(
+            fields(&mut shell, "/out")[0].get("/RV").map(text),
+            Some(format!("u:{INCOMING}"))
+        );
     }
 }

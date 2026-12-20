@@ -8,6 +8,7 @@ use std::{
 
 pub(super) enum Input {
     Text(String),
+    RichText { value: String, rich: String },
     Values(Vec<String>),
     Check(bool),
 }
@@ -460,18 +461,28 @@ fn fdf(
                     Rc::make_mut(&mut name).push_str(&part);
                 }
                 if !name.is_empty()
-                    && let Some(v) = v.get(b"V").and_then(|v| resolve(v, &objects))
+                    && let Some(value) = v.get(b"V").and_then(|v| resolve(v, &objects))
                 {
-                    let input = match v {
+                    let input = match value {
                         Value::Array(a) => Some(Input::Values(a.iter().filter_map(text).collect())),
                         Value::Word(w) if w.as_ref() == b"true" || w.as_ref() == b"false" => {
                             Some(Input::Check(w.as_ref() == b"true"))
                         }
-                        Value::Word(_) if v.number().is_some() => {
-                            Some(Input::Text(v.number().unwrap().to_string()))
+                        Value::Word(_) if value.number().is_some() => {
+                            Some(Input::Text(value.number().unwrap().to_string()))
                         }
-                        Value::Word(_) => text(v).map(Input::state),
-                        _ => text(v).map(|s| Input::Values(vec![s])),
+                        Value::Word(_) => text(value).map(Input::state),
+                        Value::String { .. } => text(value).map(|value| {
+                            match v
+                                .get(b"RV")
+                                .and_then(|v| resolve(v, &objects))
+                                .and_then(text)
+                            {
+                                Some(rich) => Input::RichText { value, rich },
+                                None => Input::Values(vec![value]),
+                            }
+                        }),
+                        _ => text(value).map(|s| Input::Values(vec![s])),
                     };
                     if let Some(input) = input {
                         put(&name, input, false)?;

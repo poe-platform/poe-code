@@ -37,6 +37,7 @@ fn large_form_updates_have_linear_parser_work() {
                     font: None,
                     default_da: String::new(),
                     default_dr: None,
+                    rich_text: false,
                 };
                 let mut cat = vec![(
                     b"AcroForm".as_slice().into(),
@@ -102,6 +103,7 @@ fn indexed_updates_preserve_alias_order_duplicates_direct_children_and_new_field
         font: None,
         default_da: String::new(),
         default_dr: None,
+        rich_text: false,
     };
     let mut cat = vec![(
         b"AcroForm".as_slice().into(),
@@ -161,6 +163,7 @@ fn field_index_keeps_memory_tokens_and_depth_bounded() {
         font: None,
         default_da: String::new(),
         default_dr: None,
+        rich_text: false,
     };
     let mut index = BTreeMap::new();
     let mut direct = Value::Dict(vec![(

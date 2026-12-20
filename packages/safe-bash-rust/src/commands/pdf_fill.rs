@@ -54,6 +54,7 @@ struct Fill<'r, 'a> {
     font: Option<&'r str>,
     default_da: String,
     default_dr: Option<Value<'a>>,
+    rich_text: bool,
 }
 impl<'a> Fill<'_, 'a> {
     fn resolve(&mut self, v: &Value<'a>) -> Option<(Option<ObjectId>, Value<'a>)> {
@@ -719,7 +720,7 @@ impl<'a> Fill<'_, 'a> {
                     }
                     Input::Check(false) => "Off",
                     Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
-                    Input::Text(s) => s,
+                    Input::Text(s) | Input::RichText { value: s, .. } => s,
                 };
                 if a.kind == "Btn" && a.flags & 65536 != 0 && state.is_empty() {
                     if let Some(r) = id {
@@ -764,16 +765,21 @@ impl<'a> Fill<'_, 'a> {
                 }
             } else {
                 let mut s = match input {
-                    Input::Text(s) => s.as_str(),
+                    Input::Text(s) | Input::RichText { value: s, .. } => s.as_str(),
                     Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
                     Input::Check(_) => unreachable!(),
                 };
                 if a.kind.is_empty() {
                     set(&mut d, b"FT", word(b"/Tx"));
                 }
-                // Plain-text updates use V; optional rich markup no longer represents it.
                 if a.kind.is_empty() || a.kind == "Tx" {
-                    d.retain(|(key, _)| key.as_ref() != b"RV");
+                    if let Input::RichText { rich, .. } = input {
+                        set(&mut d, b"RV", pdf_string::encode(rich));
+                        self.rich_text = true;
+                    } else {
+                        // A plain update invalidates any previous rich value.
+                        d.retain(|(key, _)| key.as_ref() != b"RV");
+                    }
                     if let Some(max_len) = a.max_len.filter(|n| *n > 0.)
                         && let Some((end, _)) = s.char_indices().nth(max_len as usize)
                     {
@@ -784,6 +790,7 @@ impl<'a> Fill<'_, 'a> {
                 let vals: Vec<_> = if multi {
                     match input {
                         Input::Values(values) => values.iter().map(String::as_str).collect(),
+                        Input::RichText { value, .. } => vec![value.as_str()],
                         _ => s
                             .split(',')
                             .map(str::trim)
@@ -979,6 +986,7 @@ pub(super) fn apply<'a>(
         font: edits.replacement_font,
         default_da: String::new(),
         default_dr: None,
+        rich_text: false,
     };
     if edits.generate_appearances
         && let Some(slot) = cat.iter_mut().find(|(k, _)| k.as_ref() == b"AcroForm")
@@ -1075,7 +1083,7 @@ pub(super) fn apply<'a>(
             set(
                 &mut form,
                 b"NeedAppearances",
-                word(if edits.need_appearances {
+                word(if edits.need_appearances || fill.rich_text {
                     b"true"
                 } else {
                     b"false"
@@ -1171,6 +1179,11 @@ impl<'a> Fill<'_, 'a> {
                     set(&mut d, b"T", pdf_string::encode(&key));
                     match input {
                         Input::Text(s) => set(&mut d, b"V", pdf_string::encode(&s)),
+                        Input::RichText { value, rich } => {
+                            set(&mut d, b"V", pdf_string::encode(&value));
+                            set(&mut d, b"RV", pdf_string::encode(&rich));
+                            self.rich_text = true;
+                        }
                         Input::Values(values) => set(
                             &mut d,
                             b"V",
@@ -1231,6 +1244,7 @@ mod tests {
             font: None,
             default_da: String::new(),
             default_dr: None,
+            rich_text: false,
         };
         assert_eq!(
             fill.inherited_attr(&field, b"DA").err().as_deref(),
@@ -1257,9 +1271,17 @@ mod tests {
             (vec![" space ", "On"], vec![" space ", "On"], vec![4, 5]),
             (vec![], vec![], vec![]),
         ] {
-            for format in ["xfdf", "xfdf-empty", "fdf", "fdf-scalar", "shorthand"] {
+            for format in [
+                "xfdf",
+                "xfdf-empty",
+                "fdf",
+                "fdf-scalar",
+                "fdf-rich",
+                "shorthand",
+            ] {
                 let data = match format {
                     "fdf" => format!("%FDF-1.2\n<< /Fields [<< /T (field) /V [{}] >>] >>", values.iter().map(|v| format!("({v})")).collect::<String>()),
+                    "fdf-rich" if values.len() == 1 => format!("%FDF-1.2\n<< /Fields [<< /T (field) /V ({}) /RV (<body>{}</body>) >>] >>", values[0], values[0]),
                     "fdf-scalar" if values.len() == 1 => format!("%FDF-1.2\n<< /Fields [<< /T (field) /V ({}) >>] >>", values[0]),
                     "shorthand" if values.iter().all(|v| !v.contains(',') && v.trim() == *v && *v != "On") => format!("field={}", values.join(",")),
                     "xfdf-empty" if values.is_empty() => "<xfdf><fields><field name=\"field\"><value></value></field></fields></xfdf>".into(),
@@ -1280,6 +1302,7 @@ mod tests {
                     font: None,
                     default_da: String::new(),
                     default_dr: None,
+                    rich_text: false,
                 };
                 let mut field = Value::Dict(vec![
                     (b"FT".as_slice().into(), name("Ch")),
@@ -1331,6 +1354,8 @@ mod tests {
                     exports,
                     "{data}"
                 );
+                assert!(!fill.rich_text);
+                assert!(field.get(b"RV").is_none());
                 let Some(Value::Array(actual)) = field.get(b"I") else {
                     panic!("missing I array")
                 };
@@ -1375,6 +1400,7 @@ mod tests {
                     font: None,
                     default_da: String::new(),
                     default_dr: None,
+                    rich_text: false,
                 };
                 let mut field = Value::Dict(vec![
                     (b"FT".as_slice().into(), name(kind)),
@@ -1417,6 +1443,7 @@ mod tests {
             font: None,
             default_da: String::new(),
             default_dr: None,
+            rich_text: false,
         };
         let mut field = vec![(
             b"Opt".as_slice().into(),

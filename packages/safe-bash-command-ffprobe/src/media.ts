@@ -1350,7 +1350,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
     result = await (plugin.probeRecords ?? plugin.probeMetadata)!.call(plugin, source, mediaOptions);
     if (result.close) retain(result.close.bind(result));
   }
-  return { ...result, ...(["wav", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
+  return { ...result, ...(["wav", "w64", "mp3", "flac"].includes(plugin.formatName) ? { packetSource: source } : {}) };
 }
 
 async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { readWavInfoValue?: ((key: string) => boolean) | undefined; oggRecords?: boolean; findStreamInfo: boolean; showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
@@ -1664,7 +1664,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
               }
               probeResult = exportPathMetadata && plugin.id === "image2" && !isStdin(inputTarget)
                 ? { ...probe, packets: probe.packets?.map(packet => ({ ...packet, ...imagePathMetadata(inputTarget) })) } : probe;
-              if ((showData || showDataHash) && ["wav", "mp3", "flac", "mp4", "mov", "aiff", "au"].includes(plugin.id)) probeResult = { ...probeResult, packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
+              if ((showData || showDataHash) && ["wav", "w64", "mp3", "flac", "mp4", "mov", "aiff", "au"].includes(plugin.id)) probeResult = { ...probeResult, packetSource: { size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } } };
               if (findStreamInfo && !options.asts && (!explicitFormat || explicitFormat === "mp3")) audioInput = { bytes, args };
             }
           }
@@ -1815,7 +1815,7 @@ export function evalSyncFfprobe(
       probeResult = { ...probeResult, frames: probeResult.frames?.map(frame => ({ ...frame, pkt_pos: "0" })),
         format: { ...probeResult.format, format_name: `${name}_pipe`, format_long_name: `piped ${name} sequence` } };
     }
-    if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "mp3", "flac", "mp4", "mov"].includes(plugin!.id)) return undefined;
+    if ((showData || showDataHash) && !raw && !probeResult.packetData && !["wav", "w64", "mp3", "flac", "mp4", "mov"].includes(plugin!.id)) return undefined;
     const packets = showData || showDataHash ? probeResult.packets?.map(packet => {
       if (probeResult.packetData?.has(`${packet.stream_index}:${packet.pos}:${packet.size}`)
         || probeResult.packetData?.has(`${packet.pos}:${packet.size}`)) return packet;

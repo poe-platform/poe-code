@@ -16265,7 +16265,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     // OptimizePlus preserves the first transition, including an empty one.
                     if (!next.value && optimizePlus && n === 1) frames.push({
                         ...yield* createSolidRgbaImageSteps(1, 1, { ...(current.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: 0 }),
-                        backgroundColor: current.backgroundColor,
+                        ...(current.backgroundColor !== undefined ? { backgroundColor: current.backgroundColor } : {}),
                         [magickInput]: { ...current[magickInput] }, disposal: 1,
                         ...(current.properties !== undefined ? { properties: current.properties } : {}),
                         ...(current.delay !== undefined ? { delay: current.delay } : {}),
@@ -20731,7 +20731,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                         // OptimizePlus preserves the first transition, including an empty one.
                         if (!next.value && optimizePlus && n === 1) await frames.push({
                             ...await createStoredCanvas(1, 1, { ...(current.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: 0 }, backend, signal),
-                            backgroundColor: current.backgroundColor,
+                            ...(current.backgroundColor !== undefined ? { backgroundColor: current.backgroundColor } : {}),
                             [magickInput]: { ...current[magickInput] }, disposal: 1,
                             ...(current.properties !== undefined ? { properties: current.properties } : {}),
                             ...(current.delay !== undefined ? { delay: current.delay } : {}),

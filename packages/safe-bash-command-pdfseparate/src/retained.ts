@@ -1,6 +1,6 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, splitRetainedPagesChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, PdfStagedOutputs, splitRetainedPagesChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -8,7 +8,8 @@ import { parsePdfseparateSpec, type PdfseparatePlan } from "./parse.js";
 import type { PdfseparateLimits } from "./index.js";
 
 export async function executeRetainedSeparate(context: CommandContext, plan: PdfseparatePlan, limits: Partial<PdfseparateLimits>, signal: AbortSignal): Promise<{ exitCode: number }> {
-  const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 99 }; };
   const damaged = `Syntax Error: Could not extract page(s) from damaged file ('${plan.srcPath}')\n`;
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, outputs: PdfStagedOutputs | undefined, failed = false;
@@ -16,6 +17,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     try {
       source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, plan.srcPath), { signal,
+        ...(memoryBudget ? { memoryBudget } : {}),
         maxInputBytes: Math.min(limits.maxInputBytes ?? Infinity, context.inputBudget?.maxBytes ?? Infinity) });
       context.inputBudget?.check(source.size);
     } catch (error) {
@@ -55,7 +57,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
         async function* chunks() {
           let plaintext: PdfFileSource | undefined, failed = false;
           try {
-            if (doc.encryption) plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, producer, { signal, maxInputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
+            if (doc.encryption) plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, producer, { signal, ...(memoryBudget ? { memoryBudget } : {}), maxInputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
             const output = plaintext ? encryptRetainedPdfChunks(plaintext, storage, { encryption: doc.encryption, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes }) : producer;
             for await (const bytes of output) {
               if (bytes.length > (limits.maxOutputBytes ?? Infinity) - outputBytes) throw new RangeError("Output byte limit exceeded");
@@ -82,7 +84,11 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     if (plan.lastPage > count) return await diagnostic(`Internal Error: Illegal pageNo: ${count + 1}(${count})\n`);
     return { exitCode: 0 };
   } catch (error) { failed = true; throw error; }
-  finally { const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]);
-    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  finally {
+    try {
+      const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]);
+      if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+    } finally { memoryBudget?.close(); }
+  }
 }
 

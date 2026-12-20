@@ -160,6 +160,20 @@ export function docxSingleOverline(size: number, bold = false, italic = false, f
   return {width, offset: (ascent - Math.trunc((band - width * 10 + 1) / 2) - Math.trunc(width * 10 / 2)) / 10};
 }
 
+/** Writer centers two overline strokes in the internal leading band, then
+ * the PDF exporter advances the second stroke by its own width. */
+export function docxDoubleOverline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+  const leading = ascent + descent - Math.round(size * 10);
+  const band = leading > 0 ? leading : Math.max(1, Math.trunc(ascent * 15 / 100));
+  const {width} = docxDoubleUnderline(size, bold, italic, family, resolved);
+  const stroke = Math.round(width * 10), center = Math.trunc(stroke / 2);
+  return {width, offsets: [(ascent - Math.trunc((band - 3 * stroke + 1) / 2) - center) / 10,
+    (ascent - Math.trunc((band + stroke + 1) / 2) - center - stroke) / 10]};
+}
+
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
 export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily, scale = 58) {
   const font = metrics(bold, italic, family);

@@ -18,7 +18,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes, serializeContentAst } from "@poe-code/pdf-ast";
-import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline } from "./docx-font-height.js";
+import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";

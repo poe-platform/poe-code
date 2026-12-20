@@ -10,7 +10,7 @@ import { docxCharacterSpacing, sameDocxRunProperties } from "./docx-run-size.js"
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
-import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
 import { docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
@@ -264,9 +264,12 @@ export class RetainedPdf {
       }
       if (style?.overline && !(style.overlineWords && !glyph.unicode.trim())) {
         const overline = docxSingleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font, style.overline === "bold");
-        const lineY = bottom + overline.offset;
+        const double = style.overline === "double" ? docxDoubleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font) : undefined;
         const paint = style.overlineColor ? [0, 2, 4].map(i => parseInt(style.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
-        await this.append(`ET\nq\n${paint} RG\n${overline.width} w\n${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
+        for (const offset of double?.offsets ?? [overline.offset]) {
+          const lineY = bottom + offset;
+          await this.append(`ET\nq\n${paint} RG\n${double?.width ?? overline.width} w\n${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
+        }
       }
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

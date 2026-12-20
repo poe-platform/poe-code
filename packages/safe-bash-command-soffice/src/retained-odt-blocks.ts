@@ -604,7 +604,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(63), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
@@ -613,21 +613,22 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
             bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0) | (emphasis === undefined ? 128 : emphasis ? 64 : 0);
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
+            bytes[63] = Number(overline === "double");
             bytes[49] = underline === undefined ? 255 : Number(underline);
-            stack = storage.allocate(63); await storage.write(stack, bytes);
+            stack = storage.allocate(64); await storage.write(stack, bytes);
             ({size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 63), view = new DataView(bytes.buffer, bytes.byteOffset, 63);
+        const bytes = await storage.read(stack, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);
         rotation = bytes[62]! & 2 ? undefined : !!(bytes[62]! & 1);
         combine = bytes[62]! & 8 ? undefined : !!(bytes[62]! & 4);
         strikeWords = bytes[61]! & 2 ? undefined : !!(bytes[61]! & 1);
         emphasis = bytes[61]! & 128 ? undefined : bytes[61]! & 64 ? 1 : 0;
-        overline = (bytes[61]! & 48) === 48 ? "bold" : bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
+        overline = bytes[63] ? "double" : (bytes[61]! & 48) === 48 ? "bold" : bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
         autoKerning = bytes[61]! & 8 ? undefined : !!(bytes[61]! & 4);
         underlineWords = bytes[60]! & 128 ? undefined : !!(bytes[60]! & 64);
         smallCaps = (bytes[60]! & 3) === 2 ? undefined : !!(bytes[60]! & 1);
@@ -739,7 +740,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           bytes[118] = ((emphasis === 0 ? 5 : emphasis ?? 0) << 4) | (outline ? 1 : 0) | (shadow ? 4 : 0) | (relief === "engraved" ? 8 : 0);
           // Line breaks separate rotated and combined portions.
           bytes[119] = (relief === "embossed" ? 1 : 0) | (rotation && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
-          bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(runStrike ?? false)) | (strikeWords ? 4 : 0) | (overline === "bold" ? 24 : overline ? 8 : 0) | (overlineWords === undefined ? 0 : overlineWords ? 32 : 64) | (autoKerning ? 128 : 0);
+          bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(runStrike ?? false)) | (strikeWords ? 4 : 0) | (overline === "bold" ? 24 : overline === "double" ? 16 : overline ? 8 : 0) | (overlineWords === undefined ? 0 : overlineWords ? 32 : 64) | (autoKerning ? 128 : 0);
           // The high underline bit retains displayed revision membership.
           bytes[87] = Number(runUnderline) | (insertion || resume ? 128 : 0);
           if (underlineColor && underlineColor <= 0x1000000n) view.setUint32(92, Number(underlineColor));

@@ -7577,9 +7577,18 @@ function parseMagickCopyGeometry(image: Pick<RgbaImage, "width" | "height">, geo
     return { left, top, right, bottom, dx: left - Math.trunc(source.x), dy: top - Math.trunc(source.y) };
 }
 
-function* copyMagickPixelSteps(image: Pick<RgbaImage, "width" | "height">, area: ReturnType<typeof parseMagickCopyGeometry>, highDepth: boolean, channels?: boolean[], evaluateSamples = false, virtualPixel?: VirtualPixelMethod, background?: RgbaColor): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+function* copyMagickPixelSteps(image: Pick<RgbaImage, "width" | "height">, area: ReturnType<typeof parseMagickCopyGeometry>, highDepth: boolean, channels?: boolean[], evaluateSamples = false, virtualPixel?: VirtualPixelMethod, background?: RgbaColor, source?: Pick<RgbaImage, "width" | "height">): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const { left, top, right, bottom, dx, dy } = area;
     for (const evaluate of evaluateSamples ? [false, true] : [false]) {
+        function* readPixels(image: number, position: number, length: number): Generator<ConvolveRequest, Uint8Array, Uint8Array | undefined> {
+            let bytes = yield { kind: "read", image, position, length, highDepth, evaluate };
+            if (evaluate && !bytes?.length) {
+                bytes = yield { kind: "read", image, position, length, highDepth };
+                if (bytes) bytes = new Uint8Array(Float64Array.from(highDepth ? new Uint16Array(bytes.slice().buffer) : bytes, value => highDepth ? value / 257 : value).buffer);
+            }
+            if (!bytes || bytes.length !== length * (evaluate ? 8 : highDepth ? 2 : 1)) throw new Error("Truncated copy pixels");
+            return bytes;
+        }
         const pixelBytes = evaluate ? 32 : highDepth ? 8 : 4;
         const gray = virtualPixel === "white" ? 255 : virtualPixel === "gray" ? 128 : 0;
         const color = background && (virtualPixel === "background" || virtualPixel?.endsWith("-tile"))
@@ -7589,15 +7598,16 @@ function* copyMagickPixelSteps(image: Pick<RgbaImage, "width" | "height">, area:
         for (let y = 0; y < image.height; y++) for (let start = 0; start < image.width; start += 1024) {
             yield;
             const count = Math.min(1024, image.width - start), data = new Uint8Array(count * pixelBytes);
-            let runStart = 0, runSource = -1, previous = -2;
+            let runStart = 0, runSource = -1, previous = -2, runImage = 0;
             for (let i = 0; i <= count; i++) {
-                let position = -1;
+                let position = -1, sourceIndex = 0;
                 if (i < count) {
                     let x = start + i, sy = y;
                     if (x >= left && x < right && y >= top && y < bottom) {
+                        sourceIndex = source ? 1 : 0;
                         // Follow earlier writes back to their original pixel in constant time.
                         let copies = 1;
-                        if (dy > 0 || (dy === 0 && dx > 0)) {
+                        if (!source && (dy > 0 || (dy === 0 && dx > 0))) {
                             const horizontal = dx > 0 ? Math.floor((x - left) / dx) : dx < 0 ? Math.floor((right - 1 - x) / -dx) : Infinity;
                             const vertical = dy > 0 ? Math.floor((y - top) / dy) : Infinity;
                             copies += Math.min(horizontal, vertical);
@@ -7605,23 +7615,22 @@ function* copyMagickPixelSteps(image: Pick<RgbaImage, "width" | "height">, area:
                         x -= copies * dx;
                         sy -= copies * dy;
                     }
-                    position = virtualPixelIndex(x, sy, image.width, image.height, virtualPixel ?? "edge") * 4;
+                    const dimensions = sourceIndex === 1 ? source! : image;
+                    position = virtualPixelIndex(x, sy, dimensions.width, dimensions.height, virtualPixel ?? "edge") * 4;
                 }
-                if (i > runStart && (i === count || position < 0 || previous < 0 || position !== previous + 4)) {
+                if (i > runStart && (i === count || sourceIndex !== runImage || position < 0 || previous < 0 || position !== previous + 4)) {
                     if (runSource < 0) data.set(virtualBytes, runStart * pixelBytes);
                     else {
-                        const bytes = yield { kind: "read", position: runSource, length: (i - runStart) * 4, highDepth, evaluate };
-                        if (!bytes || bytes.length !== (i - runStart) * pixelBytes) throw new Error("Truncated copy pixels");
+                        const bytes = yield* readPixels(runImage, runSource, (i - runStart) * 4);
                         data.set(bytes, runStart * pixelBytes);
                     }
                     runStart = i;
                 }
-                if (i === runStart) runSource = position;
+                if (i === runStart) { runSource = position; runImage = sourceIndex; }
                 previous = position;
             }
             if (channels) {
-                const original = yield { kind: "read", position: (y * image.width + start) * 4, length: count * 4, highDepth, evaluate };
-                if (!original || original.length !== data.length) throw new Error("Truncated copy pixels");
+                const original = yield* readPixels(0, (y * image.width + start) * 4, count * 4);
                 const channelBytes = pixelBytes / 4;
                 for (let i = 0; i < data.length; i++) {
                     if (!channels[Math.floor(i / channelBytes) % 4]) data[i] = original[i]!;
@@ -16366,12 +16375,14 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             const geometry = tokens[++i] ?? "", offset = tokens[++i] ?? "";
             const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
+            const destination = stack[0], source = stack[1];
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
+                if (image !== destination) return image;
                 const context = { ...(image as MagickImage)[magickInput], optionProperties: state.optionProperties };
                 const expandedGeometry = yield* formatMagickPropertyStringSteps(geometry, image, () => image, context);
                 const expandedOffset = yield* formatMagickPropertyStringSteps(offset, image, () => image, context);
                 const area = parseMagickCopyGeometry(image, expandedGeometry, expandedOffset);
-                let result = yield* applyMagickRasterSteps(image, copyMagickPixelSteps(image, area, !!image.data16, channels, !!image.evaluateSamples, state.virtualPixel, state.background), signal, { ...image, hasAlpha: image.hasAlpha || (!channels || channels[3] === true) && (state.virtualPixel === "transparent" || (state.virtualPixel === "background" || state.virtualPixel?.endsWith("-tile") === true) && state.background.a < 255) });
+                let result = yield* applyMagickRasterSteps(image, copyMagickPixelSteps(image, area, !!(image.data16 || source?.data16), channels, !!(image.evaluateSamples || source?.evaluateSamples), state.virtualPixel, state.background, source), signal, { ...image, hasAlpha: image.hasAlpha || (!channels || channels[3] === true) && (source?.hasAlpha || state.virtualPixel === "transparent" || (state.virtualPixel === "background" || state.virtualPixel?.endsWith("-tile") === true) && state.background.a < 255) }, source ? [image, source] : [image]);
                 if (image.writeMask) {
                     // Native clips the copy with the old mask, then leaves its queued mask pixels cleared.
                     result = yield* applyMagickRasterSteps(result, writeMaskPixelSteps(result, image.writeMask, !!(result.data16 || image.data16), false, state.channels), signal, result, [result, image, image.writeMask]);
@@ -21463,20 +21474,22 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 return image;
             });
         } else if (!operandsOnly && token === "-copy") {
+            let source: StoredRgbaImage | undefined, index = 0;
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
+                source = await stack.get(1);
                 return stack;
             });
             const geometry = tokens[++i] ?? "", offset = tokens[++i] ?? "";
             const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
             const { virtualPixel, background, optionProperties } = state;
             steps.push(async (image, backend) => {
-                if (!image) return;
+                if (!image || index++ > 0) return image;
                 const context = { ...(image as StoredMagickImage)[magickInput], optionProperties };
                 const expandedGeometry = await formatRetainedIdentify(geometry, image, context, async () => ({ image, storage: backend.storage }), signal);
                 const expandedOffset = await formatRetainedIdentify(offset, image, context, async () => ({ image, storage: backend.storage }), signal);
                 const area = parseMagickCopyGeometry(image, expandedGeometry, expandedOffset);
-                let result = await transformStoredMagickRaster(image, backend, copyMagickPixelSteps(image, area, !!image.storedData16, channels, image.storedEvaluateSamples !== undefined, virtualPixel, background), signal, { ...image, hasAlpha: image.hasAlpha || (!channels || channels[3] === true) && (virtualPixel === "transparent" || (virtualPixel === "background" || virtualPixel?.endsWith("-tile") === true) && background.a < 255) });
+                let result = await transformStoredMagickRaster(image, backend, copyMagickPixelSteps(image, area, !!(image.storedData16 || source?.storedData16), channels, image.storedEvaluateSamples !== undefined || source?.storedEvaluateSamples !== undefined, virtualPixel, background, source), signal, { ...image, hasAlpha: image.hasAlpha || (!channels || channels[3] === true) && (source?.hasAlpha || virtualPixel === "transparent" || (virtualPixel === "background" || virtualPixel?.endsWith("-tile") === true) && background.a < 255) }, source ? [image, source] : [image]);
                 if (image.storedWriteMask) {
                     result = await transformStoredMagickRaster(result, backend, writeMaskPixelSteps(result, image.storedWriteMask, !!(result.storedData16 || image.storedData16), false, maskChannels), signal, result, [result, image, image.storedWriteMask]);
                     result.storedWriteMask = await transformStoredMagickRaster(image.storedWriteMask, backend, clearWriteMaskPixelSteps(image.storedWriteMask, area), signal);

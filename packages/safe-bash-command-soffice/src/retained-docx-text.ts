@@ -477,18 +477,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const autoNumberPdf = async (field: typeof DocxBodyFields.prototype.document, first: number, end: number): Promise<SofficeSnapshot | undefined> => {
     if (!pdf || field?.name !== "sequence" || !field.formulaFromCache || field.numberFormat !== "I" && field.numberFormat !== "i" && field.numberFormat !== "A" && field.numberFormat !== "a") return;
     // Format the complete authored cache, never the AutoNr sequence counter.
-    // Read digits incrementally so split runs need no unbounded cache string.
-    let value = 0;
+    // Read signed Roman caches incrementally across run/chunk boundaries.
+    const roman = field.numberFormat === "I" || field.numberFormat === "i";
+    let value = 0, negative = false, digits = false;
     for await (const run of xml.elements(first, end, ["t", "fldChar", "fldSimple", "tab", "br", "cr", "sym", "noBreakHyphen", "softHyphen"], true)) {
       const name = await xml.name(run.name);
       if (name === "fldChar" && await fieldValue(await xml.attribute(run, "fldCharType")) === "end") break;
       if (name !== "t") return;
       for await (const bytes of read(await runText(xml, run))) for (const byte of bytes) {
+        if (roman && byte === 45 && !negative && !digits) { negative = true; continue; }
         if (byte < 48 || byte > 57) return;
+        digits = true;
         value = value * 10 + (byte - 48);
         if (!Number.isSafeInteger(value)) return;
       }
     }
+    if (roman && digits && (negative || value === 0)) return literal("");
     if (value > 0) return literal(formatCounter(value, field.numberFormat === "I" ? "upperRoman" : field.numberFormat === "i" ? "lowerRoman" : field.numberFormat === "A" ? "upperLetter" : "lowerLetter"));
   };
   const customField = async (property: string | undefined, id: number, fixed: boolean): Promise<Extract<import("./docx-body-fields.js").DocxDocumentField, {name: "user-defined"}> | undefined> => {

@@ -2385,8 +2385,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             let emptySequenceBoundary = false;
             while (style && !style.done && style.value.start + style.value.length <= offset) {
-              // An empty named SEQ still separates the surrounding text portions.
-              if (style.value.start === offset && style.value.length === 0 && style.value.documentField?.name === "sequence" && !style.value.documentField.formulaFromCache) emptySequenceBoundary = true;
+              // An empty sequence field still separates the surrounding text portions.
+              if (style.value.start === offset && style.value.length === 0 && style.value.documentField?.name === "sequence") emptySequenceBoundary = true;
               style = await styles!.next();
             }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;

@@ -13811,7 +13811,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
             else if (outputFrame.disposal === 2) {
                 const clear = yield* createSolidRgbaImageSteps(outputFrame.width, outputFrame.height, { r: 0, g: 0, b: 0, a: 0 });
                 canvas = { ...canvas, hasAlpha: true };
-                canvas = yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, clear, x, y, "source", undefined, false, 0, true), undefined, canvas, [canvas, clear]);
+                canvas = yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), undefined, canvas, [canvas, clear]);
             }
             outputFrame = { ...outputFrame, width: fw, height: fh, data: displayed.data, hasAlpha: displayed.hasAlpha };
         }
@@ -13886,7 +13886,7 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
             else if (frame.disposal === 2) {
                 const clear = await createStoredCanvas(frame.width, frame.height, { r: 0, g: 0, b: 0, a: 0 }, backend, signal);
                 canvas = { ...canvas, hasAlpha: true };
-                canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, clear, x, y, "source", undefined, false, 0, true), signal, canvas, [canvas, clear]);
+                canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), signal, canvas, [canvas, clear]);
             }
             frame = { ...frame, width, height, position: displayed.position, hasAlpha: displayed.hasAlpha };
             hasAlpha ||= displayed.hasAlpha;

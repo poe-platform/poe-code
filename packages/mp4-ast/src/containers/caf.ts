@@ -332,6 +332,7 @@ export function cafAst(): MediaAstPlugin {
       }
       let result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "caf", formatLongName: "Apple CAF (Core Audio Format)" });
+      const bytesPerPacket = view.getUint32(36), framesPerPacket = view.getUint32(40);
       const sampleFormat = compressed ? alac && desc.bitsPerSample! > 16 ? "s32p" : "s16p" : result.streams[0]!.sample_fmt;
       result = { ...result,
         streams: result.streams.map(stream => ({ ...stream,
@@ -339,7 +340,9 @@ export function cafAst(): MediaAstPlugin {
           codec_tag: "0x" + view.getUint32(28, true).toString(16).padStart(8, "0"),
           sample_fmt: sampleFormat,
           bits_per_sample: alac ? 0 : stream.bits_per_sample,
-          bit_rate: alac ? undefined : stream.bit_rate
+          // Fixed-packet bitrate comes from the description, independent of EOF duration estimates.
+          bit_rate: alac ? undefined : bytesPerPacket && framesPerPacket
+            ? String(Math.trunc(desc.sampleRate! * bytesPerPacket * 8 / framesPerPacket)) : stream.bit_rate
         })),
         frames: result.frames?.map(frame => ({ ...frame, sample_fmt: sampleFormat,
           ...(!compressed ? { duration: frame.pkt_duration, duration_time: frame.pkt_duration_time } : {})

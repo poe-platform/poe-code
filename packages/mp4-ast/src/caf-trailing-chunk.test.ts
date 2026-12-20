@@ -27,3 +27,41 @@ for (const trailing of [false, true]) {
 it("enforces the CAF estimated duration budget without decoding trailing chunks", () => {
   assert.throws(() => cafAst().probe(tailfree, { limits: { maxDurationSeconds: 0.0015 } }), /limit/i);
 });
+
+// FFprobe 5.1.4: trailing INFO affects estimated duration, not the LPCM rate.
+for (const framesPerPacket of [2, 4, 8]) {
+  for (const channels of [1, 2]) {
+    for (const trailer of ["none", "info", "packet-table"]) {
+      it(`preserves CAF nominal bitrate for ${framesPerPacket} frames/packet, ${channels} channels, ${trailer}`, () => {
+        const header = Buffer.from(tailfree.subarray(0, 68));
+        const packetBytes = framesPerPacket * channels * 2;
+        header.writeUInt32BE(packetBytes, 36);
+        header.writeUInt32BE(framesPerPacket, 40);
+        header.writeUInt32BE(channels, 44);
+        header.writeBigInt64BE(BigInt(4 + 24 * channels * 2), 56);
+        const info = Buffer.from("696e666f0000000000000010000000017469746c65006d7573696300", "hex");
+        const table = Buffer.from("70616b740000000000000018000000000000000000000000000000180000000000000000", "hex");
+        table.writeBigInt64BE(BigInt(24 / framesPerPacket), 12);
+        const bytes = Buffer.concat([header, Buffer.alloc(24 * channels * 2),
+          ...(trailer === "none" ? [] : trailer === "info" ? [info] : [info, table])]);
+        const duration = trailer === "info" ? channels === 1 ? 38 : 31 : 24;
+        const ast = cafAst();
+        const probe = ast.probe(bytes, { filename: "/in.caf", showPackets: true });
+        const stream = probe.streams[0]!;
+        assert.equal(stream.bit_rate, String(128000 * channels));
+        assert.equal(stream.duration_ts, duration);
+        assert.equal(stream.nb_frames, "24");
+        assert.equal(stream.nb_read_packets, String(24 / framesPerPacket));
+        assert.equal(probe.format.bit_rate, String(Math.trunc(bytes.length * 8 * 8000 / duration)));
+        assert.deepEqual(probe.packets!.map(({ pos, size, pts, duration }) => ({ pos, size, pts, duration })),
+          Array.from({ length: 24 / framesPerPacket }, (_, index) => ({
+            pos: String(68 + index * packetBytes), size: String(packetBytes),
+            pts: index * framesPerPacket, duration: framesPerPacket
+          })));
+        const track = ast.parse(bytes, { decodeAudio: false }).tracks[0]!;
+        assert.equal(track.decodedAudio, undefined);
+        assert.ok(track.samples.every(sample => sample.data.buffer === bytes.buffer));
+      });
+    }
+  }
+}

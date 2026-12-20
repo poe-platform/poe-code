@@ -82,7 +82,9 @@ export function docxRunWidth(character: string, size: number, bold: boolean, ita
 export function sameDocxRunProperties<T extends object>(left: T & {documentField?: DocxDocumentField | undefined} | undefined, right: T & {documentField?: DocxDocumentField | undefined} | undefined): boolean {
   return left === right || !!left && !!right && (Object.keys({...left, ...right}) as (keyof T)[]).every(key =>
     key === "start" || key === "length" || key === "end" || key === "preserveSpace" || key === "spaceExpansion" || left[key] === right[key]
-    // Retained cache runs decode separate objects for the same custom field.
-    || key === "documentField" && left.documentField?.name === "user-defined" && right.documentField?.name === "user-defined"
-      && left.documentField.id === right.documentField.id);
+    // Retained cache runs decode separate objects for the same field portion.
+    || key === "documentField" && left.documentField?.id === right.documentField?.id
+      && (left.documentField?.name === "user-defined" && right.documentField?.name === "user-defined"
+        || left.documentField?.name === "sequence" && right.documentField?.name === "sequence"
+          && left.documentField.formulaFromCache && right.documentField.formulaFromCache));
 }

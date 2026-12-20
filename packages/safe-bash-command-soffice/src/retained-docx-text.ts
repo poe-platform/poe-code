@@ -546,7 +546,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             continue;
           }
           const formula = docxSequenceFormulaInstruction(instruction);
-          const sequence = documentBlocks?.preserveTextCase ? formula ?? docxAutoNumInstruction(instruction)
+          const sequence = documentBlocks?.preserveTextCase || pdf && !table ? formula ?? docxAutoNumInstruction(instruction)
             : documentBlocks || pdf ? formula : undefined;
           if ((field === "SEQ" || sequence) && documentBlocks) {
             const previous = simpleDocument;
@@ -609,7 +609,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         const sequence = fields.sequenceFormula;
         if (type === "separate" && sequence && (documentBlocks || pdf)) fields.document = sequence;
-        if (type === "separate" && documentBlocks?.preserveTextCase && fields.autoNumber) fields.document = fields.autoNumber;
+        if (type === "separate" && (documentBlocks?.preserveTextCase || pdf && !table) && fields.autoNumber) fields.document = fields.autoNumber;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);
@@ -652,7 +652,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const [left, right] = condition.split("<");
         span = await literal(Number(left) < Number(right) ? whenTrue : whenFalse);
       }
-      else if (sequenceValues && documentField?.name === "sequence") {
+      else if (sequenceValues && documentField?.name === "sequence" && !documentField.formulaFromCache) {
         if (evaluatedSequence === documentField.id) continue;
         evaluatedSequence = documentField.id;
         span = {position: Number(await sequenceValues.get(BigInt(documentField.id * 2))), size: Number(await sequenceValues.get(BigInt(documentField.id * 2 + 1)))};

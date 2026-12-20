@@ -94,15 +94,40 @@ export function amrAst(): MediaAstPlugin {
       return bytes;
     },
     probe(bytes, options = {}) {
-      const doc = parseAmr(bytes, { ...options, decodeAudio: false });
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      const doc = parseAmr(bytes, { ...options, budget, decodeAudio: false });
       const result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
-        { ...options, formatName: "amr", formatLongName: "3GPP AMR" });
+        { ...options, budget, formatName: "amr", formatLongName: "3GPP AMR" });
+      const track = doc.tracks[0]!;
+      const samples = track.samples;
+      let payloadBytes = 0, parsedBytes = 0;
+      // FFmpeg's raw parser counts only the final fragment of a frame crossing
+      // a 1024-byte read, including zero for a frame ending on that boundary.
+      // The final frame is flushed at EOF without updating the parser average.
+      for (let i = 0; i < samples.length - 1; i++) {
+        budget.checkCpu();
+        const size = samples[i]!.size;
+        payloadBytes += size;
+        parsedBytes += Math.min(size, payloadBytes % 1024);
+      }
+      const bitRate = samples.length > 1 ? Math.floor(parsedBytes / (samples.length - 1)) * 400 : 0;
+      const ticks = bitRate > 0 && options.seekable !== false
+        ? Math.round((bytes.length - samples[0]!.offset!) * 8 * track.timescale / bitRate) : undefined;
+      const microseconds = ticks === undefined ? undefined : Math.round(ticks * 1_000_000 / track.timescale);
+      const duration = microseconds === undefined ? undefined : (microseconds / 1_000_000).toFixed(6);
       // Standalone AMR has codec tags, but no declared container track metadata.
-      return { ...result, streams: result.streams.map(stream => ({ ...stream,
-        id: undefined, tags: undefined, nb_frames: undefined,
-        nb_read_packets: String(doc.tracks[stream.index]!.samples.length),
-        nb_read_frames: String(doc.tracks[stream.index]!.samples.length),
-        disposition: { ...stream.disposition, default: 0 } })) };
+      return { ...result,
+        format: { ...result.format,
+          ...(duration === undefined ? {} : { duration }),
+          ...(bitRate > 0 ? { bit_rate: String(microseconds === undefined ? bitRate
+            : Math.trunc(bytes.length * 8 * 1_000_000 / microseconds)) } : {}) },
+        streams: result.streams.map(stream => ({ ...stream,
+          ...(bitRate > 0 ? { bit_rate: String(bitRate) } : {}),
+          ...(ticks === undefined ? {} : { duration_ts: ticks, duration }),
+          id: undefined, tags: undefined, nb_frames: undefined,
+          nb_read_packets: String(doc.tracks[stream.index]!.samples.length),
+          nb_read_frames: String(doc.tracks[stream.index]!.samples.length),
+          disposition: { ...stream.disposition, default: 0 } })) };
     }
   };
 }

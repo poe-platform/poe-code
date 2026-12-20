@@ -2884,8 +2884,8 @@ export function buildProbeResultFromDoc(
       nb_stream_groups: 0,
       format_name: options.formatName ?? "mov,mp4,m4a,3gp,3g2,mj2",
       format_long_name: options.formatLongName ?? "QuickTime / MOV",
-      // WAV packet timestamps do not declare a container start.
-      start_time: doc.containerFormat === "wav" ? undefined : startTime.toFixed(6),
+      // Packet timestamps in these PCM containers do not declare a container start.
+      start_time: ["wav", "ircam", "nistsphere"].includes(doc.containerFormat) ? undefined : startTime.toFixed(6),
       ...(unknownDuration ? {} : { duration: duration.toFixed(6) }),
       size: String(byteLength),
       ...(unknownDuration ? {} : { bit_rate: overallBitRate }),

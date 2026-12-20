@@ -11,6 +11,8 @@ for (const { name, inputHex, expected } of cases) {
     const ast = name.startsWith("ircam/") ? ircamAst() : nistSphereAst();
     const limits = { maxInputBytes: bytes.length, maxMemoryBytes: 8388608, maxCpuMs: 1000 };
     const probe = ast.probe(bytes, { showFrames: true, showPackets: true, limits });
+    assert.equal(probe.format.start_time, undefined);
+    assert.equal(probe.format.duration, (Number(name.split("/")[1]) / 8000).toFixed(6));
     assert.deepEqual(probe.frames?.map(frame => Object.fromEntries(
       Object.entries(frame).filter(([key]) => ["pts", "pkt_duration", "pkt_duration_time", "duration", "duration_time"].includes(key))
     )), expected.frames);

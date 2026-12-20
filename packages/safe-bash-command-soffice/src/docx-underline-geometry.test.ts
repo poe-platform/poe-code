@@ -62,8 +62,9 @@ for (const shaped of [false, true]) it(`keeps selected-face single underlines sc
   ].map(([text, style]) => run(text!, properties + style + (underline ? '<w:u w:val="single" w:color="FF0000"/>' : ""))).join("")}${run(" end", properties)}</w:p>`;
   const actual = await convert(paragraph(true)), plain = await convert(paragraph(false));
   // Matbee LibreOffice WASM 2.7.2 (24.8.8.0.0), with this exact XML:
-  // underline moves the first shaped X from 134.012 to 134.05. All 23 Xs
-  // on that line move together; their spacing, the prefix and the wrapped
+  // underline moves the first shaped X from 134.012 to 134.05 and the
+  // ordinary first X from 125.212 to 125.25. All 23 Xs on that line move
+  // together; their spacing, the prefix and the wrapped
   // continuation stay unchanged. This checks that relationship, not parity
   // with the reference's absolute portion origin or script metrics.
   const firstX = plain.glyphs.findIndex(g => g.unicode === "X");
@@ -71,11 +72,13 @@ for (const shaped of [false, true]) it(`keeps selected-face single underlines sc
   const layout = (display: typeof actual) => display.glyphs.map((g, index) => ({
     text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color,
     matrix: g.matrix.map((n, component) => Math.round((
-      shaped && component === 4 && index >= firstX && g.baselineY === display.glyphs[firstX]!.baselineY
+      component === 4 && index >= firstX && g.baselineY === display.glyphs[firstX]!.baselineY
         ? n - display.glyphs[firstX]!.matrix[4] : n
     ) * 1e6) / 1e6)
   }));
   assert.deepEqual(layout(actual), layout(plain));
+  // Ordinary Carlito completes the same prefix on the twip grid.
+  if (!shaped) assert.ok(Math.abs(actual.glyphs[firstX]!.matrix[4] - plain.glyphs[firstX]!.matrix[4] - 0.038) < 0.000001);
   if (shaped) {
     for (const display of [actual, plain]) {
       const xs = display.glyphs.filter(g => g.unicode === "X");

@@ -2796,7 +2796,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
-              const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
+                && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
@@ -2824,7 +2826,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
-                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
@@ -2938,7 +2940,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.style, active)) finishJoinedUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
-              const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
+                && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
@@ -2959,7 +2963,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = !portionBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
-                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {

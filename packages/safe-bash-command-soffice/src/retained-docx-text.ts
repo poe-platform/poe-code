@@ -1655,7 +1655,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const assigned = variable === undefined ? undefined : await storyVariables!.get(await literal(variable));
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
                   assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
-                  storyVariables ? content.stringInput : undefined);
+                  content.stringInput);
                 const part = content.parts.at(-1);
                 const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
                 if (type === "end" && storyVariables && assignment)

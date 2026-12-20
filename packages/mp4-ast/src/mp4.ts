@@ -2630,12 +2630,12 @@ export function buildProbeResultFromDoc(
   doc: MediaDocument,
   byteLength: number,
   filename = "input.mp4",
-  options: { showPackets?: boolean; showFrames?: boolean; seekable?: boolean | undefined; formatName?: string; formatLongName?: string; budget?: MediaBudgetTracker | undefined } = {}
+  options: { showPackets?: boolean; showFrames?: boolean; seekable?: boolean | undefined; formatName?: string; formatLongName?: string; budget?: MediaBudgetTracker | undefined; limits?: ParseMediaOptions["limits"] } = {}
 ): MediaProbeResult {
   const streams: MediaProbeStream[] = [];
   const packets: MediaProbePacket[] = [];
   const frames: MediaProbeFrame[] = [];
-  const budget = options.budget ?? new MediaBudgetTracker();
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   const unknownStreamDuration = (doc.containerFormat === "ircam" || doc.containerFormat === "amr") && options.seekable === false;
   let formatStart = Infinity, formatEnd = -Infinity;
 
@@ -2682,21 +2682,50 @@ export function buildProbeResultFromDoc(
     const samples = rawVideoEdit ? materialized.samples.filter(sample => sample.pts >= rawVideoEdit.mediaTime &&
       sample.pts < rawVideoEdit.mediaTime + Math.round(rawVideoEdit.segmentDuration * track.timescale / doc.timescale))
       : materialized.samples;
+    // Successive edits can repeat or reverse independently decodable pictures.
+    // Replay descriptors lazily so edit expansion never retains another sample table.
+    const replayEdits = (doc.containerFormat === "mp4" || doc.containerFormat === "mov") &&
+      track.type === "video" && (track.editList?.filter(edit => edit.mediaTime >= 0).length ?? 0) > 1 &&
+      samples.every(sample => sample.isKeyframe && sample.cts === 0);
+    function* probeSamples(): Generator<MediaSample> {
+      if (!replayEdits) { yield* samples; return; }
+      let timeline = 0, count = 0;
+      for (const edit of track.editList!) {
+        budget.checkCpu();
+        const start = timeline, ticks = Math.round(edit.segmentDuration * track.timescale / doc.timescale);
+        timeline += ticks;
+        if (edit.mediaTime < 0) continue;
+        let origin: number | undefined;
+        for (const sample of samples) {
+          budget.checkCpu();
+          if (sample.pts < edit.mediaTime || sample.pts >= edit.mediaTime + ticks) continue;
+          budget.checkSamples(++count);
+          origin ??= sample.pts;
+          const offset = start - origin;
+          yield { ...sample, pts: sample.pts + offset, dts: sample.dts + offset };
+        }
+      }
+    }
     // Edit lists belong to the underlying track, including tracks carried by playlists.
     const audioMediaStart = track.type === "audio" && ["aac", "amr_nb", "amr_wb", "opus"].includes(desc?.codecName ?? "")
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const frameRate = track.type === 'video' && (doc.containerFormat === 'mp4' || doc.containerFormat === 'mov')
       ? new Mp4FrameRate(track.timescale) : undefined;
-    if (frameRate) for (const sample of samples) frameRate.add(sample.dts, sample.duration);
+    let totalBytes = 0, sampleCount = 0, sampleTicks = 0, previousPts = -Infinity, hasReorderedSamples = false;
+    for (const sample of probeSamples()) {
+      frameRate?.add(sample.dts, sample.duration);
+      totalBytes += sample.size; sampleCount++; sampleTicks += sample.duration;
+      hasReorderedSamples ||= sample.pts < previousPts; previousPts = sample.pts;
+    }
     let stream = buildProbeStream({ ...track, duration }, desc, {
       frameRate: frameRate?.rate(),
-      totalBytes: samples.reduce((total, sample) => total + sample.size, 0),
-      count: samples.length,
-      ticks: samples.reduce((total, sample) => total + sample.duration, 0),
+      totalBytes,
+      count: sampleCount,
+      ticks: sampleTicks,
       firstPts,
       initialPadding: audioMediaStart === undefined || !firstSample ? 0
         : Math.max(0, Math.round((audioMediaStart - firstSample.pts) * (desc?.sampleRate ?? track.timescale) / track.timescale)),
-      hasReorderedSamples: samples.some((sample, i, samples) => i > 0 && sample.pts < samples[i - 1]!.pts)
+      hasReorderedSamples
     }, idx, doc.containerFormat);
     // IRCAM and standalone AMR have no header sample count; buffering does not establish source size.
     if (unknownStreamDuration) {
@@ -2725,11 +2754,11 @@ export function buildProbeResultFromDoc(
     const videoMediaStart = track.type === "video"
       ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
     const mediaStart = videoMediaStart ?? audioMediaStart;
-    const timestampOffset = mediaStart === undefined ? 0 : firstPts - mediaStart;
+    const timestampOffset = replayEdits || mediaStart === undefined ? 0 : firstPts - mediaStart;
     // MOV demuxing shifts decode timestamps for negative composition offsets only.
     const dtsShift = doc.containerFormat === "mp4" || doc.containerFormat === "mov"
       ? samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
-    const hiddenFrames = samples.reduce((count, sample) => count + (
+    const hiddenFrames = replayEdits ? 0 : samples.reduce((count, sample) => count + (
       audioMediaStart !== undefined && sample.pts + sample.duration <= audioMediaStart ||
       videoMediaStart !== undefined && (sample.pts < videoMediaStart || sample.pts >= videoMediaStart + duration) ? 1 : 0), 0);
     streams.push(hiddenFrames ? { ...stream, nb_read_frames: String(samples.length - hiddenFrames) } : stream);
@@ -2739,7 +2768,7 @@ export function buildProbeResultFromDoc(
       let bytePos = 0, firstPacket = true;
       const subtitleMediaStart = track.type === "subtitle"
         ? track.editList?.find(edit => edit.mediaTime >= 0)?.mediaTime : undefined;
-      for (const rawSample of samples) {
+      for (const rawSample of probeSamples()) {
         if (subtitleMediaStart !== undefined && rawSample.pts >= subtitleMediaStart + duration) continue;
         const s = timestampOffset || dtsShift ? { ...rawSample, pts: rawSample.pts + timestampOffset, dts: rawSample.dts + timestampOffset - dtsShift } : rawSample;
         const ptsTime = (s.pts / Math.max(1, track.timescale)).toFixed(6);

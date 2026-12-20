@@ -2897,7 +2897,7 @@ export function buildProbeResultFromDoc(
       // Packet timestamps in these PCM containers do not declare a container start.
       start_time: ["wav", "ircam", "nistsphere"].includes(doc.containerFormat) ? undefined : startTime.toFixed(6),
       ...(unknownDuration ? {} : { duration: duration.toFixed(6) }),
-      size: String(byteLength),
+      ...(doc.containerFormat === "amr" && options.seekable === false ? {} : { size: String(byteLength) }),
       ...(overallBitRate === undefined ? {} : { bit_rate: overallBitRate }),
       probe_score: 100,
       tags: formatTags

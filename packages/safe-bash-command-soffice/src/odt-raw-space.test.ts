@@ -71,7 +71,7 @@ it("retained ODT keeps wrapping and pagination after collapsing internal raw spa
   for (let index = 0; index < actual.pageCount; index++) assert.deepEqual(actual.getPage(index).evaluateDisplayList().glyphs, expected.getPage(index).evaluateDisplayList().glyphs);
 });
 
-for (const cancel of [false, true]) it(`normalizes retained raw spaces, LF and TAB across storage chunks with cancellation=${cancel}`, async () => {
+for (const cancel of [false, true]) it(`normalizes retained raw spaces, CR, LF and TAB across storage chunks with cancellation=${cancel}`, async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");
   const { RetainedOfficeBlocks } = await import("./retained-office-blocks.js");
@@ -79,7 +79,7 @@ for (const cancel of [false, true]) it(`normalizes retained raw spaces, LF and T
   const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const source = `<office><office:text><text:p>éBefore${" \n\t".repeat(16385)}<text:span> \n\t After</text:span></text:p></office:text></office>`;
+  const source = `<office><office:text><text:p>éBefore${" \r\n\t".repeat(16385)}<text:span> \r\n\t After</text:span></text:p></office:text></office>`;
   const xml = await openRetainedXml(toByteSource(source), {signal, workingStorage: {fs, directory: "/"}});
   const blocks = new RetainedOfficeBlocks(storage, signal), write = storage.write.bind(storage);
   const reason = new Error("stop raw normalization");

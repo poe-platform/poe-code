@@ -677,16 +677,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
         if (!presentation && !documentField && !citation && !pageField && !pageCount && !lineBreak && !counted) {
-          // Fold lexical TAB/LF into U+0020 before recording displayed style offsets.
+          // Fold lexical TAB/LF/CR into U+0020 before recording displayed style offsets.
           // The state belongs to the paragraph, not a text span or storage chunk.
           let used = 0;
           for (let offset = 0; offset < run.size; offset += 16384) {
             await yieldTurn(signal);
             const bytes = new Uint8Array(await storage.read(run.position + offset, Math.min(16384, run.size - offset)));
-            const whitespace = bytes.includes(9) || bytes.includes(10);
+            const whitespace = bytes.includes(9) || bytes.includes(10) || bytes.includes(13);
             let size = 0;
             for (const value of bytes) {
-              const byte = value === 9 || value === 10 ? 32 : value;
+              const byte = value === 9 || value === 10 || value === 13 ? 32 : value;
               if (byte !== 32 || !rawSpace) bytes[size++] = byte;
               rawSpace = byte === 32;
             }

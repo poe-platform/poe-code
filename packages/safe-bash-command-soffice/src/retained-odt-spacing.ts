@@ -8,7 +8,7 @@ interface OdtSpacing { before?: number; after?: number; lineSpacing?: DocxLineSp
 
 /** Resolve paragraph spacing with style names and cached results in caller storage. */
 export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
-  const named = new SpanMap(storage, signal), resolved = new IntegerTable(storage), automatic = new IntegerTable(storage);
+  const named = new SpanMap(storage, signal), resolved = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
   const defaults: OdtSpacing = {};
   let count = 0;
@@ -45,10 +45,6 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     return value;
   };
   for (const owner of [styles, content]) if (owner) {
-    for await (const container of owner.elements(0, owner.count, ["automatic-styles"])) {
-      for await (const style of owner.elements(container.open + 1, container.end, ["style"], true))
-        await automatic.set(BigInt(style.first + (owner === content ? offset : 0)), 1n);
-    }
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       if (await small(owner, style, "family") !== "paragraph") continue;
       if (await owner.name(style.name) === "default-style") {
@@ -85,10 +81,9 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       name = undefined;
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
         const inherited = await spacing(owner, style);
-        // Writer automatic styles clone the document-default SvxULSpaceItem,
-        // whose top and bottom margins form one item. Named styles instead
-        // inherit their parent item; absent automatic margins inherit it too.
-        if ((inherited.before !== undefined || inherited.after !== undefined) && await automatic.get(BigInt(span.position))) {
+        // Writer imports either vertical margin as a pair, filling the other
+        // from document defaults. Styles with neither margin inherit the pair.
+        if (inherited.before !== undefined || inherited.after !== undefined) {
           inherited.before ??= defaults.before ?? 0;
           inherited.after ??= defaults.after ?? 0;
         }

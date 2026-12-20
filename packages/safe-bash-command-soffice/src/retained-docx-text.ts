@@ -1636,10 +1636,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const variable = type === "end" && storyVariables ? content.stringReference : undefined;
                 const assigned = variable === undefined ? undefined : await storyVariables!.get(await literal(variable));
                 content.marker(type, style, fixed, custom, autoNum ?? sequence, listSeparator, decimalSymbol,
-                  assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined);
+                  assigned ? {variable: variable!, value: new TextDecoder().decode(await storage.read(assigned.position, assigned.size))} : undefined,
+                  documentBlocks.preserveTextCase ? content.stringInput : undefined);
                 const part = content.parts.at(-1);
-                if (type === "end" && storyVariables && part && "text" in part && part.assignment)
-                  await storyVariables.set(await literal(part.assignment.variable), await literal(part.assignment.value));
+                const assignment = part && "text" in part ? part.assignment ?? part.input : undefined;
+                if (type === "end" && storyVariables && assignment)
+                  await storyVariables.set(await literal(assignment.variable), await literal(assignment.value));
                 if (type === "end" && pdf && part && "text" in part && part.formulaFromCache) {
                   // Format the completed, page-bounded cache without advancing AutoNr.
                   const decimal = part.numberFormat === undefined || part.numberFormat === "1";

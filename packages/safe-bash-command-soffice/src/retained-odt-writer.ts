@@ -649,7 +649,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(masters, `<text:span text:style-name="${name}">`);
           textProperties = properties;
         }
-        if (part.assignment) {
+        if (part.input) {
+          await openStringVariable(masters, part.input);
+          const answer = escape(part.input.value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+          await append(masters, `${answer}" office:value-type="string" office:string-value="${answer}"></text:variable-input>`);
+        } else if (part.assignment) {
           await openStringVariable(masters, part.assignment);
           await append(masters, "</text:variable-set>");
         } else if (part.reference !== undefined) {

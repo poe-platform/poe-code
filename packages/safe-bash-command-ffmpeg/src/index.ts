@@ -7931,8 +7931,12 @@ async function applyVideoFilterChain(
         const separator = option.indexOf("=");
         const key = separator < 0 ? ["loop", "size", "start", "time"][index] : option.slice(0, separator).trim();
         if (key === undefined) throw new Error("loop: surplus positional option");
-        if (key !== "loop" && key !== "size" && key !== "start" && key !== "time") throw new Error(`loop: unsupported option ${key}`);
         const text = (separator < 0 ? option : option.slice(separator + 1)).trim();
+        if (key === "threads" || key === "thread_type" || key === "extra_hw_frames") {
+          validateWeaveGenericOption(key, text, "loop");
+          continue;
+        }
+        if (key !== "loop" && key !== "size" && key !== "start" && key !== "time") throw new Error(`loop: unsupported option ${key}`);
         const value = key === "time" ? parseHlsDuration(text)
           : parseFilterExpression(text, "loop", { PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2 });
         const max = key === "time" ? (2 ** 63 - 1) / 1_000_000

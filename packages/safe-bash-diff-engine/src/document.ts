@@ -20,6 +20,7 @@ export interface DocumentLine { readonly start: number; readonly end: number; re
 export class IndexedDocument {
   readonly data: PagedStorage;
   private readonly index: PagedStorage;
+  private readonly blocks = new Map<number, DataView>();
   private readonly cache = new Map<number, DocumentLine>();
   // Bound retained comparison payloads to 64 KiB, plus 512 line records.
   private readonly comparisons = new Map<number, { line: DocumentLine; bytes: Uint8Array; release: (() => void) | undefined }>();
@@ -93,6 +94,24 @@ export class IndexedDocument {
 
   async line(position: number): Promise<DocumentLine> {
     if (!Number.isSafeInteger(position) || position < 0 || position >= this.length) throw new RangeError("Invalid document line");
+    // Reuse two 256-record windows across matrix rows. Explicit caller budgets
+    // keep their existing admission path instead of retaining extra buffers.
+    if (!this.budget.documentCache && !this.budget.context.memoryBudget) {
+      const first = position - position % 256;
+      const start = Math.max(0, first - 1);
+      let view = this.blocks.get(first);
+      if (!view) {
+        const bytes = await this.index.read(8 + start * 12, (Math.min(first + 256, this.length) - start) * 12);
+        view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        if (!this.closing) {
+          if (this.blocks.size === 2) this.blocks.delete(this.blocks.keys().next().value!);
+          this.blocks.set(first, view);
+        }
+      }
+      const offset = (position - start) * 12;
+      return { start: position === 0 ? 0 : view.getFloat64(offset - 12, true),
+        end: view.getFloat64(offset, true), hash: view.getUint32(offset + 8, true) };
+    }
     const cached = this.cache.get(position);
     if (cached) return cached;
     // Each start is the preceding line's end; read both records together.
@@ -152,6 +171,7 @@ export class IndexedDocument {
 
   close(): Promise<void> {
     return this.closing ??= (async () => {
+      this.blocks.clear();
       this.cache.clear();
       for (const entry of this.comparisons.values()) entry.release?.();
       this.comparisons.clear();

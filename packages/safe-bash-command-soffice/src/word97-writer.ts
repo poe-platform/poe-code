@@ -23,6 +23,27 @@ export function writeWord97(blocks: readonly DocBlock[], signal: AbortSignal, he
     if (!Number.isSafeInteger(after) || after < 0 || after > 0xffff)
       throw new Error("DOC paragraph after-spacing exceeds the Word97 unsigned 16-bit twip range");
     if (after) properties.push(0x14, 0xa4, after & 255, after >>> 8); // sprmPDyaAfter.
+      if (block.lineSpacing?.rule === "auto") {
+        const {line} = block.lineSpacing;
+        if (!Number.isInteger(line) || line <= 0 || line > 32767)
+          throw new Error("DOC proportional line spacing exceeds the Word97 positive signed 16-bit range");
+        // sprmPDyaLine: dyaLine in 240ths of natural height, fMultLines = 1.
+        properties.push(0x12, 0x64, line & 255, line >>> 8, 1, 0);
+      }
+      const stops = block.tabStops?.filter(stop => stop.alignment === "left" && !stop.leader) ?? [];
+      if (stops.length > 64) throw new Error("Unsupported DOC tab stops: more than 64 stops");
+      if (stops.length) {
+        // sprmPChgTabsPapx: no deletions, then positions and left/no-leader descriptors.
+        // Each PAPX starts from Normal, so these stops never leak to its neighbors.
+        properties.push(0x0d, 0xc6, 2 + stops.length * 3, 0, stops.length);
+        for (const stop of stops) {
+          const twips = Math.round(stop.position * 20);
+          if (!Number.isSafeInteger(twips) || twips < -32768 || twips > 32767)
+            throw new Error("DOC tab stop exceeds the Word97 signed 16-bit twip range");
+          properties.push(twips & 255, twips >>> 8 & 255);
+        }
+        properties.push(...stops.map(() => 0));
+      }
       paragraphs.push({block, ending: "\r", properties});
       continue;
     }

@@ -757,12 +757,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | und
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
       const kind = styleName.startsWith("heading") || headingStyleIds.has(styleName) ? "heading" : "paragraph";
       const alignment = properties?.alignment;
-      const spacing = pdf ? properties?.spacing : undefined;
+      const spacing = pdf || outputFormat === "doc" ? properties?.spacing : undefined;
       const shading = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "shd") : undefined;
       const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
         ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "paragraph") : undefined;
-      const spaceBefore = docxParagraphSpacing(outputFormat === "doc" ? properties?.spacing[0] : spacing?.[0]);
-      const spaceAfter = docxParagraphSpacing(outputFormat === "doc" ? properties?.spacing[1] : spacing?.[1]) ?? (pdf && kind === "paragraph" ? 0 : undefined);
+      const spaceBefore = docxParagraphSpacing(spacing?.[0]);
+      const spaceAfter = docxParagraphSpacing(spacing?.[1]) ?? (pdf && kind === "paragraph" ? 0 : undefined);
       const bottom = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pBdr")?.children.find(child => child.localName === "bottom") : undefined;
       const bottomBorder = bottom ? docxParagraphBorder(attribute(bottom, "val"), attribute(bottom, "sz"), attribute(bottom, "color"), attribute(bottom, "space")) : undefined;
       const indentation = properties?.indent;

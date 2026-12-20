@@ -2337,7 +2337,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = y + rise + offset;
-          await pdf.append(`ET\nq\n${color} RG\n${double?.width ?? overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+          await pdf.append(`ET\nq\n${color} RG\n${double?.width ?? overline.width} w\n${active.overline === "dotted" ? `[${overline.width}] 0 d\n` : ""}${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {

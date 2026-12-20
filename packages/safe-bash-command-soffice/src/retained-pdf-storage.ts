@@ -268,7 +268,7 @@ export class RetainedPdf {
         const paint = style.overlineColor ? [0, 2, 4].map(i => parseInt(style.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
         for (const offset of double?.offsets ?? [overline.offset]) {
           const lineY = bottom + offset;
-          await this.append(`ET\nq\n${paint} RG\n${double?.width ?? overline.width} w\n${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
+          await this.append(`ET\nq\n${paint} RG\n${double?.width ?? overline.width} w\n${style.overline === "dotted" ? `[${overline.width}] 0 d\n` : ""}${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
         }
       }
       if (style?.underline || style?.strike) {

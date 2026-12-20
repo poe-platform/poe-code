@@ -18,6 +18,8 @@ export function parseAudioChannelCount(layout: string): number | undefined {
 }
 
 export function parseAudioChannelLayout(layout: string): string[] {
+  const speakersStart = layout.indexOf(" channels (");
+  if (speakersStart >= 0 && layout.endsWith(")")) layout = layout.slice(speakersStart + " channels (".length, -1);
   if (layout === "mono" || layout === "1c") return ["FC"];
   if (layout === "stereo" || layout === "2c") return ["FL", "FR"];
   if (layout === "downmix") return ["DL", "DR"];

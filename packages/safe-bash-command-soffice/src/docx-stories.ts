@@ -241,8 +241,9 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     if (!part.conditional) return part;
     const {conditional, ...display} = part;
     const greater = conditional.condition.includes(">");
-    const [left, right] = conditional.condition.split(greater ? ">" : "<");
-    return {...display, text: (greater ? Number(left) > Number(right) : Number(left) < Number(right)) ? conditional.whenTrue : conditional.whenFalse};
+    const lessEqual = conditional.condition.includes("<=");
+    const [left, right] = conditional.condition.split(greater ? ">" : lessEqual ? "<=" : "<");
+    return {...display, text: (greater ? Number(left) > Number(right) : lessEqual ? Number(left) <= Number(right) : Number(left) < Number(right)) ? conditional.whenTrue : conditional.whenFalse};
   });
   const result: DocxStoryLine<Image>[] = [];
   // Keep U+2011 through wrapping, but fit the glyph Writer will paint.

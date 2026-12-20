@@ -24,8 +24,8 @@ function text(node: XmlElement): string {
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
-// Original simple/complex > witnesses and < controls. Reference ODT/RTF rereads
-// restore the exact > IF instructions and PDF branches. These tests check the
+// Original simple/complex > and <= witnesses and < controls. Reference ODT/RTF rereads
+// restore the exact > and <= IF instructions and PDF branches. These tests check the
 // export contract and recorded body glyph positions, not live rereads or story parity.
 // Scientific operands and decimal controls share these recorded glyph layouts.
 // Their recorded evidence covers direct exports only, not ODT/RTF rereads.
@@ -95,8 +95,8 @@ it(`matches recorded numeric IF ${reference.name} in ${format}`, async () => {
   } finally {await fs.destroy();}
 });
 
-it("admits only bounded numeric less/greater-than IF with the existing quoted branches", () => {
-  for (const operator of ["<", ">"] as const) {
+it("admits only bounded numeric <, > and <= IF with the existing quoted branches", () => {
+  for (const operator of ["<", ">", "<="] as const) {
     const condition = `+2.5\t${operator}  -.5`;
     const instruction = `IF ${condition} "A \\"quoted\\" > B" "" \\* MERGEFORMAT`.padEnd(256);
     const expected = {condition, whenTrue: 'A "quoted" > B', whenFalse: ""};
@@ -109,7 +109,7 @@ it("admits only bounded numeric less/greater-than IF with the existing quoted br
     if (fields.document?.name === "conditional-text") assert.deepEqual(fields.document.conditional, expected);
     assert.equal(docxConditionalInstruction(instruction + " "), undefined);
   }
-  for (const condition of ["1 <= 2", "1 >= 2", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
+  for (const condition of ["1 < = 2", "1 <== 2", '1 "<=" 2', "1<=2", "1 <= 2 < 3", "1 >= 2", "1 = 2", "1 <> 2", "x > y", '"2" > "1"', "1e > 1", "Infinity > 1", "1>2", "1 > > 2", "1 > .", "1 > 2 < 3"])
     assert.equal(docxConditionalInstruction(`IF ${condition} "Yes" "No"`), undefined, condition);
   for (const instruction of ['IF 2 > 1 "Unclosed', 'IF 2 > 1 "Yes" "No" extra', 'IF 2 > 1 "Yes" "No"'.padEnd(257)]) {
     const fields = new DocxBodyFields();
@@ -121,7 +121,7 @@ it("admits only bounded numeric less/greater-than IF with the existing quoted br
   }
 });
 
-for (const fixture of ["docx-if-greater-than/gt-true-complex", "docx-if-scientific/positive-complex"])
+for (const fixture of ["docx-if-greater-than/gt-true-complex", "docx-if-greater-than/le-true-complex", "docx-if-scientific/positive-complex"])
 for (const format of ["odt", "rtf", "pdf"] as const)
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps ${fixture} ${format} bounded and atomic (${mode})`, async t => {
@@ -166,7 +166,7 @@ it(`keeps ${fixture} ${format} bounded and atomic (${mode})`, async t => {
 
 // Shared evaluator consistency only; the recorded oracle cases above are body fields.
 it("selects the same numeric branches before shared story layout without changing caches", () => {
-  for (const [condition, selected] of [["2 > 1", "Approved branch"], ["1 > 2", "Rejected branch"], ["2 > 2", "Rejected branch"], ["1 < 2", "Approved branch"], ["2 < 1", "Rejected branch"]]) {
+  for (const [condition, selected] of [["1 <= 2", "Approved branch"], ["2 <= 2", "Approved branch"], ["3 <= 2", "Rejected branch"], ["2 > 1", "Approved branch"], ["1 > 2", "Rejected branch"], ["2 > 2", "Rejected branch"], ["1 < 2", "Approved branch"], ["2 < 1", "Rejected branch"]]) {
     const field: DocxStoryPart<never> = {text: "Old result", conditional: {condition: condition!, whenTrue: "Approved branch", whenFalse: "Rejected branch"}, bold: true};
     const parts = [{text: "Before\t"}, field, {text: " After\n"}];
     const actual = renderDocxStory(parts, 200, 792, 1, 1);

@@ -17,6 +17,7 @@ export { parseConcatManifest, parseHlsDuration } from "./concat.js";
 import { imagePathMetadata, imageSequenceFilename, probeImageSequence } from "./image-sequence.js";
 import { applyImageFrameRate } from "./image-framerate.js";
 import { probeRawVideo } from "./rawvideo.js";
+import { probeGifLoops } from "./gif-loop.js";
 import { optionalFields, parseOptionalFields } from "./optional-fields.js";
 import { packetHashAlgorithm, packetHash, packetSourceHash } from "./packet-hash.js";
 import { packetHexRows, packetSourceData } from "./packet-data.js";
@@ -1018,7 +1019,7 @@ function parseProbeArguments(args: readonly string[]) {
     countFrames = false, countPackets = false, showData = false, unit = false, sexagesimal = false, prefix = false, byteBinaryPrefix = false;
   let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
   let showSections = false;
-  let findStreamInfo = true;
+  let findStreamInfo = true, ignoreLoop = true;
   let printFilename: string | undefined;
   let showLog = 0;
   let showPrivateData = true;
@@ -1057,6 +1058,12 @@ function parseProbeArguments(args: readonly string[]) {
         throw new Error(`${arg} requires an integer from 0 to ${maximum}`);
       // FFmpeg n7's GIF parser uses authored nonzero delays, otherwise 10,
       // independently of the demuxer's delay options.
+    }
+    else if (arg === "-ignore_loop") {
+      const loop = value().toLowerCase();
+      if (["1", "true", "yes", "on"].includes(loop)) ignoreLoop = true;
+      else if (["0", "false", "no", "off"].includes(loop)) ignoreLoop = false;
+      else throw new Error("-ignore_loop requires 0, 1, true, false, yes, no, on or off");
     }
     else if (arg === "-ignore_length") {
       const length = value().toLowerCase();
@@ -1209,7 +1216,7 @@ You need to disable such option with '-no${option}'`);
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
   if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
     throw new Error("must specify an input file");
-  return { findStreamInfo, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  return { findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
@@ -1525,7 +1532,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           options.onMetrics?.(budget.getStats());
           return { exitCode: 0 };
         }
-        const { findStreamInfo, printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
+        const { findStreamInfo, ignoreLoop, printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat, budget);
         if (!inputTarget) {
@@ -1561,6 +1568,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         let probeResult: SourceProbe | undefined = imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, showPackets, showFrames, exportPathMetadata, tsFromFile,
             async filename => Number((await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n) / 1_000_000)
+          : !options.asts && !ignoreLoop && (!explicitFormat || explicitFormat === "gif")
+          ? await probeGifLoops(context, inputTarget, budget, { showPackets, showFrames, countPackets, countFrames }, retain)
           : undefined;
         const concatProtocol = inputTarget.startsWith("concat:") || inputTarget.startsWith("concatf:");
         let replay: AsyncIterable<Uint8Array> | undefined;
@@ -1788,7 +1797,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
-    if (parsed.outputTarget !== undefined) return undefined;
+    if (parsed.outputTarget !== undefined || !parsed.ignoreLoop) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;

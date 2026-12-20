@@ -2,6 +2,8 @@
 use crate::commands::archive::pdf_reader::Tokens;
 #[path = "pdf_flatten_forms.rs"]
 mod pdf_flatten_forms;
+#[path = "pdf_form_decoration.rs"]
+mod pdf_form_decoration;
 use super::{
     Dict, ObjectId, Objects, Value,
     pdf_fields::text,
@@ -283,6 +285,11 @@ impl<'a> Fill<'_, 'a> {
                     .saturating_add(4096),
             )
             .ok_or(super::WORKING_MEMORY_LIMIT)?;
+        let decoration = if a.kind == "Tx" {
+            self.decoration(mk.as_ref(), bs.as_ref(), w, h, border)?
+        } else {
+            String::new()
+        };
         let (mut font, mut paint) = appearance(
             value,
             w,
@@ -293,7 +300,7 @@ impl<'a> Fill<'_, 'a> {
             a.flags,
             a.max_len,
             choices,
-            self.remaining,
+            self.remaining.checked_sub(decoration.len()).ok_or(LIMIT)?,
             |resource, fallback| {
                 let dr = self
                     .inherited_attr(d, b"DR")?
@@ -357,6 +364,7 @@ impl<'a> Fill<'_, 'a> {
                 Ok((FormFont::standard(fallback), font_widths(fallback)))
             },
         )?;
+        paint.insert_str(0, &decoration);
         if bbox[0] != 0. || bbox[1] != 0. {
             let origin = format!("1 0 0 1 {} {} cm\n", bbox[0], bbox[1]);
             if origin.len() > self.remaining.saturating_sub(paint.len()) {

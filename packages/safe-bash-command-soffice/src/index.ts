@@ -37,7 +37,7 @@ import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertica
 import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
 import { docxCellParagraphs } from "./docx-cell.js";
-import { DocxBodyFields, docxConditionalInstruction, docxPageField } from "./docx-body-fields.js";
+import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -825,6 +825,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const markSize = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
       const paragraphFont = {size: markSize ? docxRunSize(attribute(markSize, "val") ?? "") : markFont.size,
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
+      let fixedStyle: NonNullable<DocBlock["styles"]>[number] | undefined;
       const flush = (empty = false) => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (empty || value || pdf && text === " ") {
@@ -845,11 +846,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; pendingFootnotes = [];
+        text = ""; styles = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
+      let fieldId = 0;
       const runs = [...element.children].reverse().map(run => ({run, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
@@ -857,12 +859,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const {ruby} = current;
         let {documentField, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
-        const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
+        const fieldEnd = pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "end" ? fields.document : undefined;
+        const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType"), ++fieldId));
+        if (pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "separate") fields.document ??= fields.arithmeticFormula();
         if (pdf && run.localName === "fldSimple") {
           const conditional = docxConditionalInstruction(attribute(run, "instr") ?? "");
           if (conditional) documentField = {name: "conditional-text", id: text.length, fixed: false, conditional};
+          const formula = docxArithmeticInstruction(attribute(run, "instr") ?? "");
+          if (formula !== undefined) documentField = {name: "table-formula", id: ++fieldId, fixed: false, formula};
         }
-        const activeField = documentField ?? fields.document;
+        const activeField = documentField ?? fields.document ?? (fieldEnd?.name === "table-formula" ? fieldEnd : undefined);
         const activeConditional = activeField?.name === "conditional-text" ? activeField.conditional : undefined;
         let conditionalText: string | undefined;
         // Resolve supported body IF text once, using the first cached run's style.
@@ -934,7 +940,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (conditionalText !== undefined || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen") {
+        else if (conditionalText !== undefined || run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen" || fieldEnd?.name === "table-formula" && !fields.document) {
           const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
             .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
           let start = 0, end = run.text.length;
@@ -944,7 +950,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           }
           const value = conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
-          if (pdf) styles.push({documentField: conditionalText === undefined ? undefined : activeField, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          if (pdf) {
+            const style = {documentField: conditionalText !== undefined || activeField?.name === "table-formula" ? activeField : undefined, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset};
+            // A cached arithmetic field is one completed portion. Its final run
+            // supplies formatting, including the complex field's closing marker.
+            if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
+            else { styles.push(style); if (activeField?.name === "table-formula") fixedStyle = style; }
+          }
           else if (size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size});
           text += value;
         }

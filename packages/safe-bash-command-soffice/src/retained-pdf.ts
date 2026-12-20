@@ -1103,9 +1103,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (!sameDocxRunProperties(previousStyle, active)) {
                   const before = previousStyle?.documentField, after = active?.documentField;
                   if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.autoKerning && !previousStyle?.rotation
-                    && (before?.name === "sequence" && !before.formulaFromCache || after?.name === "sequence" && !after.formulaFromCache)) {
-                    // Match SwFieldPortion's completed layout width, not the PDF
-                    // glyph widths. Accumulate across bounded storage chunks.
+                    && (before?.name === "sequence" || after?.name === "sequence")) {
+                    // Named and automatic-number fields both use SwFieldPortion's
+                    // completed layout width, not the PDF glyph widths.
+                    // Accumulate across bounded storage chunks.
                     runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                     await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                   }

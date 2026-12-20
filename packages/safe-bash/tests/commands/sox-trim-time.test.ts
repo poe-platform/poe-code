@@ -59,9 +59,19 @@ for (const channelCount of [1, 2]) {
   }
 }
 
-// SoX 14.4.2 effects_i.c rejects exponent times, but parses sample counts with
-// strtod; trim.c requires the complete position to be consumed.
+// SoX 14.4.2 effects_i.c allows at most three clock fields and rejects exponent
+// times, but parses sample counts with strtod; trim.c requires full consumption.
 for (const { effects, indices } of [
+  { effects: ["trim", "0:00:00:00.000125"], indices: null },
+  { effects: ["trim", "0:0:0:0"], indices: null },
+  { effects: ["trim", "0:0:0:0:0"], indices: null },
+  { effects: ["trim", "=0:00:00:00.000125"], indices: null },
+  { effects: ["trim", "+0:00:00:00.000125"], indices: null },
+  { effects: ["trim", "-0:00:00:00.000125"], indices: null },
+  { effects: ["trim", "0", "0:00:00:00.000125"], indices: null },
+  { effects: ["trim", "0:00:00.000125x"], indices: null },
+  { effects: ["trim", "0.000125"], indices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+  { effects: ["trim", "00:00.000125"], indices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { effects: ["trim", "1e-4"], indices: null },
   { effects: ["trim", "0e0"], indices: null },
   { effects: ["trim", "=0e0"], indices: null },
@@ -77,7 +87,7 @@ for (const { effects, indices } of [
   { effects: ["trim", "0:00:00.000125"], indices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { effects: ["vol", "1e0", "trim", "1e1s"], indices: [10] }
 ]) {
-  test(`bundled SoX distinguishes exponent times and samples: ${effects.join(" ")}`, async () => {
+  test(`bundled SoX validates trim position syntax: ${effects.join(" ")}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const samples = Float64Array.from({ length: 11 }, (_, index) => (index + 1) * 1000 / 2 ** 31);
     const input = encodeWav({ sampleRate: 8000, channels: [samples] }, { bitsPerSample: 32 });

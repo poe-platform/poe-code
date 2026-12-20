@@ -840,9 +840,12 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   }
   if (fmt === "ini") yield "# ffprobe output\n";
   let streamIndex = 0;
+  let xmlSectionCount = 0;
   function* render(section: Record<string, unknown>, name: string, index = 0, parentPath = ""): Generator<ProbeOutputPart> {
     if (fmt === "xml") {
-      yield* xmlSection(section, name, name === "format" || name === "error" || name === "program_version" ? 1 : 2);
+      const topLevel = name === "format" || name === "error" || name === "program_version";
+      if (topLevel && xmlSectionCount++ > 0) yield "\n";
+      yield* xmlSection(section, name, topLevel ? 1 : 2);
     } else if (fmt === "ini") {
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
       const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
@@ -924,13 +927,13 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     }
   }
   if (version) yield* render(version, "program_version");
-  if (fmt === "xml" && includeLibraryVersions) yield "    <library_versions>\n    </library_versions>\n";
-  if (fmt === "xml" && includePixelFormats) yield "    <pixel_formats>\n";
+  if (fmt === "xml" && includeLibraryVersions) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <library_versions>\n    </library_versions>\n";
+  if (fmt === "xml" && includePixelFormats) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <pixel_formats>\n";
   for (const [index, pixel] of pixels.entries()) yield* render(pixel, "pixel_format", index);
   if (fmt === "xml" && includePixelFormats) yield "    </pixel_formats>\n";
   let packetIndex = 0, frameIndex = 0;
   if (includePackets && includeFrames) {
-    if (fmt === "xml") yield "    <packets_and_frames>\n";
+    if (fmt === "xml") yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <packets_and_frames>\n";
     yield { rows: interleaveProbeRecords(probe.packets ?? [], probe.frames ?? []), *render(row) {
       const { type, record } = row as { type: string; record: unknown };
       const prepared = prepareRecord(record, type);
@@ -938,34 +941,34 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     } };
     if (fmt === "xml") yield "    </packets_and_frames>\n";
   } else {
-    if (fmt === "xml" && includePackets) yield "    <packets>\n";
+    if (fmt === "xml" && includePackets) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <packets>\n";
     if (includePackets && probe.packets) yield { rows: probe.packets, *render(row) {
       const packet = prepareRecord(row, "packet");
       if (packet !== undefined) yield* render(packet, "packet", packetIndex++);
     } };
     if (fmt === "xml" && includePackets) yield "    </packets>\n";
-    if (fmt === "xml" && includeFrames) yield "    <frames>\n";
+    if (fmt === "xml" && includeFrames) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <frames>\n";
     if (includeFrames && probe.frames) yield { rows: probe.frames, *render(row) {
       const frame = prepareRecord(row, "frame");
       if (frame !== undefined) yield* render(frame, "frame", frameIndex++);
     } };
     if (fmt === "xml" && includeFrames) yield "    </frames>\n";
   }
-  if (fmt === "xml" && includePrograms) yield "    <programs>\n";
+  if (fmt === "xml" && includePrograms) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <programs>\n";
   for (const [index, program] of programs.entries()) yield* render(program, "program", index);
   if (fmt === "xml" && includePrograms) yield "    </programs>\n";
-  if (fmt === "xml" && includeGroups) yield "    <stream_groups>\n    </stream_groups>\n";
+  if (fmt === "xml" && includeGroups) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <stream_groups>\n    </stream_groups>\n";
   if (fmt === "ini") {
     if (includePrograms) yield "\n";
     if (includeGroups) yield "\n";
   }
-  if (fmt === "xml" && includeStreams) yield "    <streams>\n";
+  if (fmt === "xml" && includeStreams) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <streams>\n";
   if (includeStreams) yield { rows: streams, *render(row) {
     const stream = selectedIndices ? row as Record<string, unknown> : yield* prepareStream(row);
     if (stream !== undefined) yield* render(stream, "stream", streamIndex++);
   } };
   if (fmt === "xml" && includeStreams) yield "    </streams>\n";
-  if (fmt === "xml" && includeChapters) yield "    <chapters>\n";
+  if (fmt === "xml" && includeChapters) yield (xmlSectionCount++ > 0 ? "\n" : "") + "    <chapters>\n";
   let chapterIndex = 0;
   if (includeChapters) yield { rows: probe.chapters, *render(row) {
     yield* render(filterObject(row as Record<string, unknown>, "chapter", "chapter_tags"), "chapter", chapterIndex++);

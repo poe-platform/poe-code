@@ -62,7 +62,7 @@ import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, type DocxTabStop } fr
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
-import { docxRunUnderline, docxRunUnderlineColor, docxPatternUnderline, drawDocxPatternUnderline, patternUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
+import { docxRunUnderline, docxRunUnderlineColor, docxPatternUnderline, drawDocxPatternUnderline, patternUnderlineRanges, wordUnderlineRanges, docxScriptUnderlineWidth } from "./docx-underline.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
@@ -2000,7 +2000,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (let index = first; index < end; index++) commonUnderlines.add(styles[index]!);
             }
             if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
-              && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.underline === 1) && !selection.position
+              && !selection.characterSpacing && !selection.autoKerning && (!selection.verticalAlign || selection.underline === 1 || selection.underline === 3) && !selection.position
               && !selection.smallCaps && !selection.emphasis) {
               for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);
             }
@@ -2552,7 +2552,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // independently of glyph paint and line-fitting advances.
           const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
             && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
-            && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+            && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
           let joinedUnderline: {options: Parameters<typeof page.drawLine>[0]; baseline: number; width: number; style: typeof styles[number]; size: number; local: boolean} | undefined;
           const finishJoinedUnderline = () => {
             if (!joinedUnderline) return;
@@ -2659,7 +2659,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
           let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
-          let portionLeft = x;
+          let portionLeft = x, scriptWordLayout = 0;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
           let previousStyle: typeof styles[number] | undefined;
@@ -2788,7 +2788,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.setContentAst(content);
                 }
               }
-              x = next; portionLeft = x; afterTab = true; trackedGlyphs = undefined;
+              x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {
@@ -2841,7 +2841,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
-                if (!sameProperties) portionLeft = x;
+                if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; }
               }
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
@@ -2874,6 +2874,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 : 0;
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
+              if (active?.underline === 3 && active.verticalAlign) scriptWordLayout += docxScriptUnderlineWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100;
               if (active?.highlight) {
                 const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : spaceSize);
                 const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
@@ -2974,7 +2975,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
-                if (!sameProperties) portionLeft = x;
+                if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; }
               }
               const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";
               const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
@@ -2984,7 +2985,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const next = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 underlineGap += next - x;
                 x = next;
-                portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
               }
               const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
@@ -2992,7 +2993,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 // Invisible controls retain source offsets and a whole-twip portion boundary.
                 const width = x + layoutLoss - portionLeft;
                 x = portionLeft + Math.round(width * 20) / 20;
-                portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
                 if (!paintHyphen) {
                   offset++;
@@ -3175,17 +3176,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     && !active?.verticalAlign && !active?.smallCaps && !active?.emphasis && !wordSpacing;
                   const isolatedWords = active?.underline === 3 && isolatedUnderlines.has(active) && !wordSpacing;
                   // Word decorations follow rounded layout positions; glyphs and strikes keep their own origins.
-                  const wordLeft = isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
-                  if (deviceStrike && quantizedTracking) {
+                  const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
+                  const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
+                    : isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
+                  const scriptWidth = scriptWords ? docxScriptUnderlineWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 : 0;
+                  if (scriptWords) scriptWordLayout += scriptWidth;
+                  if (deviceStrike && quantizedTracking || scriptWords) {
                     if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = 0; }
-                    decorationWidth += advance + segmentLayoutLoss;
+                    decorationWidth += scriptWords ? scriptWidth : advance + segmentLayoutLoss;
                   }
                   const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 || active?.underline === 3);
                   const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(segment.size, bold, italic, active.fontFamily) : undefined;
-                  if (!deviceStraightUnderline || !quantizedTracking || end === decorationEnd) {
+                  if (!deviceStraightUnderline || !quantizedTracking && !scriptWords || end === decorationEnd) {
                     for (const offset of doubleUnderline?.offsets.slice(0, (commonUnderlines.has(active!) || deviceUnderline || isolatedUnderlines.has(active!)) && !wordSpacing ? 1 : 2) ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {
                       if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left! - underlineGap, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                      else drawUnderline({x1: deviceStraightUnderline && quantizedTracking ? isolatedWords ? decorationWordLeft : decorationLeft : wordLeft + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss);
+                      else drawUnderline({x1: deviceStraightUnderline && (quantizedTracking || scriptWords) ? isolatedWords || scriptWords ? decorationWordLeft : decorationLeft : wordLeft + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && (quantizedTracking || scriptWords) ? decorationWidth : advance + segmentLayoutLoss);
                     }
                   }
                   underlineGap = 0;
@@ -3212,7 +3217,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (hardPortion) {
                 hardPortionAt = Math.min(...[text.indexOf("\u00a0", end), text.indexOf("\u2011", end)].filter(position => position >= 0), limit);
                 x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
               }
               if (active && end === active.end) x += active.markerAdvance ?? 0;

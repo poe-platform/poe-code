@@ -3,6 +3,7 @@ import { docxPortionTracking } from "./docx-run-size.js";
 import { cosArray, cosNumber, type PdfPage, type PdfRgbColor, type PdfPathSegment, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxSingleUnderline, docxWaveUnderline } from "./docx-font-height.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
+import { docxEmbeddedFont, docxFitWidth, docxPdfFont } from "./docx-pdf-font.js";
 import { docxRunColor } from "./docx-color.js";
 
 /** Keep an explicit auto/theme paint as a reset; a kind-only override inherits paint. */
@@ -56,6 +57,18 @@ export function docxRunUnderlineColor(value: string | undefined, themed: boolean
   if (value === undefined && !themed) return undefined;
   try { return docxRunColor(value, themed); }
   catch { throw new Error("Unsupported DOCX run underline color: expected six-digit RGB or auto"); }
+}
+
+/** Automatic script word lines use the reduced layout face, including standard-font substitutes. */
+export function docxScriptUnderlineWidth(text: string, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily): number {
+  let width = 0;
+  for (const character of text) {
+    if (docxPdfFont(character, bold, italic, family) === "standard") {
+      const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family === "Times-Roman" ? "Times New Roman" : family);
+      width += font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!)) * size / font.unitsPerEm;
+    } else width += docxFitWidth(character, size, bold, italic, family);
+  }
+  return width;
 }
 
 /** Paint word-only underlines without splitting the shaped text or its layout runs. */

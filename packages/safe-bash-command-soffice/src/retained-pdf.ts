@@ -29,7 +29,7 @@ import { docxTableBorderLines } from "./docx-table-borders.js";
 import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing } from "./docx-tab-stops.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxPortionTracking, docxTextTracking, docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
-import { patternUnderlineRanges, wordUnderlineRanges } from "./docx-underline.js";
+import { patternUnderlineRanges, wordUnderlineRanges, docxScriptUnderlineWidth } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxImagePdfCrop } from "./docx-image-crop.js";
@@ -2102,7 +2102,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
-      let portionLeft = x;
+      let portionLeft = x, scriptWordLayout = 0;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
@@ -2208,7 +2208,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // independently of glyph paint and line-fitting advances.
       const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
-        && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+        && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
       let joinedUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
       const finishJoinedUnderline = async () => {
         if (!joinedUnderline) return;
@@ -2275,7 +2275,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!localUnderline && (active.underline === 1 || active.underline === 2 || active.underline === 3) && bodyPaint && !!decorationOriginOffset && !hasTab
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.underline === 1) && !active.position
+          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
           while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
             isolatedStart = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2)));
@@ -2459,7 +2459,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; portionLeft = x; afterTab = true; trackedGlyphs = undefined;
+          x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2527,7 +2527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
-              if (!sameProperties) portionLeft = x;
+              if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; }
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);
@@ -2565,6 +2565,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (range.space) {
               const {size: paintSize, baselineRise, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
+              if (active?.underline === 3 && active.verticalAlign) scriptWordLayout += docxScriptUnderlineWidth(" ", layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale * (end - offset);
               if (layoutLoss && active?.smallCaps && paintedSize !== paintSize) {
                 x += layoutLoss; runLeft += layoutLoss; layoutLoss = 0;
                 await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2766,7 +2767,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;
                       x = portionLeft + Math.round(width * 20) / 20;
-                      portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                      portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                       paintedCharacter = ""; kernEnabled = false;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       if (part === "\u00ad" && hyphen && lastWord && index === parts.length - 2 && drawEnd === limit)
@@ -2789,7 +2790,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (hardPortion) {
                   // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }
@@ -2806,7 +2807,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   const isolatedWords = active?.underline === 3 && await isolatedUnderline(active);
                   // Capture the positioned layout origin before painting advances the glyph cursor.
-                  const wordLeft = isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
+                  const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
+                  const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
+                    : isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
@@ -2903,7 +2906,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-                    const widths = deviceUnderline || isolatedWords ? wordUnderlineRanges(part.text, value => docxFitWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
+                    const widths = deviceUnderline || isolatedWords ? wordUnderlineRanges(part.text, value => (scriptWords ? docxScriptUnderlineWidth : docxFitWidth)(value, scriptWords ? layoutSize * part.size / paintSize : part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
+                    if (scriptWords) scriptWordLayout += docxScriptUnderlineWidth(part.text, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
                     for (const [left, right] of wordUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale + value.length * tracking)) {
                       const measured = widths?.next().value;
                       const end = measured ? left + (isolatedWords ? Math.trunc(Math.round((measured[1] - measured[0]) * 120) / 12) / 10
@@ -2911,7 +2915,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const local = localUnderline || isolatedWords;
                       const bottom = (local ? 0 : y + rise) - metrics.offset;
                       await pdf.append("ET\nq\n");
-                      if (local) await pdf.append(`1 0 0 1 ${(isolatedWords ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
+                      if (local) await pdf.append(`1 0 0 1 ${(isolatedWords || scriptWords ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
                       await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(local ? 0 : patternLeft) + left} ${bottom} m ${(local ? 0 : patternLeft) + end} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                     }
                   }
@@ -2937,7 +2941,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 if (hardPortion) {
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; scriptWordLayout = 0; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }

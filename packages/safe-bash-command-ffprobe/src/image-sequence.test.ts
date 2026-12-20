@@ -4,6 +4,7 @@ import { probeImageSequence } from "./image-sequence.js";
 import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, getDefaultMediaRegistry } from "./media.js";
+import patternSequenceCase from "./fixtures/image-pattern-sequence.json" with { type: "json" };
 import startNumberRangeCase from "./fixtures/image-start-number-range.json" with { type: "json" };
 import rateCases from "./fixtures/image-sequence-rates.json" with { type: "json" };
 import durationCases from "./fixtures/image-sequence-duration.json" with { type: "json" };
@@ -280,7 +281,7 @@ it.each([
 });
 
 // Recorded with FFprobe 7.0.2: image2 has no declared frame count or container byte size.
-it.each([...countCases, ...formatCases, ...averageCases])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
+it.each([...countCases, ...formatCases, ...averageCases, patternSequenceCase])("matches recorded image2 metadata $name", async ({ args, files, expected }) => {
   const fs = createMemoryFuseFileSystem();
   for (const [name, [hex, mtime]] of Object.entries(files)) {
     await writeFuseFile(fs, `/${name}`, Uint8Array.from(Buffer.from(hex!, "hex")));
@@ -369,4 +370,26 @@ it.each([1, 2])("keeps two-image average rates unknown in timestamp mode %i", as
     [1600000000000000000n, 1600000000120000000n]);
   expect(result.exitCode, result.diagnostic).toBe(0);
   expect(JSON.parse(result.output).streams).toEqual([{ avg_frame_rate: "0/0" }]);
+});
+
+it("preserves explicit sequence padding, first-index lookup and gap stopping", async () => {
+  const result = await run(["shot004.png", "shot005.png", "shot007.png"], "shot%03d.png", ["-f", "image2", "-pattern_type", "sequence", "-export_path_metadata", "1"]);
+  expect(result.exitCode, result.diagnostic).toBe(0);
+  expect(JSON.parse(result.output).packets.map(({ pts, pts_time, tags }: { pts: number; pts_time: string; tags: Record<string, string> }) => ({ pts, pts_time, tags })))
+    .toEqual([
+      { pts: 0, pts_time: "0.000000", tags: { "lavf.image2dec.source_path": "shot004.png", "lavf.image2dec.source_basename": "shot004.png" } },
+      { pts: 1, pts_time: "0.040000", tags: { "lavf.image2dec.source_path": "shot005.png", "lavf.image2dec.source_basename": "shot005.png" } }
+    ]);
+});
+
+it("preserves cumulative input limits with explicit sequence mode", async () => {
+  const result = await run(["in1.png", "in2.png"], "in%d.png", ["-f", "image2", "-pattern_type", "sequence"], png.length);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("EFBIG");
+});
+
+it.each(["glob", "none", "unknown"])("rejects unsupported pattern type %s", async mode => {
+  const result = await run(["in1.png"], "in%d.png", ["-pattern_type", mode]);
+  expect(result.exitCode).toBe(1);
+  expect(result.diagnostic).toContain("-pattern_type requires sequence");
 });

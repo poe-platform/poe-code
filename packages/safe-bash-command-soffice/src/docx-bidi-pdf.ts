@@ -4,7 +4,7 @@ import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
 import {docxShadowPath} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
-import {docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
+import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph} from "./docx-bidi.js";
@@ -73,11 +73,19 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       const highlight = style.highlight;
       const coalesce = latinBody && style.autoKerning && !glyph.rotation;
       const snap = coalesce && style.position === undefined && !style.verticalAlign && style.escapementSize === undefined;
+      let backgroundY = bottom - descent, height = ascent + descent;
+      if (snap) {
+        // Use the ordinary body band in page coordinates without moving glyphs.
+        const band = docxHighlightBounds(page.height - bottom - ascent,
+          docxFontHeight(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font));
+        height = band.width;
+        backgroundY = page.height - band.left - height;
+      }
       const right = left + glyph.advance;
       if (coalesce && background && previous && sameDocxRunProperties(previous.style, style)
         && previous.font === glyph.font && previous.size === glyph.size && previous.y === glyph.y
         && previous.baselineRise === glyph.baselineRise && glyph.index === previous.index + previous.unicode.length
-        && background.rect.y === bottom - descent && background.rect.height === ascent + descent
+        && background.rect.y === backgroundY && background.rect.height === height
         && glyph.advance >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
         // Extend the original fill before its text, including ordinary spaces.
         // Align the whole portion from its raw layout origin, never each glyph.
@@ -86,7 +94,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
         background.right = right;
       } else {
         const bounds = snap ? docxHighlightBounds(left, glyph.advance) : {left, width: glyph.advance};
-        const rect = {kind: "rect" as const, x: bounds.left, y: bottom - descent, width: bounds.width, height: ascent + descent};
+        const rect = {kind: "rect" as const, x: bounds.left, y: backgroundY, width: bounds.width, height};
         content.push({kind: "graphics-group", ops: [
           {kind: "state-op", operator: "rg", operands: (typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255) : [1, 1, 0]).map(value => cosNumber(value))},
           {kind: "path-op", segments: [rect], paint: "f"}

@@ -9,10 +9,10 @@ import controls from "./fixtures/docx-kern-background/controls.json" with {type:
 
 // Original glyphs and fill bounds, captured before coalescing. Recorded LibreOffice
 // WASM 24.8.8.0.0 (converter 2.7.2) paints one band for every painted fixture.
-// Horizontal bounds match the recorded retained/WASM output; vertical bounds
-// and glyphs remain those of each original renderer.
+// Background bounds match the recorded retained/WASM output; glyphs remain
+// those of each original renderer.
 for (const route of ["sync", "command", "async", "file"])
-for (const sample of controls.filter(sample => route === "sync" || route === "command" || sample.id === "kern-background-04"))
+for (const sample of controls.filter(sample => route === "sync" || route === "command" || sample.id === "kern-background-09"))
 it(`coalesces kerning backgrounds: ${sample.family} ${sample.size} ${sample.kern} ${sample.paint} (${route})`, async () => {
   const page = (await convert(sample.id, route))!;
   const original = route === "sync" ? sample.sync : sample.retained;
@@ -24,8 +24,8 @@ it(`coalesces kerning backgrounds: ${sample.family} ${sample.size} ${sample.kern
   assert.ok(rect.kind === "rect");
   const first = original.rects[0]!, expected = sample.retained.rects[0]!;
   assert.equal(rect.x, expected.x);
-  assert.equal(rect.y, first.y);
-  assert.equal(rect.height, first.height);
+  assert.equal(rect.y, expected.y);
+  assert.equal(rect.height, expected.height);
   assert.deepEqual(path.fillColor, first.color);
   assert.ok(Math.abs(rect.width - expected.width) < 1e-6, `whole-portion horizontal bounds: ${rect.width}, expected ${expected.width}`);
 });

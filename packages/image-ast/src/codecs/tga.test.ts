@@ -44,6 +44,53 @@ for (const retained of [false, true]) {
   }
 
   for (const rle of [false, true]) {
+    for (const origin of [0, 16, 32, 48]) {
+      it(`reads grayscale alpha without losing hidden gray (${retained}, ${rle}, ${origin})`, async () => {
+        // Compact authored LA samples: transparent, partial, and opaque alpha.
+        const rows = [[[19, 0], [46, 85], [73, 170], [100, 255]], Array.from({ length: 4 }, () => [28, 170])];
+        if (!(origin & 32)) rows.reverse();
+        if (origin & 16) rows.forEach(row => row.reverse());
+        const payload = rows.flatMap(row => rle
+          ? row.every(pixel => pixel[0] === 28) ? [0x83, 28, 170] : [3, ...row.flat()]
+          : row.flat());
+        const id = rle ? [65, 66, 67] : [];
+        const bytes = tga(4, 2, [...id, ...payload], rle, origin | 8);
+        bytes[0] = id.length; bytes[2] = rle ? 11 : 3; bytes[16] = 16;
+        const metadata = { width: 4, height: 2, channels: 2, hasAlpha: true, space: "b-w", depth: "uchar" };
+        expect(readImageMetadata(bytes)).toMatchObject(metadata);
+        const image = await decode(bytes);
+        expect(image).toMatchObject(metadata);
+        expect(image.data).toEqual(Uint8Array.from([
+          19, 19, 19, 0, 46, 46, 46, 85, 73, 73, 73, 170, 100, 100, 100, 255,
+          28, 28, 28, 170, 28, 28, 28, 170, 28, 28, 28, 170, 28, 28, 28, 170
+        ]));
+        await expect(decode(bytes.subarray(0, bytes.length - 1))).rejects.toThrow("Truncated TGA pixels");
+        await expect(decode(bytes, 7)).rejects.toThrow("pixel limit");
+      });
+    }
+  }
+
+  it(`reads right-origin grayscale alpha across bounded spans (${retained})`, async () => {
+    const pixels = Array.from({ length: 1025 }, (_, i) => [i % 256, i % 4 * 85]);
+    const bytes = tga(1025, 1, pixels.flat(), false, 0x38);
+    bytes[2] = 3; bytes[16] = 16;
+    const image = await decode(bytes);
+    expect(image.data).toEqual(Uint8Array.from(pixels.reverse().flatMap(([gray, alpha]) => [gray!, gray!, gray!, alpha!])));
+  });
+
+  for (const [payload, message] of [
+    [[], "Truncated TGA packet"],
+    [[0x80, 19], "Truncated TGA pixels"],
+    [[0x81, 19, 0], "TGA packet exceeds image dimensions"]
+  ] as const) {
+    it(`rejects grayscale alpha RLE: ${message} (${retained})`, async () => {
+      const bytes = tga(1, 1, [...payload], true, 0x28);
+      bytes[2] = 11; bytes[16] = 16;
+      await expect(decode(bytes)).rejects.toThrow(message);
+    });
+  }
+
+  for (const rle of [false, true]) {
     for (const alpha of [false, true]) {
       it(`reads packed RGB555 pixels and alpha (${retained}, ${rle}, ${alpha})`, async () => {
         const bytes = tga(3, 1, rle ? [0x81, 0x04, 0xc1, 0, 0x1f, 0] : [0x04, 0xc1, 0x04, 0xc1, 0x1f, 0], rle, alpha ? 0x31 : 0x30);

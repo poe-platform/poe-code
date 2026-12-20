@@ -340,9 +340,27 @@ test("bounds directory entries before creating any output", async () => {
     { limits: { maxEntries: 1 } }
   );
   expect(result).toMatchObject({ exitCode: 1, stdout: "" });
-  expect(result.stderr).toContain("svgo:");
+  expect(result.stderr).toBe("svgo: EFBIG: file too large, readdir\n");
   await expect(statFusePath(result.fs, "/out")).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await contents(result.fs, "/assets/a.svg")).toBe(source);
+  expect(await contents(result.fs, "/assets/sub/b.svg")).toBe(source);
   expect(() => createSvgoCommand({ limits: { maxEntries: -1 } })).toThrow();
+});
+
+test("writes folder outputs with sufficient directory entry allowance", async () => {
+  const result = await run(
+    ["-f", "assets", "-r", "-o", "out"],
+    {
+      "/assets/a.svg": source,
+      "/assets/sub/b.svg": source
+    },
+    { limits: { maxEntries: 3 } }
+  );
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/out/a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/out/sub/b.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/assets/a.svg")).toBe(source);
+  expect(await contents(result.fs, "/assets/sub/b.svg")).toBe(source);
 });
 
 test("does not recurse through directory symlinks", async () => {

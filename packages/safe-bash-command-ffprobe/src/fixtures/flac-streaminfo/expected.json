@@ -1,0 +1,186 @@
+[
+  {
+    "name": "576/stream=sample_rate",
+    "samples": 576,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=sample_rate",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "sample_rate": "8000"
+        }
+      ]
+    }
+  },
+  {
+    "name": "576/stream=duration_ts",
+    "samples": 576,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=duration_ts",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "duration_ts": 576
+        }
+      ]
+    }
+  },
+  {
+    "name": "2304/stream=sample_rate",
+    "samples": 2304,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=sample_rate",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "sample_rate": "8000"
+        }
+      ]
+    }
+  },
+  {
+    "name": "2304/stream=duration_ts",
+    "samples": 2304,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=duration_ts",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "duration_ts": 2304
+        }
+      ]
+    }
+  },
+  {
+    "name": "9216/stream=sample_rate",
+    "samples": 9216,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=sample_rate",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "sample_rate": "8000"
+        }
+      ]
+    }
+  },
+  {
+    "name": "9216/stream=duration_ts",
+    "samples": 9216,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=duration_ts",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "duration_ts": 9216
+        }
+      ]
+    }
+  },
+  {
+    "name": "36864/stream=sample_rate",
+    "samples": 36864,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=sample_rate",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "sample_rate": "8000"
+        }
+      ]
+    }
+  },
+  {
+    "name": "36864/stream=duration_ts",
+    "samples": 36864,
+    "audioStart": 8286,
+    "args": [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=duration_ts",
+      "-of",
+      "json",
+      "/in.flac"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "duration_ts": 36864
+        }
+      ]
+    }
+  }
+]

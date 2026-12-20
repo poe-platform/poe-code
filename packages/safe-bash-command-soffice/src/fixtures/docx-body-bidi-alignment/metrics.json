@@ -1,0 +1,302 @@
+[
+  {
+    "name": "body-rtl-latin-8",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "x": 516.6,
+        "y": 712.5
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"16\" /><w:szCs w:val=\"16\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-9",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9,
+        "x": 515.95,
+        "y": 711.55
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"18\" /><w:szCs w:val=\"18\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-10",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 10,
+        "x": 515.3,
+        "y": 710.6
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"20\" /><w:szCs w:val=\"20\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-11",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "x": 514.6,
+        "y": 709.7
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-12",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 513.95,
+        "y": 708.75
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"24\" /><w:szCs w:val=\"24\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-16",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "x": 511.3,
+        "y": 704.95
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"32\" /><w:szCs w:val=\"32\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-18",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18,
+        "x": 509.95,
+        "y": 703.1
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"36\" /><w:szCs w:val=\"36\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-latin-24",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 505.95,
+        "y": 697.45
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"48\" /><w:szCs w:val=\"48\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-8",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 516.75,
+        "y": 712.55
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"16\" /><w:szCs w:val=\"16\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-9",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9,
+        "x": 516.05,
+        "y": 711.65
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"18\" /><w:szCs w:val=\"18\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-10",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 10,
+        "x": 515.45,
+        "y": 710.7
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"20\" /><w:szCs w:val=\"20\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-11",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 514.75,
+        "y": 709.8
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"22\" /><w:szCs w:val=\"22\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-12",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12,
+        "x": 514.05,
+        "y": 708.85
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"24\" /><w:szCs w:val=\"24\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-16",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 511.45,
+        "y": 705.15
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"32\" /><w:szCs w:val=\"32\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-18",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18,
+        "x": 510.05,
+        "y": 703.3
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"36\" /><w:szCs w:val=\"36\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-rtl-hebrew-24",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 506.05,
+        "y": 697.7
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"1\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"48\" /><w:szCs w:val=\"48\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-ltr-latin-9",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9,
+        "x": 90.1,
+        "y": 711.55
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"0\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"18\" /><w:szCs w:val=\"18\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-ltr-latin-18",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18,
+        "x": 90.1,
+        "y": 703.1
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"0\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"36\" /><w:szCs w:val=\"36\" /></w:rPr><w:t>A</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-ltr-hebrew-9",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9,
+        "x": 90.2,
+        "y": 711.65
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"0\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"18\" /><w:szCs w:val=\"18\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  },
+  {
+    "name": "body-ltr-hebrew-18",
+    "width": 612,
+    "height": 792,
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18,
+        "x": 90.25,
+        "y": 703.3
+      }
+    ],
+    "xml": "<?xml version='1.0' encoding='utf-8'?>\n<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:bidi w:val=\"0\" /><w:jc w:val=\"left\" /><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\" /></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\" /><w:sz w:val=\"36\" /><w:szCs w:val=\"36\" /></w:rPr><w:t>א</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\" /><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"360\" /></w:sectPr></w:body></w:document>"
+  }
+]

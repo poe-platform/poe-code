@@ -8,8 +8,8 @@ import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCl
 import measurements from "./fixtures/docx-body-origin/metrics.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM results. The 23 exact
-// controls isolate Writer's 720dpi text-device offset. Other controls retain
-// their independent alignment/RTL residuals. The mixed-font control includes
+// controls isolate Writer's 720dpi text-device offset. RTL controls also
+// retain integer-twip alignment, independently of their paint advances. The mixed-font control includes
 // whole-twip portion advances: Arial "Mix" is 3185/2048 * 12pt, rounded
 // to 18.65pt before Courier starts at 90 + 18.65 + 0.1pt.
 const latinReference = measurements.find(sample => sample.name === "1800-left-base")!.glyphs;
@@ -43,11 +43,11 @@ it(`paints the LTR body origin: ${sample.name} (${route})`, async () => {
       assert.equal(glyph.unicode, expected[0]);
       assert.equal(glyph.fontName.replaceAll("-", ""), String(expected[1]).replaceAll("-", ""));
       assert.equal(glyph.fontSize, expected[2]);
-      // RTL controls keep their recorded layout origin and its one-device-pixel
-      // paint shift. Their Latin glyphs now use the integer advances recorded
-      // by the matching LTR control, rather than the old fractional font widths.
+      // The 432pt body and 50pt rounded line allocate 7641 right-glue
+      // twips (3820 centered). Keep the separate -0.1pt RTL paint shift
+      // and the matching LTR control's glyph advances.
       const x = sample.name.startsWith("context-rtl-")
-        ? Number(expectedGlyphs[0]![3]) - 0.1 + Number(latinReference[index]![3]) - Number(latinReference[0]![3])
+        ? (sample.name.endsWith("left") ? 471.95 : sample.name.endsWith("center") ? 280.9 : 89.9) + Number(latinReference[index]![3]) - Number(latinReference[0]![3])
         : Number(expected[3]);
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `${index}: x=${glyph.matrix[4]}, expected ${x}`);
       assert.ok(Math.abs(page.height - glyph.baselineY - Number(expected[4])) < 0.0001, "baseline stays unchanged");

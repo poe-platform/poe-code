@@ -2290,7 +2290,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         // Writer aligns the integer layout width inside an inclusive twip boundary.
         const alignmentOffset = alignment === "center" || alignment === "right"
-          ? bodyPaint ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(alignmentWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
+          ? bodyPaint || bodyFit && !!bodyTextOriginOffset && !!shaped ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round((shaped?.width ?? alignmentWidth) * 20)) / (alignment === "center" ? 2 : 1)) / 20
             : (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1)
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;

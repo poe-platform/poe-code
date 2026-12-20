@@ -34,7 +34,7 @@ test(`LTR story bidi paint origin: ${sample.name} (${route})`, async () => {
     assert.equal(page.height, sample.reference.height);
     const actual = page.evaluateDisplayList().glyphs.map(g => ({char: g.unicode,
       font: g.fontName.split("+").at(-1)!.replaceAll("-", ""), size: g.fontSize, x: g.matrix[4], y: g.baselineY}));
-    const expected = sample.before.glyphs.map(g => ({...g}));
+    const expected = (sample.host === "body" ? sample.reference : sample.before).glyphs.map(g => ({...g}));
     if (sample.host !== "body" && sample.direction === "rtl") {
       const measured = alignment.find(value => value.host === sample.host && value.script === sample.script && value.size === sample.size)!;
       const target = expected.find(g => g.char === (sample.script === "latin" ? "A" : "א"))!;

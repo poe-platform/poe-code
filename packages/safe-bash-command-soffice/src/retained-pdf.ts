@@ -2074,7 +2074,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       // Writer aligns the integer layout width inside an inclusive twip boundary.
       const alignmentOffset = alignment === "center" || alignment === "right"
-        ? bodyPaint ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(alignmentWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
+        ? bodyPaint || bodyFit && !!text.bodyTextOriginOffset && !!shaped ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round((shaped?.width ?? alignmentWidth) * 20)) / (alignment === "center" ? 2 : 1)) / 20
           : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1)
         : 0;
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;

@@ -165,8 +165,8 @@ test.each(["-f", "--folder", "operand"])(
   }
 );
 
-// Recorded SVGO CLI 4.0.0 selections: JavaScript whitespace includes FEFF,
-// excludes NEL (0085), and includes ordinary and nonbreaking spaces.
+// Recorded SVGO CLI 4.0.0 selections: digits are ASCII; whitespace includes
+// FEFF, excludes NEL (0085), and includes ordinary and nonbreaking spaces.
 // Word selections are also recorded from SVGO CLI 4.0.0: only ASCII letters,
 // digits, and underscore are word characters, including at word boundaries.
 const exclusionFiles = [
@@ -178,6 +178,17 @@ test.each([
   { pattern: "^a\\Sb", untouched: ["a\u0085b.svg"] },
   { pattern: "^a\\s", untouched: ["a b.svg", "a\ufeffb.svg", "a\u00a0b.svg"] },
   { pattern: "draft", untouched: ["draft.svg"] },
+  { pattern: "^\\d+", untouched: ["11.svg"] },
+  { pattern: "^\\D+\\.svg$", untouched: [
+    "draft.svg", "café.svg", "１２.svg", "a b.svg", "🐱.svg", "keep.svg",
+    "two-two.svg", "a\ufeffb.svg", "a\u0085b.svg", "a\u00a0b.svg"
+  ] },
+  { pattern: "^[\\d]+", untouched: ["11.svg"] },
+  { pattern: "^[^\\D]+", untouched: ["11.svg"] },
+  { pattern: "^[\\D]+\\.svg$", untouched: [
+    "draft.svg", "café.svg", "１２.svg", "a b.svg", "🐱.svg", "keep.svg",
+    "two-two.svg", "a\ufeffb.svg", "a\u0085b.svg", "a\u00a0b.svg"
+  ] },
   { pattern: "^caf\\b", untouched: ["café.svg"] },
   { pattern: "^\\W+\\.svg$", untouched: ["１２.svg", "🐱.svg"] },
   { pattern: "^\\w+\\.svg$", untouched: ["draft.svg", "11.svg", "keep.svg"] },
@@ -239,6 +250,18 @@ test("word exclusion translation preserves escaped tokens and class backspace", 
     expect(await contents(result.fs, `/assets/${name}.svg`)).toBe(source);
   for (const name of ["a[é]", "ab"])
     expect(await contents(result.fs, `/assets/${name}.svg`)).toBe(optimized);
+});
+
+test("digit exclusion translation preserves escaped backslashes and brackets", async () => {
+  const result = await run(["-f", "assets", "--exclude", "^a\\\\d", "^a\\[\\d\\]"], {
+    "/assets/a\\d.svg": source,
+    "/assets/a[1].svg": source,
+    "/assets/a[１].svg": source
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/assets/a\\d.svg")).toBe(source);
+  expect(await contents(result.fs, "/assets/a[1].svg")).toBe(source);
+  expect(await contents(result.fs, "/assets/a[１].svg")).toBe(optimized);
 });
 
 test("folder mode is shallow by default and defaults to in-place writes", async () => {
@@ -459,7 +482,7 @@ test("folder discovery observes cancellation before writes", async () => {
   await expect(statFusePath(fs, "/out")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-test.each(["(a+)+$", "(\\s+)+$", "[\\S]{101}", "(\\w+)+$", "[\\W]{101}", "\\b".repeat(101), "\\B".repeat(101)])("exclusion regex work is bounded: %s", async pattern => {
+test.each(["(a+)+$", "(\\s+)+$", "[\\S]{101}", "[\\D]{101}", "[\\d]{101}", "(\\w+)+$", "[\\W]{101}", "\\b".repeat(101), "\\B".repeat(101)])("exclusion regex work is bounded: %s", async pattern => {
   const result = await run(
     ["-f", "assets", "--exclude", pattern],
     {

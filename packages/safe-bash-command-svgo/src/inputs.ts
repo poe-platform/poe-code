@@ -52,7 +52,11 @@ export async function collectInputs(
       const character = source[offset]!;
       if (character === "\\" && offset + 1 < source.length) {
         const escaped = source[++offset]!;
-        if (escaped === "s" || escaped === "S") {
+        if (escaped === "d" || escaped === "D") {
+          // JavaScript digit shorthands are ASCII, unlike jq's Unicode digits.
+          const ranges = escaped === "d" ? "0-9" : "\0-/:-\uffff\u{10000}-\u{10ffff}";
+          translated += bracket ? ranges : `[${ranges}]`;
+        } else if (escaped === "s" || escaped === "S") {
           const ranges = escaped === "s"
             ? "\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
             : "\0-\b\u000e-\u001f!-\u009f\u00a1-\u167f\u1681-\u1fff\u200b-\u2027\u202a-\u202e\u2030-\u205e\u2060-\u2fff\u3001-\ufefe\uff00-\uffff\u{10000}-\u{10ffff}";

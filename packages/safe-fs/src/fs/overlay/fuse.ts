@@ -413,10 +413,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       }
       if (high && prior && !prior.upper && mutating) fail("EAGAIN");
       if (prior && (high ? prior.upper?.ino === high.ino : !prior.upper && prior.lower?.ino === low?.ino)) {
-        if (high) { const owned = high; high = undefined; await upper.forget(owned.ino, 1); }
-        if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
-        if (!high && prior.upper !== priorUpper) return acquire(parent, bytes, options);
+        // Retiring the last child or handle may overlap these duplicate forgets.
         prior.references++;
+        try {
+          if (high) { const owned = high; high = undefined; await upper.forget(owned.ino, 1); }
+          if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
+        } catch (error) {
+          await cleanupAfterFailure(() => forget(prior, 1));
+          throw error;
+        }
+        if (!high && prior.upper !== priorUpper) { await forget(prior, 1); return acquire(parent, bytes, options); }
         return prior;
       }
       if (prior) await releaseProvenance(prior);

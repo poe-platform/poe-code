@@ -17,10 +17,20 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const styles = new Map<string, XmlElement>();
   const namedStyles = new Set<XmlElement>();
   const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
-  let word = false;
+  let word = false, bodyGlyphPaint = true;
   let firstParagraph: XmlElement | undefined, firstMaster: XmlElement | undefined;
   const collect = (element: XmlElement, faces = new Map<string, XmlElement>()) => {
     if (element.localName === "text") word = true;
+    // Match retained ODT: authored frame directions outside lr-tb stay on
+    // their existing path until writing modes are imported for layout.
+    if (element.localName === "paragraph-properties" || element.localName === "page-layout-properties") {
+      const mode = attribute(element, "writing-mode");
+      if (mode !== undefined && mode !== "lr-tb") bodyGlyphPaint = false;
+    }
+    if (element.localName === "text-properties") {
+      const rotation = attribute(element, "text-rotation-angle");
+      if (rotation !== undefined && rotation !== "0" && rotation !== "90") bodyGlyphPaint = false;
+    }
     if (word && (element.localName === "p" || element.localName === "h")) firstParagraph ??= element;
     if (element.localName === "master-page") firstMaster ??= element;
     if (element.localName === "master-page" || element.localName === "page-layout") styles.set(`${element.localName}:${attribute(element, "name") ?? ""}`, element);
@@ -168,7 +178,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     return {kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
   };
-  const visit = (element: XmlElement) => {
+  const visit = (element: XmlElement, inBody = false) => {
+    let body = element.localName === "text" || inBody && !["frame", "note", "annotation"].includes(element.localName);
     if (element.localName === "presentation") {
       let slides = 0;
       for (const page of element.children) {
@@ -189,10 +200,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const mixed = hasText(element);
       const flush = () => {
         const trim = text.length - text.trimStart().length;
-        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
+        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
         text = ""; styles = [];
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        // This parser flattens inline notes/annotations; keep such portions on
+        // their existing paint path rather than shifting non-body glyphs.
+        if (element.localName === "note" || element.localName === "annotation") body = false;
         for (const part of element.content) {
           if (part.kind === "element") {
             if (part.localName === "frame") {
@@ -233,7 +247,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (rows.length) blocks.push({kind: "table", rows});
       return;
     }
-    for (const child of element.children) visit(child);
+    for (const child of element.children) visit(child, body);
   };
   visit(root);
   if (!blocks.length) blocks.push({kind: "paragraph", text: root.text.trim()});

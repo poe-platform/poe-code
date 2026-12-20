@@ -38,7 +38,7 @@ it(`sync ODT applies recorded margin deltas from the ${selection} master`, () =>
     assert.equal(glyphs.map(g => g.unicode).join(""), text);
     assert.ok(glyphs.every(g => g.fontName.includes("LiberationSans") && g.fontSize === 12));
     const first = glyphs[0]!;
-    assert.ok(Math.abs(first.matrix[4] - left!) < 0.001);
+    assert.ok(Math.abs(first.matrix[4] - 0.1 - left!) < 0.001);
     assert.ok(Math.abs(page.height - first.matrix[5] - top! - 11.25) < 0.001);
     return [first.matrix[4], page.height - first.matrix[5]];
   });
@@ -48,11 +48,11 @@ it(`sync ODT applies recorded margin deltas from the ${selection} master`, () =>
 it("sync ODT resolves zero, shorthand and side overrides in physical units", () => {
   for (const properties of ['fo:margin="1in" fo:margin-left="5.08cm" fo:margin-top="38.1mm"', 'fo:margin="0pt" fo:margin-left="12pc" fo:margin-top="144px"']) {
     const page = convert(document(properties)).getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
-    assert.ok(Math.abs(glyph.matrix[4] - 144) < 0.001);
+    assert.ok(Math.abs(glyph.matrix[4] - 144.1) < 0.001);
     assert.ok(Math.abs(page.height - glyph.matrix[5] - 119.25) < 0.001);
   }
   const glyph = convert(document('fo:margin="0pt"')).getPage(0).evaluateDisplayList().glyphs[0]!;
-  assert.equal(glyph.matrix[4], 0);
+  assert.equal(glyph.matrix[4], 0.1);
   assert.equal(792 - glyph.matrix[5], 11.25);
 });
 
@@ -73,7 +73,7 @@ it("sync ODT uses all four margins for wrapping and page capacity without losing
       const page = pdf.getPage(i), glyphs = page.evaluateDisplayList().glyphs;
       assert.deepEqual([page.width, page.height], [360, 240]);
       assert.ok(glyphs.length);
-      assert.ok(glyphs.every(g => g.matrix[4] >= left! && g.matrix[4] + g.advanceWidth <= 360 - right! + 0.01 && g.matrix[5] > bottom! && g.matrix[5] <= 240 - top!));
+      assert.ok(glyphs.every(g => g.matrix[4] - 0.1 >= left! && g.matrix[4] - 0.1 + g.advanceWidth <= 360 - right! + 0.01 && g.matrix[5] > bottom! && g.matrix[5] <= 240 - top!));
       assert.ok(Math.abs(240 - glyphs[0]!.matrix[5] - top! - 11.25) < 0.001);
       extracted += glyphs.map(g => g.unicode).join("");
     }
@@ -97,7 +97,7 @@ it("sync ODT rejects invalid margins and exhausted body areas atomically", () =>
 
 it("sync ODT leaves absent margins unchanged and keeps bold emphasis geometry under translation", () => {
   const page = convert(document("")).getPage(0), first = page.evaluateDisplayList().glyphs[0]!;
-  assert.equal(first.matrix[4], 54);
+  assert.equal(first.matrix[4], 54.1);
   assert.ok(Math.abs(page.height - first.matrix[5] - 72.95) < 0.001);
   const font = 'fo:font-family="Arial" fo:font-size="12pt" fo:font-weight="bold" style:text-emphasize="dot above"';
   const displays = [72, 108].map(top => convert(document(`fo:margin="72pt" fo:margin-top="${top}pt"`, {font})).getPage(0).evaluateDisplayList());

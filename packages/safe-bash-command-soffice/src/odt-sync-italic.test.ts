@@ -22,8 +22,10 @@ function convert(input: Uint8Array) {
 }
 function outline(glyph: ReturnType<typeof convert>[number]) {
   assert.ok(glyph.outline?.segments.length);
+  // Cancel translation before rounding; stabilize exact half-way font units
+  // against the sub-ulp error introduced by the fractional paint origin.
   const segments = glyph.outline.segments.map(segment => Object.fromEntries(Object.entries(segment)
-    .map(([key, value]) => [key, typeof value === "number" ? Math.round((value - glyph.matrix[key.startsWith("x") ? 4 : 5]) / glyph.fontSize * 1e6) / 1e6 : value])));
+    .map(([key, value]) => [key, typeof value === "number" ? Math.round((value - glyph.matrix[key.startsWith("x") ? 4 : 5]) / glyph.fontSize * 1e6 + 1e-9) / 1e6 : value])));
   return createHash("sha256").update(JSON.stringify(segments)).digest("hex");
 }
 

@@ -1972,6 +1972,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.
       // Layout and backgrounds retain their authored positions.
       const textOriginOffset = !block.pagePosition && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
+      // ODT carries glyph paint separately from DOCX layout/decoration rules.
+      const bodyGlyphOriginOffset = bodyPaint && block.direction !== "rtl" ? block.bodyGlyphOriginOffset ?? 0 : 0;
+      const glyphOriginOffset = textOriginOffset + bodyGlyphOriginOffset;
       const underlineStyle = styles[0];
       const hasTab = text.includes("\t");
       // A generated label owns its suffix tab; authored tabs have their own style.
@@ -2810,7 +2813,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 finishStrike();
               }
               if (leader) {
-                page.drawText(leader, {x: x + textOriginOffset, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+                page.drawText(leader, {x: x + glyphOriginOffset, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                 if (leader.length > 1) {
                   const spacing = docxTabLeaderSpacing(leader.length, layoutTabs ? Math.round((next - x) * 20) / 20 : next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
                     docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
@@ -2922,13 +2925,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
-              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
+              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
               else paintText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                 const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                 ]});
                 page.setContentAst(content);
               }
@@ -3132,7 +3135,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
-                  const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
+                  const paintX = x + (rotation ? 0 : glyphOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {
                     const sourceEnd = Math.min(active.end, shadowLineEnd);
@@ -3185,7 +3188,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const scale = (active.horizontalScale ?? 100) / 100;
                     if (!sameDocxRunProperties(reliefStyle, active)) { reliefStart = content.length; reliefStyle = active; }
                     content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : textOriginOffset) + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : glyphOriginOffset) + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]}]});
                     page.setContentAst(content);
                     page.drawText(segment.text, {...textOptions, color: black ? rgb(1, 1, 1) : textOptions.color});
@@ -3194,7 +3197,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                     const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : textOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : glyphOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]});
                     page.setContentAst(content);
                   }
@@ -3309,11 +3312,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
                 if (link?.uri !== active?.uri) finishLink();
                 if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
-                paintText(" ", {x: spaceX + textOriginOffset, y: y + rise, size: paintSize, font, color: spaceColor});
+                const paintX = spaceX + textOriginOffset + (active?.rotation ? 0 : bodyGlyphOriginOffset);
+                paintText(" ", {x: paintX, y: y + rise, size: paintSize, font, color: spaceColor});
                 if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                   const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (spaceX + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                   ]});
                   page.setContentAst(content);
                 }

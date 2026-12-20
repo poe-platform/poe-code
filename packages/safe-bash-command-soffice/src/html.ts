@@ -37,6 +37,8 @@ export interface DocBlock {
   /** Editable single-level decimal list, starting at one. */
   decimalListId?: string | undefined;
   direction?: "ltr" | "rtl" | undefined;
+  /** Writer body glyph paint only; layout and decorations keep their origins. */
+  bodyGlyphOriginOffset?: number;
   paragraphFont?: {size: number | undefined; bold: boolean; italic: boolean; fontFamily: DocxFontFamily | undefined};
   outline?: {level: number; title: string};
   pageSize?: DocxPageSize;

@@ -1,5 +1,5 @@
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
-import { warpPixelSteps } from "./warp-kernel.js";
+import { warpPixelSteps, type VirtualPixelMethod } from "./warp-kernel.js";
 import { saliencyCompositeSteps } from "./saliency-compose.js";
 import { distortCompositeSteps } from "./distort-compose.js";
 import { blurCompositeSteps } from "./blur-compose.js";
@@ -9,7 +9,7 @@ import { rgbToCmyk } from "./colorspace-cmyk.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import { compositePixelsSteps, magickCompositeMode } from "./composite-pixels.js";
 
-type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples" | "data16" | "space" | "hueSamples"> & Partial<Pick<StoredRgbaImage, "storedEvaluateSamples" | "storedData16" | "storedHueSamples">> & { [magickInput]?: MagickFormatContext };
+type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "evaluateSamples" | "data16" | "space" | "hueSamples" | "backgroundColor"> & Partial<Pick<StoredRgbaImage, "storedEvaluateSamples" | "storedData16" | "storedHueSamples">> & { [magickInput]?: MagickFormatContext; virtualPixel?: VirtualPixelMethod | undefined };
 
 // Use the shared compose formulas on bounded spans, retaining working samples and all 16 source bits.
 // Meta planes take alpha from their parent images, supplied as raster sources 2 and 3.
@@ -134,10 +134,10 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
                     width: count, height: 1, hasAlpha: base.hasAlpha, interpolation,
                     map(i) {
                         // Q16's midpoint is 32768, so white is slightly below a full positive shift.
-                        return [Math.max(0, Math.min(base.width - 1, x + i + scaleX * (src.data[i * 4]! * 257 - 32768) / 32768)),
-                            Math.max(0, Math.min(base.height - 1, y + scaleY * (src.data[i * 4 + 1]! * 257 - 32768) / 32768))];
+                        return [x + i + scaleX * (src.data[i * 4]! * 257 - 32768) / 32768,
+                            y + scaleY * (src.data[i * 4 + 1]! * 257 - 32768) / 32768];
                     },
-                }, { r: 0, g: 0, b: 0, a: base.hasAlpha ? 0 : 255 }, "edge");
+                }, base.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 }, base.virtualPixel ?? "edge");
                 let input: Uint8Array | undefined;
                 for (;;) {
                     const next = sampler.next(input);

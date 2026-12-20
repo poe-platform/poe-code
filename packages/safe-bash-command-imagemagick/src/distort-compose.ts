@@ -1,9 +1,9 @@
 import type { RgbaImage, StoredRgbaImage } from "@poe-code/image-ast/portable";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import type { LookupInterpolation } from "./sequence-kernel.js";
-import { warpPixelSteps } from "./warp-kernel.js";
+import { warpPixelSteps, type VirtualPixelMethod } from "./warp-kernel.js";
 
-type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "data16" | "evaluateSamples" | "hueSamples" | "space"> & Partial<Pick<StoredRgbaImage, "storedData16" | "storedEvaluateSamples" | "storedHueSamples">>;
+type Raster = Pick<RgbaImage, "width" | "height" | "hasAlpha" | "data16" | "evaluateSamples" | "hueSamples" | "space" | "backgroundColor"> & Partial<Pick<StoredRgbaImage, "storedData16" | "storedEvaluateSamples" | "storedHueSamples">> & { virtualPixel?: VirtualPixelMethod | undefined };
 
 export function* distortCompositeSteps(base: Raster, overlay: Raster, left: number, top: number, args = "", tile = false, interpolation: LookupInterpolation = "bilinear"): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const raw = [...args].filter(character => character.trim() && !"%!".includes(character)).join("");
@@ -50,7 +50,7 @@ export function* distortCompositeSteps(base: Raster, overlay: Raster, left: numb
                 return [centerX + scaleX * (map[i * 4]! * 257 - 32768) / 32768,
                     centerY + scaleY * (map[i * 4 + 1]! * 257 - 32768) / 32768];
             },
-        }, { r: 0, g: 0, b: 0, a: base.hasAlpha ? 0 : 255 }, inside ? "edge" : "background");
+        }, inside ? base.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 } : { r: 0, g: 0, b: 0, a: base.hasAlpha ? 0 : 255 }, inside ? base.virtualPixel ?? "edge" : "background");
         let input: Uint8Array | undefined;
         for (;;) {
             const next = sampler.next(input);

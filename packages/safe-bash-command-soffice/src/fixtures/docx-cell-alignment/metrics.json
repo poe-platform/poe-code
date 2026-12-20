@@ -1,0 +1,204 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, embedded LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "fonts": {
+    "LiberationSans-Bold": {" ": 277, "A": 722, "E": 666, "F": 610, "G": 777, "H": 722, "I": 277, "L": 610, "R": 722, "T": 610, "Z": 610, "a": 556, "c": 556, "d": 610, "e": 556, "f": 333, "g": 610, "h": 610, "i": 277, "l": 277, "o": 610, "p": 610, "r": 389, "s": 556, "w": 777, "é": 556},
+    "LiberationSans": {" ": 277, "S": 666, "c": 500, "d": 556, "e": 556, "i": 222, "l": 222, "n": 556, "o": 556}
+  },
+  "samples": [
+    {
+      "name": "cell-center-false-false",
+      "sha256": "60befeb48a53189f288d216524fd46975f5490d4cb4db492c558ccb256a9fb1c",
+      "pdfSha256": "d7508e8b8c1c108131afbb3b1c0c6e98b85fe7e9380f47a148d13d68a817dcb0",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [326.55, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-center-false-true",
+      "sha256": "ee8b3f3035b3243ff94b79c0bf8523b55f49410ecdfcbf967e46706258a909ee",
+      "pdfSha256": "03cf327cf1ad9b97c797856c2db3b939255990278538353bc6743d12accb47bd",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [95.5, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [326.55, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [316.0, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [303.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [316.0, 115.9]}
+      ]
+    },
+    {
+      "name": "cell-center-true-false",
+      "sha256": "851556d0e4362ec912892e31362e4ac8097f74bf5b2c488a0c8f9d344037d794",
+      "pdfSha256": "e703ed923b9026b2843c872e0af47b072115d90ba52647bb28e2b0903bac9053",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [321.55, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-center-true-true",
+      "sha256": "beb5d7166ac6b47730d82c69e4be4bf15560d4c5d465205487720d6873f7a235",
+      "pdfSha256": "0a4a977ebbb5a3110e789b9e48849057d481523e1d3d62529918bf67bb7ae4d7",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [100.1, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [321.55, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [311.0, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [298.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [311.0, 115.9]}
+      ]
+    },
+    {
+      "name": "cell-left-false-false",
+      "sha256": "be0f83ec49077c159a8a63ed2fe44b1e737d06ee8db22ace703b21b442554da7",
+      "pdfSha256": "10fde381facf56776c4748ca2735ea50a447987b713eef89b24e03e710e2c7c5",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [239.5, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-left-false-true",
+      "sha256": "06cf991879ab7ec69f998482472e8dcc6d4d4e643c4f46e5a7f4792bf33cc8f0",
+      "pdfSha256": "beab5f2e327a038636d01ba592c704fb19fc61e43e88cc0b69fc2d5ba1a19074",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [95.5, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [239.5, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [239.5, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [303.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [316.0, 115.9]}
+      ]
+    },
+    {
+      "name": "cell-left-true-false",
+      "sha256": "69394464f5c31093d0249c0e7592f0984ba8d73d06acbbd102fe6249ee810756",
+      "pdfSha256": "6620c9e3e9ff8ddbdfec615fa2606a394525193cf1fc38512506d90e1ccbaeb8",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [244.1, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-left-true-true",
+      "sha256": "647de0320ef46ce0ceb57638d7d23dc6f0c511a733eed1cfee2f3db81397ee50",
+      "pdfSha256": "558198ad0e70a88130dec88d1ea420e3f435276a0c06c0cf796246b959c517a0",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [100.1, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [244.1, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [244.1, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [298.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [311.0, 115.9]}
+      ]
+    },
+    {
+      "name": "cell-right-false-false",
+      "sha256": "ac81e19024e4dec3bd742e25bbb32c1f28f815988807b66360e900a802784844",
+      "pdfSha256": "ba3e4d8e1cd9bb9a342a1d87dcfb1ffcf0d16fa52793be813fe935f08138dfe7",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [413.65, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-right-false-true",
+      "sha256": "a8c31a41dfb40099f894de6da8607d8eeaa5915db803127d8dbee1c1d9da0782",
+      "pdfSha256": "d6b508a9de87ff3b3501d18c43a70523702cd17b09c7b305aedcb2372f07a2d5",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [95.5, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [95.5, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [413.65, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [392.5, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [303.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [316.0, 115.9]}
+      ]
+    },
+    {
+      "name": "cell-right-true-false",
+      "sha256": "4708ec05ceb93469762ae2acca1144458f17015aa29267524406b22923742093",
+      "pdfSha256": "c68b66d8a41fcc4ed4da5edede65c3846cc422c67fbf53b7d0167663658a8f1f",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [399.05, 81.4]}
+      ]
+    },
+    {
+      "name": "cell-right-true-true",
+      "sha256": "7844a544eb3e8a6d1c90201a1b99f7b8625ef937bd8d7ed36221a0cdcc8cb4b0",
+      "pdfSha256": "d63308699ed8ab58c0d523b3f1ee05958b0f83aa434fd58541ea0db6aef1e86c",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "LEFT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [100.1, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [100.1, 92.9]},
+        {"text": "RIGHT", "font": "LiberationSans-Bold", "size": 10.0, "origin": [399.05, 81.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [377.9, 92.9]},
+        {"text": "Third paragraph", "font": "LiberationSans-Bold", "size": 10.0, "origin": [298.8, 104.4]},
+        {"text": "Second line", "font": "LiberationSans", "size": 10.0, "origin": [311.0, 115.9]}
+      ]
+    },
+    {
+      "name": "wrap-center",
+      "sha256": "e0c15edbc46dc88a26f003b04615d4a7b066ac8febcc90a795bc59550924bbef",
+      "pdfSha256": "fa8d2f8c5695e5c8b4457cafc271bb30ed831fe3fbbc4f19fc4d8a32a4b216ce",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [84.3, 81.4]},
+        {"text": "words Alpha café", "font": "LiberationSans-Bold", "size": 10.0, "origin": [80.7, 92.9]},
+        {"text": "wide words Alpha", "font": "LiberationSans-Bold", "size": 10.0, "origin": [79.6, 104.4]},
+        {"text": "café wide words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [83.5, 115.9]},
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [84.3, 127.4]},
+        {"text": "words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [107.4, 138.9]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [79.35, 150.4]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [79.35, 161.9]},
+        {"text": "ZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [85.45, 173.4]}
+      ]
+    },
+    {
+      "name": "wrap-left",
+      "sha256": "219a88dd6c5acfd9ef7806b408e935feff030dfb631dd028dbab0c1f7d446810",
+      "pdfSha256": "4a3e7c718ed126a7d125759cb3aa6d505e72fd2876a16350479b047a9c790969",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 81.4]},
+        {"text": "words Alpha café", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 92.9]},
+        {"text": "wide words Alpha", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 104.4]},
+        {"text": "café wide words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 115.9]},
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 127.4]},
+        {"text": "words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 138.9]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 150.4]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 161.9]},
+        {"text": "ZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [77.5, 173.4]}
+      ]
+    },
+    {
+      "name": "wrap-right",
+      "sha256": "0e4301f41c1a964d9c11afbec843fc884eab85b0c65a9821de5b7cf70dd5f70c",
+      "pdfSha256": "495a1eb5903a6ded6d254c0022fbf71c8647a93abe2a641078d7b745919a5a5f",
+      "page": [612.0, 792.0],
+      "lines": [
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [91.15, 81.4]},
+        {"text": "words Alpha café", "font": "LiberationSans-Bold", "size": 10.0, "origin": [83.95, 92.9]},
+        {"text": "wide words Alpha", "font": "LiberationSans-Bold", "size": 10.0, "origin": [81.75, 104.4]},
+        {"text": "café wide words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [89.5, 115.9]},
+        {"text": "Alpha café wide", "font": "LiberationSans-Bold", "size": 10.0, "origin": [91.15, 127.4]},
+        {"text": "words", "font": "LiberationSans-Bold", "size": 10.0, "origin": [137.3, 138.9]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [81.25, 150.4]},
+        {"text": "ZZZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [81.25, 161.9]},
+        {"text": "ZZZZZZZZZZZZ", "font": "LiberationSans-Bold", "size": 10.0, "origin": [93.45, 173.4]}
+      ]
+    }
+  ]
+}

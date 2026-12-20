@@ -181,7 +181,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       if (strikeText === "/" || strikeText === "X") result.strike = strikeText;
       const position = await value(owner, properties, "text-position");
       if (position) {
-        const parts = position.split(" ").filter(Boolean);
+        // Literal-space tokens are significant; Writer imports only the first two.
+        const parts = position.split(" ", 2);
         let offset = parts[0] === "super" ? 101 : parts[0] === "sub" ? -101
           : parts[0]?.endsWith("%") && !parts[0].startsWith("+") ? Number(parts[0].slice(0, -1)) : parts[0] === "0" ? 0 : NaN;
         // Writer imports integer percentages, rounding ties away from zero.
@@ -190,7 +191,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
         const hasOffset = Number.isInteger(offset) && (Math.abs(offset) <= 100 || parts[0] === "sub" || parts[0] === "super");
         const hasScale = Number.isFinite(scale) && scale >= 0 && scale <= 100;
         // The fields import independently. Neither importing preserves inheritance.
-        if (parts.length <= 2 && (hasOffset || hasScale)) result.textPosition = {offset: hasOffset ? offset : 0, scale: hasScale ? scale : 100};
+        if (hasOffset || hasScale) result.textPosition = {offset: hasOffset ? offset : 0, scale: hasScale ? scale : 100};
       }
       const relative = await value(owner, properties, "font-size-rel");
       if (relative !== undefined) result.sizeDelta = odtLength(relative);

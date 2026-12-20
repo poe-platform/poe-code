@@ -534,6 +534,7 @@ export class Pattern {
     const shorthand = (reference: string): ((character: string) => boolean) => {
       const alphabet = reference.toLowerCase();
       return character => {
+        if (dialect === "sed" && multiline && this.recordSeparator === "\0" && character === "\0") return false;
         const accepted = alphabet === "d" ? (dialect === "jq" ? /^\p{Nd}$/u.test(character) : character >= "0" && character <= "9")
           : alphabet === "s" ? (dialect === "jq" ? /^[\p{Z}\t\n\r\f\v\u0085]$/u.test(character) : characterClasses.space!(character))
           : wordChar(character);
@@ -658,6 +659,7 @@ export class Pattern {
       }
       if (source[offset++] !== "]") throw new ProgramError("unterminated bracket expression");
       const node: Node = { type: "character", accepts: character => {
+        if (dialect === "sed" && multiline && this.recordSeparator === "\0" && character === "\0") return false;
         const accepted = tests.some(test => test(character) || fold && dialect !== "jq" && (test(character.toLowerCase()) || test(character.toUpperCase())));
         return negate ? !(dialect === "sed" && multiline && (character === "\n" || character === this.recordSeparator)) && !accepted : accepted;
       } };

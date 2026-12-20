@@ -5,9 +5,10 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "../src/commands/soffice/index.js";
 
-test("bundled soffice retains dotted overlines and restores them after a solid reset", async () => {
+for (const pattern of ["dotted", "dash"] as const)
+test(`bundled soffice retains ${pattern} overlines and restores them after a solid reset`, async () => {
   const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(
-    '<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-overline-style="dotted" style:text-overline-type="single" style:text-overline-width="auto"/></style:style><style:style style:name="Reset" style:family="text"><style:text-properties style:text-overline-style="solid" style:text-overline-type="single" style:text-overline-width="auto"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Reset">B</text:span>C</text:p></office:text></office:body></office:document-content>'
+    `<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-overline-style="${pattern}" style:text-overline-type="single" style:text-overline-width="auto"/></style:style><style:style style:name="Reset" style:family="text"><style:text-properties style:text-overline-style="solid" style:text-overline-type="single" style:text-overline-width="auto"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Reset">B</text:span>C</text:p></office:text></office:body></office:document-content>`
   )});
   const fs = createMemoryFuseFileSystem();
   try {
@@ -23,7 +24,7 @@ test("bundled soffice retains dotted overlines and restores them after a solid r
     assert.equal(page.paths.length, 3);
     for (const [index, path] of page.paths.entries()) {
       assert.equal(path.strokeWidth, 1);
-      assert.deepEqual(path.dashArray ?? [], index === 1 ? [] : [1]);
+      assert.deepEqual(path.dashArray ?? [], index === 1 ? [] : pattern === "dotted" ? [1] : [4, 2]);
     }
   } finally {await fs.destroy();}
 });

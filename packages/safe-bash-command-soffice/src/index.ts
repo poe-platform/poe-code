@@ -2598,7 +2598,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
-        let layoutLoss = 0;
+        let layoutLoss = 0, commentLayoutLoss = 0;
         const emitComments = (offset: number, x: number) => {
           while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
             const comment = comments[commentIndex++]!;
@@ -2607,7 +2607,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const top = (writerPageGeometry && bodyFit ? Math.round((y + ascent) * 20) / 20 : y + ascent) + (writerPageGeometry ? docxPdfPageGeometry(page).offset : 0);
             // GetCharRect uses the twip layout cursor and natural line box;
             // glyph origins and following-text portion rounding stay separate.
-            const left = writerPageGeometry && bodyFit ? Math.round((x + layoutLoss) * 20) / 20 : x + textOriginOffset;
+            const left = writerPageGeometry && bodyFit ? Math.round((x + layoutLoss + commentLayoutLoss) * 20) / 20 : x + textOriginOffset;
             const rect = writerPageGeometry && bodyFit ? [left, top - natural, left + 0.05, top] : [left, top - 16, left + 16, top];
             const annotation = cosDict({Type: cosName("Annot"), Subtype: cosName("Text"), Name: cosName("Comment"),
               Rect: cosArray(rect.map(value => cosNumber(value)))});
@@ -2963,7 +2963,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.setContentAst(content);
                 }
               }
-              x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined;
+              x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {
@@ -3053,6 +3053,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Compatibility expansion is a PDF adjustment, not a new styled portion.
               const spaceExpansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const expansion = spaceExpansion + Math.max(0, tracking);
+              if (writerPageGeometry && bodyFit && comments[commentIndex] && !wordSpacing && active?.fontFamily === "Courier"
+                && !active.verticalAlign && !active.rotation && !active.smallCaps) {
+                const physical = docxEmbeddedFont((active.bold ?? heading) ? active.italic ? "BoldItalic" : "Bold" : active.italic ? "Italic" : "Regular", active.fontFamily);
+                commentLayoutLoss += (physical.getAdvanceWidthUnits(physical.getGlyphId(32)) * spaceSize / physical.unitsPerEm
+                  - font.widthOfTextAtSize(" ", spaceSize)) * (active.horizontalScale ?? 100) / 100;
+              }
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 : 0;
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
@@ -3271,6 +3277,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   justifiedSpaces?.append(segment.text);
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
+                  // SwTextCursor::GetCharRect_ measures physical hmtx advances even
+                  // when Courier's body glyphs paint through Standard 14.
+                  if (writerPageGeometry && bodyFit && comments[commentIndex] && !wordSpacing && active?.fontFamily === "Courier"
+                    && !active.verticalAlign && !active.rotation && !active.smallCaps) {
+                    const physical = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", active.fontFamily);
+                    for (const character of segment.text) {
+                      const glyph = physical.getGlyphId(character.codePointAt(0)!);
+                      if (glyph) commentLayoutLoss += (physical.getAdvanceWidthUnits(glyph) * segment.size / physical.unitsPerEm
+                        - font.widthOfTextAtSize(character, segment.size)) * (active.horizontalScale ?? 100) / 100;
+                    }
+                  }
                   const segmentLayoutLoss = (preciseLayout
                     ? (docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 : 0)
                     + Math.max(0, trackingLoss) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);

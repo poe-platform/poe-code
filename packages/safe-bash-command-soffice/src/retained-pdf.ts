@@ -2193,7 +2193,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const roundBodySpaces = bodyFit && wordSpacing > 0;
       // Keep layout advances for portion origins and background coverage,
       // independently of the integer widths emitted in the PDF font.
-      let layoutLoss = 0, spacingLoss = 0, afterTab = false;
+      let layoutLoss = 0, commentLayoutLoss = 0, spacingLoss = 0, afterTab = false;
       let odtDecorationLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
@@ -2246,7 +2246,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Writer exports GetCharRect: one twip wide, with the natural line
           // height. Use the layout cursor, independent of PDF glyph origins.
           if (text.writerPageGeometry && bodyFit) {
-            const anchor = Math.round((x + layoutLoss) * 20) / 20, lineTop = Math.round((y + ascent) * 20) / 20;
+            const anchor = Math.round((x + layoutLoss + commentLayoutLoss) * 20) / 20, lineTop = Math.round((y + ascent) * 20) / 20;
             await pdf.comment(comment.value, [anchor, Math.round((lineTop - lineNatural) * 20) / 20, anchor + 0.05, lineTop]);
           } else await pdf.comment(comment.value, [left, top + ascent - 16, left + 16, top + ascent]);
           comment = await comments!.next();
@@ -2624,7 +2624,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
+          x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2657,6 +2657,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
               || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
               && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
+            // SwTextCursor::GetCharRect_ uses SwFntObj::GetTextSize, not PDF widths.
+            // Courier paints through Standard 14 but its cursor uses physical hmtx.
+            const commentFont = text.writerPageGeometry && bodyFit && comment && !comment.done && !wordSpacing
+              && active?.fontFamily === "Courier" && !active.verticalAlign && !active.rotation && !active.smallCaps
+              ? docxEmbeddedFont((active.bold ?? heading) ? active.italic ? "BoldItalic" : "Bold" : active.italic ? "Italic" : "Regular", active.fontFamily) : undefined;
             const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
               && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
@@ -2782,6 +2787,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               paintedCharacter = " "; paintedSize = paintSize;
               const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
               const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
+              if (commentFont) commentLayoutLoss += (commentFont.getAdvanceWidthUnits(commentFont.getGlyphId(32)) * paintSize / commentFont.unitsPerEm
+                - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale * (retainGaps ? end - offset : 1);
               const spaceLayoutLoss = (preciseLayout || endnoteLayout) && !wordSpacing
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily, false, 0, bodyPaint || endnoteLayout)) * scale : 0;
@@ -2964,6 +2971,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     if (painted !== width) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / fontSize)}] TJ\n`);
                     painted = width;
                   }
+                }
+                if (commentFont) for (const character of value) {
+                  const glyph = commentFont.getGlyphId(character.codePointAt(0)!);
+                  if (glyph) commentLayoutLoss += (commentFont.getAdvanceWidthUnits(glyph) * fontSize / commentFont.unitsPerEm
+                    - docxRunWidth(character, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
                 }
                 if (preciseLayout || endnoteLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;

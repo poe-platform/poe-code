@@ -56,6 +56,25 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
+  const paragraphAfter = (element: XmlElement): number | undefined => {
+    if (!word) return;
+    let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
+    while (true) {
+      if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
+      const style = styles.get(`paragraph:${name}`);
+      const properties = style?.children.find(child => child.localName === "paragraph-properties");
+      const bottom = properties && attribute(properties, "margin-bottom");
+      // ODT top/bottom margins share one vertical-spacing item. An authored
+      // top creates a local item whose absent bottom is zero, not the parent.
+      if (bottom !== undefined || properties && attribute(properties, "margin-top") !== undefined) {
+        const points = bottom === undefined ? 0 : odtLength(bottom);
+        if (points < 0 || points > 14400) throw new Error("Invalid ODT paragraph bottom margin");
+        return points;
+      }
+      if (!name) return;
+      name = style && attribute(style, "parent-style-name") || "";
+    }
+  };
   const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {color: string | undefined; fontFamily: DocxFontFamily | undefined; bold: boolean | undefined; italic: boolean | undefined; emphasis: number | undefined; size: number | undefined; turkishCase: boolean | undefined; strikeWords: boolean | undefined; overline: boolean | undefined; strike: boolean | "double" | "bold" | undefined; underline: number | undefined; underlineWords: boolean | undefined; underlineColor: string | undefined; emboss: boolean | undefined; imprint: boolean | undefined; shadow: boolean | undefined; combine: boolean | undefined; rotation: boolean | undefined; autoKerning: boolean | undefined; horizontalScale: number | undefined; characterSpacing: number | undefined; outline: boolean | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
     const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> & {sizePercent: number | undefined; sizeDelta: number | undefined} => {
       const text = style?.children.find(child => child.localName === "text-properties");
@@ -195,14 +214,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "notes") return;
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
-      const firstBlock = blocks.length, heading = element.localName === "h";
+      const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), spaceAfter = paragraphAfter(element);
       let wordStart = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim());
       const mixed = hasText(element);
       const flush = () => {
         const trim = text.length - text.trimStart().length;
-        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
+        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), ...(spaceAfter === undefined ? {} : {spaceAfter}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
         text = ""; styles = [];
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
@@ -230,7 +249,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           }
         }
       };
-      inline(element, font(element, "paragraph")); flush();
+      inline(element, format); flush();
       for (let at = firstBlock; at + 1 < blocks.length; at++) {
         if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
       }

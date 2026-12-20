@@ -10,13 +10,13 @@ import {docxBidiText} from "./docx-bidi.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 // Recorded actual LibreOffice WASM 24.8.8.0.0, converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Values are the final f's X.
-// LTR/Hebrew/Latin rows retain their pre-change results as diagnostic controls;
-// their independent residuals are not Arabic completed-portion corrections.
+// LTR/Hebrew/Latin rows retain the pre-change merged-run geometry. Equivalent
+// source runs now paint continuously; independent residuals remain diagnostic controls.
 const records = [
   {word: "سلام", direction: "rtl", reference: [476.08801, 419.18802, 362.28802, 248.48802]},
-  {word: "سلام", direction: "ltr", reference: [157.83801, 214.28802, 270.73801, 383.63803], unchanged: [157.88280, 214.34959, 270.81638, 383.74997]},
-  {word: "אבג", direction: "rtl", reference: [480.83801, 428.63803, 376.43802, 272.03802], unchanged: [480.87381, 428.67380, 376.47382, 272.02380]},
-  {word: "ONE", direction: "rtl", reference: [504.54205, 504.46808, 504.39410, 504.24615], unchanged: [504.61169, 504.60739, 504.60312, 504.59451]}
+  {word: "سلام", direction: "ltr", reference: [157.83801, 214.28802, 270.73801, 383.63803], merged: [157.846984, 214.313781, 270.780578, 383.714172]},
+  {word: "אבג", direction: "rtl", reference: [480.83801, 428.63803, 376.43802, 272.03802], merged: [480.838, 428.638, 376.438, 271.988]},
+  {word: "ONE", direction: "rtl", reference: [504.54205, 504.46808, 504.39410, 504.24615], merged: [504.542, 504.468, 504.394, 504.246]}
 ] as const;
 const repeats = [1, 2, 3, 5];
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
@@ -45,10 +45,10 @@ test(`completed Arabic portions retain final Latin placement: ${record.word} ${r
       const after = glyphs.slice(-5);
       assert.equal(after.map(g => g.unicode).join(""), "After");
       const x = after[1]!.matrix[4], error = x - record.reference[i]!;
-      if ("unchanged" in record) assert.ok(Math.abs(x - record.unchanged[i]!) < 0.001, `diagnostic ${count}: ${x}`);
+      if ("merged" in record) assert.ok(Math.abs(x - record.merged[i]!) < 0.001, `diagnostic ${count}: ${x}`);
       else {
         if (i === 0) firstError = error;
-        assert.ok(Math.abs(error) < 0.05, `${count} repeats: ${x}, reference ${record.reference[i]}`);
+        assert.ok(Math.abs(error) < 0.001, `${count} repeats: ${x}, reference ${record.reference[i]}`);
         assert.ok(Math.abs(error - firstError) < 0.001, `cumulative drift after ${count} repeats: ${error - firstError}`);
       }
       for (const glyph of glyphs) {

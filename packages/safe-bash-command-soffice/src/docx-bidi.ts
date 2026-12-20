@@ -71,7 +71,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundNoteLabels = false, roundRtlWidths = false) {
+export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundNoteLabels = false, roundRtlWidths = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   let needed = direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
@@ -233,6 +233,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const hasTabs = text.includes("\t");
+  const hasLatinMarks = [...text].some(char => isLatinMark(char.codePointAt(0)!));
   // Preserve ordinary Latin-only painters and unqualified formatting transitions.
   const paintStyle = selected.find((_, index) => text[index] !== "\t")?.style;
   const uniformMixedScript = selected.some(item => item.complexScript)
@@ -265,8 +266,18 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       }
       if (!font) throw new Error("Missing bidi text font");
       const level = style?.footnoteReference || style?.noteLabel ? 0 : embedding.levels[start]!;
+      // Equal Word body properties keep Western PDF adjustments continuous.
+      // Keep source styles/offsets on each glyph, and retain CTL shaping, marks,
+      // fields, transforms and shared hosts' existing portion boundaries.
+      const continuousWestern = roundRtlWidths && !(level % 2) && !selected[start]!.complexScript
+        && !hasTabs && !hasLatinMarks && !skew && !baselineRise
+        && !style?.documentField && !style?.pageField && !style?.footnoteReference && !style?.noteLabel
+        && !style?.rotation && !style?.combine && !style?.ruby && !style?.border
+        && !style?.smallCaps && !style?.verticalAlign && !style?.autoKerning && !style?.characterSpacing
+        && (style?.horizontalScale ?? 100) === 100;
       let stop = start + 1;
-      while (stop < end && !(style?.combine && ("\n\r\t".includes(text[start]!) || "\n\r\t".includes(text[stop]!))) && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && !(style?.combine && ("\n\r\t".includes(text[start]!) || "\n\r\t".includes(text[stop]!))) && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached
+        || continuousWestern && !selected[stop]!.complexScript && !"\t\r\n".includes(text[stop]!) && sameDocxRunProperties(selected[stop]!.style, style)) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;

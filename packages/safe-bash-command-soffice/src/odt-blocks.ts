@@ -45,7 +45,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const underlineType = text && attribute(text, "text-underline-type");
       const relief = text && attribute(text, "font-relief");
       const hasRelief = relief === "embossed" || relief === "engraved" || relief === "none";
-      return {underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : 1 : undefined,
+      return {underline: underlineStyle === "none" || underlineType === "none" ? 0 : underlineStyle === "solid" ? underlineType === "double" ? 2 : 1
+        : underlineStyle === "wave" ? 4 : underlineStyle === "dotted" ? 5 : underlineStyle === "dash" ? 6 : undefined,
         emboss: hasRelief ? relief === "embossed" : undefined, imprint: hasRelief ? relief === "engraved" : undefined, shadow: shadow ? shadow !== "none" : undefined, combine: combine === "lines" ? true : combine === "none" ? false : undefined, horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
         outline: outline === "true" ? true : outline === "false" ? false : undefined,
         textTransform: transform === "uppercase" || transform === "lowercase" || transform === "capitalize" || transform === "none" ? transform : undefined,

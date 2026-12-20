@@ -1,4 +1,4 @@
-import { Reader, ascii, cleanText, join } from "./binary.js";
+import { Reader, ascii, join } from "./binary.js";
 import type { AudioNode, AudioPicture, AudioTags } from "./types.js";
 
 const names: Record<string, string> = {
@@ -276,7 +276,11 @@ export function parseId3v1(bytes: Uint8Array): AudioTags {
     ["date", 93, 4],
     ["comment", 97, 30]
   ] as const) {
-    const value = cleanText(r.text(offset, size));
+    const field = r.slice(offset, size);
+    const zero = field.indexOf(0);
+    let end = zero < 0 ? field.length : zero;
+    while (end > 0 && field[end - 1] === 32) end--;
+    const value = new TextDecoder("utf-8", { ignoreBOM: true }).decode(field.subarray(0, end));
     if (value) tags[name] = value;
   }
   if (r.u8(125) === 0 && r.u8(126) !== 0)

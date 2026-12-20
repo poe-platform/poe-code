@@ -1534,7 +1534,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       };
       let storedTags: StoredAudioTags | undefined;
       let parsed: ReturnType<typeof parseProbeArguments> | undefined;
-      let publishing = false;
+      let publishing = false, detectionFailed = false;
       try {
         log = parseProbeLogOptions(args);
         for (const arg of args) {
@@ -1697,6 +1697,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           } else {
             const plugin = registry.detect(bytes, inputTarget, explicitFormat);
             if (!plugin || !plugin.canDemux) {
+              detectionFailed = !explicitFormat;
               throw new Error(explicitFormat
                 ? `Unknown input format: '${explicitFormat}' (AST not registered)`
                 : `${inputTarget}: Invalid data found when processing input or format AST not registered`);
@@ -1792,14 +1793,14 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parentFailed) throw parentFailure;
         rethrowRuntimeError(context, err);
         let failure = err;
-        if (parsed?.showError && !publishing && !(err instanceof MediaLimitExceededError)) {
+        if (parsed && (parsed.showError || detectionFailed) && !publishing && !(err instanceof MediaLimitExceededError)) {
           try {
             await writeProbeOutput(context, formatFfprobeSourceChunks({
-              streams: [], chapters: [], error: isFsError(err, "ENOENT")
+              streams: [], chapters: [], ...(parsed.showError ? { error: isFsError(err, "ENOENT")
                 ? { code: -2, string: "No such file or directory" }
-                : { code: -1094995529, string: "Invalid data found when processing input" }
+                : { code: -1094995529, string: "Invalid data found when processing input" } } : {})
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
-              showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
+              showChapters: false, showPrograms: false, showStreamGroups: false, showEntries: undefined }, undefined, context.signal),
             checkOutput, undefined, parsed.outputTarget, budget);
           } catch (outputError) {
             if (parentFailed) throw parentFailure;

@@ -29,7 +29,7 @@ for (const format of ["le", "be", "long", "wav", "bad"]) {
     if (format === "bad") {
       expect(result.exitCode).toBe(1);
       expect(diagnostic).not.toBe("");
-      expect(output).toBe("");
+      expect(output).toBe("{\n\n}\n");
       expect(syncOutput).toBeUndefined();
       return;
     }

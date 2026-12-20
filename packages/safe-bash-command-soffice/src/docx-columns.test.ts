@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const p = (text: string) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const section = (cols: string) => `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1080" w:right="1440" w:top="1440" w:bottom="1440"/>${cols}</w:sectPr>`;
 const columns = '<w:cols w:num="2" w:equalWidth="1" w:space="720"/>';
 const document = (body: string, cols = columns) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}${section(cols)}</w:body></w:document>`)});
@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: typeof routes[number] | "file" 
 
 for (const route of ["file", "soffice", "libreoffice"] as const) {
   it(`preserves DOCX columns through the ${route} wrapper`, async () => {
-    const body = '<w:p><w:r>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
+    const body = '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
     const input = document(body);
     const actual = await convert(input, route), expected = await convert(input, "bytes");
     assert.equal(actual.exitCode, 0, actual.stderr);
@@ -85,7 +85,7 @@ for (const route of routes) {
     }
   });
   for (const count of [1, 2, 3]) it(`honors explicit breaks across ${count} columns (${route})`, async () => {
-    const body = '<w:p><w:r>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
+    const body = '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr>' + ["First", "Second", "Third", "Fourth"].map(text => `<w:t>${text}</w:t>`).join('<w:br w:type="column"/>') + '</w:r></w:p>';
     const result = await convert(document(body, `<w:cols w:num="${count}" w:space="720"/>`), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output), width = (486 - (count - 1) * 36) / count;
@@ -143,7 +143,7 @@ for (const route of routes) {
     }
   });
   it(`starts explicit page breaks in the first column of a new page (${route})`, async () => {
-    const body = p("Before") + '<w:p><w:r><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>';
+    const body = p("Before") + '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>';
     const result = await convert(document(body), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
@@ -209,8 +209,8 @@ for (const route of routes) {
     ["explicit column widths", p("Body"), '<w:cols w:num="2"><w:col w:w="4000"/><w:col w:w="4000"/></w:cols>'],
     ["negative gap", p("Body"), '<w:cols w:num="2" w:space="-20"/>'],
     ["duplicate columns", p("Body"), columns + columns],
-    ["drawing", `<w:p><w:r><w:drawing/></w:r></w:p>`, columns],
-    ["paragraph bidi", '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>', columns]
+    ["drawing", `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:drawing/></w:r></w:p>`, columns],
+    ["paragraph bidi", '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:t>Body</w:t></w:r></w:p>', columns]
   ]) it(`rejects unsupported ${name} atomically (${route})`, async () => {
     const result = await convert(document(body!, cols!), route);
     assert.equal(result.exitCode, 1);

@@ -87,7 +87,7 @@ it(`preserves cell layout and decoration geometry across face, size and scale ch
     else {
       const previous = glyphs[index - 1]!;
       const spacing = tracked ? Math.trunc(1000 / size) * size / 1000 : 0;
-      close(glyph.matrix[4] - previous.matrix[4], previous.advanceWidth + spacing, "scaled relative advance");
+      assert.ok(Math.abs(glyph.matrix[4] - previous.matrix[4] - previous.advanceWidth - spacing) <= size * scale / 1000 + 0.00004, "scaled relative advance stays within one PDF text unit");
     }
   }
   for (const [index, path] of paths.entries()) {

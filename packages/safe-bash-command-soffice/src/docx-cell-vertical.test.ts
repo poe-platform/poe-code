@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
-const paragraph = (text: string) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 function fixture(height: number | undefined, padding = false, multiple = false, alignment = true) {
   const cells = ['top', 'center', 'bottom', undefined].map((value, index) => `<w:tc><w:tcPr>${value && alignment ? `<w:vAlign w:val="${value}"/>` : ''}${padding && index === 2 ? '<w:tcMar><w:top w:w="80"/><w:bottom w:w="200"/></w:tcMar>' : ''}</w:tcPr>${paragraph(String(index))}${multiple && index === 0 ? paragraph('extra') + paragraph('last') : ''}</w:tc>`).join('');
   return createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>${padding ? '<w:tblCellMar><w:top w:w="160"/><w:bottom w:w="240"/></w:tblCellMar>' : ''}</w:tblPr><w:tr><w:trPr>${height === undefined ? '' : `<w:trHeight w:val="${height * 20}" w:hRule="exact"/>`}</w:trPr>${cells}</w:tr></w:tbl>${paragraph('after')}</w:body></w:document>`)});
@@ -86,7 +86,7 @@ for (const failure of ['output limit', 'cancel publication']) it(`preserves vert
 });
 
 it('bottom-aligns plain cell text to a row sized by neighboring paragraphs', async () => {
-  const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const p = (text: string) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc>${p('FIRST')}${p('SECOND')}${p('LAST')}</w:tc><w:tc><w:tcPr><w:vAlign w:val="bottom"/></w:tcPr>${p('BOTTOM')}</w:tc></w:tr></w:tbl></w:body></w:document>`)});
   const display = await convert(input, 'command'), text = display.glyphs.map(g => g.unicode).join('');
   assert.equal(text, 'FIRSTSECONDLASTBOTTOM');

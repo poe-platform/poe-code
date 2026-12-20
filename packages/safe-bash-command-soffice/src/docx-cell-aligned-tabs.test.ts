@@ -95,7 +95,8 @@ for (const alignment of ["right", "center", "decimal"] as const) {
       };
       assert.ok(Math.abs(anchor(1, 2) - origin - 72) < 0.02);
       assert.ok(Math.abs(anchor(3) - origin - 144) < 0.02);
-      assert.ok(Math.abs(anchor(5, 6) - origin - 72) < 0.02);
+      // Two painted glyph advances may each lose one 0.012pt PDF text unit.
+      assert.ok(Math.abs(anchor(5, 6) - origin - 72) < 0.03);
       assert.equal(glyphs[4]!.matrix[4], origin);
       assert.ok(glyphs[4]!.baselineY < glyphs[0]!.baselineY);
       assert.ok(glyphs[2]!.fontName.includes("Bold"));

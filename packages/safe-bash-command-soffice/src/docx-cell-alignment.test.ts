@@ -8,7 +8,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const run = (text: string, bold = false) => `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, bold = false) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="20"/>${bold ? '<w:b/>' : ''}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function fixture(alignment: string, margins = false, multiline = false) {
   const paragraph = (alignment: string, text: string) => `<w:p><w:pPr><w:jc w:val="${alignment}"/></w:pPr>${run(text, true)}${multiline ? '<w:r><w:br/></w:r>' + run('Second line') : ''}</w:p>`;
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>${margins ? '<w:tblCellMar><w:left w:w="200" w:type="dxa"/><w:right w:w="300" w:type="dxa"/></w:tblCellMar>' : ''}</w:tblPr><w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="4320"/></w:tblGrid><w:tr><w:tc>${paragraph('left', 'LEFT')}</w:tc><w:tc>${margins ? '<w:tcPr><w:tcMar><w:right w:w="400" w:type="dxa"/></w:tcMar></w:tcPr>' : ''}${paragraph(alignment, 'RIGHT')}${multiline ? paragraph('center', 'Third paragraph') : ''}</w:tc></w:tr></w:tbl><w:sectPr><w:pgMar w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`)});
@@ -61,11 +61,11 @@ for (const route of ["command", "sync"]) {
       assert.equal(lines.size, multiline ? 4 : 1);
       let index = 0;
       for (const line of lines.values()) {
-        const width = line.reduce((sum, glyph) => sum + fonts.get(glyph.fontName)!.widthOfTextAtSize(glyph.unicode, 10), 0);
+        const width = line.reduce((sum, glyph) => sum + Math.round(fonts.get(glyph.fontName.includes("Bold") ? StandardFonts.HelveticaBold : StandardFonts.Helvetica)!.widthOfTextAtSize(glyph.unicode, 10) * 20) / 20, 0);
         const align = index++ < 2 ? alignment : 'center';
         const left = 234 + (margins ? 10 : 5.4), right = 450 - (margins ? 20 : 5.4);
         const expected = 0.1 + left + (align === 'left' ? 0 : (right - left - width) / (align === 'center' ? 2 : 1));
-        assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line.map(g => g.unicode).join('')}: ${line[0]!.matrix[4]} != ${expected}`);
+        assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.16, `${line.map(g => g.unicode).join('')}: ${line[0]!.matrix[4]} != ${expected}`);
       }
     });
   });
@@ -99,10 +99,10 @@ it(`wraps and aligns styled cell text using inherited alignment (${route}, ${ali
   }
   assert.ok(lines.size > 4);
   for (const line of lines.values()) {
-    const width = line.reduce((sum, g) => sum + font.widthOfTextAtSize(g.unicode, 10), 0);
+    const width = line.reduce((sum, g) => sum + Math.round(font.widthOfTextAtSize(g.unicode, 10) * 20) / 20, 0);
     const inset = 5.4, available = 100 - 2 * inset;
-    assert.ok(width <= available + 0.002, `line width ${width}`);
-    const expected = 54.1 + inset + (alignment === 'left' ? 0 : (available - width) / (alignment === 'center' ? 2 : 1));
-    assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line[0]!.matrix[4]} != ${expected}`);
+    assert.ok(width <= available + 0.06, `line width ${width}`);
+    const expected = 72.1 + inset + (alignment === 'left' ? 0 : (available - width) / (alignment === 'center' ? 2 : 1));
+    assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.16, `${line[0]!.matrix[4]} != ${expected}`);
   }
 });

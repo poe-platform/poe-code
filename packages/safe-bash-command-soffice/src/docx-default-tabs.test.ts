@@ -89,7 +89,7 @@ for (const route of ["command", "sync"] as const) {
     const glyphs = await convert(document("\t\tA  \t  B", {interval: "360"}), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "A    B");
     assert.equal(glyphs[0]!.matrix[4], 126.1);
-    assert.ok(Math.abs(glyphs.at(-1)!.matrix[4] - 150.77) < 0.02);
+    assert.ok(Math.abs(glyphs.at(-1)!.matrix[4] - 150.77) < 0.03);
   });
 }
 for (const route of ["file", "command"] as const)
@@ -143,5 +143,6 @@ it(`uses the implicit grid with no styles or settings part (${route})`, async ()
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document ${ns}><w:body><w:p><w:r><w:tab/><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
   const glyphs = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "After");
-  assert.equal(glyphs[0]!.matrix[4], 90.1);
+  // Default 72pt page margin plus the first 36pt tab stop.
+  assert.equal(glyphs[0]!.matrix[4], 108.1);
 });

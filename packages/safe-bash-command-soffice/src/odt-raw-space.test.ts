@@ -71,7 +71,7 @@ it("retained ODT keeps wrapping and pagination after collapsing internal raw spa
   for (let index = 0; index < actual.pageCount; index++) assert.deepEqual(actual.getPage(index).evaluateDisplayList().glyphs, expected.getPage(index).evaluateDisplayList().glyphs);
 });
 
-for (const cancel of [false, true]) it(`normalizes retained raw spaces across storage chunks with cancellation=${cancel}`, async () => {
+for (const cancel of [false, true]) it(`normalizes retained raw spaces and LF across storage chunks with cancellation=${cancel}`, async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");
   const { RetainedOfficeBlocks } = await import("./retained-office-blocks.js");
@@ -79,7 +79,7 @@ for (const cancel of [false, true]) it(`normalizes retained raw spaces across st
   const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const source = `<office><office:text><text:p>éBefore${" ".repeat(32769)}<text:span>  After</text:span></text:p></office:text></office>`;
+  const source = `<office><office:text><text:p>éBefore${" \n".repeat(16385)}<text:span> \n After</text:span></text:p></office:text></office>`;
   const xml = await openRetainedXml(toByteSource(source), {signal, workingStorage: {fs, directory: "/"}});
   const blocks = new RetainedOfficeBlocks(storage, signal), write = storage.write.bind(storage);
   const reason = new Error("stop raw normalization");
@@ -105,7 +105,7 @@ for (const cancel of [false, true]) it(`normalizes retained raw spaces across st
   } finally { await xml.close(); await storage.close(); await fs.destroy(); }
 });
 
-it("keeps raw LF and TAB and explicit controls separate from U+0020 collapse", async () => {
+it("folds raw LF while keeping raw TAB and explicit controls separate", async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");
   const { RetainedOfficeBlocks } = await import("./retained-office-blocks.js");
@@ -120,6 +120,6 @@ it("keeps raw LF and TAB and explicit controls separate from U+0020 collapse", a
     await retainOdtBlocks(xml, storage, signal, blocks, new SpanMap(storage, signal));
     let text = "";
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) text += new TextDecoder().decode(bytes);
-    assert.equal(text, "A    B\n\nC\t\tD \n E \t F");
+    assert.equal(text, "A    B C\t\tD \n E \t F");
   } finally { await xml.close(); await storage.close(); await fs.destroy(); }
 });

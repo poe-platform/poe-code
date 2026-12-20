@@ -301,7 +301,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            append(part.text, format);
+            // Only lexical Writer text folds LF; authored breaks retain their control span.
+            append(word ? part.text.replaceAll("\n", " ") : part.text, format);
           }
         }
       };

@@ -106,7 +106,7 @@ it("sync ODT paginates blank hard-break lines without inventing paragraphs", () 
 it("sync ODT keeps ordinary XML LF and explicit tabs distinct from hard breaks", () => {
   const parts = document("Before\nAfter<text:tab/>");
   const blocks = odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts)));
-  assert.equal(blocks[0]!.text, "Before\nAfter\t");
+  assert.equal(blocks[0]!.text, "Before After\t");
   assert.ok(blocks[0]!.styles?.every(style => !style.hardBreak));
 });
 

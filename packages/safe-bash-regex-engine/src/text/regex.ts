@@ -659,7 +659,7 @@ export class Pattern {
       if (source[offset++] !== "]") throw new ProgramError("unterminated bracket expression");
       const node: Node = { type: "character", accepts: character => {
         const accepted = tests.some(test => test(character) || fold && dialect !== "jq" && (test(character.toLowerCase()) || test(character.toUpperCase())));
-        return negate ? !(dialect === "sed" && multiline && character === this.recordSeparator) && !accepted : accepted;
+        return negate ? !(dialect === "sed" && multiline && (character === "\n" || character === this.recordSeparator)) && !accepted : accepted;
       } };
       return expansions.length ? { type: "alternate", nodes: [node, ...expansions] } : node;
     };
@@ -710,7 +710,7 @@ export class Pattern {
         }
         return characterNode(escaped());
       }
-      if (token === ".") { const all = dotAll; return { type: "character", accepts: character => all || character !== this.recordSeparator }; }
+      if (token === ".") { const all = dotAll; return { type: "character", accepts: character => all || character !== "\n" && character !== this.recordSeparator }; }
       if (token === "^") return extended || atStart ? { type: "begin", multiline } : characterNode(token);
       if (token === "$") return extended || offset === source.length || source[offset] === ")" || source[offset] === "|" ? { type: "end", multiline } : characterNode(token);
       if (token === "*" && !extended && (atStart || afterBegin)) return characterNode(token);

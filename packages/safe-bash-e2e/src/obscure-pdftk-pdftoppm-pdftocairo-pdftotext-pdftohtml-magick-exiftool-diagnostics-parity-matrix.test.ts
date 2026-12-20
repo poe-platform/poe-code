@@ -268,7 +268,7 @@ describe("obscure pdftk, pdftoppm, pdftocairo, pdftotext, pdftohtml, magick & ex
   });
 
   it("15. exiftool no file specified, repeated stdin operands, and writing stdin metadata", async () => {
-    await withE2EHarness(async (h) => {
+    await withE2EHarness({ includeExtendedCommands: false, plugins: [exiftoolCommands({ replace: true })] }, async (h) => {
       await h.expectFail(
         "exiftool -j",
         1,

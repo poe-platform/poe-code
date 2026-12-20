@@ -1284,13 +1284,13 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
   if (records.findStreamInfo && (onAudio || plugin.formatName === "wav" && Object.keys(result?.format?.tags ?? {}).length > 0 || plugin.formatName === "flac" || plugin.formatName === "mp3") && !(plugin.formatName === "wav" && result?.format?.tags?.time_reference !== undefined)) {
     const initialTags = plugin.formatName === "flac" ? new FlacTags(source, context, { flac: true }) : new SourceAudioTags(source, context);
     retain(initialTags.close);
-    let checkpoints = 0, hasReplayGain = false;
+    let checkpoints = 0, hasReplayGain = false, hasPictures = false;
     try {
       const audio: Parameters<AudioProbeReady>[0] = initialTags instanceof FlacTags
         ? await probeFlacSource(source, { signal: context.signal, onComment: async span => {
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } })
-        : plugin.formatName === "mp3" ? await probeMp3Source(source, { signal: context.signal, checkpoint: async () => { budget.checkCpu(); if (++checkpoints % 256 === 0) await yieldTurn(context.signal); }, onTag: async span => {
+        : plugin.formatName === "mp3" ? await probeMp3Source(source, { signal: context.signal, onPicture: async () => { hasPictures = true; }, checkpoint: async () => { budget.checkCpu(); if (++checkpoints % 256 === 0) await yieldTurn(context.signal); }, onTag: async span => {
           // Literal MP3 tags come from ID3v1; leading ID3v2 tags are source spans.
           if (!mediaOptions.seekable && "value" in span) return;
           if (["replaygain_track_gain", "replaygain_album_gain"].includes(span.key.toLowerCase())) hasReplayGain = true;
@@ -1302,7 +1302,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
           try { await initialTags.add(span); } catch (error) { sourceFailed = true; throw error; }
         } });
       if (!result) {
-        if (onAudio && !hasReplayGain) {
+        if (onAudio && !hasReplayGain && !hasPictures) {
           budget.checkCpu(); budget.checkStreams(audio.streams.length);
           onAudio(audio, input.size, initialTags);
           return { streams: [], chapters: [] };

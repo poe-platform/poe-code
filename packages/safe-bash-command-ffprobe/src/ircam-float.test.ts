@@ -38,9 +38,8 @@ for (const format of ["le", "be", "long", "wav", "bad"]) {
     const expected = {
       streams: [{ codec_name: format === "le" || format === "wav" ? "pcm_f32le" : "pcm_f32be", sample_rate: "11025", channels: 2, duration_ts: format === "long" ? 1200 : 6 }],
       packets: format === "long" ? [
-        { pts: 0, pos: "1024", size: "3528", duration: 441 },
-        { pts: 441, pos: "4552", size: "3528", duration: 441 },
-        { pts: 882, pos: "8080", size: "2544", duration: 318 }
+        { pts: 0, pos: "1024", size: "8192", duration: 1024 },
+        { pts: 1024, pos: "9216", size: "1408", duration: 176 }
       ] : [{ pts: 0, pos: format === "wav" ? "92" : "1024", size: "48", duration: 6 }],
       format: { format_name: format === "wav" ? "wav" : "ircam" }
     };

@@ -1,0 +1,114 @@
+[
+  {
+    "name": "8000/2ch/p17/gains",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 785,
+    "filter": "asetnsamples=n=17:p=0,asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_in 0.5;0.023968750000 apsyclip level_out 2;0.039968750000 apsyclip level_in 2;0.055968750000 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3:enable='not(eq(mod(n,4),2))'",
+    "sha256": "415a4bfab9bba42be86544b9e0c7f76f08740e3c3409738ea1db95b476c3e71c"
+  },
+  {
+    "name": "96000/2ch/p71/difference",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 1553,
+    "filter": "asetnsamples=n=71:p=0,asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip diff 1;0.005330729167 apsyclip level_in 0.5;0.006664062500 apsyclip diff 0;0.007997395833 apsyclip level_out 2;0.011997395833 apsyclip diff 1',apsyclip=clip=.5:iterations=3:enable='not(eq(mod(n,4),2))'",
+    "sha256": "0b4a8ac0309f78378968959f181e4941de2c30d132139c5e5d1c723547920376"
+  },
+  {
+    "name": "8000/1ch/level_in",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_in 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "4b32e9d5755ae595ee8f84d93c7e7a9e4f679e42b40eae1d78c89ea04605601f"
+  },
+  {
+    "name": "8000/1ch/level_out",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "83c2021734b6e23ae1ca2dd4eec7e139d434f5a19acf9b5362903fb3b7e03d99"
+  },
+  {
+    "name": "8000/1ch/diff",
+    "rate": 8000,
+    "channels": 1,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "bf04a4e2dd69ca32e3b1bd1a3c64481d7f6930096b552d49d175eec8768d1c43"
+  },
+  {
+    "name": "8000/2ch/level_in",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_in 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "f3b33d4bce51c42d5acc335e2b821b74371ce86f28100157f67456bd9eec2f82"
+  },
+  {
+    "name": "8000/2ch/level_out",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "2b2206fd91d4759541b92ceac1cb80352deff8d6af34f66218393fe9f2e19ebe"
+  },
+  {
+    "name": "8000/2ch/diff",
+    "rate": 8000,
+    "channels": 2,
+    "frames": 465,
+    "filter": "asetnsamples=n=64:p=0,asendcmd=c='0.015968750000 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "5b30d76f6613b7c67061f01a48a74c4f2da62e292f7cf31ffbd72b44058f42a8"
+  },
+  {
+    "name": "96000/1ch/level_in",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_in 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "d586d8660ed5a4f45f3151a0b41af850e61a9ee59c07eac4530130a9bbc83ce8"
+  },
+  {
+    "name": "96000/1ch/level_out",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "6cd265d92a4e017c88b260fd1fcf4b6ff03174e72f2c032f93c66ea5b49bf91d"
+  },
+  {
+    "name": "96000/1ch/diff",
+    "rate": 96000,
+    "channels": 1,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "dcf9a7da7227ad7b51424cf7aa06089961fdba1f28a41b44381c2a10c695392a"
+  },
+  {
+    "name": "96000/2ch/level_in",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_in 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "5ae5de9b28b15b874e85725a80388b0159be65c0fa2fff2207688b939c8fd97c"
+  },
+  {
+    "name": "96000/2ch/level_out",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip level_out 0.5',apsyclip=clip=.5:iterations=3",
+    "sha256": "1a0801d266f492d16dd11fa0fef0a8a23c3edba8450a4ecfea7f284d3e9e0d59"
+  },
+  {
+    "name": "96000/2ch/diff",
+    "rate": 96000,
+    "channels": 2,
+    "frames": 913,
+    "filter": "asetnsamples=n=128:p=0,asendcmd=c='0.002664062500 apsyclip diff 1',apsyclip=clip=.5:iterations=3",
+    "sha256": "25e0ac484cc6574867eed4fdaa06547fdd99076cdbbdcd070fcbd99954e781ff"
+  }
+]

@@ -89,7 +89,7 @@ export async function psychoacousticClip(
   const real = new Float64Array(size), imaginary = new Float64Array(size);
   for (const [c, channel] of channels.entries()) {
     let nextCommand = 0;
-    let levelOut = options.level_out, diff = options.diff;
+    let levelIn = options.level_in, levelOut = options.level_out, diff = options.diff;
     input.fill(0); overlap.fill(0);
     for (let start = 0; start < length; start += hop) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
@@ -99,11 +99,12 @@ export async function psychoacousticClip(
         const number = action === "diff" && ["true", "yes", "on"].includes(value) ? 1
           : action === "diff" && ["false", "no", "off"].includes(value) ? 0 : Number(value);
         if (!value || !Number.isFinite(number)) continue;
-        if (action === "level_out" && number >= ranges.level_out[0]! && number <= ranges.level_out[1]!) levelOut = number;
+        if (action === "level_in" && number >= ranges.level_in[0]! && number <= ranges.level_in[1]!) levelIn = number;
+        else if (action === "level_out" && number >= ranges.level_out[0]! && number <= ranges.level_out[1]!) levelOut = number;
         else if (action === "diff" && (number === 0 || number === 1)) diff = number;
       }
       input.copyWithin(0, hop); overlap.copyWithin(0, hop); overlap.fill(0, delay);
-      for (let i = 0; i < hop; i++) input[delay + i] = (channel[start + i] ?? 0) * options.level_in;
+      for (let i = 0; i < hop; i++) input[delay + i] = (channel[start + i] ?? 0) * levelIn;
       for (let i = 0; i < size; i++) framed[i] = input[i]! * window[i]!;
       real.set(framed); imaginary.fill(0); transform(real, imaginary);
       mask.fill(0);

@@ -10147,6 +10147,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
 
 pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut list_mode = false;
+    let mut encoding = "UTF-8";
     let mut save_all = false;
     let mut save_idx = 0.0;
     let mut save_file = "";
@@ -10183,6 +10184,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
                 if !matches!(enc, "UTF-8" | "Latin1" | "ASCII7" | "UCS-2" | "Symbol" | "ZapfDingbats") {
                     return err_out(&format!("Command Line Error: Unknown encoding '{enc}'\n"), 99);
                 }
+                encoding = enc;
             }
             a if a == "-" || !a.starts_with('-') => {
                 if pdf_file.replace(a).is_some() { return err_out("Usage: pdfdetach [options] <PDF-file>\n", 99); }
@@ -10256,9 +10258,11 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     if let Err(error) = budget.check_cancelled() { return failure(&error); }
     if list_mode {
         let size = names.iter().fold(64usize, |size, name| size.saturating_add(name.len()).saturating_add(32));
-        if memory.reserve(size.saturating_mul(4)).is_err() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
+        // Cover encoded names, byte-preserving stream markers and report copies.
+        if memory.reserve(size.saturating_mul(12)).is_err() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
         let mut out = format!("{} embedded files\n", names.len());
         for (i, name) in names.iter().enumerate() {
+            let name = crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(name, encoding));
             out.push_str(&format!("{}: {name}\n", i+1));
         }
         return recovery.outcome(&out);

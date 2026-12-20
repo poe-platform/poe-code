@@ -1,0 +1,100 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/Names 7 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+>>
+/MediaBox [ 0.0 0.0 200 100 ]
+/Parent 2 0 R
+>>
+endobj
+5 0 obj
+<<
+/Type /EmbeddedFile
+/Length 25
+>>
+stream
+ordinary cafe attachment
+
+endstream
+endobj
+6 0 obj
+<<
+/Type /Filespec
+/F (caf\351\056txt)
+/EF <<
+/F 5 0 R
+>>
+>>
+endobj
+7 0 obj
+<<
+/EmbeddedFiles 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Names [ (caf\351\056txt) 6 0 R (notes\056txt) 10 0 R ]
+>>
+endobj
+9 0 obj
+<<
+/Type /EmbeddedFile
+/Length 26
+>>
+stream
+ordinary ASCII attachment
+
+endstream
+endobj
+10 0 obj
+<<
+/Type /Filespec
+/F (notes\056txt)
+/EF <<
+/F 9 0 R
+>>
+>>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000175 00000 n 
+0000000269 00000 n 
+0000000364 00000 n 
+0000000440 00000 n 
+0000000482 00000 n 
+0000000559 00000 n 
+0000000655 00000 n 
+trailer
+<<
+/Size 11
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+730
+%%EOF

@@ -579,7 +579,7 @@ export interface MediaProbeFormat {
   readonly nb_stream_groups: number;
   readonly format_name: string;
   readonly format_long_name: string;
-  readonly start_time: string;
+  readonly start_time?: string | undefined;
   readonly duration?: string | undefined;
   readonly size?: string | undefined;
   readonly bit_rate?: string | undefined;

@@ -2630,12 +2630,13 @@ export function buildProbeResultFromDoc(
   doc: MediaDocument,
   byteLength: number,
   filename = "input.mp4",
-  options: { showPackets?: boolean; showFrames?: boolean; formatName?: string; formatLongName?: string; budget?: MediaBudgetTracker | undefined } = {}
+  options: { showPackets?: boolean; showFrames?: boolean; seekable?: boolean | undefined; formatName?: string; formatLongName?: string; budget?: MediaBudgetTracker | undefined } = {}
 ): MediaProbeResult {
   const streams: MediaProbeStream[] = [];
   const packets: MediaProbePacket[] = [];
   const frames: MediaProbeFrame[] = [];
   const budget = options.budget ?? new MediaBudgetTracker();
+  const unknownIrcamDuration = doc.containerFormat === "ircam" && options.seekable === false;
   let formatStart = Infinity, formatEnd = -Infinity;
 
   for (let idx = 0; idx < doc.tracks.length; idx++) {
@@ -2689,6 +2690,10 @@ export function buildProbeResultFromDoc(
         : Math.max(0, Math.round((audioMediaStart - firstSample.pts) * (desc?.sampleRate ?? track.timescale) / track.timescale)),
       hasReorderedSamples: materialized.samples.some((sample, i, samples) => i > 0 && sample.pts < samples[i - 1]!.pts)
     }, idx, doc.containerFormat);
+    // IRCAM has no header sample count; buffered pipe bytes do not establish source size.
+    if (unknownIrcamDuration) {
+      stream = { ...stream, duration_ts: undefined, duration: undefined };
+    }
     if (doc.containerFormat === "yuv4mpegpipe" && firstSample) {
       stream = { ...stream, time_base: stream.r_frame_rate.split("/").reverse().join("/"),
         start_pts: firstPts / probeTickDuration, duration_ts: duration / probeTickDuration };
@@ -2868,7 +2873,7 @@ export function buildProbeResultFromDoc(
 
   const startTime = Number.isFinite(formatStart) ? formatStart : 0;
   const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
-  const unknownDuration = doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
+  const unknownDuration = unknownIrcamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
   const overallBitRate =
     duration > 0

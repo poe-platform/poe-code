@@ -16,7 +16,7 @@ const link = ['-O2', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONME
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sALLOW_MEMORY_GROWTH=1', '-sIMPORTED_MEMORY=1',
   '-sINITIAL_MEMORY=33554432', '-sMAXIMUM_MEMORY=268435456', '-sSTACK_SIZE=2097152',
   '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1'];
-for (const name of ['zlib-1.3.1', 'libpng-1.6.53']) {
+for (const name of ['zlib-1.3.1', 'libpng-1.6.53', 'libogg-1.3.5', 'libvorbis-1.3.7']) {
   const directory = join(root, name);
   run('./configure', ['--prefix=' + prefix, ...(name.startsWith('zlib') ? ['--static']
     : ['--host=wasm32-unknown-none', '--disable-shared', '--enable-static'])], directory);
@@ -35,16 +35,17 @@ run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disab
   '--disable-openmp', '--without-libltdl', '--without-magic', '--with-png', '--without-ladspa',
   '--without-alsa', '--without-ao', '--without-pulseaudio', '--without-coreaudio', '--without-sndio',
   '--without-oss', '--without-sunaudio', '--without-waveaudio', '--without-mad', '--without-lame',
-  '--without-twolame', '--without-id3tag', '--without-oggvorbis', '--without-opus', '--without-amrwb',
+  '--without-twolame', '--without-id3tag', '--with-oggvorbis', '--without-opus', '--without-amrwb',
   '--without-amrnb', '--without-wavpack', '--without-sndfile', '--with-flac'], directory);
 run('make', ['-C', 'libgsm', '-j4'], directory);
 run('make', ['-C', 'lpc10', '-j4'], directory);
 run('make', ['-C', 'src', '-j4', 'libsox.la', 'sox.o'], directory);
 run(join(emscripten, 'emcc'), [...link, join(directory, 'src/sox.o'), join(directory, 'src/.libs/libsox.a'),
-  join(prefix, 'lib/libFLAC.a'), join(prefix, 'lib/libpng16.a'), join(prefix, 'lib/libz.a'),
+  join(prefix, 'lib/libvorbisfile.a'), join(prefix, 'lib/libvorbisenc.a'),
+  join(prefix, 'lib/libvorbis.a'), join(prefix, 'lib/libogg.a'), join(prefix, 'lib/libFLAC.a'), join(prefix, 'lib/libpng16.a'), join(prefix, 'lib/libz.a'),
   '-lm', '-o', join(destination, 'sox.cjs')]);
 const licenses = ['sox-14.4.2/COPYING', 'sox-14.4.2/LICENSE.GPL', 'sox-14.4.2/LICENSE.LGPL',
-  'flac-1.5.0/COPYING.Xiph', 'zlib-1.3.1/README', 'libpng-1.6.53/LICENSE'];
+  'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'flac-1.5.0/COPYING.Xiph', 'zlib-1.3.1/README', 'libpng-1.6.53/LICENSE'];
 const notices = await Promise.all(licenses.map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
 // The bundled GSM code refers to this notice from its original maintainers.

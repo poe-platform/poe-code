@@ -79,6 +79,22 @@ for (const route of ['retained', 'stdin', 'stream'] as const) {
 for(const route of ['retained','stdin','stream'] as const)for(const writer of ['json','default','flat','compact','csv'])it(`streams Ogg metadata via ${route}/${writer}`,async()=>{
   await run(join(stream(7,['title='+ 'é😀,"x"\n'.repeat(11000),'title=','title=other','artist=Alice','2=numeric'])),route,writer);
 });
+for (const route of ['retained', 'stdin', 'stream'] as const) {
+  for (const opus of [false, true]) {
+    it(`matches a later Ogg stream's indexed comments via ${route}, opus=${opus}`, async () => {
+      const first = stream(7, ['title=first'], opus);
+      const second = stream(8, ['language=eng', 'title=second', 'title=take:2', 'empty=', 'large=' + 'x'.repeat(70000)], opus);
+      const bytes = join([first[0]!, second[0]!, first[1]!, ...second.slice(1, -1), first[2]!, second.at(-1)!]);
+      for (const selector of ['m:language:eng', 'a:m:LANGUAGE', 'm:title:second;take:2', 'm:empty:', 'm:large', 'm:language:en', 'm:large:x', 'm:missing']) {
+        const parsed = JSON.parse(await run(bytes, route, 'json', ['-f', 'ogg', '-select_streams', selector,
+          '-show_entries', 'stream=index:stream_tags=language:format=nb_streams']));
+        expect(parsed.streams).toEqual(['m:language:en', 'm:large:x', 'm:missing'].includes(selector)
+          ? [] : [{ index: 1, tags: { language: 'eng' } }]);
+        expect(parsed.format.nb_streams).toBe(2);
+      }
+    });
+  }
+}
 it('preserves chained codecs, raw key casing and selected stream fields',async()=>{
   const bytes=join([...stream(7,['title=first','title=second','title=third']),...stream(2,['ARTIST=last'],false)]);
   for(const route of ['retained','stdin','stream'] as const){await run(bytes,route);await run(bytes,route,'csv:s=|',['-show_entries','stream=codec_name,duration:stream_tags=title,ARTIST:format=nb_streams,duration']);}

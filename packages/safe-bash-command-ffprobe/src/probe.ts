@@ -35,6 +35,7 @@ export function parseArguments(args: readonly string[]) {
   let filename = "",
     writer = "default",
     selector: string | undefined,
+    metadataSelector: { key: string; value?: string } | undefined,
     sexagesimal = false,
     prefix = false,
     byteBinaryPrefix = false,
@@ -68,8 +69,13 @@ export function parseArguments(args: readonly string[]) {
     else if (arg === "-show_streams") sections.set("stream", undefined);
     else if (arg === "-select_streams") {
       selector = value();
-      if (selector !== "a" && parseStreamOrdinal(selector.startsWith("a:") ? selector.slice(2) : selector) === undefined)
-        throw new Error("Only audio stream ordinal selection is supported");
+      const spec = selector.startsWith("a:") ? selector.slice(2) : selector;
+      metadataSelector = undefined;
+      if (spec.startsWith("m:")) {
+        const [key, ...values] = spec.slice(2).split(":");
+        metadataSelector = { key: key!.toLowerCase(), ...(values.length ? { value: values.join(":") } : {}) };
+      } else if (selector !== "a" && parseStreamOrdinal(spec) === undefined)
+        throw new Error("Only audio stream ordinal or metadata selection is supported");
     } else if (arg === "-show_entries")
       for (const { section, fields } of parseEntrySelections(value())) {
         if (!["stream", "format", "stream_tags", "format_tags"].includes(section))
@@ -109,7 +115,7 @@ export function parseArguments(args: readonly string[]) {
     if ((format === "compact" || format === "csv") && key === "item_sep" && new TextEncoder().encode(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
-  return { findStreamInfo, bitexact, filename, printFilename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
+  return { findStreamInfo, bitexact, filename, printFilename, writer, format: format!, sections, settings, selector, metadataSelector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
 }
 
 type Row = Record<string, string | number | Record<string, string>>;
@@ -194,7 +200,11 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
   const rows: { section: string; row: Row }[] = [];
   if ((sections.has("stream") && sections.get("stream")?.length !== 0) || (sections.has("stream_tags") && sections.get("stream_tags")?.length !== 0))
     for (const [index, stream] of audio.streams.entries()) {
-      if (parsed.selector && parsed.selector !== "a" && index !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) continue;
+      if (parsed.metadataSelector) {
+        const { key, value } = parsed.metadataSelector;
+        const tag = Object.entries(stream.tags ?? {}).find(([name]) => name.toLowerCase() === key);
+        if (!tag || value !== undefined && tag[1] !== value) continue;
+      } else if (parsed.selector && parsed.selector !== "a" && index !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) continue;
       const mimeCodec = ({ mp3: "mp4a.40.34", flac: "flac", vorbis: "vorbis", opus: "opus", aac: "mp4a.40.2" } as Record<string, string>)[stream.codec];
       let channelLayout: string | undefined;
       if (stream.channelMask) {

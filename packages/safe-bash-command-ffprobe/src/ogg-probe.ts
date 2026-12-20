@@ -5,6 +5,7 @@ import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { OggIndex } from "./ogg-index.js";
 import { FlacTags } from "./flac-tags.js";
 import { audioProbeRows, parseArguments } from "./probe.js";
+import { probeTextEquals } from "./probe-text.js";
 import type { TaggedAudioRow } from "./tag-format.js";
 
 /** Validate base64 picture lines using only a quartet and scalar field lengths. */
@@ -91,16 +92,28 @@ export async function probeStoredOgg(source: AudioProbeSource, context: PagedSto
       const physical = index.streams(true);
       for await (const stream of index.streams()) {
         const page = (await physical.next()).value!;
-        if (parsed.selector && parsed.selector !== "a" && number !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) { number++; continue; }
+        if (!parsed.metadataSelector && parsed.selector && parsed.selector !== "a" && number !== parseStreamOrdinal(parsed.selector.startsWith("a:") ? parsed.selector.slice(2) : parsed.selector)) { number++; continue; }
         const tags = new FlacTags(stream.comments!, context, { raw: true }); let failed = true;
         try {
           const audio = await probeOggStreamSource({ head: stream.head!, comments: stream.comments, granule: stream.granule, size: stream.size }, {
             signal: context.signal, onComment: span => tags.add({ ...span, block: 0 })
           });
+          if (parsed.metadataSelector) {
+            const { key, value } = parsed.metadataSelector;
+            let matches = false;
+            for await (const entry of tags.entries()) {
+              if (!await probeTextEquals({ kind: "text", chunks: async function* () {
+                for await (const part of entry.key()) yield part.toLowerCase();
+              } }, key, context.signal, budget)) continue;
+              matches = value === undefined || await probeTextEquals({ kind: "text", chunks: entry.text }, value, context.signal, budget);
+              break;
+            }
+            if (!matches) { failed = false; number++; continue; }
+          }
           for (const entry of audioProbeRows({ format: "ogg", tags: {}, duration: audio.duration, bitrate: audio.bitrate,
             streams: [{ ...audio, tags: tags.count ? { "": "" } : {} }],
             nodes: [{ type: "OggS", offset: 0, size: 0, data: new Uint8Array(0), fields: { serial: page.serial, granule: page.pageGranule } }]
-          }, source.size, { ...parsed, selector: undefined, sections: streamSections })) {
+          }, source.size, { ...parsed, selector: undefined, metadataSelector: undefined, sections: streamSections })) {
             if ("index" in entry.row) entry.row.index = number;
             yield { ...entry, tags };
           }

@@ -596,15 +596,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
-          if ((plainText || documentBlocks && !documentBlocks.preserveTextCase) && docxAskInstruction(instruction)) continue;
-          const input = stringVariables ? docxAskInstruction(instruction) : undefined;
+          if ((plainText || documentBlocks && !documentBlocks.preserveTextCase && !pdf) && docxAskInstruction(instruction)) continue;
+          const input = stringVariables || pdf ? docxAskInstruction(instruction) : undefined;
           if (input) {
-            const key = await literal(stringVariableKey(input.variable));
-            await stringVariables!.set(key, key);
+            if (stringVariables) {
+              const key = await literal(stringVariableKey(input.variable));
+              await stringVariables.set(key, key);
+            }
             const previous = simpleDocument;
             simpleDocument = {name: "variable-input", id: run.first, fixed: false, ...input};
             const start = length;
-            yield* content(run);
+            // PDF already bound the saved answer; retain only its empty portion.
+            if (!pdf) yield* content(run);
             if (length === start) yield run;
             simpleDocument = previous;
             continue;
@@ -729,7 +732,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           await stringVariables.set(key, key);
         }
         if (type === "separate" && (plainText || documentBlocks && !documentBlocks.preserveTextCase) && fields.stringInput) fields.suppress = true;
-        if (type === "separate" && stringVariables && fields.stringInput) fields.document = fields.stringInput;
+        if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference && (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable))))) fields.document = reference;
         const arithmetic = type === "separate" && !table && documentBlocks ? fields.arithmeticFormula(listSeparator, decimalSymbol) : undefined;
@@ -759,7 +762,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           customPdfStyles = undefined;
         }
         if (type === "end" && (previous?.fixed || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get") && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
-        if (type === "end" && pdf && previous?.name === "variable-get" && !fields.document) fieldEnd = previous;
+        if (type === "end" && pdf && (previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }

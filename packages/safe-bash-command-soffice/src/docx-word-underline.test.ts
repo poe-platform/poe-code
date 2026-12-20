@@ -100,10 +100,10 @@ it("keeps shaped word underlines off spaces and uses font metrics", async () => 
   assert.deepEqual(layout(actual), layout(single));
   checkWords(actual);
 });
-for (const kind of ["footnote", "table"] as const)
+for (const kind of ["body", "footnote", "table"] as const)
 for (const failure of ["input limit", "output limit", "cancel", "publish cancel"] as const)
 it(`preserves word-underlined ${kind} DOCX and existing output on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture(kind, "words", kind === "table" ? "tracking" : "spaces"), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), input = fixture(kind, "words", kind === "table" ? "tracking" : kind === "body" ? "inheritance" : "spaces"), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
@@ -156,10 +156,7 @@ it(`retains default word underlines with ${family} ${size}pt ${alignment} (${mod
         const other = control.segments[index]!;
         assert.ok((point.kind === "move" || point.kind === "line") && (other.kind === "move" || other.kind === "line"));
         assert.ok(Math.abs(point.y - other.y) < 1e-6);
-        // Baseline word-only strokes retain logical glyph spans, independently of the single device span.
-        const bound = alignment === "baseline" ? index === 0 ? actual.glyphs[0]!.matrix[4] - 0.1
-          : actual.glyphs[4]!.matrix[4] + actual.glyphs[4]!.advanceWidth - 0.1 : other.x;
-        assert.ok(index === 0 ? point.x >= bound - 1e-6 : point.x <= bound + 1e-6, "word-only stroke stays within the selected text");
+        assert.ok(index === 0 ? point.x >= other.x - 1e-6 : point.x <= other.x + 1e-6, "word-only stroke stays within the selected text");
       });
     }
   }

@@ -1983,7 +1983,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
           let end = first + 1, uniform = true, colorOnly = true, baselineOnly = true;
-          if (selection.underline === 1 || selection.underline === 2) {
+          if (selection.underline === 1 || selection.underline === 2 || selection.underline === 3) {
             while (end < styles.length && styles[end]!.underline === selection.underline && styles[end]!.start === styles[end - 1]!.end) {
               const style = styles[end]!;
               uniform &&= sameDocxRunProperties(selection, style);
@@ -1993,7 +1993,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
-            if (!uniform && (selection.underline === 1 && colorOnly || baselineOnly
+            if (!uniform && selection.underline !== 3 && (selection.underline === 1 && colorOnly || baselineOnly
               && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
               && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
               && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100)) {
@@ -2928,7 +2928,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const limit = offset + word.length;
             let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
             let hardPortionAt = bodyPaint ? Math.min(...[text.indexOf("\u00a0", offset), text.indexOf("\u2011", offset)].filter(position => position >= 0), limit) : limit;
-            let decorationEnd = offset, decorationLeft = x, decorationWidth = 0;
+            let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -3173,8 +3173,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   const deviceStrike = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
                     && !active?.verticalAlign && !active?.smallCaps && !active?.emphasis && !wordSpacing;
+                  const isolatedWords = active?.underline === 3 && isolatedUnderlines.has(active) && !wordSpacing;
+                  // Word decorations follow rounded layout positions; glyphs and strikes keep their own origins.
+                  const wordLeft = isolatedWords ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   if (deviceStrike && quantizedTracking) {
-                    if (decorationStart) { decorationLeft = x; decorationWidth = 0; }
+                    if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = 0; }
                     decorationWidth += advance + segmentLayoutLoss;
                   }
                   const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 || active?.underline === 3);
@@ -3182,7 +3185,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (!deviceStraightUnderline || !quantizedTracking || end === decorationEnd) {
                     for (const offset of doubleUnderline?.offsets.slice(0, (commonUnderlines.has(active!) || deviceUnderline || isolatedUnderlines.has(active!)) && !wordSpacing ? 1 : 2) ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {
                       if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left! - underlineGap, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                      else drawUnderline({x1: deviceStraightUnderline && quantizedTracking ? decorationLeft : x + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss);
+                      else drawUnderline({x1: deviceStraightUnderline && quantizedTracking ? isolatedWords ? decorationWordLeft : decorationLeft : wordLeft + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss);
                     }
                   }
                   underlineGap = 0;

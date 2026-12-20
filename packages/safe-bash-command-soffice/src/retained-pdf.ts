@@ -1269,9 +1269,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
-    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)});
-    const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
+    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset);
+    const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
     const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);

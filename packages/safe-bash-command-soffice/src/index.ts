@@ -1784,7 +1784,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       byteOffsets[text.length] = byte;
       // Page fields are resolved while painting each page; shaping their placeholder freezes it.
-      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont);
+      const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
+      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont, true, false, bodyFit && !!bodyTextOriginOffset);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
       if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {
@@ -1795,7 +1796,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const mathAscent = bidi?.textAscent ? bidi.mathAscent : textAscent;
       const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
-      const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
       const bodyPaint = bodyFit && !bidi;
       const endnotePaint = block.endnoteSeparator !== undefined && !bidi;
       // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.

@@ -36,7 +36,7 @@ export interface DocxShapedBorder {
 /** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
  * The synchronous Unicode resolver and fontkit have a fixed working-set ceiling;
  * document text and output continue to live in caller-owned paged storage. */
-export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>) {
+export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, roundRtlWidths = false) {
   let needed = direction === "rtl";
   if (!needed) {
     const decoder = new TextDecoder();
@@ -67,11 +67,11 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
     if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
     styles.push(style);
   }
-  return docxBidiText(text, styles, heading, signal, direction, paragraphFont);
+  return docxBidiText(text, styles, heading, signal, direction, paragraphFont, true, false, roundRtlWidths);
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundNoteLabels = false) {
+export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundNoteLabels = false, roundRtlWidths = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   let needed = direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
@@ -239,7 +239,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     && selected.every((item, index) => text[index] === "\t" || item.style === selected[index - 1]?.style
       || sameDocxRunProperties(item.style, paintStyle));
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedRtlWidth?: boolean; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
       signal.throwIfAborted();
       if (tabs?.has(byteOffsets[start]!)) {
@@ -365,6 +365,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       // signed integer PDF adjustments. Keep fitting advances and run width
       // untouched. Resolved tabs split portions; automatic kerning is already
       // included in the adjacent layout positions used by the signed TJ stage.
+      let roundedRtlWidth = false;
       const ordinary = !hasTabs && !style?.autoKerning;
       const bodyPaint = !ordinary && uniformMixedScript && !skew && !latinMarks
         && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
@@ -384,13 +385,22 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         // Writer rounds the portion width to twips, but its RTL DrawOffset
         // truncates the negative width to integer 720-DPI pixels. This is a
         // body paint correction, independent of the direction pixel above;
-        // keep raw widths and relative glyph positions for fitting and anchors.
+        // keep the raw width here, before any completed layout-width rounding.
         if (level % 2 && !style?.border) {
           const origin = Math.round(x * 20) / 20 - Math.floor(x * 10) / 10;
           for (const glyph of glyphs) glyph.bidiOriginOffset = bidiOriginOffset + origin;
         }
-        // Newly qualified RTL portions only receive the origin correction;
-        // their relative paint and logical layout keep the existing path.
+        // Writer takes the final cumulative KernArray entry as the portion
+        // width (fntcache.cxx), then advances the bidi portion by that rounded
+        // logical width (pormulti.cxx). Qualify horizontal DOCX body boundaries;
+        // the raw width above still owns RTL origin and relative glyph paint.
+        roundedRtlWidth = roundRtlWidths && direction === "ltr" && level === 1 && uniformMixedScript
+          && !skew && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
+          && stop < text.length && embedding.levels[stop] === 0 && text[stop]! <= "~"
+          && bidi.getBidiCharTypeName(text[stop]!) === "L"
+          && [...value].every(char => char >= "א" && char <= "ת");
+        // RTL portions retain their existing relative paint and glyph layout;
+        // completed width rounding below only moves the following portion.
         if (ordinary || !(level % 2)) {
           let previousLayout = glyphs[0]?.x ?? 0;
           let painted = previousLayout;
@@ -442,10 +452,10 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       }
       // Generated numbers own a complete layout portion even when kerning
       // selects the shaper. Keep every glyph's paint position and advance.
-      const width = roundNoteLabels && direction === "ltr" && style?.noteLabel
+      const width = roundedRtlWidth || roundNoteLabels && direction === "ltr" && style?.noteLabel
         && !tracking && !style.rotation && !style.combine && !style.ruby && !style.verticalAlign && !border
         && (style.horizontalScale ?? 100) === 100 ? Math.round(x * 20) / 20 : x;
-      runs.push({first: start, end: stop, glyphs, width, ...(box ? {border: box} : {})});
+      runs.push({first: start, end: stop, glyphs, width, roundedRtlWidth, ...(box ? {border: box} : {})});
       start = stop;
     }
     for (let i = 0; i < runs.length; i++) {
@@ -608,9 +618,9 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     if (glyph?.rotationMetrics) for (let index = run.first; index < run.end; index++) selected[index]!.rotationMetrics = glyph.rotationMetrics;
     if (glyph?.style?.ruby || glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
-    if (roundNoteLabels && glyph?.style?.noteLabel) {
-      const last = run.glyphs.at(-1)!;
-      const offset = byteOffsets[last.index]!;
+    if (run.roundedRtlWidth || roundNoteLabels && glyph?.style?.noteLabel) {
+      // Charge the boundary delta once, at the logical end, never per glyph.
+      const offset = byteOffsets[run.roundedRtlWidth ? run.end - 1 : run.glyphs.at(-1)!.index]!;
       widths.set(offset, widths.get(offset)! + run.width - run.glyphs.reduce((width, glyph) => width + glyph.advance, 0));
     }
   }

@@ -36,13 +36,14 @@ for (const sample of measurements) {
       for (const [i, before] of sample.before.entries()) {
         const glyph = glyphs[i]!, reference = sample.reference[i]!;
         const shift = ((before.char === "א" ? 1 : 0) - (sample.direction === "rtl" ? 1 : 0)) * 0.1;
-        const expected = before.xy[0]! + shift + (before.char === "א" && before.size === 18 ? 0.05 : 0);
+        const joinedLatin = before.char === "A" && sample.name.startsWith("bidi-mixed-origin-ltr-hebrew-first-") && !sample.name.endsWith("tab");
+        const expected = joinedLatin ? reference.xy[0]! : before.xy[0]! + shift + (before.char === "א" && before.size === 18 ? 0.05 : 0);
         assert.equal(glyph.unicode, before.char);
         assert.equal(glyph.fontName.replaceAll("-", ""), before.font);
         assert.equal(glyph.fontSize, before.size);
         assert.ok(Math.abs(glyph.matrix[4] - expected) < 0.00003, `x=${glyph.matrix[4]}, expected ${expected}`);
         assert.ok(Math.abs(page.height - glyph.baselineY - before.xy[1]!) < 0.00003, "baseline/wrapping unchanged");
-        // Exact single-glyph controls and LTR tabs agree with the oracle. The
+        // Single-glyph controls, joined LTR boundaries and LTR tabs agree with the oracle. The
         // other cases retain the independently measured advance/rounding delta.
         const residual = expected - reference.xy[0]!;
         assert.ok(Math.abs(residual) < (sample.name.includes("mixed") ? 0.022 : 0.00003));

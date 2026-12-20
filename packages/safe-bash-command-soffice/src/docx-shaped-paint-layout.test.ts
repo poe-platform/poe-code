@@ -153,3 +153,40 @@ it("does not treat an unresolved RTL tab as a measured text portion", () => {
   assert.ok(line.glyphs.some(glyph => glyph.unicode === "\t"));
   assert.ok(line.glyphs.every(glyph => glyph.bidiOriginOffset === 0 && glyph.bodyPaintOffset === undefined));
 });
+
+for (const kern of [false, true])
+it(`rounds only the completed DOCX Hebrew boundary, including a wrapped edge (kern ${kern})`, () => {
+  const text = "אבOne two", length = encode(text).length;
+  const styles: Style[] = [{start: 0, end: text.length, length, bold: false, italic: false, size: 8, sizeCs: 8,
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: kern}];
+  const shared = docxBidiText(text, styles, false, new AbortController().signal)!;
+  const body = docxBidiText(text, styles, false, new AbortController().signal, "ltr", undefined, true, false, true)!;
+  const before = shared.line(0, length), after = body.line(0, length);
+  assert.equal(body.widthAt(0), 5.34765625, "the first character keeps its fractional fitting advance");
+  assert.equal(body.widthAt(0) + body.widthAt(2), 9.95, "the completed width rounds to 9.95, not the per-glyph sum 10");
+  assert.equal(body.line(0, 4).width, 9.95, "a line ending at the completed run uses the same fitting width");
+  assert.equal(body.line(0, 2).width, shared.line(0, 2).width, "a split inside the run has no completed-boundary correction");
+  assert.deepEqual(after.glyphs.slice(0, 2), before.glyphs.slice(0, 2), "Hebrew glyph paint and advances are unchanged");
+  const delta = 9.95 - 9.97265625;
+  assert.ok(Math.abs(after.width - before.width - delta) < 1e-12);
+  for (let i = 2; i < after.glyphs.length; i++) {
+    assert.ok(Math.abs(after.glyphs[i]!.x - before.glyphs[i]!.x - delta) < 1e-12);
+    assert.deepEqual({...after.glyphs[i], x: before.glyphs[i]!.x}, before.glyphs[i]);
+  }
+  assert.ok(Math.abs(Array.from({length}, (_, i) => body.widthAt(i)).reduce((a, b) => a + b, 0) - after.width) < 1e-12);
+  assert.deepEqual({...body.line(4, length), anchor: undefined}, {...shared.line(4, length), anchor: undefined}, "Latin-only continuations retain their existing layout");
+});
+
+for (const properties of [
+  {characterSpacing: 1}, {horizontalScale: 80}, {rotation: true}, {combine: true},
+  {border: {color: "000000", width: 1, space: 1}}, {smallCaps: true}, {verticalAlign: "superscript"}
+] as const)
+it(`does not round transformed joined RTL widths: ${JSON.stringify(properties)}`, () => {
+  const text = "אבOne", length = encode(text).length;
+  const style: Style = {start: 0, end: text.length, length, bold: false, italic: false, size: 11, sizeCs: 11,
+    fontFamily: "Arial", fontFamilyCs: "DejaVu Sans", autoKerning: true, ...properties};
+  const shared = docxBidiText(text, [style], false, new AbortController().signal)!;
+  const body = docxBidiText(text, [style], false, new AbortController().signal, "ltr", undefined, true, false, true)!;
+  assert.deepEqual({...body.line(0, length), anchor: undefined}, {...shared.line(0, length), anchor: undefined}, "unqualified geometry stays on its existing path");
+  for (let i = 0; i < length; i++) assert.equal(body.widthAt(i), shared.widthAt(i));
+});

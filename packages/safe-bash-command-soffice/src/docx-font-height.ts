@@ -149,13 +149,13 @@ export function docxSingleUnderline(size: number, bold = false, italic = false, 
 }
 
 /** Writer places a single overline inside the font's internal leading band. */
-export function docxSingleOverline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+export function docxSingleOverline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, heavy = false) {
   const {font} = metrics(bold, italic, family, resolved);
   const scale = size * 10 / font.unitsPerEm;
   const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
   const leading = ascent + descent - Math.round(size * 10);
   const band = leading > 0 ? leading : Math.max(1, Math.trunc(ascent * 15 / 100));
-  const {width} = docxSingleUnderline(size, bold, italic, family, resolved);
+  const {width} = docxSingleUnderline(size, bold, italic, family, resolved, heavy);
   // PDF strokes are centered on the top-edge metric, in integer 720dpi units.
   return {width, offset: (ascent - Math.trunc((band - width * 10 + 1) / 2) - Math.trunc(width * 10 / 2)) / 10};
 }

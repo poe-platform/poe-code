@@ -611,7 +611,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(50, characterSpacing ?? NaN);
             view.setUint16(58, horizontalScale ?? 0);
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
-            bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === undefined ? 32 : overline ? 16 : 0) | (emphasis === undefined ? 128 : emphasis ? 64 : 0);
+            bytes[61] = (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0) | (emphasis === undefined ? 128 : emphasis ? 64 : 0);
             bytes[62] = (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
             bytes[49] = underline === undefined ? 255 : Number(underline);
             stack = storage.allocate(63); await storage.write(stack, bytes);
@@ -626,7 +626,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         combine = bytes[62]! & 8 ? undefined : !!(bytes[62]! & 4);
         strikeWords = bytes[61]! & 2 ? undefined : !!(bytes[61]! & 1);
         emphasis = bytes[61]! & 128 ? undefined : bytes[61]! & 64 ? 1 : 0;
-        overline = bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
+        overline = (bytes[61]! & 48) === 48 ? "bold" : bytes[61]! & 32 ? undefined : !!(bytes[61]! & 16);
         autoKerning = bytes[61]! & 8 ? undefined : !!(bytes[61]! & 4);
         underlineWords = bytes[60]! & 128 ? undefined : !!(bytes[60]! & 64);
         smallCaps = (bytes[60]! & 3) === 2 ? undefined : !!(bytes[60]! & 1);
@@ -738,7 +738,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           bytes[118] = ((emphasis === 0 ? 5 : emphasis ?? 0) << 4) | (outline ? 1 : 0) | (shadow ? 4 : 0) | (relief === "engraved" ? 8 : 0);
           // Line breaks separate rotated and combined portions.
           bytes[119] = (relief === "embossed" ? 1 : 0) | (rotation && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
-          bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(runStrike ?? false)) | (strikeWords ? 4 : 0) | (overline ? 8 : 0) | (autoKerning ? 128 : 0);
+          bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(runStrike ?? false)) | (strikeWords ? 4 : 0) | (overline === "bold" ? 24 : overline ? 8 : 0) | (autoKerning ? 128 : 0);
           // The high underline bit retains displayed revision membership.
           bytes[87] = Number(runUnderline) | (insertion || resume ? 128 : 0);
           if (underlineColor && underlineColor <= 0x1000000n) view.setUint32(92, Number(underlineColor));

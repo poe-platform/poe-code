@@ -2303,7 +2303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
         if (active.overline) {
-          const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+          const overline = docxSingleOverline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.overline === "bold");
           const lineY = y + rise + overline.offset;
           const color = active.overlineColor ? [0, 2, 4].map(i => parseInt(active.overlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           await pdf.append(`ET\nq\n${color} RG\n${overline.width} w\n${runLeft + decorationOriginOffset} ${lineY} m ${runRight + decorationOriginOffset} ${lineY} l S\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

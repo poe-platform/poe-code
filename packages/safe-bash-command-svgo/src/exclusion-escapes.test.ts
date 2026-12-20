@@ -16,13 +16,13 @@ vi.mock("./optimize.js", () => ({
   async optimize(
     _context: unknown,
     _limits: unknown,
-    inputs: AsyncIterable<{ source: string }>,
+    inputs: (recursive: boolean) => AsyncIterable<{ source: string }>,
     _options: unknown,
     _reserve: unknown,
     _retain: unknown,
     publish: (result: { data: string; info: string }) => Promise<void>
   ) {
-    for await (const input of inputs) {
+    for await (const input of inputs(false)) {
       expect(input.source).toBe(source);
       await publish({ data: "<svg><text>é</text></svg>", info: "" });
     }

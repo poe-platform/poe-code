@@ -198,7 +198,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           await optimize(
             context,
             limits,
-            (async function* () {})(),
+            async function* () {},
             { showPlugins: true },
             reserve,
             (bytes) => reserve(bytes, true),
@@ -215,20 +215,21 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           outputs.splice(1);
         }
         if (selectedInputs.length) literal = undefined;
-        const jobs = await collectInputs(
-          context,
-          selectedInputs,
-          outputs,
-          folder,
-          recursive,
-          exclusions,
-          limits
-        );
-        if (literal !== undefined || (!selectedInputs.length && folder === undefined))
-          jobs.push({ input: "-", output: outputs[0] ?? "-" });
+        let jobs: { input: string; output: string }[] = [];
         const read = inputReader(context, limits, reserve);
         let outputBytes = 0;
-        const sources = async function* () {
+        const sources = async function* (configRecursive: boolean) {
+          jobs = await collectInputs(
+            context,
+            selectedInputs,
+            outputs,
+            folder,
+            recursive || configRecursive,
+            exclusions,
+            limits
+          );
+          if (literal !== undefined || (!selectedInputs.length && folder === undefined))
+            jobs.push({ input: "-", output: outputs[0] ?? "-" });
           for (const job of jobs) {
             try {
               const source = await read(job.input, job.input === "-" ? literal : undefined);
@@ -251,7 +252,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         await optimize(
           context,
           limits,
-          sources(),
+          sources,
           {
             ...(config !== undefined && { config }),
             ...(precision !== undefined && { precision }),

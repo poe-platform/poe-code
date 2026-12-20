@@ -496,3 +496,95 @@ test.each(["(a+)+$", "(\\s+)+$", "[\\S]{101}", "[\\D]{101}", "[\\d]{101}", "(\\w
   expect(result).toMatchObject({ exitCode: 1, stdout: "" });
   expect(result.stderr).toContain("limit");
 });
+
+// Recorded SVGO 4.0.0: config recursion is enabled by true or CLI -r;
+// false and an omitted setting stay shallow unless -r is supplied.
+test.each([
+  { config: "{recursive:true}", cli: false, nested: true },
+  { config: "{recursive:true}", cli: true, nested: true },
+  { config: "{recursive:false}", cli: false, nested: false },
+  { config: "{recursive:false}", cli: true, nested: true },
+  { config: "{}", cli: false, nested: false },
+  { config: "{}", cli: true, nested: true }
+].flatMap(row => [false, true].map(explicit => ({ ...row, explicit }))))(
+  "folder config $config, CLI recursion $cli, explicit config $explicit",
+  async ({ config, cli, nested, explicit }) => {
+    const original = "<svg><!-- remove --><text>é</text></svg>";
+    const expected = "<svg><text>é</text></svg>";
+    const configPath = explicit ? "/custom.mjs" : "/svgo.config.mjs";
+    const result = await run([
+      "-f", "assets", ...(cli ? ["-r"] : []),
+      ...(explicit ? ["--config", configPath] : [])
+    ], {
+      [configPath]: `export default ${config}`,
+      ...(explicit ? { "/svgo.config.mjs": "throw new Error('ignored config')" } : {}),
+      "/assets/a.svg": original,
+      "/assets/sub/b.svg": original,
+      "/assets/sub/deep/c.svg": original,
+      "/assets/sub/keep.txt": original,
+      "/sibling.svg": original
+    });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await contents(result.fs, "/assets/a.svg")).toBe(expected);
+    for (const path of ["/assets/sub/b.svg", "/assets/sub/deep/c.svg"])
+      expect(await contents(result.fs, path)).toBe(nested ? expected : original);
+    for (const path of ["/assets/sub/keep.txt", "/sibling.svg"])
+      expect(await contents(result.fs, path)).toBe(original);
+    expect(await contents(result.fs, configPath)).toBe(`export default ${config}`);
+  }
+);
+
+test.each([
+  { limits: { maxEntries: 4 }, error: "EFBIG", firstWritten: false },
+  { limits: { maxLayoutCost: 20 }, error: "limit", firstWritten: false },
+  { limits: { maxInputBytes: source.length }, error: "EFBIG", firstWritten: true },
+  { limits: { maxOutputBytes: optimized.length }, error: "output byte limit", firstWritten: true }
+])("config recursion preserves batch limits: $limits", async ({ limits, error, firstWritten }) => {
+  const result = await run(["-f", "assets", "--exclude", "^skip"], {
+    "/svgo.config.mjs": "export default {recursive:true}",
+    "/assets/a.svg": source,
+    "/assets/sub/b.svg": source,
+    "/assets/sub/deep/c.svg": source
+  }, { limits });
+  expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(result.stderr).toContain(error);
+  expect(await contents(result.fs, "/assets/a.svg")).toBe(firstWritten ? optimized : source);
+  expect(await contents(result.fs, "/assets/sub/b.svg")).toBe(source);
+  expect(await contents(result.fs, "/assets/sub/deep/c.svg")).toBe(source);
+});
+
+test("recursive folders share one config evaluation and plugin state", async () => {
+  const result = await run(["-f", "assets"], {
+    "/svgo.config.mjs": `
+      import fs from "node:fs";
+      fs.writeFileSync("/evaluations", fs.readFileSync("/evaluations", "utf8") + "1");
+      let serial = 0;
+      export default {recursive:true, plugins:[{name:"serial", fn(root) {
+        root.children[0].attributes["data-index"] = String(++serial);
+      }}]};`,
+    "/evaluations": "",
+    "/assets/a.svg": "<svg/>",
+    "/assets/sub/b.svg": "<svg/>",
+    "/assets/sub/deep/c.svg": "<svg/>",
+    "/assets/sub/svgo.config.mjs": "throw new Error('must not load per directory')"
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/evaluations")).toBe("1");
+  for (const [i, path] of ["/assets/a.svg", "/assets/sub/b.svg", "/assets/sub/deep/c.svg"].entries())
+    expect(await contents(result.fs, path)).toBe(`<svg data-index="${i + 1}"/>`);
+});
+
+test("config recursion succeeds within shared discovery and byte budgets", async () => {
+  const result = await run(["-f", "assets", "--exclude", "^skip"], {
+    "/svgo.config.mjs": "export default {recursive:true}",
+    "/assets/a.svg": source,
+    "/assets/sub/b.svg": source,
+    "/assets/sub/deep/c.svg": source
+  }, { limits: {
+    maxEntries: 5, maxLayoutCost: 100,
+    maxInputBytes: source.length * 3, maxOutputBytes: optimized.length * 3
+  } });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  for (const path of ["/assets/a.svg", "/assets/sub/b.svg", "/assets/sub/deep/c.svg"])
+    expect(await contents(result.fs, path)).toBe(optimized);
+});

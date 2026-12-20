@@ -11841,7 +11841,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         tiff: None, jpeg: (image_fmt == "jpg").then_some((75, "rgb", false, false)),
                         backend: pdf_reader::RasterBackend::Splash,
                         format: if image_fmt == "jpg" { "JPEG" } else { "PNG" }, color: "rgb",
-                        transparent: false, antialias: true, text_aa: true, hide_text: true, thin_line_mode: "none",
+                        transparent: false, antialias: true, text_aa: true, hide_text: true, thin_line_mode: "none", overprint: false,
                         dpi: [72. * zoom; 2], paper: None, scale: [0; 3], scale_before_rotation: false,
                         crop: [0.; 4], cropbox: false, hide_annotations: false, limit,
                     }).ok_or("PDF Error: Invalid or oversized PDF background\n")?;
@@ -12249,6 +12249,7 @@ pub fn cmd_pdftoppm(
     let mut antialias = true;
     let mut text_aa = true;
     let mut thin_line_mode = String::from("none");
+    let mut overprint = false;
     let mut color_mode = "rgb";
     let mut crop_w: Option<f64> = None;
     let mut crop_h: Option<f64> = None;
@@ -12630,7 +12631,8 @@ pub fn cmd_pdftoppm(
             "-cropbox" => cropbox = true,
             "-transp" => transparent = true,
             "-hide-annotations" => hide_annotations = true,
-            "-overprint" | "-level2" | "-level3" | "-origpagesizes" | "-nocrop" | "-expand"
+            "-overprint" => overprint = true,
+            "-level2" | "-level3" | "-origpagesizes" | "-nocrop" | "-expand"
             | "-noshrink" | "-nocenter" | "-duplex" => {}
             a if a == "-" || !a.starts_with('-') => pos.push(a.to_string()),
             a => {
@@ -12902,6 +12904,7 @@ pub fn cmd_pdftoppm(
         antialias,
         text_aa,
         thin_line_mode: &thin_line_mode,
+        overprint,
         hide_text: false,
         dpi: [dpi_x, dpi_y],
         paper: (fmt == "PS" && !original_sizes && paper[0] > 0. && paper[1] > 0.).then_some(paper),

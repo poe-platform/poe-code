@@ -436,6 +436,7 @@ impl PageSource<'_> {
                     if forms.iter().any(|f|f.nonisolated)&&(state.blend!=BlendMode::Normal||state.fill_alpha<1.||state.stroke_alpha<1.){backdrop=true;}
                     return Some(());
                 }
+                Draw::Overprint { .. } => return Some(()),
                 Draw::ClearMask=>{state.mask=None;return Some(());}
                 Draw::BeginForm(bounds,ctm,group,mask)=>{
                     if forms.len()>=128{return None;}

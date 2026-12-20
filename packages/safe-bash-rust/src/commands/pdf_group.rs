@@ -35,6 +35,7 @@ pub(super) fn cover(alpha: &mut Option<Vec<f64>>, index: usize, source: f64) {
 
 pub(super) struct Group {
     pixels: Vec<[u8; 4]>,
+    inks: Vec<[u8; 4]>,
     alpha: Option<Vec<f64>>,
     white: bool,
     isolated: bool,
@@ -72,10 +73,11 @@ impl Bitmap {
             });
         }
         self.pixels = group.pixels;
+        self.inks = group.inks;
         self.group_alpha = group.alpha;
         self.white_background = group.white;
         self.soft_mask = Some(std::rc::Rc::new(values));
-        *bytes = bytes.checked_sub(count.checked_mul(12)?)?;
+        *bytes = bytes.checked_sub(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
         Some(())
     }
 
@@ -87,7 +89,7 @@ impl Bitmap {
     ) -> Option<Group> {
         let count = self.pixels.len();
         // Account for every live surface and its independent group coverage.
-        *bytes = bytes.checked_add(count.checked_mul(12)?)?;
+        *bytes = bytes.checked_add(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
         if *bytes > limit {
             return None;
         }
@@ -106,7 +108,10 @@ impl Bitmap {
         let mut alpha = Vec::new();
         alpha.try_reserve_exact(count).ok()?;
         alpha.resize(count, 0.);
+        let inks = if self.inks.is_empty() { Vec::new() }
+            else if isolated { vec![[0; 4]; count] } else { self.inks.clone() };
         Some(Group {
+            inks: std::mem::replace(&mut self.inks, inks),
             pixels: std::mem::replace(&mut self.pixels, pixels),
             alpha: self.group_alpha.replace(alpha),
             white: std::mem::replace(&mut self.white_background, false),
@@ -123,6 +128,7 @@ impl Bitmap {
         let count = self.pixels.len();
         self.work = self.work.checked_sub(count)?;
         let pixels = std::mem::replace(&mut self.pixels, group.pixels);
+        self.inks = group.inks;
         let alpha = std::mem::replace(&mut self.group_alpha, group.alpha)?;
         self.white_background = group.white;
         for (i, (pixel, a)) in pixels.into_iter().zip(alpha).enumerate() {
@@ -149,8 +155,9 @@ impl Bitmap {
             let opacity = opacity * self.soft_mask.as_ref().map_or(1., |m| m[i]);
             cover(&mut self.group_alpha, i, a * opacity);
             self.blend.composite(dest, source, a * opacity);
+            if a * opacity != 0. && let Some(inks) = self.inks.get_mut(i) { *inks = super::rgb_inks(*dest); }
         }
-        *bytes = bytes.checked_sub(count.checked_mul(12)?)?;
+        *bytes = bytes.checked_sub(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
         Some(())
     }
 }

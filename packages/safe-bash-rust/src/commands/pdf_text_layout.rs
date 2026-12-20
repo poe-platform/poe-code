@@ -167,6 +167,7 @@ struct Resources<'a> {
 pub(super) enum Draw<'a, 'b> {
     BeginForm(Option<[f64; 4]>, Matrix, Option<Value<'static>>, Option<SoftMask>),
     ClearMask,
+    Overprint { fill: Option<bool>, stroke: Option<bool>, mode_one: Option<bool> },
     EndForm,
     Transparency { fill: Option<f64>, stroke: Option<f64>, blend: Option<BlendMode> },
     Pattern(Option<super::ObjectId>, bool),
@@ -718,6 +719,22 @@ impl<'a> PageSource<'a> {
                         }
                         emit(Draw::Operator(operator, &values, st.ctm), &mut self.objects)?;
                     }
+                    let mut flag = |key: &[u8]| -> Option<Option<bool>> {
+                        let Some(value) = dict.get(key) else { return Some(None); };
+                        Some(Some(match self.objects.resolve(value)?.word()? {
+                            b"true" => true,
+                            b"false" => false,
+                            _ => return None,
+                        }))
+                    };
+                    let stroke = flag(b"OP")?;
+                    // When op is absent, OP also sets nonstroking overprint.
+                    let fill = flag(b"op")?.or(stroke);
+                    let mode_one = match dict.get(b"OPM") {
+                        Some(value) => Some(self.objects.resolve(value)?.number()? == 1.),
+                        None => None,
+                    };
+                    emit(Draw::Overprint { fill, stroke, mode_one }, &mut self.objects)?;
                     let mut alpha = |key: &[u8]| -> Option<Option<f64>> {
                         let Some(value) = dict.get(key) else { return Some(None); };
                         let n = self.objects.resolve(value)?.number()?;

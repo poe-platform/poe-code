@@ -328,6 +328,7 @@ impl Pattern {
                     bitmap.paint(
                         &transformed,
                         fill.color,
+                        None,
                         opacity,
                         fill.even,
                         bitmap.clip_antialias,

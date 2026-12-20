@@ -39,6 +39,7 @@ pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub transparent: bool,
     pub antialias: bool,
     pub text_aa: bool,
+    pub overprint: bool,
     pub thin_line_mode: &'a str,
     pub hide_text: bool,
     pub dpi: [f64; 2],
@@ -295,6 +296,24 @@ pub(super) fn device_cmyk(ink: [f64; 4]) -> [f64; 3] {
     .map(|v| v.clamp(0., 255.).round_ties_even() / 255.)
 }
 
+#[derive(Clone, Copy, Default)]
+struct ProcessPaint {
+    fill: Option<[f64; 4]>,
+    stroke: Option<[f64; 4]>,
+    fill_overprint: bool,
+    stroke_overprint: bool,
+    mode_one: bool,
+}
+
+// RGB sources have no retained process separations. Use ordinary subtractive
+// conversion for their backdrop; DeviceCMYK paints retain their original inks.
+fn rgb_inks(pixel: [u8; 4]) -> [u8; 4] {
+    let maximum = pixel[..3].iter().copied().max().unwrap_or(0);
+    if maximum == 0 { return [0, 0, 0, 255]; }
+    let component = |i| ((u32::from(maximum - pixel[i]) * 255) / u32::from(maximum)) as u8;
+    [component(0), component(1), component(2), 255 - maximum]
+}
+
 struct Bitmap {
     blend: BlendMode,
     page_clip: Point,
@@ -306,6 +325,7 @@ struct Bitmap {
     w: usize,
     h: usize,
     pixels: Vec<[u8; 4]>,
+    inks: Vec<[u8; 4]>,
     group_alpha: Option<Vec<f64>>,
     soft_mask: Option<std::rc::Rc<Vec<f64>>>,
     work: usize,
@@ -478,6 +498,7 @@ impl Bitmap {
                 value[3] = (f64::from(value[3]) * opacity * self.soft_mask.as_ref().map_or(1., |m| m[y * self.w + x])).round() as u8;
                 pdf_group::cover(&mut self.group_alpha, y * self.w + x, f64::from(value[3]) / 255.);
                 composite_image_pixel(&mut self.pixels[y * self.w + x], value, self.blend);
+                if value[3] != 0 && let Some(inks) = self.inks.get_mut(y * self.w + x) { *inks = rgb_inks(self.pixels[y * self.w + x]); }
             }
             Some(())
         };
@@ -587,6 +608,7 @@ impl Bitmap {
                     value[3] = (f64::from(value[3]) * opacity * self.soft_mask.as_ref().map_or(1., |m| m[dest_y * self.w + x])).round() as u8;
                     pdf_group::cover(&mut self.group_alpha, dest_y * self.w + x, f64::from(value[3]) / 255.);
                     composite_image_pixel(&mut self.pixels[dest_y * self.w + x], value, self.blend);
+                    if value[3] != 0 && let Some(inks) = self.inks.get_mut(dest_y * self.w + x) { *inks = rgb_inks(self.pixels[dest_y * self.w + x]); }
                 }
             }
             return Some(());
@@ -752,7 +774,7 @@ impl Bitmap {
         Some(())
     }
 
-    fn paint(&mut self, paths: &[Vec<Point>], color: [f64; 3], opacity: f64, even: bool, aa: bool, boxes: bool) -> Option<()> {
+    fn paint(&mut self, paths: &[Vec<Point>], color: [f64; 3], ink: Option<([f64; 4], bool)>, opacity: f64, even: bool, aa: bool, boxes: bool) -> Option<()> {
         let mut lo = [self.w as f64, self.h as f64];
         let mut hi = [0f64; 2];
         let mut edges = vec![];
@@ -829,6 +851,9 @@ impl Bitmap {
             }
             return Some(());
         }
+        if !self.inks.is_empty() {
+            self.work = self.work.checked_sub((y1 - y0).checked_mul(x1 - x0)?.checked_mul(4)?)?;
+        }
         let inside = |v: i32| if even { v % 2 != 0 } else { v != 0 };
         let mut counts = vec![0u8; x1 - x0];
         let mut crossings = Vec::with_capacity(edges.len());
@@ -869,12 +894,24 @@ impl Bitmap {
                     continue;
                 }
                 pdf_group::cover(&mut self.group_alpha, y * self.w + x0 + x, a);
-                let px = &mut self.pixels[y * self.w + x0 + x];
+                let index = y * self.w + x0 + x;
+                let px = &mut self.pixels[index];
                 if self.white_background && self.backend != RasterBackend::Cairo && self.blend == BlendMode::Normal { over_white(px, self.backend); }
                 if self.blend != BlendMode::Normal {
                     self.blend.composite(px, color.map(|v| v.clamp(0., 1.)), a);
+                    if let Some(inks) = self.inks.get_mut(index) { *inks = rgb_inks(*px); }
                     continue;
                 }
+                let color = if let (Some(dest), Some((source, preserve))) = (self.inks.get_mut(index), ink) {
+                    let source = source.map(|v| v.clamp(0., 1.));
+                    let painted = std::array::from_fn(|i| {
+                        if preserve && source[i] == 0. { f64::from(dest[i]) / 255. } else { source[i] }
+                    });
+                    for i in 0..4 {
+                        dest[i] = (painted[i] * a * 255. + f64::from(dest[i]) * (1. - a)).round() as u8;
+                    }
+                    if preserve { device_cmyk(painted) } else { color }
+                } else { color };
                 let remain = f64::from(px[3]) / 255. * (1. - a);
                 let out = a + remain;
                 for i in 0..3 {
@@ -884,6 +921,7 @@ impl Bitmap {
                         .round() as u8;
                 }
                 px[3] = (out * 255.).round() as u8;
+                if ink.is_none() && let Some(inks) = self.inks.get_mut(index) { *inks = rgb_inks(*px); }
             }
         }
         Some(())
@@ -1131,6 +1169,11 @@ impl PageSource<'_> {
             && (opt.cropbox || cropbox.is_none_or(|b| b == [x0, y0, x1, y1])) {
             [(boxpt[0] * sx - left).min(w as f64), (boxpt[1] * sy - top).min(h as f64)]
         } else { [w as f64, h as f64] };
+        let count = w.checked_mul(h)?;
+        let process = opt.overprint && opt.backend == RasterBackend::Splash;
+        let mut group_bytes = count.checked_mul(if process { 8 } else { 4 })?;
+        if group_bytes > opt.limit { return None; }
+        if process { self.objects.tokens.reserve(count.checked_mul(4)?)?; }
         let mut bitmap = Bitmap {
             group_alpha: None,
             soft_mask: None,
@@ -1144,7 +1187,8 @@ impl PageSource<'_> {
             w,
             h,
             // pdftocairo composites the completed ARGB surface over white at export.
-            pixels: vec![[0; 4]; w * h],
+            pixels: vec![[0; 4]; count],
+            inks: if process { vec![[0; 4]; count] } else { Vec::new() },
             work: opt.limit.saturating_mul(4),
         };
         let mut faces = std::collections::BTreeMap::new();
@@ -1161,7 +1205,7 @@ impl PageSource<'_> {
         let mut text_clip: Option<Vec<u16>> = None;
         let mut stack = vec![];
         let mut forms = vec![];
-        let mut group_bytes = w.checked_mul(h)?.checked_mul(4)?;
+        let mut process_paint = ProcessPaint::default();
         let mut layers = std::collections::BTreeMap::new();
         if let Some(properties) = self.catalog.get(b"OCProperties") {
             let properties = self.objects.resolve(properties)?;
@@ -1226,8 +1270,15 @@ impl PageSource<'_> {
                             let alpha = (f64::from(coverage) * fill_alpha * bitmap.soft_mask.as_ref().map_or(1., |m| m[y * w + x])).round() as u8;
                             pdf_group::cover(&mut bitmap.group_alpha, y * w + x, f64::from(alpha) / 255.);
                             composite_image_pixel(&mut bitmap.pixels[y * w + x], [r, g, b, alpha], bitmap.blend);
+                            if alpha != 0 && let Some(inks) = bitmap.inks.get_mut(y * w + x) { *inks = rgb_inks(bitmap.pixels[y * w + x]); }
                         }
                     }
+                    return Some(());
+                }
+                Draw::Overprint { fill, stroke, mode_one } => {
+                    if let Some(value) = fill { process_paint.fill_overprint = value; }
+                    if let Some(value) = stroke { process_paint.stroke_overprint = value; }
+                    if let Some(value) = mode_one { process_paint.mode_one = value; }
                     return Some(());
                 }
                 Draw::Transparency { fill, stroke, blend } => {
@@ -1239,6 +1290,7 @@ impl PageSource<'_> {
                 Draw::ClearMask => { bitmap.soft_mask = None; return Some(()); }
                 Draw::BeginForm(bounds, [a, b, c, d, e, f], group, mask) => {
                     let isolated = match group { Some(v) => Some(pdf_group::read(objects, &v)?), None => None };
+                    if process && isolated.is_some() { objects.tokens.reserve(count.checked_mul(4)?)?; }
                     let prior_clips = mask.as_ref().map(|_| std::mem::take(&mut bitmap.form_clips));
                     let prior_path = bitmap.path_clip.clone();
                     if mask.is_some() { bitmap.path_clip = None; }
@@ -1250,6 +1302,7 @@ impl PageSource<'_> {
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
                     forms.push((
                         pattern_base,
+                        process_paint,
                         pattern.clone(),
                         fill,
                         stroke,
@@ -1288,7 +1341,7 @@ impl PageSource<'_> {
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
                     let (group, prior_clips, mask, clipped, marked_start);
-                    (pattern_base, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
+                    (pattern_base, process_paint, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
                     marked.truncate(marked_start);
                     if let Some(group) = group {
                         if let Some(mask) = mask {
@@ -1377,13 +1430,13 @@ impl PageSource<'_> {
                             bitmap.union_path(text_clip.as_mut()?, &outline, false)?;
                         }
                         if visible && matches!(mode, 0 | 2 | 4 | 6) {
-                            bitmap.paint(&outline, fill, fill_alpha, false, opt.text_aa, true)?;
+                            bitmap.paint(&outline, fill, process_paint.fill.map(|v| (v, process_paint.fill_overprint && process_paint.mode_one)), fill_alpha, false, opt.text_aa, true)?;
                         }
                         if visible && matches!(mode, 1 | 2 | 5 | 6) {
                             let [a, b] = axis(ctm[0], ctm[1]);
                             let [c, d] = axis(ctm[2], ctm[3]);
                             let outline = pdf_text_stroke::outline(&outline, &style, [a, b, c, d], &mut bitmap.work)?;
-                            bitmap.paint(&outline, stroke, stroke_alpha, false, opt.text_aa, false)?;
+                            bitmap.paint(&outline, stroke, process_paint.stroke.map(|v| (v, process_paint.stroke_overprint && process_paint.mode_one)), stroke_alpha, false, opt.text_aa, false)?;
                         }
                     }
                     return Some(());
@@ -1417,11 +1470,11 @@ impl PageSource<'_> {
                         return None;
                     }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
-                    stack.push((pattern.clone(), fill, stroke, fill_space, stroke_space, style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
+                    stack.push((process_paint, pattern.clone(), fill, stroke, fill_space, stroke_space, style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
                 }
                 b"Q" => {
                     if let Some(state) = stack.pop() {
-                        (pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
+                        (process_paint, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
                     }
                 }
                 b"cs" | b"CS" => {
@@ -1444,8 +1497,10 @@ impl PageSource<'_> {
                     if op == b"cs" {
                         pattern = None;
                         (fill_space, fill) = (space, color);
+                        process_paint.fill = (space == 4).then_some([0., 0., 0., 1.]);
                     } else {
                         (stroke_space, stroke) = (space, color);
+                        process_paint.stroke = (space == 4).then_some([0., 0., 0., 1.]);
                     }
                 }
                 b"rg" | b"RG" | b"g" | b"G" | b"k" | b"K" | b"sc" | b"SC" | b"scn" | b"SCN" => {
@@ -1473,6 +1528,7 @@ impl PageSource<'_> {
                         return Some(());
                     }
                     let component = |i| if opt.backend == RasterBackend::Splash { n(i) } else { cairo_component(args.get(i)?) };
+                    let ink = if space == 4 { Some([n(0)?, n(1)?, n(2)?, n(3)?]) } else { None };
                     let c = match space {
                         4 => device_cmyk([n(0)?, n(1)?, n(2)?, n(3)?]),
                         3 => [component(0)?, component(1)?, component(2)?],
@@ -1481,8 +1537,10 @@ impl PageSource<'_> {
                     if lower {
                         pattern = None;
                         (fill_space, fill) = (space, c);
+                        process_paint.fill = ink;
                     } else {
                         (stroke_space, stroke) = (space, c);
+                        process_paint.stroke = ink;
                     }
                 }
                 b"w" => style.width = n(0)?,
@@ -1528,7 +1586,7 @@ impl PageSource<'_> {
                             pattern.as_ref()?.paint(&mut bitmap, &paths, op.ends_with(b"*"), super::concat(pattern_base, [a,b,c,d,tx,ty]), fill_alpha, objects)?;
                         } else {
                             let adjusted = if opt.backend == RasterBackend::Splash { subpixel_fill_rectangle(&paths) } else { None };
-                            bitmap.paint(adjusted.as_deref().unwrap_or(&paths), fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
+                            bitmap.paint(adjusted.as_deref().unwrap_or(&paths), fill, process_paint.fill.map(|v| (v, process_paint.fill_overprint && process_paint.mode_one)), fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
                         }
                     }
                     if visible && !matches!(op, b"f" | b"F" | b"f*") {
@@ -1549,7 +1607,7 @@ impl PageSource<'_> {
                         let alpha = if adjusted.is_some() {
                             stroke_alpha * (style.width * xx * 255.).clamp(0., 255.).trunc() / 255.
                         } else { stroke_alpha };
-                        bitmap.paint(adjusted.as_deref().unwrap_or(&outlines), stroke, alpha, false, opt.antialias, xy == 0. && yx == 0.)?;
+                        bitmap.paint(adjusted.as_deref().unwrap_or(&outlines), stroke, process_paint.stroke.map(|v| (v, process_paint.stroke_overprint && process_paint.mode_one)), alpha, false, opt.antialias, xy == 0. && yx == 0.)?;
                     }
                 }
                 b"n" => {}

@@ -612,6 +612,7 @@ export interface OutputEncodeOptions {
   readonly rawDepth?: string;
   readonly psdCompression?: "none" | "rle" | "zip";
   readonly miffDepth?: 8 | 16;
+  readonly miffFloatingPoint?: boolean;
   readonly miffCompression?: "none" | "rle" | "bzip" | "zip";
   readonly netpbmDepth?: number;
   readonly netpbmAscii?: boolean;

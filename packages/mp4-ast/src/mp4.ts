@@ -2226,8 +2226,11 @@ export function concatMp4(
       }
       const { sampleRate, channels } = segments[0]!.audio;
       const length = Math.round(duration / timescale * sampleRate);
-      budget.allocateMemory(length * channels * Float32Array.BYTES_PER_ELEMENT);
-      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      const ArrayType = segments.some(({ audio }) =>
+        audio.channelData.some(channel => channel instanceof Float64Array)
+      ) ? Float64Array : Float32Array;
+      budget.allocateMemory(length * channels * ArrayType.BYTES_PER_ELEMENT);
+      const channelData = Array.from({ length: channels }, () => new ArrayType(length));
       for (const { audio, offsetSeconds } of segments) {
         const offset = Math.round(offsetSeconds * sampleRate);
         const sourceLength = audio.channelData[0]?.length ?? 0;

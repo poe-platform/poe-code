@@ -27,6 +27,8 @@ export async function optimize(
   context.checkBudget?.();
   // JSON can escape each output byte as six characters, plus small status metadata.
   const transportBytes = limits.maxOutputBytes * 6 + 4096;
+  // Plugin discovery runs no config or SVG input; its encoding is output-bound.
+  const fileBytes = options.showPlugins ? transportBytes : Math.max(1, limits.maxInputBytes);
   // QuickJS owns the AST and all multipass intermediates within this heap cap.
   retain(64 * 1024 * 1024);
   // JSON escaping, script concatenation and the guest-source bridge can coexist.
@@ -45,7 +47,7 @@ export async function optimize(
       memoryBytes: 64 * 1024 * 1024,
       cpuTimeMs: 1000,
       timeoutMs: 5000,
-      fileBytes: Math.max(1, limits.maxInputBytes),
+      fileBytes,
       inputBytes: limits.maxInputBytes * 6 + 65536,
       outputBytes: transportBytes
     },
@@ -118,7 +120,7 @@ export async function optimize(
       // Stdio encoding shares the guest file-byte bound. Chunk the transport
       // without enlarging config-file access or splitting surrogate pairs.
       for (let offset = 0; offset < text.length;) {
-        let end = Math.min(text.length, offset + ${Math.max(2, Math.floor(limits.maxInputBytes / 3))});
+        let end = Math.min(text.length, offset + ${Math.max(2, Math.floor(fileBytes / 3))});
         if (end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
         process.stdout.write(text.slice(offset, end));
         offset = end;

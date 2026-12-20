@@ -109,6 +109,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     if (first > pageCount || first > last) return await error(`Command Line Error: Wrong page range given: the first page (${first}) can not be after the last page (${last}).\n`, 99);
     const retained = document; let emptyPageWarning = false;
     async function* text() {
+      let needsRawSeparator = false;
       if (plan.bbox) yield* streamTextHtmlStart(key => retained.streamInfoValue(key), "doc");
       else if (plan.tsv) yield encoder.encode("level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n");
       for await (const page of retained.pages()) {
@@ -142,7 +143,18 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
           const textOptions={...allocation,pageBounds:ordinaryTextBounds(geometry, plan),textTransform:geometry.textTransform,rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal,...(plan.urls ? { inlineLinks } : {})};
           const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
           let lastByte: number | undefined;
-          for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;}
+          for await (const bytes of raw) {
+            if (!bytes.length) continue;
+            if (needsRawSeparator) {
+              yield new Uint8Array([10]);
+              needsRawSeparator = false;
+            }
+            lastByte = bytes.at(-1);
+            yield bytes;
+          }
+          // Defer the separator until another nonempty page, retaining empty
+          // pages and the final page's existing lack of a trailing newline.
+          if (plan.raw && plan.nopgbrk && lastByte !== undefined) needsRawSeparator = lastByte !== 10 && lastByte !== 13;
           if(!plan.raw&&lastByte!==undefined){if(lastByte!==10)yield new Uint8Array([10]);if(!plan.layout)yield new Uint8Array([10]);}
           if (!plan.nopgbrk) yield new Uint8Array([12]);
         } finally { pageMemory?.close(); }

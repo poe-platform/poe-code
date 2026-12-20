@@ -7,7 +7,7 @@ import { PdfDocument, cosDict, cosName, cosStream, dictSet } from "@poe-code/pdf
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand } from "./index.js";
 
-for (const flags of [[], ["-raw"], ["-layout"], ["-bbox"], ["-tsv"], ["-htmlmeta"], ["-urls"]]) for (const cancel of [false, true]) {
+for (const flags of [[], ["-raw"], ["-raw", "-nopgbrk"], ["-layout"], ["-bbox"], ["-tsv"], ["-htmlmeta"], ["-urls"]]) for (const cancel of [false, true]) {
   test(`retained text releases decoded content before settling (${flags.join(" ")}, cancel=${cancel})`, async () => {
     // Exceed the resident decoded-stream buffer so this exercises backing reads.
     const content = new TextEncoder().encode("BT /F1 12 Tf 10 20 Td (hello) Tj ET\n%" + " ".repeat(65536));

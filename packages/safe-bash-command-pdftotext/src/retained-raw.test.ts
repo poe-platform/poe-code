@@ -1,6 +1,7 @@
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { FsError } from "safe-bash-contracts/errors";
+import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -55,6 +56,82 @@ for (const [eol, separator] of [["unix", "\n"], ["dos", "\r\n"], ["mac", "\r"]] 
       await f.clean();
     });
   }
+}
+// Poppler 24.02 records ALPHA\nBRAVO\n for two pages with -raw -nopgbrk.
+// Keep this command's existing absence of a final newline and empty-page text.
+for (const [eol, separator] of [["unix", "\n"], ["dos", "\r\n"], ["mac", "\r"]] as const) {
+  for (const { name, pages, flags, expected } of [
+    { name: "adjacent pages", pages: ["ALPHA", "BRAVO"], flags: ["-nopgbrk"], expected: `ALPHA${separator}BRAVO` },
+    { name: "empty pages", pages: ["", "ALPHA", "", "BRAVO", ""], flags: ["-nopgbrk"], expected: `ALPHA${separator}BRAVO` },
+    { name: "selected pages", pages: ["OMIT", "ALPHA", "", "BRAVO", "OMIT"], flags: ["-nopgbrk", "-f", "2", "-l", "4"], expected: `ALPHA${separator}BRAVO` },
+    { name: "single selected page", pages: ["ALPHA", "BRAVO"], flags: ["-nopgbrk", "-f", "2", "-l", "2"], expected: "BRAVO" },
+    { name: "only empty pages", pages: ["", ""], flags: ["-nopgbrk"], expected: "" },
+    { name: "formfeeds", pages: ["ALPHA", "", "BRAVO"], flags: [], expected: "ALPHA\f\fBRAVO\f" },
+    { name: "within-page order", pages: ["ZULU\nALPHA", "BRAVO"], flags: ["-nopgbrk"], expected: `ZULU${separator}ALPHA${separator}BRAVO` },
+  ]) {
+    test(`raw page boundaries: ${name}, ${eol}`, async t => {
+      const doc = PdfDocument.create();
+      for (const text of pages) {
+        const page = doc.addPage();
+        for (const [line, word] of text.split("\n").entries()) {
+          if (word) page.drawText(word, { x: 20, y: 100 - line * 20, size: 12 });
+        }
+      }
+      const input = doc.save(), args = ["-raw", "-eol", eol, ...flags, "input.pdf", "-"];
+      await t.test("buffered", async () => {
+        const result = await runPdftotextCli(args, new Map([["input.pdf", input]]));
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.output, expected);
+      });
+      await t.test("retained", async () => {
+        const f = await fixture(input, args);
+        try {
+          assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+          assert.equal(new TextDecoder().decode(joined(f.stdout)), expected);
+          assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 0 });
+        } finally { await f.clean(); await f.fs.destroy(); }
+      });
+    });
+  }
+}
+for (const encoding of ["Latin1", "UTF-16"]) {
+  test(`raw page separator uses ${encoding} output encoding`, async () => {
+    const doc = PdfDocument.create();
+    for (const text of ["café", "BRAVO"]) doc.addPage().drawText(text, { x: 20, y: 100, size: 12 });
+    const input = doc.save(), args = ["-raw", "-nopgbrk", "-enc", encoding, "-eol", "dos", "input.pdf", "output.txt"];
+    const expected = "café\r\nBRAVO", f = await fixture(input, args);
+    try {
+      assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+      assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), encoded(expected, encoding));
+      assert.equal((await runPdftotextCli(args, new Map([["input.pdf", input]]))).output, expected);
+    } finally { await f.clean(); await f.fs.destroy(); }
+  });
+}
+for (const maximum of [10, 11]) {
+  test(`raw page separator counts towards the ${maximum}-byte output limit`, async () => {
+    const doc = PdfDocument.create();
+    for (const text of ["ALPHA", "BRAVO"]) doc.addPage().drawText(text, { x: 20, y: 100, size: 12 });
+    const input = doc.save(), f = await fixture(input, ["-raw", "-nopgbrk", "input.pdf", "output.txt"]);
+    const cleanups: (() => void | Promise<void>)[] = [];
+    const context = { ...f.context, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
+    const refused = new Error("output byte limit");
+    let used = 0;
+    bindFileOutputBudget(context, sink => ({ async write(bytes) {
+      if (used + bytes.length > maximum) throw refused;
+      used += bytes.length;
+      await sink.write(bytes);
+    } }));
+    try {
+      if (maximum === 10) await assert.rejects(async () => createPdftotextCommand().execute(context), error => error === refused);
+      else assert.equal((await createPdftotextCommand().execute(context)).exitCode, 0);
+      assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), maximum === 10 ? "old output" : "ALPHA\nBRAVO");
+      assert.deepEqual(await readFuseFile(f.fs, "/input.pdf"), input);
+      assert.equal(f.counts().published, maximum === 10 ? 0 : 1);
+    } finally {
+      for (const cleanup of cleanups) await cleanup();
+      await f.clean(); await f.fs.destroy();
+    }
+  });
 }
 for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDingbats"]) {
   test(`retained raw file input preserves ${encoding} bytes and atomic file output`, async () => {

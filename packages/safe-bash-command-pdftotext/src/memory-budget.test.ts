@@ -52,7 +52,7 @@ async function fixture(html: boolean, flags: string[], stdin: boolean, stdout = 
 }
 
 const modes = [
-  { html: false, flags: [] }, { html: false, flags: ["-raw", "-urls"] }, { html: false, flags: ["-layout"] },
+  { html: false, flags: [] }, { html: false, flags: ["-raw", "-urls"] }, { html: false, flags: ["-raw", "-nopgbrk"] }, { html: false, flags: ["-layout"] },
   { html: false, flags: ["-bbox-layout"] }, { html: false, flags: ["-tsv"] }, { html: false, flags: ["-htmlmeta"] },
   { html: true, flags: ["-xml", "-i"] }, { html: true, flags: ["-noframes", "-i"] },
 ];

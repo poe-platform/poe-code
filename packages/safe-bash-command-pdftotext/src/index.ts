@@ -737,6 +737,9 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     if (mode === "logical" && pageText.length > 0) {
       pageText += eolChar;
     }
+    if (mode === "raw" && args.nopgbrk && pageText.length > 0 && textOut.length > 0 && !textOut.endsWith(eolChar)) {
+      textOut += eolChar;
+    }
     if (!args.nopgbrk) {
       pageText += "\f";
     }

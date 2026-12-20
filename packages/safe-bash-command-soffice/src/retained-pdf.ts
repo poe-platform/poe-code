@@ -894,6 +894,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
+          let isolatedUnderline = false;
+          let localUnderline: {x: number; y: number; width: number; size: number; bold: boolean; italic: boolean; family: DocxFontFamily | undefined; kind: number; paint: string} | undefined;
+          const finishLocalUnderline = async () => {
+            if (!localUnderline) return;
+            const {x, y, width, size, bold, italic, family, kind, paint} = localUnderline;
+            const single = kind === 1 ? docxSingleUnderline(size, bold, italic, family) : undefined;
+            const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, bold, italic, family);
+            const span = Math.trunc(Math.round(width * 120) / 12) / 10;
+            // Use one text-local transform, including the table translation.
+            // Nested absolute coordinates lose precision at high resolution.
+            await pdf.append(`ET\nq\n1 0 0 1 ${transform[4]! + x + textOriginOffset} ${transform[5]! + y} cm\n${paint} RG\n${metrics.width} w\n`);
+            for (const offset of metrics.offsets) await pdf.append(`0 ${offset} m\n${span} ${offset} l S\n`);
+            await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
+            localUnderline = undefined;
+          };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
@@ -1018,7 +1033,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
-              if (underline === 1 || underline === 2 || underline === 3) {
+              if (isolatedUnderline) {
+                localUnderline ??= {x: paintStartX, y: runY, width: 0, size, bold, italic, family, kind: underline,
+                  paint: underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint};
+                localUnderline.width += docxFitWidth(chunk, size, bold, italic, family);
+              } else if (underline === 1 || underline === 2 || underline === 3) {
                 const underlineLeft = startX + leadingTracking;
                 // Hard-blank portions retain their existing full decoration extent.
                 const underlineRight = runX + (chunk.includes("\u00a0") ? 0 : Math.min(0, spacing));
@@ -1051,6 +1070,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             };
             const finishHardPortion = async () => {
               await flush();
+              await finishLocalUnderline();
               if (Number.isFinite(portionFit)) {
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
@@ -1060,6 +1080,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             for (const character of value) {
               if (characterPosition === nextLine) {
                 await flush();
+                await finishLocalUnderline();
                 await finishCellBorder();
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
@@ -1099,6 +1120,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character === "\t" && paragraph.defaultTabStop !== undefined) {
                 await flush();
+                await finishLocalUnderline();
                 await finishCellBorder();
                 const origin = paragraph.tabOffset ?? 0;
                 const measured = await paragraph.tabWidth?.(characterPosition);
@@ -1138,15 +1160,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`q\n${!clip && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${textMatrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
-          let style = await styles?.next(), position = 0;
+          let style = await styles?.next(), followingStyle = await styles?.next(), position = 0;
+          let precedingStyle: typeof previousStyle;
           let previousStyle = style && !style.done ? style.value : undefined;
           for await (const bytes of paragraph.text) {
             let offset = 0;
             while (offset < bytes.length) {
               signal.throwIfAborted();
-              while (style && !style.done && style.value.start + style.value.length <= position) style = await styles!.next();
+              while (style && !style.done && style.value.start + style.value.length <= position) {
+                await finishLocalUnderline();
+                precedingStyle = style.value;
+                style = followingStyle;
+                followingStyle = await styles!.next();
+              }
               const next = style && !style.done ? style.value : undefined;
               const active = next && next.start <= position ? next : undefined;
+              const following = followingStyle && !followingStyle.done ? followingStyle.value : undefined;
+              // Only isolated, ordinary single/double portions use device spans.
+              // Adjacent underlined records retain the common-selection painter.
+              isolatedUnderline = !!textOriginOffset && paragraph.top !== undefined && !!active
+                && (active.underline === 1 || active.underline === 2)
+                && !!(precedingStyle && !precedingStyle.underline && precedingStyle.start + precedingStyle.length === active.start
+                  || following && !following.underline && active.start + active.length === following.start)
+                && !(precedingStyle?.underline === active.underline && precedingStyle.start + precedingStyle.length === active.start)
+                && !(following?.underline === active.underline && active.start + active.length === following.start)
+                && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.baselineRise && !active.position
+                && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
+                && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
+                && (active.horizontalScale ?? 100) === 100;
               while (nextImage && !nextImage.done && nextImage.value.textOffset <= position) {
                 const image = nextImage.value;
                 textY -= image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
@@ -1187,6 +1228,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append("0 Ts\n");
           const tail = decoder.decode();
           if (tail) await paint(tail, false);
+          await finishLocalUnderline();
           await finishCellBorder();
           await emitComments(Infinity, 10);
           await pdf.append("ET\nQ\n");

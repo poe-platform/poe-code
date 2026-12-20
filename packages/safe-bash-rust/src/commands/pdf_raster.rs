@@ -39,6 +39,7 @@ pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub transparent: bool,
     pub antialias: bool,
     pub text_aa: bool,
+    pub thin_line_mode: &'a str,
     pub hide_text: bool,
     pub dpi: [f64; 2],
     pub paper: Option<[f64; 2]>,
@@ -1535,7 +1536,20 @@ impl PageSource<'_> {
                         let [xx, yx] = axis(ctm[0], ctm[1]);
                         let [xy, yy] = axis(ctm[2], ctm[3]);
                         let outlines = style.outlines(&paths, [xx, yx, xy, yy], opt.backend == RasterBackend::Cairo, &mut bitmap.work)?;
-                        bitmap.paint(&outlines, stroke, stroke_alpha, false, opt.antialias, xy == 0. && yx == 0.)?;
+                        // Shape mode snaps a thin rectangular stroke to device pixels.
+                        // Keep other outlines on the existing stroke path, including
+                        // thick strokes, diagonals, curves, and compound paths.
+                        let adjusted = if opt.backend == RasterBackend::Splash
+                            && opt.thin_line_mode == "shape" && style.width > 0.
+                            && style.width * xx.hypot(xy) < 1.
+                            && style.width * yx.hypot(yy) < 1.
+                        { subpixel_fill_rectangle(&outlines) } else { None };
+                        // Splash truncates shape opacity to eight bits using the
+                        // signed device x component of the stroke width.
+                        let alpha = if adjusted.is_some() {
+                            stroke_alpha * (style.width * xx * 255.).clamp(0., 255.).trunc() / 255.
+                        } else { stroke_alpha };
+                        bitmap.paint(adjusted.as_deref().unwrap_or(&outlines), stroke, alpha, false, opt.antialias, xy == 0. && yx == 0.)?;
                     }
                 }
                 b"n" => {}

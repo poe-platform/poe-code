@@ -85,12 +85,6 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         for (let i = 0; i < args.length; i++) {
           context.checkBudget?.();
           let arg = args[i]!;
-          let attached: string | undefined;
-          if (!end && arg.startsWith("--") && arg.includes("=")) {
-            const equals = arg.indexOf("=");
-            attached = arg.slice(equals + 1);
-            arg = arg.slice(0, equals);
-          }
           if (!end && arg === "--") {
             end = true;
             continue;
@@ -129,6 +123,12 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             continue;
           }
           if (!end && arg !== "-" && arg.startsWith("-")) {
+            let attached: string | undefined;
+            if (arg.startsWith("--") && arg.includes("=")) {
+              const equals = arg.indexOf("=");
+              attached = arg.slice(equals + 1);
+              arg = arg.slice(0, equals);
+            }
             if (
               ![
                 "-i",
@@ -148,7 +148,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
                 "--eol"
               ].includes(arg)
             )
-              throw new UsageError(`unknown option: ${arg}`);
+              throw new UsageError(`unknown option: ${args[i]}`);
             const value = attached ?? args[++i];
             if (value === undefined) throw new UsageError(`missing value for ${arg}`);
             if (["-i", "--input", "-o", "--output", "--exclude"].includes(arg)) {

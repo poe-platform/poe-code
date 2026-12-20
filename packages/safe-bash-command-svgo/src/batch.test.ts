@@ -55,6 +55,33 @@ async function contents(fs: ReturnType<typeof createMemoryFuseFileSystem>, path:
   return new TextDecoder().decode(await readFuseFile(fs, path));
 }
 
+// Recorded SVGO 4.0.0 result: -q --pretty=false a.svg exits 1 with empty
+// stdout, identifies --pretty=false in stderr, and leaves the input unchanged.
+test.each([
+  "--pretty=false",
+  "--pretty=",
+  "--multipass=false",
+  "--final-newline=false",
+  "--no-color=false",
+  "--quiet=false",
+  "--recursive=false",
+  "--show-plugins=false",
+  "--version=false",
+  "--help=false"
+])("rejects attached boolean values before writing: %s", async (arg) => {
+  const file = "<svg><!-- remove --><text>file</text></svg>";
+  const result = await run(["-q", arg, "a.svg"], { "/a.svg": file });
+  expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(result.stderr).toContain(arg);
+  expect(await readFuseFile(result.fs, "/a.svg")).toEqual(new TextEncoder().encode(file));
+});
+
+test("accepts pretty and an attached input value", async () => {
+  const result = await run(["--pretty", "--indent=2", "--input=a.svg"], { "/a.svg": source });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/a.svg")).toBe("<svg>\n  <text>Hello</text>\n</svg>\n");
+});
+
 test.each([
   ["--input=a.svg", "b.svg", "--output=out/"],
   ["a.svg", "b.svg", "-o", "out/a.svg", "out/b.svg"],

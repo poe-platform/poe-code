@@ -3064,7 +3064,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
-              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
+              const paintFont = endnoteLayout ? runFont(paintFamily, active.bold ?? heading, active.italic, " ", true) : font;
+              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font: paintFont, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
               else paintText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
@@ -3074,7 +3075,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content);
               }
-              if (endnoteLayout) layoutLoss += docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily) - font.widthOfTextAtSize(" ", spaceSize);
+              if (endnoteLayout) layoutLoss += docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily) - paintFont.widthOfTextAtSize(" ", spaceSize);
               layoutLoss += spaceLayoutLoss + Math.max(0, trackingLoss) + (active?.spaceExpansion ?? 0) - spaceExpansion;
               spacingLoss += (justifiedSpaces ? spacingTwips / 20 : wordSpacing) - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
@@ -3104,7 +3105,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 rotationPaint.advance += docxRotationAdvance(" ", active!);
                 x = rotationPaint.x + rotation.width - advance;
               }
-              x += advance;
+              x += advance + (endnoteLayout ? paintFont.widthOfTextAtSize(" ", spaceSize) - font.widthOfTextAtSize(" ", spaceSize) : 0);
               if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (active && offset + 1 === active.end) x += active.markerAdvance ?? 0;
               offset++;
@@ -3403,9 +3404,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       deviceStrike && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss, segment.size, rise,
                       paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);
                   }
-                  x += advance;
+                  // Ordinary endnote words and spaces share physical font advances;
+                  // retain the layout font for decorations and completed portions.
+                  x += advance + (endnoteLayout ? paintFont.widthOfTextAtSize(segment.text, segment.size) - font.widthOfTextAtSize(segment.text, segment.size) : 0);
                   layoutLoss += segmentLayoutLoss;
-                  if (endnoteLayout) layoutLoss += docxFitWidth(segment.text, segment.size, bold, !!italic, active.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size);
+                  if (endnoteLayout) layoutLoss += docxFitWidth(segment.text, segment.size, bold, !!italic, active.fontFamily) - paintFont.widthOfTextAtSize(segment.text, segment.size);
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
                 }

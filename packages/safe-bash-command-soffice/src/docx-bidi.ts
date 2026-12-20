@@ -238,6 +238,10 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
   const uniformMixedScript = selected.some(item => item.complexScript)
     && selected.every((item, index) => text[index] === "\t" || item.style === selected[index - 1]?.style
       || sameDocxRunProperties(item.style, paintStyle));
+  const arabicRtl = roundRtlWidths && direction === "rtl" && uniformMixedScript && !hasTabs
+    && [...text].some(char => char >= "ء" && char <= "ي")
+    && [...text].every(char => char === " " || char >= "ء" && char <= "ي"
+      || char >= "A" && char <= "Z" || char >= "a" && char <= "z");
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedRtlWidth?: boolean; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
@@ -416,6 +420,17 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           previousLayout = layout;
         }
       }
+      // Completed Arabic/Latin portions each round to twips before the next
+      // bidi transition. Rounding their sum instead accumulates a twip per
+      // repeat (32.2734375 + 24.673828125 -> 56.95, versus 32.25 + 24.65).
+      // This is independent of the one-codepoint paint guard: lam-alef keeps
+      // its shaped glyph, raw advance, origin and extraction ownership.
+      if (arabicRtl && !style?.italicCs && !style?.autoKerning && !tracking && !skew && !latinMarks
+          && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
+          && !style?.rotation && !style?.combine && !style?.ruby && (style?.horizontalScale ?? 100) === 100
+          && stop < text.length && (level === 1 && embedding.levels[stop] === 2
+            || level === 2 && embedding.levels[stop] === 1)
+          && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) roundedRtlWidth = true;
       if (style?.rotation && glyphs.length) {
         const metrics = docxRotationMetrics(x, {...style, size});
         const rotation = direction === "rtl" ? -1 : 1;
@@ -618,7 +633,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     if (run.roundedRtlWidth || roundNoteLabels && glyph?.style?.noteLabel) {
       // Charge the boundary delta once, at the logical end, never per glyph.
       const offset = byteOffsets[run.roundedRtlWidth ? run.end - 1 : run.glyphs.at(-1)!.index]!;
-      widths.set(offset, widths.get(offset)! + run.width - run.glyphs.reduce((width, glyph) => width + glyph.advance, 0));
+      widths.set(offset, (widths.get(offset) ?? 0) + run.width - run.glyphs.reduce((width, glyph) => width + glyph.advance, 0));
     }
   }
   return {

@@ -195,6 +195,39 @@ test("leading stdin uses only its first file output", async () => {
   await expect(statFusePath(result.fs, "/extra.svg")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+// Recorded SVGO 4.0.0 behavior: explicit inputs take precedence over --string.
+test.each([["a.svg"], ["-i", "a.svg"]])(
+  "file input takes precedence over a string: %j",
+  async (...args) => {
+    const file = "<svg><!-- remove --><text>file</text></svg>";
+    const result = await run([...args, "-s", "<svg><text>literal</text></svg>"], {
+      "/a.svg": file
+    });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await contents(result.fs, "/a.svg")).toBe("<svg><text>file</text></svg>");
+  }
+);
+
+test.each([["-"], ["--input", "-"]])(
+  "explicit stdin takes precedence over a string: %j",
+  async (...args) => {
+    const result = await run([...args, "--string", "<svg><text>literal</text></svg>"], {
+      "/a.svg": source
+    });
+    expect(result).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "" });
+    expect(await contents(result.fs, "/a.svg")).toBe(source);
+  }
+);
+
+test("standalone string takes precedence over implicit stdin", async () => {
+  const result = await run(["-s", "<svg><!-- remove --><text>literal</text></svg>"]);
+  expect(result).toMatchObject({
+    exitCode: 0,
+    stdout: "<svg><text>literal</text></svg>",
+    stderr: ""
+  });
+});
+
 test("single stdin and string inputs still write to stdout", async () => {
   for (const args of [[], ["-"], ["-s", source]])
     expect(await run(args)).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "" });

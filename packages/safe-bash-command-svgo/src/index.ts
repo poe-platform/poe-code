@@ -196,8 +196,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           selectedInputs.splice(1);
           outputs.splice(1);
         }
-        if (selectedInputs.length && literal !== undefined)
-          throw new UsageError("choose input or string");
+        if (selectedInputs.length) literal = undefined;
         const jobs = await collectInputs(
           context,
           selectedInputs,

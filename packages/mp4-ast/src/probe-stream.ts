@@ -67,8 +67,8 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
       .join("");
 
-  // These PCM containers do not declare stream starts; packet PTS is synthesized.
-  const unknownStart = containerFormat === "wav" || containerFormat === "ircam" || containerFormat === "nistsphere";
+  // These containers do not declare stream starts; packet PTS is synthesized.
+  const unknownStart = containerFormat === "wav" || containerFormat === "ircam" || containerFormat === "nistsphere" || containerFormat === "amr";
   const aviTiming = containerFormat === "avi" ? track.aviTiming : undefined;
   const aviClockDivisor = aviTiming ? gcd(aviTiming.scale, aviTiming.rate) : 1;
   const durationSec = aviTiming ? aviTiming.length * aviTiming.scale / aviTiming.rate

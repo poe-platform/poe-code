@@ -201,7 +201,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   if (html) await markup(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(options.htmlTitle!)}</title></head><body>\n`);
   if (docx) await markup(docxDocumentPrefix);
   const name = async (token: XmlLexicalToken): Promise<string> => {
-    if (token.range.length > 18) return "";
+    if (token.range.length > 26) return "";
     let result = "";
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);
     return result;
@@ -264,17 +264,60 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
-    let hyperlink = false, pageField = false;
+    let hyperlink = false, pageField = false, conditionalField = false;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
+      if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
+        const values: (SofficeSnapshot | undefined)[] = [];
+        let attribute = "", empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          const index = ["text:condition", "text:string-value-if-true", "text:string-value-if-false"].indexOf(attribute);
+          if (part.kind !== "attribute-value" || index < 0) continue;
+          const position = storage.allocate(0);
+          let size = 0;
+          for await (const bytes of xml.value(part.range, true)) {
+            signal.throwIfAborted();
+            await storage.append(bytes); size += bytes.length;
+          }
+          values[index] = {position, size};
+        }
+        const condition = values[0];
+        conditionalField = !!condition && !!values[1] && !!values[2] && condition.size > 5 && decoder.decode(await storage.read(condition.position, 5)) === "ooow:";
+        if (conditionalField) {
+          // Preserve Writer's expression and both operands; the application owns
+          // recalculation. The cached presentation continues through normal runs.
+          await markup('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF ');
+          for (let index = 0; index < 3; index++) {
+            if (index) await markup(' "');
+            const value = values[index], decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for (let offset = index ? 0 : 5; value && offset < value.size; offset += 2048) {
+              await yieldTurn(signal);
+              const text = decoder.decode(await storage.read(value.position + offset, Math.min(2048, value.size - offset)), {stream: true});
+              await markup(escapeHtmlText(index ? text.replaceAll('"', '\\"') : text));
+            }
+            await markup(escapeHtmlText(decoder.decode()));
+            if (index) await markup('"');
+          }
+          await markup('</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>');
+          if (empty) { await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>'); conditionalField = false; }
+        }
+      } else if (token.kind === "end-name" && await name(token) === "text:conditional-text") {
+        if (conditionalField) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
+        conditionalField = false;
+      } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;
         for (;;) {

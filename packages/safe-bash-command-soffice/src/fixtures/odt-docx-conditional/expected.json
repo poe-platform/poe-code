@@ -1,0 +1,83 @@
+[
+  {
+    "name": "arial-less-false",
+    "font": "Arial",
+    "sha256": "d7cccb7b06704b29a7eb756483435d7ba86ae65c4acb6a446daf42bb84121f59",
+    "instruction": " IF 2 < 1 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Draft end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "arial-less-true",
+    "font": "Arial",
+    "sha256": "945245db6d4b0d5b8c69a690a57f05f69afe9348122357aba788fe6ed9868f5b",
+    "instruction": " IF 1 < 2 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Approved end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "arial-plain",
+    "font": "Arial",
+    "sha256": "d08ac38759f1f73bf677490899f01f320bdde1d125750210ba2406303078e123",
+    "instruction": "",
+    "cache": "Plain body",
+    "reread": "DocStart\nValue: Plain body end.\nDocEnd\n",
+    "plainDocxSha256": "c30361f3983dbc15c46f8cdf1fa869084b25c1d3596ba4f0c624f778e46b10c0"
+  },
+  {
+    "name": "courier-less-false",
+    "font": "Courier New",
+    "sha256": "afb643a2affd32166962b57fcda3cb0dbf7a01069864dd4cd35e38a471f88cbf",
+    "instruction": " IF 2 < 1 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Draft end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "courier-less-true",
+    "font": "Courier New",
+    "sha256": "20b7df69a5a6f27400a66ac76504a9526b29747459027d679d9380a1384cc93c",
+    "instruction": " IF 1 < 2 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Approved end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "courier-plain",
+    "font": "Courier New",
+    "sha256": "cfa3d3f6942bb24db28f0fe2df5171011ed1ab89d9234a16969aa957ca474e06",
+    "instruction": "",
+    "cache": "Plain body",
+    "reread": "DocStart\nValue: Plain body end.\nDocEnd\n",
+    "plainDocxSha256": "0574c3e4e683ad057d6b91dfd226c919f79816c942724d6637402609f5d24e89"
+  },
+  {
+    "name": "times-less-false",
+    "font": "Times New Roman",
+    "sha256": "32b7eb8abb4c32ea105c2a8a5858411b143b38ebf11f526c9af9fa652dcf45d8",
+    "instruction": " IF 2 < 1 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Draft end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "times-less-true",
+    "font": "Times New Roman",
+    "sha256": "de4f3ec61a2033aa07f5859d3436b34f3ce5b9ed4b8457706623202bb9fdf623",
+    "instruction": " IF 1 < 2 \"Approved\" \"Draft\"",
+    "cache": "OldChoice",
+    "reread": "DocStart\nValue: Approved end.\nDocEnd\n",
+    "plainDocxSha256": null
+  },
+  {
+    "name": "times-plain",
+    "font": "Times New Roman",
+    "sha256": "7fb9f8a11a63005778c8eb0b4e1f087640e9bc73a5532c2a31c35a8145e39fbc",
+    "instruction": "",
+    "cache": "Plain body",
+    "reread": "DocStart\nValue: Plain body end.\nDocEnd\n",
+    "plainDocxSha256": "57895c91ca3c6869a73fc40ff1a87db5e1c66784d4e4b8f1850e4e204abd7c35"
+  }
+]

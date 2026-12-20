@@ -6,7 +6,7 @@ import { docxCircleFont } from "./docx-circle-font.js";
 import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import type { SofficeSnapshot } from "./retained-input.js";
-import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
+import { docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
 export type FootnoteLine = string | (DocxStoryLine<never> & {content?: {text: SofficeSnapshot; styles: SofficeSnapshot; paragraphs: SofficeSnapshot; bookmarks?: SofficeSnapshot}; numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
@@ -54,7 +54,8 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
       for (const char of run.text) if (char.codePointAt(0)! > 0x3000 && (fallback = docxCircleFont(char.codePointAt(0)!))) break;
       for (const resolved of fallback ? [undefined, fallback] : [undefined]) {
         const height = docxFontHeight(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily, resolved);
-        const below = Math.round(docxFontDescent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily, resolved) * 20) / 20;
+        // Writer derives descent from separately mapped height and ascent.
+        const below = height - docxParagraphAscent(run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily, resolved);
         const offset = run.position ? docxPosition(run.position, run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
         const emphasis = run.emphasis ? docxEmphasisMetrics(run.emphasis, run.escapementSize ?? run.size ?? 11, run.bold, run.italic, run.fontFamily) : undefined;
         const clearance = run.border ? run.border.width + run.border.space : 0;
@@ -68,7 +69,7 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
     // independent of the preceding run's direct formatting.
     if (!natural) {
       natural = docxFontHeight(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
-      descent = docxFontDescent(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
+      descent = natural - docxParagraphAscent(paragraphFont.size ?? 11, paragraphFont.bold, paragraphFont.italic, paragraphFont.fontFamily);
     }
     // Blank fallback portions supply proportional leading, while the visible
     // portions supply the ascent/descent band and separator reservation.

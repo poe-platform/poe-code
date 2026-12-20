@@ -11,7 +11,7 @@ for (const [annotation, expected, comment] of [
   ["  Hello world  ", "  Hello world  \n", "Comment        : '  Hello world  '\n\n"],
   ["First\n", "First\n", "Comment        : 'First'\n\n"],
   ["", "", "Sample Encoding: 16-bit Signed Integer PCM\n\n"]
-]) {
+] as const) {
   test(`bundled AU inspection preserves ${JSON.stringify(annotation)}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const offset = 24 + Math.ceil((annotation.length + 1) / 8) * 8;

@@ -39,3 +39,32 @@ it("uses its pinned SoX dependency to print original annotations and nothing for
   expect(stdout).toBe("");
   expect(stderr).toBe("soxi: Output byte limit exceeded\n");
 });
+
+it("preserves AU annotation spaces in both reports and accounts for every output byte", async () => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const bytes = Buffer.alloc(1640);
+  bytes.write(".snd"); bytes.writeUInt32BE(40, 4); bytes.writeUInt32BE(1600, 8);
+  bytes.writeUInt32BE(3, 12); bytes.writeUInt32BE(8000, 16); bytes.writeUInt32BE(1, 20);
+  bytes.write("  Hello world  ", 24);
+  await writeFuseFile(fs, "/clip.au", bytes);
+  let stdout = "", stderr = "";
+  const context = {
+    args: ["-a", "clip.au"], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { write: async (data: Uint8Array) => { stdout += new TextDecoder().decode(data); } },
+    stderr: { write: async (data: Uint8Array) => { stderr += new TextDecoder().decode(data); } }
+  } as unknown as CommandContext;
+  expect(await createSoxiCommand({ limits: { maxOutputBytes: 15 } }).execute(context)).toEqual({ exitCode: 1 });
+  expect(stdout).toBe("");
+  expect(stderr).toBe("soxi: Output byte limit exceeded\n");
+  stderr = "";
+  expect(await createSoxiCommand({ limits: { maxOutputBytes: 16 } }).execute(context)).toEqual({ exitCode: 0 });
+  expect(stdout).toBe("  Hello world  \n");
+  expect(stderr).toBe("");
+  stdout = "";
+  expect(await createSoxiCommand().execute({ ...context, args: ["clip.au"] })).toEqual({ exitCode: 0 });
+  expect(stdout).toContain("Comment        : '  Hello world  '\n\n");
+  expect(stderr).toBe("");
+  expect(await readFuseFile(fs, "/clip.au")).toEqual(new Uint8Array(bytes));
+});

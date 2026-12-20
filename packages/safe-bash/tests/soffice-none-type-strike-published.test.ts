@@ -3,10 +3,10 @@ import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createStoredZipArchive, evalSyncSoffice} from "../src/commands/soffice/index.js";
 
-for (const type of ["single", "double"])
-test(`bundled soffice preserves ${type} ODT strike with style none and span resets`, () => {
+for (const [lineStyle, type] of [["none", "single"], ["none", "double"], ["solid", "none"]])
+test(`bundled soffice preserves ${lineStyle}/${type} ODT strike with span resets`, () => {
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-line-through-style="none" style:text-line-through-type="${type}" style:text-line-through-width="auto"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-line-through-style="none" style:text-line-through-type="none" style:text-line-through-width="auto"/></style:style><style:style style:name="Partial" style:family="text"><style:text-properties style:text-line-through-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C<text:span text:style-name="Partial">D</text:span>E</text:p></office:text></office:body></office:document-content>`)
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:fo="fo"><office:automatic-styles><style:style style:name="On" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" style:text-line-through-style="${lineStyle}" style:text-line-through-type="${type}" style:text-line-through-width="auto"/></style:style><style:style style:name="Off" style:family="text"><style:text-properties style:text-line-through-style="none" style:text-line-through-type="none" style:text-line-through-width="auto"/></style:style><style:style style:name="Partial" style:family="text"><style:text-properties style:text-line-through-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="On">A<text:span text:style-name="Off">B</text:span>C<text:span text:style-name="Partial">D</text:span>E</text:p></office:text></office:body></office:document-content>`)
   });
   const original = input.slice(), files = new Map([["/input.odt", input]]);
   assert.notEqual(evalSyncSoffice(["--headless", "--convert-to", "pdf", "/input.odt"],

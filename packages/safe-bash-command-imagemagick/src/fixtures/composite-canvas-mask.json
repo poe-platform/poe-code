@@ -1,0 +1,244 @@
+{
+  "reference": "ImageMagick 7.1.2-35 and 7.1.2-38 Q16-HDRI",
+  "files": {
+    "/0.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a0000008d2f0d61495e1ac2058d2723c113471d7d42547e397161dff5a06e40b1268e3a6d559b9b2984a8fce5b3b55da1",
+    "/1.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a3f1709cc6e246a889d31cb44cc3e2c00525e26bc816b8778b078e834df8549f065a543ac94b2a468c3bf0524f2cc66e0",
+    "/2.pam": "50370a574944544820340a48454947485420330a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a7e2e120bad3b73c7dc48d4830b55353f91752ffbc08290b7ef8ff1731e9c522fa4bc4cebd3c9ada702d60e6331e36f1f"
+  },
+  "cases": [
+    {
+      "name": "Over/+0+0",
+      "compose": "Over",
+      "geometry": "+0+0",
+      "hex": "030100ce5b1d67e2982fca888d2723f4485a25fe6e6484d47763e0ffac7242ec57a041f881aba1c188a9edfdbbb85ee1"
+    },
+    {
+      "name": "Over/+1+1",
+      "compose": "Over",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe40221ed47052c2ffa06a4aec268e3af853693bc1839ce5fdb3b363e1"
+    },
+    {
+      "name": "Over/-1-1",
+      "compose": "Over",
+      "geometry": "-1-1",
+      "hex": "040404ce653999e2da814d888d2723f45d856bfe717b52d4a48cafffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "DstOver/+0+0",
+      "compose": "DstOver",
+      "geometry": "+0+0",
+      "hex": "010000ce4f1966e2972fca888d2723f42e5121fe646083d47161dfffa46f41ec42983ef87aa9a0c184a8fafdb6b65de1"
+    },
+    {
+      "name": "DstOver/+1+1",
+      "compose": "DstOver",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe402d34d47160deffa06d43ec268e3af853714bc184a7fafdb3b45fe1"
+    },
+    {
+      "name": "DstOver/-1-1",
+      "compose": "DstOver",
+      "geometry": "-1-1",
+      "hex": "020202ce552d89e2d87f50888d2723f4396645fe67725cd47363ddffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "DstIn/+0+0",
+      "compose": "DstIn",
+      "geometry": "+0+0",
+      "hex": "000000ce2f0d61e25e1ac288691d1af413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "DstIn/+1+1",
+      "compose": "DstIn",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "DstIn/-1-1",
+      "compose": "DstIn",
+      "geometry": "-1-1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Multiply/+0+0",
+      "compose": "Multiply",
+      "geometry": "+0+0",
+      "hex": "010000ce49165ae2962ec9888d2723f4293e17fe5f597ad46e5cddffa1683aec3b8830f876a39ac183a6edfdb5b359e1"
+    },
+    {
+      "name": "Multiply/+1+1",
+      "compose": "Multiply",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe371f1dd4624dbfff9d6842ec268e3af84b6439c17996e5fdb2b25fe1"
+    },
+    {
+      "name": "Multiply/-1-1",
+      "compose": "Multiply",
+      "geometry": "-1-1",
+      "hex": "020202ce532c88e2d87f4d888d2723f4376042fe657151d4715baaffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Screen/+0+0",
+      "compose": "Screen",
+      "geometry": "+0+0",
+      "hex": "030100ce611f73e2982fcb888d2723f44d6d2ffe736b8dd47a68e2ffaf7948ec5fb14ff885b0a8c189acfafdbcbb63e1"
+    },
+    {
+      "name": "Screen/+1+1",
+      "compose": "Screen",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe493034d47f66e1ffa36e4aec268e3af85a764dc18fadfafdb4b563e1"
+    },
+    {
+      "name": "Screen/-1-1",
+      "compose": "Screen",
+      "geometry": "-1-1",
+      "hex": "040404ce663a9ae2da8150888d2723f4608b6efe737d5cd4a793e2ffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Plus/+0+0",
+      "compose": "Plus",
+      "geometry": "+0+0",
+      "hex": "030100ce451656e22d0e3f88842521f445682afe4a4760d47f6aedffb3804aec52aa45f84c6964c189acf2fdbdbf65e1"
+    },
+    {
+      "name": "Plus/+1+1",
+      "compose": "Plus",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe412c30d48968edff9f6a47ec268e3af84c6643c196b5fdfdafaf5fe1"
+    },
+    {
+      "name": "Plus/-1-1",
+      "compose": "Plus",
+      "geometry": "-1-1",
+      "hex": "030303ce311a4ee2d07a4d888d2723f4456b50fe2d332ad4b1a8edffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Copy/+0+0",
+      "compose": "Copy",
+      "geometry": "+0+0",
+      "hex": "030100ce662169e29b30cb889d2d25f4515e26fe786886d48d6be3ffad7342ec62a443f88cafa3c19db19bfdbcb85ee1"
+    },
+    {
+      "name": "Copy/+1+1",
+      "compose": "Copy",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe351b17d4583e94ff885b3eec268e3af840512dc1687ab2fd9f9f57e1"
+    },
+    {
+      "name": "Copy/-1-1",
+      "compose": "Copy",
+      "geometry": "-1-1",
+      "hex": "030303ce251735e2ce7a49888d2723f43c4942fe212312d49e86a3ffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "CopyAlpha/+0+0",
+      "compose": "CopyAlpha",
+      "geometry": "+0+0",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "CopyAlpha/+1+1",
+      "compose": "CopyAlpha",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "CopyAlpha/-1-1",
+      "compose": "CopyAlpha",
+      "geometry": "-1-1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe42547ed47161dfffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Atop/+0+0",
+      "compose": "Atop",
+      "geometry": "+0+0",
+      "hex": "010100ce1a0825e205020b88842521f4202b12fe1b1e2ad47561dcff9e6a3dec23471df81b2c2bc182a2e6fdafae59e1"
+    },
+    {
+      "name": "Atop/+1+1",
+      "compose": "Atop",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe151217d46e51c0ff966541ec268e3af817241ec17e97dffdaaab5be1"
+    },
+    {
+      "name": "Atop/-1-1",
+      "compose": "Atop",
+      "geometry": "-1-1",
+      "hex": "020102ce180a2be2070308888d2723f4233829fe191f26d4a088adffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Difference/+0+0",
+      "compose": "Difference",
+      "geometry": "+0+0",
+      "hex": "030100ce521b54e2962fc7888d2723f4403d19fe635771d46d5acbff976439ec4b702ef8789a90c181a0fafdada957e1"
+    },
+    {
+      "name": "Difference/+1+1",
+      "compose": "Difference",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe352932d45758c5ff986a46ec268e3af8486546c16d94e2fdafb160e1"
+    },
+    {
+      "name": "Difference/-1-1",
+      "compose": "Difference",
+      "geometry": "-1-1",
+      "hex": "040404ce5f388de2d8814e888d2723f4587163fe6c745bd47966b6ffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Exclusion/+0+0",
+      "compose": "Exclusion",
+      "geometry": "+0+0",
+      "hex": "030100ce5d1f6be2972fc8888d2723f44b622dfe6d6683d47364cfff9c7245ec5a924af880a49cc184a5fafdaeaf60e1"
+    },
+    {
+      "name": "Exclusion/+1+1",
+      "compose": "Exclusion",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe462f34d47462cbff9e6d48ec268e3af8576e4ac183a1e3fdb1b361e1"
+    },
+    {
+      "name": "Exclusion/-1-1",
+      "compose": "Exclusion",
+      "geometry": "-1-1",
+      "hex": "040404ce623990e2d9814f888d2723f45d7d69fe6e785cd47e75c0ffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "HardLight/+0+0",
+      "compose": "HardLight",
+      "geometry": "+0+0",
+      "hex": "010000ce4d1762e2972ecb888d2723f42b4918fe645e84d47661e1ffad703dec40a335f87dada4c188aaedfdbbba5ce1"
+    },
+    {
+      "name": "HardLight/+1+1",
+      "compose": "HardLight",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe3a211ed46d50d5ffa16948ec268e3af84f6c3cc184a2fafdb4b462e1"
+    },
+    {
+      "name": "HardLight/-1-1",
+      "compose": "HardLight",
+      "geometry": "-1-1",
+      "hex": "020202ce5f2d98e2da7f4e888d2723f4447b57fe6f7952d4a487ccffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    },
+    {
+      "name": "Overlay/+0+0",
+      "compose": "Overlay",
+      "geometry": "+0+0",
+      "hex": "010000ce4d1762e2972ecb888d2723f42b4918fe645e84d47561e1ffad703dec40a335f87cada4c188aafafdbbba5ce1"
+    },
+    {
+      "name": "Overlay/+1+1",
+      "compose": "Overlay",
+      "geometry": "+1+1",
+      "hex": "000000ce2f0d61e25e1ac2888d2723f413471dfe3a211ed46d50ddffa16945ec268e3af84f6e41c184a4fafdb4b461e1"
+    },
+    {
+      "name": "Overlay/-1-1",
+      "compose": "Overlay",
+      "geometry": "-1-1",
+      "hex": "020202ce572d92e2d97f4f888d2723f43a6e47fe6a7652d49a79dbffa06e40ec268e3af8559b9bc184a8fcfdb3b55de1"
+    }
+  ]
+}

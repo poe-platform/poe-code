@@ -217,14 +217,31 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), spaceAfter = paragraphAfter(element);
       let wordStart = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
-      const hasText = (element: XmlElement): boolean => element.localName !== "frame" && element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim());
+      const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
       const flush = () => {
-        const trim = text.length - text.trimStart().length;
-        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), ...(spaceAfter === undefined ? {} : {spaceAfter}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
+        const preserved = styles.filter(style => style.preserveSpace);
+        const trim = Math.min(text.length - text.trimStart().length, preserved[0]?.start ?? text.length);
+        const end = Math.max(text.trimEnd().length, preserved.at(-1)?.end ?? 0);
+        if (end > trim) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(spaceAfter === undefined ? {} : {spaceAfter}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
         text = ""; styles = [];
       };
+      const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
+        const {bold, italic, strike, turkishCase, underlineWords, ...font} = format;
+        const capitalized = format.textTransform === "capitalize" ? odtCapitalize(source, wordStart, turkishCase) : undefined;
+        const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(source, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(source, turkishCase) : source);
+        if (source.length) wordStart = capitalized?.wordStart ?? (source.endsWith(" ") || source.endsWith("\t"));
+        if (preserveSpace || format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({...(preserveSpace ? {preserveSpace} : {}), start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+        text += value;
+      };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && element.localName === "s") {
+          const count = Number(attribute(element, "c") ?? 1);
+          if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+          // Writer's XMLCharContext clamps each positive count to SAL_MAX_UINT16.
+          append(" ".repeat(Math.min(count, 0xffff)), format, true);
+          return;
+        }
         // This parser flattens inline notes/annotations; keep such portions on
         // their existing paint path rather than shifting non-body glyphs.
         if (element.localName === "note" || element.localName === "annotation") body = false;
@@ -240,12 +257,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            const {bold, italic, strike, turkishCase, underlineWords, ...font} = format;
-            const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart, turkishCase) : undefined;
-            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(part.text, turkishCase) : part.text);
-            if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
-            if (format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
-            text += value;
+            append(part.text, format);
           }
         }
       };

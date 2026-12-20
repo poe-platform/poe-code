@@ -2241,6 +2241,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         yield* finishWord();
         if (singleSpace) { line = gap; units = space; paintAdjustment = gapPaintAdjustment; }
+        else if (odtFonts && whitespace && styles.some(style => style.preserveSpace && style.end === text.length)) {
+          // Counted ODT blanks at the paragraph edge have painted advances too.
+          line += gap; units += space; paintAdjustment += gapPaintAdjustment;
+        }
         lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; wrappedComplete = true; yield line;
         return;
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, contentWidth(), heading) : wrapTextLines(line, maximum));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {decodePngImage} from "@poe-code/image-ast";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
@@ -15,14 +16,15 @@ function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (co
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten.
-// Actual direct PDFs repeat XCI/XCII/XCIII in the original story on both pages.
-// Origins are extracted from those PDFs; no live oracle runs in CI.
+// Actual direct PDFs repeat XCI/XCII/XCIII or xci/xcii/xciii in the original story
+// on both pages. Origins and 144-DPI RGBA hashes come from those PDFs, rendered
+// with the pinned pdf-ast version; no live oracle runs in CI.
 // Explanatory LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
 // DomainMapper_Impl::handleAutoNum attaches AutoNr and lcl_ParseNumberingType
-// maps the case-sensitive ROMAN switch. This is not exact-build attestation.
+// maps the case-sensitive ROMAN and roman switches. This is not exact-build attestation.
 for (const reference of references)
 for (const format of ["pdf", "odt", "rtf", "txt"])
-it(`keeps recorded ROMAN story fields (${reference.name}, ${format})`, async () => {
+it(`keeps recorded Roman story fields (${reference.name}, ${format})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-pdf-story-autonum-roman/${reference.name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
   const fs = createMemoryFuseFileSystem();
@@ -45,6 +47,8 @@ it(`keeps recorded ROMAN story fields (${reference.name}, ${format})`, async () 
         assert.equal(page.width, 612); assert.equal(page.height, 792);
         assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.text);
         assert.equal(glyphs.length, expected.origins.length);
+        if ("pixels144DpiSHA256" in expected)
+          assert.equal(createHash("sha256").update(decodePngImage(page.renderToPng({scale: 2})).data).digest("hex"), expected.pixels144DpiSHA256);
         for (const [at, glyph] of glyphs.entries()) {
           const [x, y] = expected.origins[at]!;
           assert.ok(Math.abs(glyph.matrix[4] - x!) < 0.0001, `glyph ${at}: x=${glyph.matrix[4]}, expected ${x}`);
@@ -59,10 +63,10 @@ it(`keeps recorded ROMAN story fields (${reference.name}, ${format})`, async () 
       const story = nodes.find(node => node.name === `style:${reference.name.startsWith("header") ? "header" : "footer"}`)!;
       assert.deepEqual([...elements(story)].filter(node => node.name === "text:sequence").map(node =>
         [attr(node, "text:name"), attr(node, "text:formula"), attr(node, "style:num-format"), node.content]),
-      [91, 92, 93].map(value => ["AutoNr", `ooow:${value}`, "I", []]));
+      [91, 92, 93].map(value => ["AutoNr", `ooow:${value}`, reference.name.endsWith("roman") ? "i" : "I", []]));
       assert.equal([...elements(parseXml(decode(parts.get("content.xml"))))].filter(node => node.name === "text:sequence").length, 0);
     } else if (format === "rtf") {
-      const rtf = decode(output), instruction = '{\\*\\fldinst SEQ AutoNr \\\\* ROMAN}';
+      const rtf = decode(output), instruction = `{\\*\\fldinst SEQ AutoNr \\\\* ${reference.name.endsWith("roman") ? "roman" : "ROMAN"}}`;
       assert.equal(rtf.split(instruction).length - 1, 3);
       assert.equal(rtf.split('{\\fldrslt {\\plain\\kerning0\\cf0\\f1\\fs24 }}').length - 1, 3);
       assert.ok(rtf.includes(`{\\${reference.name.startsWith("header") ? "header" : "footer"}`));

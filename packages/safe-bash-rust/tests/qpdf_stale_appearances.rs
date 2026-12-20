@@ -138,6 +138,7 @@ fn stale_warning_options_and_failed_output_are_preserved() {
             ];
             if generation {
                 args.push("--generate-appearances".to_owned());
+                args.push("--remove-acroform".to_owned());
             }
             let result = try_run_archive_command(
                 "qpdf",
@@ -175,5 +176,67 @@ fn stale_warning_options_and_failed_output_are_preserved() {
                 input
             );
         }
+    }
+}
+
+#[test]
+fn appearance_generation_precedes_catalog_form_removal() {
+    // QPDF 12.4.3 keeps widgets and values; only the catalog entry is removed.
+    for options in [
+        "--generate-appearances",
+        "--remove-acroform",
+        "--generate-appearances --remove-acroform",
+        "--remove-acroform --generate-appearances",
+        "--generate-appearances --remove-acroform --flatten-annotations=all",
+    ] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let input = form(true);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell
+            .exec(&format!(
+                "qpdf /in.pdf {options} --stream-data=uncompress /out.pdf"
+            ))
+            .unwrap();
+        assert_eq!(
+            (result.exit_code, result.stderr.as_str()),
+            (0, ""),
+            "{options}"
+        );
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
+        let text = String::from_utf8_lossy(&output);
+        let flatten = options.contains("--flatten-annotations");
+        assert_eq!(
+            text.contains("/AcroForm"),
+            !options.contains("--remove-acroform"),
+            "{options}: {text}"
+        );
+        assert_eq!(text.contains("/Widget"), !flatten, "{options}: {text}");
+        if !flatten {
+            assert!(text.contains("(abc)"), "{text}");
+            assert!(
+                text.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("[ 10 10 100 35 ]"),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            text.contains("(abc) Tj"),
+            options.contains("--generate-appearances"),
+            "{options}: {text}"
+        );
+        assert!(text.contains("(STAMP) Tj"), "{text}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
     }
 }

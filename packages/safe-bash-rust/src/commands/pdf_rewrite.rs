@@ -410,7 +410,7 @@ pub(in super::super) fn rewrite(
             )?;
         }
         if let Some(mode) = edits.flatten_annotations {
-            if edits.generate_appearances && !edits.acroform {
+            if edits.generate_appearances {
                 first_new = super::pdf_fill::apply(&mut objects, &mut catalog, pages, tree, edits, first_new, &mut changed, limit)?;
                 edit_limit = changed.values().try_fold(limit, |left, body| left.checked_sub(body.len())).ok_or(TOO_LARGE)?;
             }
@@ -440,7 +440,7 @@ pub(in super::super) fn rewrite(
         changed.insert((next_edit, 0), page_labels(&edits.label_specs, count, limit)?);
         next_edit = next_edit.checked_add(1).ok_or(TOO_LARGE)?;
     }
-    if edits.generate_appearances && edits.flatten_annotations.is_none() && !edits.acroform && let Some((pages,tree))=&mut edited_tree {
+    if edits.generate_appearances && edits.flatten_annotations.is_none() && let Some((pages,tree))=&mut edited_tree {
         next_edit=super::pdf_fill::apply(&mut objects,&mut catalog,pages,tree,edits,next_edit,&mut changed,limit)?;
     }
     if !(remove.is_empty() && add.is_empty() && copies.is_empty()) {

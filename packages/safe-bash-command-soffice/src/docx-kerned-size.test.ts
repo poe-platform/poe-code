@@ -54,8 +54,8 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, fixed Liberation fonts.
-// All inputs have no decoration. Same-size kerned family changes were pixel
-// exact with small origin differences; retain their recorded own origins.
+// All inputs have no decoration. Same-size family controls use completed
+// origins from the family-boundary recordings, retaining the Body advances.
 for (const route of ["command", "sync"] as const) for (const sample of recorded)
 it(`completes kerned size portions ${sample.family} ${JSON.stringify(sample.text)} kern=${sample.kern} to ${sample.nextFamily} ${sample.nextSize} (${route})`, async () => {
   const page = await convert(document(sample), route);

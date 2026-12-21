@@ -5,7 +5,7 @@ import {parseXml} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "../src/commands/soffice/index.js";
 
-for (const [style, value] of [["dot-dash", "dotDash"], ["dot-dot-dash", "dotDotDash"]]) test(`bundled soffice retains inherited ODT ${style} underline around an explicit off span`, async () => {
+for (const [style, value] of [["dot-dash", "dotDash"], ["dot-dot-dash", "dotDotDash"], ["wave", "wave"]]) test(`bundled soffice retains inherited ODT ${style} underline around an explicit off span`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(

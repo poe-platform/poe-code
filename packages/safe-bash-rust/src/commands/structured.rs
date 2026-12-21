@@ -3270,6 +3270,38 @@ fn try_eval_jq_builtin(
                         return Ok(Some(vec![JVal::Array(out)]));
                     }
                 }
+                "map_values" => {
+                    let out = match input {
+                        JVal::Array(items) => {
+                            let mut out = Vec::new();
+                            for item in items {
+                                let _ = visit_jq(arg_expr, item, vars, &mut |value| {
+                                    out.push(value);
+                                    Ok(ControlFlow::Break(()))
+                                })?;
+                            }
+                            JVal::Array(out)
+                        }
+                        JVal::Object(fields) => {
+                            let mut out = Vec::new();
+                            for (key, item) in fields {
+                                let _ = visit_jq(arg_expr, item, vars, &mut |value| {
+                                    out.push((key.clone(), value));
+                                    Ok(ControlFlow::Break(()))
+                                })?;
+                            }
+                            JVal::Object(out)
+                        }
+                        scalar => {
+                            return Err(format!(
+                                "Cannot iterate over {}",
+                                jq_generator::describe(scalar)
+                            )
+                            .into());
+                        }
+                    };
+                    return Ok(Some(vec![out]));
+                }
                 "sort_by" | "group_by" | "unique_by" | "min_by" | "max_by"
                     if !matches!(input, JVal::Array(_)) =>
                 {
@@ -3472,35 +3504,6 @@ fn try_eval_jq_builtin(
                             }
                         }
                         return Ok(Some(vec![JVal::Bool(res)]));
-                    }
-                }
-                "while" | "until" => {
-                    if let Some((cond_e, step_e)) = split_jq_binary(arg_expr, ";") {
-                        let mut pending = vec![input.clone()];
-                        let mut out = Vec::new();
-                        while let Some(cur) = pending.pop() {
-                            let cond_ok = eval_jq(cond_e.trim(), &cur, vars)?
-                                .first()
-                                .map(|v| v.is_truthy())
-                                .unwrap_or(false);
-                            if fname == "while" {
-                                if !cond_ok {
-                                    continue;
-                                }
-                                out.push(cur.clone());
-                            } else if cond_ok {
-                                out.push(cur);
-                                continue;
-                            }
-                            let remaining = vars
-                                .remaining_loop_iterations
-                                .get()
-                                .checked_sub(1)
-                                .ok_or(JqFault::Limit("maxLoopIterations"))?;
-                            vars.remaining_loop_iterations.set(remaining);
-                            pending.extend(eval_jq(step_e.trim(), &cur, vars)?.into_iter().rev());
-                        }
-                        return Ok(Some(out));
                     }
                 }
                 "INDEX" => {

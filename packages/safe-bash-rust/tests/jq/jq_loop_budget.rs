@@ -55,20 +55,23 @@ fn jq_loop_budget_allows_the_terminal_condition_after_the_last_update() {
 
 #[test]
 fn jq_loop_budget_exhaustion_fails_and_cannot_be_caught() {
-    for filter in [
-        "0 | until(. == 4; .+1)",
-        "0 | while(. < 4; .+1)",
-        "0 | until(false; .)",
-        "0 | try until(false; .) catch 42",
-        "0 | until(. == 2; .+1) | until(. == 4; .+1)",
-        "def step: until(. == 2; .+1); [0,0] | map(step)",
-        "0 | until(. == 2; .+1 | until(. == 2; .+1)) | until(. == 4; .+1)",
+    for (filter, stdout) in [
+        ("0 | until(. == 4; .+1)", ""),
+        ("0 | while(. < 4; .+1)", "0\n1\n2\n3\n"),
+        ("0 | until(false; .)", ""),
+        ("0 | try until(false; .) catch 42", ""),
+        ("0 | until(. == 2; .+1) | until(. == 4; .+1)", ""),
+        ("def step: until(. == 2; .+1); [0,0] | map(step)", ""),
+        (
+            "0 | until(. == 2; .+1 | until(. == 2; .+1)) | until(. == 4; .+1)",
+            "",
+        ),
     ] {
         let result = shell(3)
             .exec_with_options(&format!("jq -nc '{filter}'"), ExecOptions::default())
             .unwrap();
         assert_eq!(result.exit_code, 5, "{filter}: {result:?}");
-        assert_eq!(result.stdout, "", "{filter}");
+        assert_eq!(result.stdout, stdout, "{filter}");
         assert_eq!(
             result.stderr, "jq: maxLoopIterations limit exceeded\n",
             "{filter}"

@@ -471,6 +471,38 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }) {
             return flow;
         }
+        if let Some(args) = args
+            && matches!(name, "while" | "until")
+            && let Some((condition, step)) = split_jq_binary(args, ";")
+        {
+            let mut pending = vec![input.clone()];
+            while let Some(current) = pending.pop() {
+                let condition = eval_jq(condition.trim(), &current, vars)?
+                    .first()
+                    .is_some_and(JVal::is_truthy);
+                if name == "while" {
+                    if !condition {
+                        continue;
+                    }
+                    if emit(current.clone())?.is_break() {
+                        return Ok(Break(()));
+                    }
+                } else if condition {
+                    if emit(current)?.is_break() {
+                        return Ok(Break(()));
+                    }
+                    continue;
+                }
+                let remaining = vars
+                    .remaining_loop_iterations
+                    .get()
+                    .checked_sub(1)
+                    .ok_or(JqFault::Limit("maxLoopIterations"))?;
+                vars.remaining_loop_iterations.set(remaining);
+                pending.extend(eval_jq(step.trim(), &current, vars)?.into_iter().rev());
+            }
+            return Ok(Continue(()));
+        }
         if let Some(filter) = args
             && matches!(name, "startswith" | "endswith" | "ltrimstr" | "rtrimstr")
         {

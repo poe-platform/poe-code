@@ -3369,6 +3369,19 @@
             "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.14"
           },
           "portable": true
+        },
+        "safe-bash-command-xmllint-wasm": {
+          "version": "0.0.1",
+          "dependencies": {
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+            "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -4678,6 +4691,11 @@
       "types": "./dist/commands/versions/index.d.ts",
       "browser": "./dist/commands/versions/index.js",
       "import": "./dist/commands/versions/index.js"
+    },
+    "./commands/xmllint-wasm": {
+      "types": "./dist/commands/xmllint-wasm/index.d.ts",
+      "browser": "./dist/commands/xmllint-wasm/index.js",
+      "import": "./dist/commands/xmllint-wasm/index.js"
     }
   },
   "sideEffects": [
@@ -4966,7 +4984,8 @@
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.8",
     "safe-bash-command-sox-wasm": "npm:@poe-platform/safe-bash-command-sox-wasm@0.0.16",
     "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.6",
-    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.8"
+    "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.8",
+    "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.1"
   },
   "main": "./dist/index.js",
   "imports": {

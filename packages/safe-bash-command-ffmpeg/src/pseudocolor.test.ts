@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 
-// All frames recorded with FFmpeg 7.0.2, across every index plane and both opacities.
+// All frames recorded with FFmpeg 7.0.2, across every index plane and three opacities.
 const cases = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/pseudocolor-opacity.json.gz", import.meta.url))).toString()) as {
   name: string; args: string[]; files: Record<string, string>; expected: string;
 }[];

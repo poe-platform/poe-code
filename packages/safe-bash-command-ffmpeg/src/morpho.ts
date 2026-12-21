@@ -14,15 +14,17 @@ export async function morpho(
     if (!key) throw new Error("morpho: unsupported option");
     if (separator >= 0) position = keys.indexOf(key) + 1;
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    const constants = key === "mode" ? { erode: 0, dilate: 1, open: 2, close: 3, gradient: 4 } : key === "structure" ? { first: 0, all: 1 } : {};
+    const constants = key === "mode" ? { erode: 0, dilate: 1, open: 2, close: 3, gradient: 4, blackhat: 6 } : key === "structure" ? { first: 0, all: 1 } : {};
     const value = parseFilterExpression(text, `morpho: ${key}`, constants);
-    const maximum = key === "planes" ? 15 : key === "mode" ? 4 : 1;
-    if (!text || !Number.isInteger(value) || value < 0 || value > maximum) throw new Error(`morpho: unsupported ${key}`);
+    const maximum = key === "planes" ? 15 : key === "mode" ? 6 : 1;
+    if (!text || !Number.isInteger(value) || value < 0 || value > maximum || (key === "mode" && value === 5)) throw new Error(`morpho: unsupported ${key}`);
     options[key] = value;
   }
   if (main.length && (!reference.length || (options.structure && main.length !== reference.length))) {
     throw new Error("morpho: structure=all requires matching frame counts; structure=first requires a structure frame");
   }
+  const closing = options.mode === 3 || options.mode === 6;
+  const twoPass = options.mode === 2 || closing;
   const output: MediaVideoFrame[] = [];
   let retainedBytes = 0;
   try {
@@ -45,13 +47,13 @@ export async function morpho(
       if (!(options.planes & ((1 << planeCount) - 1))) { output.push(frame); continue; }
       const { width, height } = frame, size = width * height;
       const structureSize = other.width * other.height;
-      const scratchBytes = structureSize * 2 * Int32Array.BYTES_PER_ELEMENT + (options.mode >= 2 && options.mode <= 3 ? size : 0);
+      const scratchBytes = structureSize * 2 * Int32Array.BYTES_PER_ELEMENT + (twoPass ? size : 0);
       budget.recordFrame(width, height);
       try {
         budget.allocateMemory(scratchBytes);
         // Reuse offsets and one intermediate plane for opening or closing.
         const offsets = new Int32Array(structureSize * 2);
-        const intermediate = options.mode >= 2 && options.mode <= 3 ? new Uint8Array(size) : undefined;
+        const intermediate = twoPass ? new Uint8Array(size) : undefined;
         const frameBytes = size * (planeCount + 4);
         retainedBytes += frameBytes;
         budget.allocateMemory(frameBytes);
@@ -75,7 +77,7 @@ export async function morpho(
             if (!count) continue;
             const start = plane * size;
             for (let pass = 0; pass < (intermediate ? 2 : 1); pass++) {
-              const dilate = options.mode === 1 || (options.mode === 2 ? pass === 1 : options.mode === 3 && pass === 0);
+              const dilate = options.mode === 1 || (options.mode === 2 ? pass === 1 : closing && pass === 0);
               const input = pass === 1 ? intermediate! : source!.pixels;
               const inputStart = pass === 1 ? 0 : start;
               const target = intermediate && pass === 0 ? intermediate : pixels;
@@ -91,6 +93,7 @@ export async function morpho(
                   }
                   if (++work % 4096 === 0) yield;
                 }
+                if (options.mode === 6 && pass === 1) value = Math.max(0, value - source!.pixels[start + y * width + x]!);
                 target[targetStart + y * width + x] = options.mode === 4 ? maximum - value : value;
               }
             }

@@ -1364,9 +1364,10 @@ export async function* rawValues(sources: AsyncIterable<ByteSource>, budget: Bud
     let pending = "";
     for await (const chunk of readChunks(source, budget)) {
       { const _p = budget.tickSync(); if (_p) await _p; }
+      const newline = chunk[chunk.length - 1] === 10;
       pending += decodeLatin1(chunk);
-      if (pending.length + bytes - (!slurp && pending.endsWith("\n") ? 1 : 0) > budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
-      if (pending.endsWith("\n")) {
+      if (pending.length + bytes - (!slurp && newline ? 1 : 0) > budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
+      if (newline) {
         await appendDecoded(slurp ? pending : pending.slice(0, -1));
         pending = "";
         if (!slurp) { budget.value(buffer); yield buffer; buffer = ""; bytes = 2; }

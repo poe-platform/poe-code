@@ -1,0 +1,96 @@
+import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
+import { yieldTurn } from "safe-bash-contracts/yield";
+
+export async function maskedclamp(
+  main: MediaVideoFrame[], dark: MediaVideoFrame[], bright: MediaVideoFrame[],
+  argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+): Promise<MediaVideoFrame[]> {
+  const options = { undershoot: 0, overshoot: 0, planes: 15 };
+  const parts = argument ? argument.split(":") : [];
+  if (parts.at(-1) === "") parts.pop();
+  for (const [index, part] of parts.entries()) {
+    const separator = part.indexOf("=");
+    const key = separator < 0 ? ["undershoot", "overshoot", "planes"][index] : part.slice(0, separator).trim();
+    const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
+    if (key !== "undershoot" && key !== "overshoot" && key !== "planes") {
+      throw new Error(`maskedclamp: unsupported option ${key}`);
+    }
+    const value = Number(text);
+    if (!text || !Number.isInteger(value) || value < 0 || value > (key === "planes" ? 15 : 255)) {
+      throw new Error(`maskedclamp: invalid ${key}`);
+    }
+    options[key] = value;
+  }
+  if (main.length !== dark.length || main.length !== bright.length) {
+    throw new Error("maskedclamp: inputs must have matching frame counts");
+  }
+  const output: MediaVideoFrame[] = [];
+  let retained = 0;
+  try {
+    for (const [index, frame] of main.entries()) {
+      await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      const other = dark[index]!;
+      const comparison = bright[index]!;
+      const inputs = [frame, other, comparison];
+      const { width, height } = frame;
+      if (inputs.some(input => width !== input.width || height !== input.height)) throw new Error("maskedclamp: inputs must have matching dimensions");
+      if (inputs.some(input => Math.abs(frame.ptsSeconds - input.ptsSeconds) > 1e-9 ||
+          Math.abs(frame.durationSeconds - input.durationSeconds) > 1e-9)) {
+        throw new Error("maskedclamp: inputs must have matching timestamps and frame durations");
+      }
+      const planes = frame.native?.format === 5 ? 3 : 1;
+      const size = width * height;
+      if (inputs.some(input => !input.native || ![5, 8].includes(input.native.format) ||
+          input.native.format !== frame.native?.format || input.native.rgba !== input.data ||
+          input.native.width !== width || input.native.height !== height || input.native.pixels.length !== size * planes)) {
+        throw new Error("maskedclamp: requires matching native 8-bit gray or YUV444P inputs");
+      }
+      const native = frame.native!, lower = other.native!.pixels, upper = comparison.native!.pixels;
+      budget.recordFrame(width, height);
+      retained += size * (planes + 4);
+      budget.allocateMemory(size * (planes + 4));
+      const pixels = new Uint8Array(size * planes);
+      const data = new Uint8Array(size * 4);
+      for (let plane = 0; plane < planes; plane++) {
+        const base = plane * size;
+        const selected = options.planes & (1 << plane);
+        for (let offset = 0; offset < size; offset++) {
+          if (offset % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          const position = base + offset;
+          // Keep bounds signed until clamping; negative lower bounds must not wrap.
+          const value = selected ? Math.min(upper[position]! + options.overshoot,
+            Math.max(lower[position]! - options.undershoot, native.pixels[position]!)) : native.pixels[position]!;
+          pixels[base + offset] = value;
+          if (planes === 1) {
+            data[offset * 4] = data[offset * 4 + 1] = data[offset * 4 + 2] = value;
+            data[offset * 4 + 3] = 255;
+          }
+        }
+      }
+      if (planes === 3) {
+        // Keep planar bytes exact and bound RGBA conversion work and scratch.
+        const chunkSize = Math.min(size, 4096), scratch = chunkSize * 14 + 128;
+        try {
+          budget.allocateMemory(scratch);
+          const chunkPixels = new Uint8Array(chunkSize * 3);
+          for (let start = 0; start < size; start += chunkSize) {
+            await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+            const count = Math.min(chunkSize, size - start);
+            for (let plane = 0; plane < 3; plane++) {
+              chunkPixels.set(pixels.subarray(plane * size + start, plane * size + start + count), plane * count);
+            }
+            const rgba = data.subarray(start * 4, (start + count) * 4);
+            const chunk = { ...native, width: count, height: 1, pixels: chunkPixels.subarray(0, count * 3), rgba };
+            rgba.set(scaleVideoPicture({ width: count, height: 1, data: rgba, native: chunk }, count, 1)!);
+            signal?.throwIfAborted(); budget.checkCpu();
+          }
+        } finally { budget.releaseMemory(scratch); }
+      }
+      output.push({ ...frame, data, native: { ...native, pixels, rgba: data } });
+    }
+    return output;
+  } catch (error) {
+    budget.releaseMemory(retained);
+    throw error;
+  }
+}

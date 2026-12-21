@@ -8,7 +8,7 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
     expression = expression.slice(end + 1).trim();
   }
   const name = expression.split("=", 1)[0]!.split("[", 1)[0]!.split(",", 1)[0]!.split("@", 1)[0]!.trim();
-  if (name !== "corr" && name !== "msad" && name !== "identity" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
+  if (name !== "corr" && name !== "msad" && name !== "identity" && name !== "maskedclamp" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
   if (name === "guided" && labels.length < 2) return undefined;
   if (expression.endsWith("]")) {
     const start = expression.lastIndexOf("[");
@@ -18,9 +18,12 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
     }
     expression = expression.slice(0, start).trim();
   } else if (maps.length) throw new Error(`${name}: unsupported output map`);
-  if (!labels.length) labels.push("0:v", "1:v");
-  if (labels.length !== 2 && !(name === "limitdiff" && labels.length === 3)) {
-    throw new Error(`${name}: expected ${name === "limitdiff" ? "two or three" : "two"} video inputs`);
+  if (!labels.length) {
+    labels.push("0:v", "1:v");
+    if (name === "maskedclamp") labels.push("2:v");
+  }
+  if (name === "maskedclamp" ? labels.length !== 3 : labels.length !== 2 && !(name === "limitdiff" && labels.length === 3)) {
+    throw new Error(`${name}: expected ${name === "maskedclamp" ? "three" : name === "limitdiff" ? "two or three" : "two"} video inputs`);
   }
   const inputs = labels.map(label => {
     const [input, selector, ordinal = "0", ...extra] = label.split(":");

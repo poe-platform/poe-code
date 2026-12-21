@@ -137,6 +137,7 @@ import { sceneChangeDifference } from "./scdet.js";
 import { parseDecimateGraph } from "./decimate-graph.js";
 import { blendFrames, blendSample } from "./blend.js";
 import { limitdiff } from "./limitdiff.js";
+import { maskedclamp } from "./maskedclamp.js";
 import { parsePairedVideoGraph } from "./paired-video-graph.js";
 import { identity } from "./identity.js";
 import { msad } from "./msad.js";
@@ -15109,6 +15110,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                 }, context.signal) : name === "limitdiff" ? await limitdiff(main, reference, argument, budget, context.signal,
                   selected[2] ? await ensureDecodedFrames(selected[2].track, selected[2].doc.timescale, budget, context.signal) : undefined)
+                  : name === "maskedclamp" ? await maskedclamp(main, reference,
+                    await ensureDecodedFrames(selected[2]!.track, selected[2]!.doc.timescale, budget, context.signal),
+                    argument, budget, context.signal)
                   : await render(main, reference, argument, budget, context.signal);
                 if (name === "ssim360" && frames.length && logLevel >= 32) {
                   await writeBytes(context.stderr, encodeUtf8(

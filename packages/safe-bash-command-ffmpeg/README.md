@@ -249,6 +249,8 @@ Packet dropping accepts deterministic expressions such as `-bsf:v "noise=drop='g
 
 `-fflags` accepts `bitexact` and `autobsf` together: `+bitexact+autobsf` enables both, `-bitexact` restores normal output tags, and an unsigned value replaces the flag set. Signed flags preserve the other flag. Input flags do not change output flags, and each output starts with automatic bitstream filtering enabled.
 
+`[0:v][1:v][2:v]maskedclamp=undershoot=27:overshoot=31:planes=7[out]` clamps the first input between the second input minus `undershoot` and the third input plus `overshoot`. Both allowances default to zero and accept integers from 0 to 255. Inputs must be matching 8-bit `gray` or `yuv444p` streams with equal frame counts, timestamps and durations. Use `-map "[out]"` to select the result. `planes=1` selects luma, `6` selects chroma, and `7` selects all YUV planes; unselected planes retain the first input’s samples. Bounds below zero or above 255 never wrap.
+
 Files and streams stay in the supplied virtual filesystem. Configure resource limits for input/output bytes, pixels, frames, samples, and processing work. FFmpeg also reserves tracked media storage against the caller’s `memoryBudget`, retaining reusable peak capacity until the command finishes and releasing it on success or failure. Use [ffprobe](../safe-bash-command-ffprobe/README.md) to inspect input streams before choosing a conversion. For an explicit external media engine, see [media](../safe-bash-command-media/README.md).
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

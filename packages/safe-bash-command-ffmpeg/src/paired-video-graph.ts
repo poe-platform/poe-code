@@ -8,7 +8,7 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
     expression = expression.slice(end + 1).trim();
   }
   const name = expression.split("=", 1)[0]!.split("[", 1)[0]!.split(",", 1)[0]!.split("@", 1)[0]!.trim();
-  if (name !== "identity" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
+  if (name !== "msad" && name !== "identity" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
   if (name === "guided" && labels.length < 2) return undefined;
   if (expression.endsWith("]")) {
     const start = expression.lastIndexOf("[");

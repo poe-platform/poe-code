@@ -5564,7 +5564,7 @@ async function applyVideoFilterChain(
           ? f.native : undefined;
         const planar = source && [0, 4, 5, 12, 13, 14, 29, 30, 33, 79].includes(source.format) ? source : undefined;
         const planarAlpha = planar?.format === 33 || planar?.format === 79;
-        const packed = source && (source.format === 34 || source.format === 104) ? source : undefined;
+        const packed = source && (source.format === 34 || source.format === 104 || source.format === 105) ? source : undefined;
         const gray = pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "gray16be" || pixelFormat === "gray16le" || pixelFormat === "ya8";
         const available = packed ? (packed.format === 34 ? 0x07 : 0x0f) : planar ? ((planar.format === 29 || planar.format === 30) ? 0x10 : planarAlpha ? 0x78 : 0x70) : gray ? (pixelFormat === "ya8" ? 0x18 : 0x10) :
           pixelFormat === "rgb24" || pixelFormat === "bgr24" || pixelFormat === "gbrp" ? 0x07 : 0x0f;

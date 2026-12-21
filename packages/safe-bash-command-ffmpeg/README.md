@@ -80,6 +80,8 @@ console.log(result.exitCode, result.stdout);
 
 `pixelize=w=3:h=4:m=avg:p=2` pixelates only Cb in 8-bit YUV444P video; `p=5` selects Y and Cr. Modes `avg`, `min`, and `max` use each clipped edge block’s actual size, with averages truncated. Unselected planes and frame timing stay unchanged. The long option names are `width`, `height`, `mode`, and `planes`.
 
+`noise=c0s=12:c0f=u:c3s=42:c3f=u` adds static uniform noise to selected YUVA444P planes, including alpha. Strengths range from 0 to 100; zero leaves a plane unchanged. Use `alls`/`allf` to set all planes, or the long names `c0_strength`/`c0_flags` through `c3_strength`/`c3_flags`. Noise stays fixed across frames. As in FFmpeg 7.0.2, `all_seed` controls the seed; component seeds are accepted but replaced by the default seed.
+
 `tmedian=radius=1` takes each pixel's median over complete three-frame windows of grayscale video. Radius `r` uses `2*r+1` frames and preserves 8-bit or 16-bit samples and the oldest frame's timestamp. Incomplete windows produce no output.
 
 `il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale frames and preserve 8-bit or 16-bit samples and frame timing.

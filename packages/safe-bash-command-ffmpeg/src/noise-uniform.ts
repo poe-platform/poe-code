@@ -1,0 +1,122 @@
+import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
+import { md5 } from "safe-bash-checksum-engine/md5";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterExpression } from "./filter-expression.js";
+
+export async function noiseUniform(
+  frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+): Promise<MediaVideoFrame[]> {
+  const options = Array.from({ length: 5 }, () => ({ seed: -1, strength: 0, flags: 0 }));
+  const names = ["all", "c0", "c1", "c2", "c3"];
+  const suffixes = { _seed: "seed", _strength: "strength", s: "strength", _flags: "flags", f: "flags" } as const;
+  const positional = names.flatMap(name => Object.keys(suffixes).map(suffix => name + suffix));
+  let position = 0;
+  for (const part of argument ? argument.split(":") : []) {
+    const separator = part.indexOf("=");
+    const name = separator < 0 ? positional[position++] : part.slice(0, separator).trim();
+    const component = names.findIndex(prefix => name?.startsWith(prefix));
+    const suffix = name?.slice(names[component]?.length ?? 0);
+    if (component < 0 || !suffix || !Object.hasOwn(suffixes, suffix)) throw new Error(`noise: unsupported option ${name}`);
+    const key = suffixes[suffix as keyof typeof suffixes];
+    const min = key === "seed" ? -1 : 0;
+    const max = key === "seed" ? 0x7fffffff : key === "strength" ? 100 : 31;
+    const value = parseFilterExpression(separator < 0 ? part : part.slice(separator + 1), "noise", {
+      min, max, default: key === "seed" ? -1 : 0, u: 1, t: 2, a: 4, p: 8
+    });
+    if (!Number.isInteger(value) || value < min || value > max) throw new Error(`noise: invalid ${name}`);
+    options[component]![key] = value;
+  }
+  const all = options[0]!;
+  const planes = options.slice(1).map(option => ({
+    strength: all.strength || option.strength,
+    flags: all.flags || option.flags
+  }));
+  if (planes.some(plane => plane.strength && plane.flags !== 1 && plane.flags !== 3)) {
+    throw new Error("noise: only uniform noise (flags=u or u+t) is supported");
+  }
+  signal?.throwIfAborted();
+  budget.checkCpu();
+  if (!planes.some(plane => plane.strength)) return frames;
+
+  // FFmpeg n7.0.2 uses 5120 noise bytes and 4096 row shifts per active plane.
+  // Reserve the tables and AVLFG/MD5 scratch space before allocating them.
+  const temporaryBytes = planes.filter(plane => plane.strength).length * (5120 + 4096 * 2 + 256) + 32;
+  let outputBytes = 0;
+  try {
+    budget.allocateMemory(temporaryBytes);
+    const tables: (undefined | { noise: Int8Array; shifts: Uint16Array; next: () => number })[] = [];
+    let work = 0;
+    for (const [component, { strength }] of planes.entries()) {
+      if (!strength) { tables.push(undefined); continue; }
+      // Upstream replaces component seeds, even when explicitly supplied.
+      const seed = (all.seed >= 0 ? all.seed : 123457) + component * 31415;
+      let digest: Uint8Array = new Uint8Array(16);
+      const state = new Uint32Array(64);
+      for (let i = 8; i < 64; i += 4) {
+        new DataView(digest.buffer, digest.byteOffset, 16).setUint32(0, seed, true);
+        digest[4] = i;
+        digest = md5(digest);
+        const view = new DataView(digest.buffer, digest.byteOffset, 16);
+        for (let j = 0; j < 4; j++) state[i + j] = view.getUint32(j * 4, true);
+      }
+      let index = 0;
+      const next = () => {
+        const value = (state[(index - 24) & 63]! + state[(index - 55) & 63]!) >>> 0;
+        state[index++ & 63] = value;
+        return value;
+      };
+      const noise = new Int8Array(5120);
+      const shifts = new Uint16Array(4096);
+      for (let i = 0; i < noise.length; i++) {
+        if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        noise[i] = Math.floor(strength * next() / 0x100000000) - Math.trunc(strength / 2);
+        next(); // Pattern draw is consumed even without the pattern flag.
+      }
+      for (let i = 0; i < 4096 * 3; i++) {
+        if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        next(); // Averaging history is initialized even without averaging.
+      }
+      tables.push({ noise, shifts, next });
+    }
+    const output: MediaVideoFrame[] = [];
+    for (const frame of frames) {
+      signal?.throwIfAborted();
+      budget.checkCpu();
+      const source = frame.native;
+      if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height ||
+        source.format !== 79 || source.pixels.length !== frame.width * frame.height * 4) {
+        throw new Error("noise: requires retained 8-bit YUVA444P input");
+      }
+      const bytes = source.pixels.length + frame.data.length;
+      outputBytes += bytes;
+      budget.allocateMemory(bytes);
+      const pixels = new Uint8Array(source.pixels);
+      const { width, height } = frame;
+      for (const [plane, table] of tables.entries()) {
+        if (!table) continue;
+        // Temporal noise consumes all 4096 offsets every frame, even for short images.
+        if (output.length === 0 || planes[plane]!.flags & 2) {
+          for (let i = 0; i < table.shifts.length; i++) {
+            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            table.shifts[i] = table.next() & 1023;
+          }
+        }
+        for (let y = 0; y < height; y++) {
+          const shift = table.shifts[y & 4095]!;
+          const offset = (plane * height + y) * width;
+          for (let x = 0; x < width; x++) {
+            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            pixels[offset + x] = Math.max(0, Math.min(255, pixels[offset + x]! + table.noise[shift + (x & 4095)]!));
+          }
+        }
+      }
+      const native = { ...source, pixels };
+      const data = scaleVideoPicture({ ...frame, native }, width, height)!;
+      output.push({ ...frame, data, native: { ...native, rgba: data } });
+    }
+    outputBytes = 0; // Returned frames retain their reservation.
+    return output;
+  } finally {
+    budget.releaseMemory(temporaryBytes + outputBytes);
+  }
+}

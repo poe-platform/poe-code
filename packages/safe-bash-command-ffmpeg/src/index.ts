@@ -87,6 +87,7 @@ import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
 import { pixelize } from "./pixelize.js";
 import { atadenoise } from "./atadenoise.js";
+import { noiseUniform } from "./noise-uniform.js";
 import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
 import { avgblur } from "./avgblur.js";
@@ -7723,6 +7724,8 @@ async function applyVideoFilterChain(
       current = await lagfun(current, argStr, pixelFormat, budget, signal, commands);
     } else if (name === "amplify") {
       current = await amplify(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "noise") {
+      current = await noiseUniform(current, argStr, budget, signal);
     } else if (name === "atadenoise") {
       current = await atadenoise(current, argStr, pixelFormat, budget, signal);
     } else if (name === "deflicker") {

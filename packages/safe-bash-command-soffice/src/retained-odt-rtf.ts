@@ -246,6 +246,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
         await append("\\pard");
+        if (part.lineSpacing?.rule === "exact") await append(`\\sl${-part.lineSpacing.line}\\slmult0`);
         if (part.lineSpacing?.rule === "auto") await append(`\\sl${odtExportProportionalSpacing(part.lineSpacing.line)}\\slmult1`);
         await append(`\\li${Math.round((part.leftIndent ?? 0) * 20)}\\ri${Math.round((part.rightIndent ?? 0) * 20)}\\fi${Math.round((part.firstLineIndent ?? 0) * 20)}`);
         await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
@@ -308,6 +309,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f1\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
     const spacing = await document.lineSpacing(snapshot, block);
+    if (spacing?.rule === "exact") await append(`\\sl${-spacing.line}\\slmult0 `);
     if (spacing?.rule === "auto") await append(`\\sl${odtExportProportionalSpacing(spacing.line)}\\slmult1 `);
     const list = await document.odtList(snapshot, block);
     if (list?.bullet || list?.numbering) {

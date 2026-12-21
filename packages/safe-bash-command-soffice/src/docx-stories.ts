@@ -874,8 +874,8 @@ export class DocxStoryLines<Image = never> {
         else if (this.lineSpacing?.rule === "atLeast") ascent += height - natural;
       }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
-    } else if (this.lineSpacing?.rule === "auto") {
-      // ODT stories retain their existing ascent and scale only the line pitch.
+    } else if (this.lineSpacing) {
+      // ODT stories retain their existing ascent and apply the authored pitch.
       height = docxLineAdvance(height, this.lineSpacing);
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }

@@ -1,0 +1,282 @@
+[
+  {
+    "name": "body-arial-18-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.9,
+      151.6,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.9,
+      151.6,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.9,
+      151.6,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-36-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.8,
+      189.2,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-arial-36-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.8,
+      189.2,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-arial-36-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.8,
+      189.2,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-18-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.8,
+      151.5,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-18-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.8,
+      151.5,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-18-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      130.8,
+      151.5,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-36-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.65,
+      189.05,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-36-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.65,
+      189.05,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-36-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      147.65,
+      189.05,
+      220.8,
+      250.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-18-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      129.0,
+      149.4,
+      178.8,
+      208.8
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-18-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      129.0,
+      149.4,
+      178.8,
+      208.8
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-18-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      129.0,
+      149.4,
+      178.8,
+      208.8
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-36-exact30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      143.95,
+      184.75,
+      219.6,
+      249.6
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-36-exact30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      143.95,
+      184.75,
+      219.6,
+      249.6
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-36-exact30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.0,
+      108.0,
+      143.95,
+      184.75,
+      219.6,
+      249.6
+    ],
+    "size": 36
+  },
+  {
+    "name": "story-arial-exact-8",
+    "kind": "story",
+    "line": 160,
+    "pitch": 8.0,
+    "size": 11
+  },
+  {
+    "name": "story-arial-exact-24",
+    "kind": "story",
+    "line": 480,
+    "pitch": 24.0,
+    "size": 11
+  },
+  {
+    "name": "story-arial-exact-inherited",
+    "kind": "story",
+    "line": 480,
+    "pitch": 24.0,
+    "size": 11
+  },
+  {
+    "name": "story-arial-exact-reset",
+    "kind": "story",
+    "line": 240,
+    "pitch": 12.65,
+    "size": 11
+  }
+]

@@ -7,7 +7,11 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { tokenizeRtf } from "safe-bash-command-unrtf";
 import { createSofficeCommand, readZipArchiveEntries } from "./index.js";
-import cases from "./fixtures/odt-proportional/wasm.json" with {type: "json"};
+import proportional from "./fixtures/odt-proportional/wasm.json" with {type: "json"};
+import exact from "./fixtures/odt-exact/wasm.json" with {type: "json"};
+
+const cases = [...proportional.map(sample => ({...sample, fixture: "odt-proportional", rule: "auto"})),
+  ...exact.map(sample => ({...sample, fixture: "odt-exact", rule: sample.line === 240 ? "auto" : "exact"}))];
 
 const attribute = (node: XmlElement, name: string) => node.attributes.find(value => value.localName === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {
@@ -18,8 +22,8 @@ function* elements(node: XmlElement): Generator<XmlElement> {
 // Exact inputs and measurements recorded with @matbee/libreoffice-converter 2.7.2.
 // 101% advances survive direct PDF, while DOCX/RTF save 242 (not layout's 243).
 for (const sample of cases) for (const format of ["docx", "rtf", "pdf"] as const)
-it(`preserves proportional ODT spacing: ${sample.name} -> ${format}`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-proportional/${sample.name}.odt`, import.meta.url)));
+it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/${sample.fixture}/${sample.name}.odt`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
@@ -36,10 +40,10 @@ it(`preserves proportional ODT spacing: ${sample.name} -> ${format}`, async () =
         const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get(path))))];
         const paragraphs = nodes.filter(node => node.localName === "p");
         assert.equal(paragraphs.length, sample.kind === "body" ? 3 : 1);
-        assert.deepEqual(paragraphs.map(paragraph => {
+        assert.deepEqual(paragraphs.map((paragraph, index) => {
           const spacing = [...elements(paragraph)].find(node => node.localName === "spacing");
           if (!spacing) return 240;
-          assert.equal(attribute(spacing, "lineRule"), "auto");
+          assert.equal(attribute(spacing, "lineRule"), sample.kind === "body" && index === 1 ? "auto" : sample.rule);
           return Number(attribute(spacing, "line"));
         }), sample.kind === "body" ? [sample.line, 240, sample.line] : [sample.line]);
         if (sample.kind === "body") {
@@ -64,19 +68,20 @@ it(`preserves proportional ODT spacing: ${sample.name} -> ${format}`, async () =
           const value = text.get(state.part) ?? {text: "", lines: []};
           value.text += String.fromCharCode(token.byte);
           value.lines.push(state.line);
+          assert.equal(state.mult, state.line < 0 ? 0 : 1);
           text.set(state.part, value);
-          assert.equal(state.mult, 1);
         }
       }
       for (const part of sample.kind === "body" ? ["body"] : ["header", "footer"]) {
         const value = text.get(part)!;
         assert.ok(value);
+        const line = sample.rule === "exact" ? -sample.line : sample.line;
         if (sample.kind === "body") {
           assert.equal(value.text, "First markerBody lineReset markerBody lineResume markerBody line");
-          assert.deepEqual(value.lines, [...Array<number>(21).fill(sample.line), ...Array<number>(21).fill(240), ...Array<number>(22).fill(sample.line)]);
+          assert.deepEqual(value.lines, [...Array<number>(21).fill(line), ...Array<number>(21).fill(240), ...Array<number>(22).fill(line)]);
         } else {
           assert.ok(value.text.startsWith(part === "header" ? "HDR Alpha" : "FTR Alpha"));
-          assert.ok(value.lines.every(line => line === sample.line));
+          assert.ok(value.lines.every(value => value === line));
         }
       }
     } else {
@@ -113,8 +118,8 @@ it(`preserves proportional ODT spacing: ${sample.name} -> ${format}`, async () =
 
 for (const format of ["docx", "rtf", "pdf"] as const)
 for (const failure of ["output limit", "cancellation"] as const)
-it(`keeps proportional ODT source and existing ${format} output on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-proportional/story-arial-proportional-150.odt", import.meta.url)));
+it(`keeps exact ODT source and existing ${format} output on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-exact/story-arial-exact-8.odt", import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.odt", input);

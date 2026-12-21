@@ -185,7 +185,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       const {alignment, indent} = await paragraphProperties(paragraph, styles);
       const {lineSpacing} = await spacing(paragraph, styles);
-      story.parts.push({...(lineSpacing?.rule === "auto" ? {lineSpacing} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
+      story.parts.push({...(lineSpacing ? {lineSpacing} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;

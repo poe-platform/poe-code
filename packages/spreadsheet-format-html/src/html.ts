@@ -377,7 +377,7 @@ const richUnderlineClasses: Readonly<Record<string, string>> = {
 export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import("@poe-code/spreadsheet-engine/codecs/types").Codec["write"]> {
   return async (book, _options, context, selection) => {
     let work = 0, outputSize = 0, nodes = 0;
-    const chunks: string[] = [];
+    const chunks: string[] = [], batch: string[] = [];
     function tick(amount = 1) {
       context.signal.throwIfAborted();
       if (amount > (context.limits.workbookWork ?? context.limits.inputBytes * 8 + context.limits.cells * 32) - work) limit("export work");
@@ -386,7 +386,8 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
     function put(text: string) {
       tick(text.length);
       if (text.length > context.limits.outputBytes - outputSize) limit("output bytes");
-      outputSize += text.length; chunks.push(text);
+      outputSize += text.length; batch.push(text);
+      if (batch.length === 1024) { chunks.push(batch.join("")); batch.length = 0; }
     }
     const encoded = (text: string) => exportEncoded(text, tick);
     const selected = selection ? selection.sheets.map(id => book.sheets.find(s => s.id === id || s.name === id)).filter(s => s !== undefined) :
@@ -545,6 +546,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
     }
     if (profile.header !== "fragment") put("</body>\n</html>\n");
     context.signal.throwIfAborted();
+    if (batch.length) chunks.push(batch.join(""));
     return new TextEncoder().encode(chunks.join(""));
   };
 }

@@ -83,3 +83,44 @@ it("reads current pixels after upstream invalidation and rejects incompatible fr
   await assert.rejects(amplify(input, "radius=1", "rgb24", new MediaBudgetTracker()), /amplify: only 8-bit grayscale/);
   await assert.rejects(amplify([...frames(1), ...frames(1, 4)], "radius=1", "gray", new MediaBudgetTracker()), /matching dimensions/);
 });
+
+for (const format of [0, 4, 5, 12, 13, 14]) {
+  it(`accounts for retained YUV format ${format} output and preserves center planes`, async () => {
+    const samples = format === 0 || format === 12 ? 6 : format === 4 || format === 13 ? 8 : 12;
+    const input = frames(5).map((frame, index) => ({ ...frame,
+      native: { ...frame.native!, format, pixels: new Uint8Array(samples).fill(index * 30) }
+    }));
+    const before = structuredClone(input);
+    const bytes = samples + 16 + 192;
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: 2 * bytes });
+    const output = await amplify(input, "radius=1:planes=1", "yuv444p", budget);
+    assert.equal(budget.getStats().currentMemoryBytes, 2 * bytes);
+    for (const [index, frame] of output.entries()) {
+      assert.equal(frame.native!.format, format);
+      assert.deepEqual(frame.native!.pixels.subarray(4), input[index + 2]!.native!.pixels.subarray(4));
+    }
+    assert.deepEqual(input, before);
+    const limited = new MediaBudgetTracker({ maxMemoryBytes: 2 * bytes - 1 });
+    await assert.rejects(amplify(input, "radius=1", "yuv444p", limited), { limitName: "maxMemoryBytes" });
+    assert.equal(limited.getStats().currentMemoryBytes, 0);
+  });
+}
+
+it("meters unselected YUV plane copies and cancels before retaining output", async () => {
+  const input = frames(4, 64, 64).map(frame => ({ ...frame,
+    native: { ...frame.native!, format: 5, pixels: new Uint8Array(64 * 64 * 3).fill(80) }
+  }));
+  const budget = new MediaBudgetTracker();
+  const controller = new AbortController();
+  const reason = new Error("stop chroma copy");
+  let checks = 0;
+  budget.checkCpu = () => { if (++checks === 9) setImmediate(() => controller.abort(reason)); };
+  await assert.rejects(amplify(input, "radius=1:planes=1", "yuv444p", budget, controller.signal), error => error === reason);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
+});
+
+it("rejects changes in native pixel format", async () => {
+  const input = frames(4);
+  input[1] = { ...input[1]!, native: { ...input[1]!.native!, format: 5 } };
+  await assert.rejects(amplify(input, "radius=1", "gray", new MediaBudgetTracker()), /matching pixel formats/);
+});

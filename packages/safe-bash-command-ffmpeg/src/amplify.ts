@@ -1,4 +1,4 @@
-import { type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
+import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 
@@ -30,6 +30,7 @@ export async function amplify(
   const output: MediaVideoFrame[] = [];
   let allocated = 0;
   let work = 0;
+  let format: number | undefined;
   try {
     for (const [index, incoming] of frames.entries()) {
       signal?.throwIfAborted();
@@ -37,9 +38,12 @@ export async function amplify(
       if (++work % 1024 === 0) await yieldTurn(signal);
       const native = incoming.native;
       const retained = native?.rgba === incoming.data && native.width === incoming.width && native.height === incoming.height;
-      if (retained ? native.format !== 8 : pixelFormat !== "gray" && pixelFormat !== "gray8") {
-        throw new Error("amplify: only 8-bit grayscale input is supported");
+      if (retained ? ![0, 4, 5, 8, 12, 13, 14].includes(native.format) : pixelFormat !== "gray" && pixelFormat !== "gray8") {
+        throw new Error("amplify: only 8-bit grayscale and planar YUV input is supported");
       }
+      const currentFormat = retained ? native.format : 8;
+      format ??= currentFormat;
+      if (currentFormat !== format) throw new Error("amplify: frames must have matching pixel formats");
       if (incoming.width !== frames[0]!.width || incoming.height !== frames[0]!.height) {
         throw new Error("amplify: frames must have matching dimensions");
       }
@@ -49,18 +53,25 @@ export async function amplify(
       const start = index - size + 1;
       const first = frames[start]!;
       const center = frames[start + options.radius]!;
-      if (!(options.planes & 1)) {
+      if (!(options.planes & (format === 8 ? 1 : 7))) {
         allocated += 192;
         budget.allocateMemory(192);
         output.push({ ...center, ptsSeconds: first.ptsSeconds });
         continue;
       }
       const length = center.width * center.height;
-      allocated += length * 5 + 192;
-      budget.allocateMemory(length * 5 + 192);
-      const pixels = new Uint8Array(length);
-      const data = new Uint8Array(length * 4);
-      for (let pixel = 0; pixel < length; pixel++) {
+      const samples = format === 8 ? length : center.native!.pixels.length;
+      const chromaSize = (samples - length) / 2;
+      allocated += samples + length * 4 + 192;
+      budget.allocateMemory(samples + length * 4 + 192);
+      const pixels = new Uint8Array(samples);
+      for (let pixel = 0; pixel < samples; pixel++) {
+        if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        const plane = pixel < length ? 0 : pixel < length + chromaSize ? 1 : 2;
+        if (!(options.planes & (1 << plane))) {
+          pixels[pixel] = center.native!.pixels[pixel]!;
+          continue;
+        }
         let sum = 0;
         let source = 0;
         for (let n = start; n <= index; n++) {
@@ -82,13 +93,17 @@ export async function amplify(
           value = Math.max(0, Math.min(255, rounded));
         }
         pixels[pixel] = value;
-        data[pixel * 4] = data[pixel * 4 + 1] = data[pixel * 4 + 2] = value;
-        data[pixel * 4 + 3] = 255;
       }
-      output.push({ ...first, data, native: {
-        ...first.native, width: first.width, height: first.height, format: 8,
-        colorspace: first.native?.colorspace ?? 5, fullRange: first.native?.fullRange ?? 1, pixels, rgba: data
-      } });
+      const filtered = {
+        ...center.native, width: center.width, height: center.height, format,
+        colorspace: center.native?.colorspace ?? 5, fullRange: center.native?.fullRange ?? 1, pixels, rgba: center.data
+      };
+      signal?.throwIfAborted();
+      budget.checkCpu();
+      const data = scaleVideoPicture({ ...center, native: filtered }, center.width, center.height)!;
+      signal?.throwIfAborted();
+      budget.checkCpu();
+      output.push({ ...center, ptsSeconds: first.ptsSeconds, data, native: { ...filtered, rgba: data } });
     }
     return output;
   } catch (error) {

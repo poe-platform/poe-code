@@ -2426,13 +2426,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const payload = await literal(JSON.stringify({...labelComplex, shading: labelHighlight}));
             labelView.setFloat64(48, payload.position); labelView.setFloat64(56, payload.size);
             if (labelColor) label.set(encoder.encode(labelColor), 80);
-            await shifted.add({position: await storage.append(label), size: label.length});
+            const labelSpan = {position: await storage.append(label), size: label.length};
+            let labelAdded = false;
             for (let offset = 0; offset < source.size; offset += 120) {
               signal.throwIfAborted();
               const bytes = await storage.read(source.position + offset, 120), view = new DataView(bytes.buffer, bytes.byteOffset, 120);
+              // Style readers advance in text order, including text before the marker.
+              if (!labelAdded && view.getFloat64(0) >= markerOffset) {
+                await shifted.add(labelSpan); labelAdded = true;
+              }
               view.setFloat64(0, view.getFloat64(0) + (view.getFloat64(0) > markerOffset ? markerSpan.size - 1 : 0));
               await shifted.add({position: await storage.append(bytes), size: 120});
             }
+            if (!labelAdded) await shifted.add(labelSpan);
             const styles = await shifted.finish(), paragraphs = (await noteParagraphs.get(await literal(id)))!;
             await endnotes.set(key, content); await endnoteStyles.set(key, styles);
             await endnoteParagraphs.set(key, paragraphs);

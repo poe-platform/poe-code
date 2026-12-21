@@ -435,9 +435,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const underline = Number((format >> 5n) & 31n) - 1;
     const numeric = await runs?.positions.get(BigInt(offset)) ?? 0n;
     const displacement = Number(numeric & 255n) - 101;
-    const size = Number(format >> 12n) || (numeric ? 24 : 0);
+    const size = Number(format >> 14n) || (numeric ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
+      (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
       ((format & 3072n) === 3072n ? '<w:dstrike/>' : format & 1024n ? '<w:strike/>' : format & 2048n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +

@@ -1430,7 +1430,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
-      ?? (bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
+      ?? (!frame && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
         ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;

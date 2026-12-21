@@ -727,7 +727,8 @@ function makeRgbaImg(width: number, height: number, data: Uint8Array): RgbaImage
 function* lavfiSteps(
   spec: string,
   budget: MediaBudgetTracker,
-  durationOverride?: number
+  durationOverride?: number,
+  maxFrames?: number
 ): Generator<void, MediaDocument> {
   let work = 0;
   // Examples:
@@ -856,7 +857,8 @@ function* lavfiSteps(
   const [sarWidth, sarHeight] = timingRatio(sar);
   const duration =
     durationOverride ?? (parseHlsDuration(kv.duration ?? kv.d ?? "1") || 1);
-  const frameCount = Math.max(1, Math.ceil(duration * fps));
+  const frameCount = Math.min(Math.max(1, Math.ceil(duration * fps)),
+    sourceFilters.length === 1 ? maxFrames ?? Infinity : Infinity);
   const sourceFormat = sourceFilters.slice(1).find(filter => filter.startsWith("format="))?.slice(7);
   const color = parseColorRgba(kv.color ?? kv.c ?? kv._0 ?? "black");
   let nativeColor: number[] | undefined;
@@ -13814,11 +13816,26 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (features.lavfiSources === false) {
                   throw new Error("lavfi synthetic sources are disabled by consumer feature configuration");
                 }
+                // Direct rawvideo needs one generated frame per output frame. Filters,
+                // seeking and timing changes can require the rest of the source.
+                const generateFrames = input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
+                  outputFormat === "rawvideo" && videoCodec !== "copy" &&
+                  maps.length <= 1 && maps.every(map => ["0", "0:v", "0:v:0", "0:0"].includes(map)) &&
+                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined &&
+                  outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
+                  input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
+                  input.endSeconds === undefined && input.durationSeconds === undefined &&
+                  !input.streamLoop && !input.imageLoop && !input.timestampOffset &&
+                  input.timestampScales.length === 0 && encoderTimeBaseOptions.length === 0 &&
+                  frameLimits.every(([specifier]) => specifier === "v" || specifier === "") &&
+                  videoSyncOptions.every(([specifier]) => ["", "v", "v:0", "0"].includes(specifier)) &&
+                  ["auto", "-1", "passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
+                  ? maxVideoFrames : undefined;
                 const steps = lavfiSteps(filePath, budget, input?.durationSeconds !== undefined
                   ? (input.startSeconds ?? 0) + input.durationSeconds
                   : input?.endSeconds ?? (outputDuration !== undefined
                     ? (input?.startSeconds ?? 0) + (outputSs ?? 0) + outputDuration
-                    : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined));
+                    : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined), generateFrames);
                 let step = steps.next();
                 while (!step.done) {
                   await yieldTurn(context.signal);

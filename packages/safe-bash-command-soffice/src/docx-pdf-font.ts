@@ -125,7 +125,7 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
       Subtype: cosName("Type0"), BaseFont: cosName("HeiseiMin-W3"), Encoding: cosName("UniJIS-UTF16-H"),
       DescendantFonts: cosArray([cosDict({Subtype: cosName("CIDFontType0"), DW: cosNumber(1000)})])
     })})})).get("CJK")!;
-    const code = character.length === 2 ? character.charCodeAt(0) * 65536 + character.charCodeAt(1) : cp;
+    const code = cp > 0xffff ? character.charCodeAt(0) * 65536 + character.charCodeAt(1) : cp;
     if (japanese.encodingCMap?.lookup(code)) return "cjk";
   }
   return unsupported();

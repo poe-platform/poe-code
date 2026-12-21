@@ -26,6 +26,10 @@ async function run(option: string, graph = false) {
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
+    if (result.exitCode !== 0) {
+      await assert.rejects(readFuseFile(fs, "/out"), { code: "ENOENT" });
+      return { ...result, stderr, bytes: Buffer.alloc(0) };
+    }
     return { ...result, stderr, bytes: Buffer.from(await readFuseFile(fs, "/out")) };
   } finally { await fs.destroy(); }
 }

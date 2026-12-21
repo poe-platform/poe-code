@@ -11,9 +11,9 @@ function frame(width = 128, height = 64) {
 }
 
 it("stops at either input EOF, including empty inputs, without changing input arrays", async () => {
-  const input = frame(8, 8);
+  const input = frame(8, 8), next = { ...input, ptsSeconds: 0.25 };
   for (const argument of ["shortest=1", "eof_action=endall", "shortest=0:eof_action=endall"]) {
-    for (const [main, reference] of [[[input, input], [input]], [[input], [input, input]], [[input], []], [[], [input]]]) {
+    for (const [main, reference] of [[[input, next], [input]], [[input], [input, next]], [[input], []], [[], [input]]]) {
       const length = main!.length;
       const budget = new MediaBudgetTracker();
       let stats = "";
@@ -35,8 +35,6 @@ it("rejects unsupported options and incompatible frames before writing statistic
     [[input], "eof_action=invalid", "unsupported eof_action"],
     [[input], "shortest=2", "invalid shortest"],
     [[frame(64, 32)], "f=/stats", "matching dimensions"],
-    [[{ ...input, ptsSeconds: 1 }], "f=/stats", "matching timestamps"],
-    [[{ ...input, durationSeconds: 1 }], "f=/stats", "matching timestamps"],
     [[{ ...input, native: { ...input.native, format: 8 } }], "f=/stats", "YUV444P"],
     [[{ ...input, native: { ...input.native, rgba: new Uint8Array(0) } }], "f=/stats", "YUV444P"],
     [[input], "unknown=1", "unsupported option"],
@@ -57,7 +55,8 @@ it("reserves scratch, rows and shortened output references and releases them on 
   for (const limits of [{ maxMemoryBytes: 1 }, { maxMemoryBytes: 87 }, { maxMemoryBytes: 1500 }, { maxMemoryBytes: 2072 }, { maxOutputBytes: 70 }, {}]) {
     const budget = new MediaBudgetTracker(limits);
     const reason = new Error("sink failed");
-    await assert.rejects(ssim([input, input, input], [input, input], "f=/stats:shortest=1", budget,
+    await assert.rejects(ssim([input, { ...input, ptsSeconds: 0.25 }, { ...input, ptsSeconds: 0.5 }],
+      [input, { ...input, ptsSeconds: 0.25 }], "f=/stats:shortest=1", budget,
       async () => { throw reason; }), error => Object.keys(limits).length ?
       error instanceof Error && error.message.includes(Object.keys(limits)[0]!) : error === reason);
     assert.equal(budget.getStats().currentMemoryBytes, 0);

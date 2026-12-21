@@ -7,7 +7,7 @@ export async function ssim(
   writeReport: (file: string, text: string) => Promise<void>, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
   let file: string | undefined;
-  let shortest = false, endall = false, repeat = false;
+  let shortest = false, endall = false, nearest = false;
   let pass = false, repeatLast = true;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
@@ -20,39 +20,67 @@ export async function ssim(
       shortest = parseFilterBoolean(value, "ssim: invalid shortest");
     } else if (key === "repeatlast") {
       repeatLast = parseFilterBoolean(value, "ssim: invalid repeatlast");
+    } else if (key === "ts_sync_mode") {
+      if (value !== "default" && value !== "nearest") throw new Error("ssim: unsupported ts_sync_mode");
+      nearest = value === "nearest";
     } else if (key === "eof_action") {
       if (value !== "endall" && value !== "repeat" && value !== "pass") throw new Error("ssim: unsupported eof_action");
       pass = value === "pass";
       endall = value === "endall";
-      repeat = value === "repeat";
     } else throw new Error("ssim: unsupported option");
   }
   pass ||= !repeatLast;
-  if (!shortest && !endall && !pass && main.length !== reference.length &&
-      !(repeat && reference.length > 0 && main.length > reference.length)) {
+  const stop = shortest || endall;
+  if (!stop && !pass && main.length > 0 && reference.length === 0) {
     throw new Error("ssim: inputs must have matching frame counts");
   }
-  const count = shortest || endall ? Math.min(main.length, reference.length) : main.length;
+  const lastReferencePts = reference.at(-1)?.ptsSeconds ?? -Infinity;
   const rows: string[] = [];
-  let retainedBytes = 0, outputBytes = 0;
+  let retainedBytes = 0, outputBytes = 0, frameBytes = 0;
+  let output = main, count = 0, measured = 0, referenceIndex = -1;
   try {
     retainedBytes += 24;
     budget.allocateMemory(24);
     const scores = [0, 0, 0];
-    for (let index = 0; index < count; index++) {
+    for (let index = 0; index < main.length || !stop && !pass && referenceIndex + 1 < reference.length; index++) {
+      const frame = main[index] ?? main.at(-1);
+      if (!frame) break;
+      // Main timestamps drive comparisons until main EOF; remaining reference
+      // timestamps then drive repetitions of the final main picture.
+      const timing = main[index] ?? reference[referenceIndex + 1]!;
+      if (stop && timing.ptsSeconds > lastReferencePts + 1e-9) break;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-      if (pass && index >= reference.length) continue;
-      const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
+      while (reference[referenceIndex + 1]) {
+        const next = reference[referenceIndex + 1]!;
+        const previous = reference[referenceIndex];
+        // Strictly closer selects the next picture; midpoint ties keep the earlier one.
+        if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(nearest && previous &&
+            next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+        referenceIndex++;
+        if ((referenceIndex + 1) % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      }
+      if (index >= main.length) {
+        budget.recordFrame(frame.width, frame.height);
+        if (output === main) {
+          frameBytes += main.length * 8;
+          retainedBytes += main.length * 8;
+          budget.allocateMemory(main.length * 8);
+          output = main.slice();
+        }
+        // Retain only a frame header and array entry; the decoded pixels stay shared.
+        frameBytes += 136;
+        retainedBytes += 136;
+        budget.allocateMemory(136);
+        output.push({ ...frame, ptsSeconds: timing.ptsSeconds });
+      }
+      count++;
+      const other = pass && timing.ptsSeconds > lastReferencePts + 1e-9 ? undefined : reference[referenceIndex];
+      if (!other) continue;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("ssim: inputs must have matching dimensions");
       }
       if (frame.width < 8 || frame.height < 8) throw new Error("ssim: inputs must be at least 8x8");
-      // A repeated reference retains its original timestamp and decoded pixels.
-      if (index < reference.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
-          Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
-        throw new Error("ssim: inputs must have matching timestamps and frame durations");
-      }
       if ([frame, other].some(input => !input.native || input.native.format !== 5 ||
           input.native.rgba !== input.data || input.native.width !== input.width || input.native.height !== input.height ||
           input.native.pixels.length !== size * 3)) {
@@ -112,7 +140,7 @@ export async function ssim(
         budget.allocateMemory(1024);
         const average = scores[0]! / 3 + scores[1]! / 3 + scores[2]! / 3;
         const db = Math.abs(1 - average) <= 1e-9 ? "inf" : (10 * Math.log10(1 / (1 - average))).toFixed(6);
-        const row = `n:${index + 1} Y:${scores[0]!.toFixed(6)} U:${scores[1]!.toFixed(6)} V:${scores[2]!.toFixed(6)} All:${average.toFixed(6)} (${db})\n`;
+        const row = `n:${++measured} Y:${scores[0]!.toFixed(6)} U:${scores[1]!.toFixed(6)} V:${scores[2]!.toFixed(6)} All:${average.toFixed(6)} (${db})\n`;
         outputBytes += row.length;
         budget.checkOutputBytes(outputBytes);
         rows.push(row);
@@ -120,10 +148,12 @@ export async function ssim(
     }
     signal?.throwIfAborted();
     // Input tracks own decoded pixels; reserve only the shortened array of references.
-    const frameBytes = count < main.length ? count * 8 : 0;
-    retainedBytes += frameBytes;
-    budget.allocateMemory(frameBytes);
-    const output = count < main.length ? main.slice(0, count) : main;
+    if (count < main.length) {
+      frameBytes += count * 8;
+      retainedBytes += count * 8;
+      budget.allocateMemory(count * 8);
+      output = main.slice(0, count);
+    }
     if (file !== undefined) await writeReport(file, rows.join(""));
     retainedBytes -= frameBytes;
     return output;

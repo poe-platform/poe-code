@@ -453,13 +453,14 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const scale = await runs?.scales.get(BigInt(offset));
     const spacing = await runs?.spacing.get(BigInt(offset));
     const displacement = Number(numeric & 255n) - 101;
-    const size = Number(format >> 21n) || (numeric ? 24 : 0);
+    const size = Number(format >> 23n) || (numeric ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
       ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +
       (format & 131072n ? "<w:outline/>" : format & 262144n ? '<w:outline w:val="0"/>' : "") +
       (format & 524288n ? "<w:shadow/>" : format & 1048576n ? '<w:shadow w:val="0"/>' : "") +
+      (format & 2097152n ? "<w:emboss/>" : format & 4194304n ? '<w:emboss w:val="0"/>' : "") +
       (spacing ? `<w:spacing w:val="${spacing - 2147483649n}"/>` : "") +
       `<w:kern w:val="${format & 65536n ? 2 : 0}"/>` +
       (scale ? `<w:w w:val="${scale}"/>` : "") +

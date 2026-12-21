@@ -1,0 +1,290 @@
+[
+  {
+    "file": "odt-docx-text-effect-arial-emboss-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-emboss-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-emboss-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-emboss-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-emboss-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-emboss-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-emboss-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-emboss-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-emboss-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-emboss-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-emboss-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-emboss-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "emboss": [
+      false,
+      false,
+      false
+    ]
+  }
+]

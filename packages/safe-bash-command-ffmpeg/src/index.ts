@@ -83,6 +83,7 @@ import { doubleweave } from "./doubleweave.js";
 import { fieldmatch } from "./fieldmatch.js";
 import { padTinterlace } from "./tinterlace-pad.js";
 import { weave } from "./weave.js";
+import { interlace } from "./interlace.js";
 import { validateWeaveGenericOption } from "./weave-generic-option.js";
 import { separateFields } from "./separatefields.js";
 import { decimate } from "./decimate.js";
@@ -7411,6 +7412,9 @@ async function applyVideoFilterChain(
       endTimeSeconds = current.at(-1)?.ptsSeconds;
       timescale *= 2;
       diagnostics.timescale = timescale;
+    } else if (name === "interlace") {
+      current = await interlace(current, argStr, pixelFormat, budget, signal);
+      frameDuration *= 2;
     } else if (name === "tinterlace") {
       if (positional.length > 1 && positional.at(-1) === "") positional.pop();
       for (const key of Object.keys(named)) {

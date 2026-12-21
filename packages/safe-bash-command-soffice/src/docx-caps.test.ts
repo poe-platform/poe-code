@@ -69,7 +69,7 @@ it("resolves default and based-on style toggles without leaking caps between par
   const styles = '<x:docDefaults><x:rPrDefault><x:rPr><x:caps/></x:rPr></x:rPrDefault></x:docDefaults>' +
     '<x:style x:type="paragraph" x:styleId="Base"><x:rPr><x:caps/></x:rPr></x:style>' +
     '<x:style x:type="paragraph" x:styleId="Derived"><x:basedOn x:val="Base"/><x:rPr><x:caps x:val="off"/></x:rPr></x:style>' +
-    '<x:style x:type="character" x:styleId="Toggle"><x:rPr><x:caps x:val="on"/></x:rPr></x:style>';
+    '<x:style x:type="character" x:styleId="Toggle"><x:name x:val="Toggle"/><x:rPr><x:caps x:val="on"/></x:rPr></x:style>';
   const input = docx(`<x:p>${run("Default caps")}</x:p><x:p><x:pPr><x:pStyle x:val="Derived"/></x:pPr>${run("Mixed base ")}${run("character caps", '<x:rStyle x:val="Toggle"/>')}</x:p><x:p>${run("Default again")}</x:p><x:tbl><x:tr><x:tc><x:p>${run("Table caps ")}${run("mixed cell", '<x:caps x:val="false"/>')}</x:p></x:tc></x:tr></x:tbl>`, styles);
   const files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);

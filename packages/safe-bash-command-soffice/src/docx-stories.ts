@@ -1167,7 +1167,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const styleBytes = entries.get("word/styles.xml"), themeBytes = entries.get("word/theme/theme1.xml");
   const styleRoot = styleBytes ? parseXml(new TextDecoder().decode(styleBytes)) : undefined;
   const styleFonts = docxStyleFonts(styleBytes, true);
-  const fonts = new DocxRunFonts(styleRoot, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
+  const fonts = new DocxRunFonts(styleRoot, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined, true);
   const result: DocxStories[] = [];
   // A missing section has the same page defaults as an empty sectPr.
   for (let index = 0; index < Math.max(1, sections.length); index++) {

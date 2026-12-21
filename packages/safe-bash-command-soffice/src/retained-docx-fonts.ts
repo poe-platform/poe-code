@@ -103,8 +103,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       const id = await value(styles, style, "styleId");
-      if (id) { await names.set(await key(id), {position: style.first, size: style.end + 1 - style.first}); count++; }
       if (pdf && await value(styles, style, "type") === "character") {
+        let named = false;
         for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
           const range = await styles.attribute(name, "val");
           let label = "";
@@ -112,6 +112,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
           // decoded bytes for a built-in label, including encoded spellings.
           if (range) for await (const bytes of styles.xml.value(range, true)) {
             context.signal.throwIfAborted();
+            if (bytes.length) named = true;
             if (label.length + bytes.length > "footnote reference".length) { label = ""; break; }
             label += new TextDecoder().decode(bytes);
           }
@@ -120,7 +121,10 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
           if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;
           if (label === "endnote reference" || label === "Endnote Reference") noteStyles.endnote = style;
         }
+        // PDF import does not register unnamed character styles, including defaults.
+        if (!named) continue;
       }
+      if (id) { await names.set(await key(id), {position: style.first, size: style.end + 1 - style.first}); count++; }
       if (["1", "true", "on"].includes(await value(styles, style, "default") ?? "")) {
         const type = await value(styles, style, "type");
         if (type === "paragraph") paragraphStyle = style;

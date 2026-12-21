@@ -197,7 +197,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   const numberingBytes = pdf || outputFormat === "doc" ? entries.get("word/numbering.xml") : undefined;
   const listMarker = numberingBytes ? docxNumbering(parseXml(new TextDecoder().decode(numberingBytes)), styleRoot) : undefined;
   const outlineLevel = docxOutline(styleRoot);
-  const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
+  const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined, true) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;

@@ -54,7 +54,7 @@ export class DocxRunFonts {
   private readonly anchorStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   private readonly noteStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   private readonly theme: {major?: string | undefined; minor?: string | undefined} = {};
-  constructor(root?: XmlElement, theme?: XmlElement) {
+  constructor(root?: XmlElement, theme?: XmlElement, pdf = false) {
     const scheme = theme?.children.find(node => node.localName === "themeElements")?.children.find(node => node.localName === "fontScheme");
     for (const name of ["major", "minor"] as const) this.theme[name] = scheme?.children.find(node => node.localName === name + "Font")?.children.find(node => node.localName === "latin")?.attributes.find(attr => attr.localName === "typeface")?.value;
     // OOXML starts with Calibri; encountering rPrDefault resets the face to Times.
@@ -63,14 +63,15 @@ export class DocxRunFonts {
       if (style.localName !== "style") continue;
       const attribute = (name: string) => style.attributes.find(attr => attr.localName === name)?.value;
       const id = attribute("styleId");
-      if (id) this.styles.set(id, style);
       if (attribute("type") === "character") {
         const name = style.children.find(child => child.localName === "name")?.attributes.find(attr => attr.localName === "val")?.value;
+        if (pdf && !name) continue;
         const anchorKind = docxNoteAnchorKind(name);
         if (anchorKind) this.anchorStyles[anchorKind] = style;
         if (name === "footnote reference" || name === "Footnote Reference") this.noteStyles.footnote = style;
         if (name === "endnote reference" || name === "Endnote Reference") this.noteStyles.endnote = style;
       }
+      if (id) this.styles.set(id, style);
       if (["1", "true", "on"].includes(attribute("default") ?? "")) {
         if (attribute("type") === "paragraph") this.paragraph = style;
         if (attribute("type") === "character") this.character = style;

@@ -368,7 +368,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -619,6 +619,36 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "text:conditional-text") {
         if (conditionalField) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         conditionalField = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:title") {
+        let attribute = "", fixed = false, empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:fixed" && part.range.length <= 32) {
+            let value = "";
+            for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+            fixed = value === "true" || value === "1";
+          }
+        }
+        // Fixed document-info fields retain their literal cache. Linked fields
+        // use the document property and remain editable in the saved DOCX.
+        if (fixed) continue;
+        if (!empty) for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:title") break;
+        }
+        await markup('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>');
+        await runProperties(token.range.start);
+        await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
+        const title = options.docx!.documentTitle;
+        if (title) await add(await escaped(title, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
+        await markup(`</w:${deleted ? "delText" : "t"}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`);
+        collapseSpace = false;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;

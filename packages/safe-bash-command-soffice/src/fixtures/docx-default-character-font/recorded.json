@@ -1,0 +1,102 @@
+[
+  {
+    "id": "CourierNew-char-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-char-built-in-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-char-explicit-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationMono",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-char-explicit-built-in",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationMono",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-char-ordinary-unbound",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-char-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-char-built-in-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-char-explicit-default",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSerif",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-char-explicit-built-in",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSerif",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-char-ordinary-unbound",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  }
+]

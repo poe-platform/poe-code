@@ -128,7 +128,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       if (["1", "true", "on"].includes(await value(styles, style, "default") ?? "")) {
         const type = await value(styles, style, "type");
         if (type === "paragraph") paragraphStyle = style;
-        if (type === "character") characterStyle = style;
+        // PDF import retains the default flag as metadata, without selecting the character font.
+        if (!pdf && type === "character") characterStyle = style;
       }
     }
   }

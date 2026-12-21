@@ -74,7 +74,8 @@ export class DocxRunFonts {
       if (id) this.styles.set(id, style);
       if (["1", "true", "on"].includes(attribute("default") ?? "")) {
         if (attribute("type") === "paragraph") this.paragraph = style;
-        if (attribute("type") === "character") this.character = style;
+        // PDF import retains the default flag as metadata, without selecting the character font.
+        if (!pdf && attribute("type") === "character") this.character = style;
       }
     }
   }

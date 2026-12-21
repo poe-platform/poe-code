@@ -7,6 +7,7 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import recorded from "./fixtures/docx-unnamed-style-font/recorded.json" with {type: "json"};
+import defaultCharacters from "./fixtures/docx-default-character-font/recorded.json" with {type: "json"};
 
 const fixture = async (id: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-unnamed-style-font/${id}.docx`, import.meta.url)));
 const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
@@ -104,9 +105,30 @@ for (const route of ["command", "sync"] as const) {
 }
 
 for (const route of ["command", "sync"] as const) {
-  it(`keeps named default character fonts (${route})`, async () => {
-    const styles = style("Default", '<w:name w:val="Default"/>', face("Courier New"), "", 'w:type="character" w:default="1"');
-    assert.deepEqual(fonts(await convert(document(styles, ""), route)), [..."Mix Ab12"].map(char => [char, "LiberationMono", 12]));
+  // Same recorded WASM runtime as the unnamed-style cases above. A character
+  // default is metadata; its font applies only through an explicit rStyle.
+  for (const sample of defaultCharacters) it(`matches recorded default-character fonts ${sample.id} (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-default-character-font/${sample.id}.docx`, import.meta.url)));
+    assert.deepEqual(fonts(await convert(input, route)),
+      sample.spans.flatMap(({text, font, size}) => [...text].map(char => [char, font, size])));
+  });
+  for (const [name, direct, paragraph, expected] of [
+    ["paragraph default", "", "", "LiberationSerif"],
+    ["explicit inherited character", '<w:rStyle w:val="Child"/>', "", "LiberationMono"],
+    ["selected paragraph", "", '<w:pStyle w:val="Selected"/>', "LiberationSans"],
+    ["direct font", face("Arial"), "", "LiberationSans"],
+    ["direct font over explicit character", '<w:rStyle w:val="Default"/>' + face("Arial"), "", "LiberationSans"]
+  ]) it(`preserves ${name} with a character default (${route})`, async () => {
+    const styles = style("Default", '<w:name w:val="Default"/>', face("Courier New"), "", 'w:type="character" w:default="1"')
+      + style("Child", '<w:name w:val="Child"/>', "", "Default")
+      + style("Normal", '<w:name w:val="Normal"/>', face("Times New Roman"), "", 'w:type="paragraph" w:default="1"')
+      + style("Selected", '<w:name w:val="Selected"/>', face("Arial"), "", 'w:type="paragraph"');
+    assert.deepEqual(fonts(await convert(document(styles, direct, paragraph), route)),
+      [..."Mix Ab12"].map(char => [char, expected, 12]));
+  });
+  it(`preserves named character default XML in editable DOCX (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/docx-default-character-font/CourierNew-char-default.docx", import.meta.url)));
+    assert.deepEqual(readZipArchiveEntries(await convert(input, route, "docx")), readZipArchiveEntries(input));
   });
   it(`does not inherit through an unnamed child (${route})`, async () => {
     const styles = style("Parent", '<w:name w:val="Parent"/>', face("Times New Roman")) + style("Child", "", "", "Parent");
@@ -117,6 +139,10 @@ for (const route of ["command", "sync"] as const) {
     assert.deepEqual(fonts(await convert(document(styles), route)), [..."Mix Ab12"].map(char => [char, "LiberationSans", 12]));
   });
 }
+for (const route of ["file", "async"] as const) it(`ignores an unbound named character default through ${route}`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-default-character-font/CourierNew-char-default.docx", import.meta.url)));
+  assert.deepEqual(fonts(await convert(input, route)), [..."Mix Ab12"].map(char => [char, "LiberationSans", 12]));
+});
 it("retains the unnamed editable ODT font and its run binding", async () => {
   const parts = readZipArchiveEntries(await convert(await fixture("CourierNew-empty"), "command", "odt"));
   const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml"))).children.find(node => node.localName === "styles")!;

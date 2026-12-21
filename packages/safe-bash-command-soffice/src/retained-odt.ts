@@ -1,3 +1,4 @@
+import { docxPageEdges } from "./docx-page-borders.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { odtCapitalize } from "./odt-capitalize.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
@@ -117,7 +118,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
-      const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
+      const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
@@ -170,6 +171,20 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
       if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
       if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
+      if (page.pageBorders && page.pageSize.margins) {
+        const borders = page.pageBorders, margins = page.pageSize.margins;
+        const edges = docxPageEdges.flatMap(edge => {
+          const border = borders[edge];
+          return border ? [{edge, border, textDistance: Math.round((margins[edge] - border.space - border.width) * 20) / 20}] : [];
+        });
+        // Writer prefers text distances below 32pt, then page distances below
+        // 32pt, otherwise whichever has the smaller total. Do not clamp spaces.
+        const fromPage = !edges.every(({textDistance}) => textDistance >= 0 && textDistance < 32) &&
+          (edges.every(({border}) => border.space < 32) ||
+            edges.reduce((sum, {textDistance}) => sum + textDistance, 0) > edges.reduce((sum, {border}) => sum + border.space, 0));
+        section += `<w:pgBorders w:display="allPages" w:offsetFrom="${fromPage ? "page" : "text"}">${edges.map(({edge, border, textDistance}) =>
+          `<w:${edge} w:val="single" w:sz="${Math.round(border.width * 8)}" w:color="${border.color.toUpperCase()}" w:space="${Math.round(fromPage ? border.space : textDistance)}"/>`).join("")}</w:pgBorders>`;
+      }
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
     let fieldValues: IntegerTable | undefined;

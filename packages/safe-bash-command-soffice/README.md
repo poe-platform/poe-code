@@ -149,7 +149,9 @@ counts enable DOCX widow/orphan prevention; zero disables it, including inherite
 styles and paragraph defaults. Separate orphan counts do not change the DOCX flag.
 Paragraph page breaks before and after text survive DOCX export, including inherited
 styles and defaults; an explicit `auto` on either direction resets an inherited break.
-Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, margins,
+Asynchronous ODT-to-DOCX conversion preserves explicit solid page borders, including
+per-edge widths, colors and padding, with text-relative or page-relative spacing.
+It preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit
 normal overrides, nested spans, and table-cell text. Automatic kerning retains enabled and disabled settings, inherited styles, nested resets, and the disabled ODT default. Character outlines, shadows, embossing, and engraving retain paragraph and span formatting, inherited styles, explicit off values, and restoration after nested resets. Single strikethrough retains inherited styles and explicit resets in body text, headers, footers, and live PAGE/NUMPAGES field results. Single, double, and dotted underlining retain inherited styles, nested resets, hyperlinks, headers, footers, and live PAGE/NUMPAGES field results. Authored font sizes survive

@@ -2204,7 +2204,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
           }
           const breakEnd = hardBreakStyles.get(lineIndex - 1)?.end;
-          const keepGap = !!line || breakEnd !== undefined && text[breakEnd] === " " && styles.some(style => style.start === breakEnd && style.preserveSpace) || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
+          const keepGap = !!line || breakEnd !== undefined && text[breakEnd] === " " || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
           paintAdjustment += (keepGap ? gapPaintAdjustment : 0) + wordPaintAdjustment;
           units += (keepGap ? gapUnits : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;

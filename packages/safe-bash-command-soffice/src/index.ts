@@ -2033,11 +2033,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // A generated label owns its suffix tab; authored tabs have their own style.
       const markerUnderline = underlineStyle?.start === 0 && underlineStyle.underlineTab === false
         && text[underlineStyle.end - 1] === "\t" ? underlineStyle : undefined;
-      const localUnderline = bodyPaint && !!textOriginOffset && !!underlineStyle && !hasTab
+      const uniformUnderlineFont = bodyPaint && !!textOriginOffset && !!underlineStyle && !hasTab
         && styles[0]!.start === 0 && styles.at(-1)!.end === text.length
-        && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties(underlineStyle, style))
+        && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style))
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
+      const localUnderline = uniformUnderlineFont && styles.every(style => sameDocxRunProperties(underlineStyle, style));
       const isolatedUnderlines = new Set<typeof styles[number]>();
       const commonUnderlines = new Map<typeof styles[number], number>();
       if (!localUnderline && bodyPaint && textOriginOffset && (!hasTab || markerUnderline)
@@ -2726,18 +2727,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
+          // Color changes keep the common font, but each NBSP owns its paint portion.
+          const hardBlankUnderline = uniformUnderlineFont && !odtFonts && hasHardBlank
+            && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
+            && !underlineStyle.characterSpacing && !underlineStyle.autoKerning && !underlineStyle.verticalAlign
+            && !underlineStyle.smallCaps && !underlineStyle.emphasis && !wordSpacing && !underlineStyle.position
+            && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
           // Ordinary untracked body decorations use the PDF1 integer device span,
           // independently of glyph paint and line-fitting advances.
-          const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
+          const deviceUnderline = hardBlankUnderline || localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
             && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
             && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
-          // SwBlankPortion owns its decoration separately from adjacent text.
-          // These ordinary layouts use logical portion origins and a common
-          // underline font, with completed twip spans converted by PDFWriter.
-          const hardBlankUnderline = deviceUnderline && !odtFonts && hasHardBlank
-            && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
-            && !underlineStyle.position
-            && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
           let joinedUnderline: {options: Parameters<typeof page.drawLine>[0]; baseline: number; width: number; style: typeof styles[number]; size: number; local: boolean} | undefined;
           const finishJoinedUnderline = () => {
             if (!joinedUnderline) return;

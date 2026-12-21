@@ -1393,7 +1393,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
-    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, underlineEnd = 0;
+    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     const commonUnderlines = new IntegerTable(storage);
     let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionPaintOnly = true, selectionBaselineOnly = true, selectionSuperscriptOnly = true;
@@ -1421,6 +1421,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
+      if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) uniformUnderlineFont = false;
       underlineEnd = style.start + style.length;
       underlineStyle ??= style;
       // Off portions and automatic subscripts end the common single selection
@@ -2413,23 +2414,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       // Uniform text layouts attach decorations to the device paint origin.
       // Uninterrupted mixed portions retain a separate common underline origin.
-      const localUnderline = bodyPaint && !!decorationOriginOffset && !hasTab && uniformUnderline && underlineEnd === position
+      const uniformUnderlineLayout = bodyPaint && !!decorationOriginOffset && !hasTab && uniformUnderlineFont && underlineEnd === position
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
+      const localUnderline = uniformUnderlineLayout && uniformUnderline;
       const commonUnderline = !localUnderline && bodyPaint && (!!decorationOriginOffset || odtBodyPaint) && !hasTab
         && !hasInlineImages && !hasEscapement && !hasRunBorders;
+      // Color changes keep the common font, but each NBSP owns its paint portion.
+      const hardBlankUnderline = uniformUnderlineLayout && !odtBodyPaint && hasHardBlank
+        && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
+        && !underlineStyle.characterSpacing && !underlineStyle.autoKerning && !underlineStyle.verticalAlign
+        && !underlineStyle.smallCaps && !underlineStyle.emphasis && !wordSpacing && !underlineStyle.position && !underlineStyle.revision
+        && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
       // Ordinary untracked body decorations use the PDF1 integer device span,
       // independently of glyph paint and line-fitting advances.
-      const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
+      const deviceUnderline = hardBlankUnderline || localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
-      // SwBlankPortion paints independently. Retain that ownership for ordinary
-      // uniform DOCX text while using the common font's rounded twip widths.
-      // Actual common formatting selections stay joined.
-      const hardBlankUnderline = deviceUnderline && !odtBodyPaint && hasHardBlank
-        && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
-        && !underlineStyle.autoKerning && !underlineStyle.position && !underlineStyle.revision
-        && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
       let joinedUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
       const finishJoinedUnderline = async () => {
         if (!joinedUnderline) return;
@@ -3295,6 +3296,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
                   if (hardBlankUnderline && active) {
+                    if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
                     // Accumulate the physical font width across streamed chunks,
                     // never truncated glyph advances. Ordinary spaces can extend
                     // this same text portion through decorate().

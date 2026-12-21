@@ -6,8 +6,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(family: string, underline: string, text: string | {text: string; underline: string}[] = "HH\u00a0HH", color = "000000") {
-  const runs = (typeof text === "string" ? [{text, underline}] : text).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${color}"/><w:u w:val="${run.underline}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("");
+function document(family: string, underline: string, text: string | {text: string; underline: string; color?: string | undefined; underlineColor?: string | undefined}[] = "HH\u00a0HH", color = "000000") {
+  const runs = (typeof text === "string" ? [{text, underline}] : text).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${run.color ?? color}"/><w:u w:val="${run.underline}"${run.underlineColor ? ` w:color="${run.underlineColor}"` : ""}/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("");
   return createStoredZipArchive({
     "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>'),
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="left"/></w:pPr>${runs}</w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Second body paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
@@ -86,10 +86,40 @@ it(`keeps ${reference.family} ordinary-space underline continuous (${route})`, a
   }
 });
 
+// Recorded common-font selections retain one paint portion per NBSP, even
+// when text or underline color changes. Equivalent runs and underline-off
+// blanks control selection boundaries independently of color ownership.
+for (const route of ["command", "sync"] as const) for (const reference of references)
+for (const kind of ["single", "double"] as const)
+for (const boundary of ["text color", "underline color", "equivalent", "plain blank"] as const)
+it(`preserves recorded ${reference.family} ${kind} NBSP ${boundary} boundaries (${route})`, async () => {
+  const runs = [
+    {text: "HH", underline: kind},
+    {text: "\u00a0", underline: boundary === "plain blank" ? "none" : kind},
+    {text: "HH", underline: kind, color: boundary === "text color" ? "FF0000" : undefined,
+      underlineColor: boundary === "underline color" ? "FF0000" : undefined}
+  ];
+  const plain = await convert(document(reference.family, "none", runs.map(run => ({...run, underline: "none"}))), route);
+  const page = await convert(document(reference.family, kind, runs), route);
+  assert.deepEqual(glyphs(page), glyphs(plain), "paint boundaries preserve every glyph and its ownership");
+  assert.deepEqual(page.glyphs.slice(0, 5).map(g => round(g.matrix[4])), reference.glyphs);
+  assert.deepEqual(page.glyphs.slice(0, 5).map(g => g.color), [0, 1, 2, 3, 4].map(index =>
+    ({r: boundary === "text color" && index >= 3 ? 1 : 0, g: 0, b: 0})));
+  const spans = boundary === "plain blank" ? [reference.spans[0]!, reference.spans[2]!].map(([left, right]) => [left! + 0.1, right! + 0.1]) : reference.spans;
+  assert.deepEqual(page.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.equal(path.strokeWidth, reference.widths[kind === "single" ? 0 : 1]);
+    return [round(start.x), round(end.x), round(reference.baseline - start.y), path.strokeColor];
+  }), spans.flatMap(([left, right], index) => reference[kind].map(offset => [round(left!), round(right!), offset,
+    {r: (boundary === "text color" || boundary === "underline color") && index === 2 ? 1 : 0, g: 0, b: 0}])));
+});
+
 for (const failure of ["output limit", "cancel publication"] as const)
 it(`keeps NBSP body source and existing PDF atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document("Arial", "double"), previous = encode("existing PDF");
+  const input = document("Arial", "double", [{text: "HH\u00a0", underline: "double"}, {text: "HH", underline: "double", color: "FF0000"}]), previous = encode("existing PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);

@@ -1521,6 +1521,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
     }
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = 0, descent = 0, natural = 0, hasImage = false;
+    // Keep the normal word bands for wrapped and hard-break continuations.
+    // Only explicit compatibility settings select the first-line bands.
+    const firstLineMetrics = bodyFit && !bidi && text.ignoreTabsAndBlanksForLineCalculation ? new IntegerTable(storage) : undefined;
+    let firstAscent = 0, firstDescent = 0, firstNatural = 0;
     let wordPaintAdjustment = 0, gapPaintAdjustment = 0, terminalKern = 0;
     let terminalWord: {index: number; length: number; units: number; adjustment: number; kern: number} | undefined;
     let hasDiscretionaryBreaks = false;
@@ -1568,6 +1572,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await words.set(BigInt(count * 9 + 2), BigInt(Math.round(wordUnits)));
       await words.set(BigInt(count * 9 + 3), BigInt(Math.ceil(ascent * 1000)));
       await words.set(BigInt(count * 9 + 4), BigInt(Math.ceil(descent * 1000)));
+      if (firstLineMetrics) {
+        await firstLineMetrics.set(BigInt(count * 3), BigInt(Math.ceil(firstAscent * 1000)));
+        await firstLineMetrics.set(BigInt(count * 3 + 1), BigInt(Math.ceil(firstDescent * 1000)));
+        await firstLineMetrics.set(BigInt(count * 3 + 2), BigInt(Math.round(firstNatural * 1_000_000)));
+        firstAscent = 0; firstDescent = 0; firstNatural = 0;
+      }
       // Condensation can make the gap negative; zigzag keeps the integer table unsigned.
       await words.set(BigInt(count * 9 + 5), Math.round(gapUnits) < 0 ? BigInt(-Math.round(gapUnits)) * 2n - 1n : BigInt(Math.round(gapUnits)) * 2n);
       await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
@@ -1785,6 +1795,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           wordBorder = measuredBorder;
           const borderClearance = active?.border ? active.border.width + active.border.space : 0;
+          const previousAscent = ascent, previousDescent = descent, previousNatural = natural;
+          if (firstLineMetrics) { ascent = 0; descent = 0; natural = 0; }
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
             // FEFF contributes CTL metrics while remaining unpainted and zero-width.
@@ -1849,6 +1861,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
                 : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading) + ascentOffset);
             }
+          }
+          if (firstLineMetrics) {
+            // Writer's blank set excludes NBSP. Glyphs and advances still use
+            // the authored style; only their first-line metric admission differs.
+            if (!" \u2002\u2003\u2005\u3000".includes(character) || image || math) {
+              firstAscent = Math.max(firstAscent, ascent);
+              firstDescent = Math.max(firstDescent, descent);
+              firstNatural = Math.max(firstNatural, natural);
+            }
+            ascent = Math.max(previousAscent, ascent);
+            descent = Math.max(previousDescent, descent);
+            natural = Math.max(previousNatural, natural);
           }
           if (!wordBytes) start = position;
           // Word decimal tabs anchor the first non-digit after a number,
@@ -2040,9 +2064,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
         hasImage ||= kind === 2n;
-        natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
-        ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
-        descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
+        if (firstLine && firstLineMetrics) {
+          natural = Math.max(natural, Number(await firstLineMetrics.get(BigInt(end * 3 + 2))) / 1_000_000);
+          ascent = Math.max(ascent, Number(await firstLineMetrics.get(BigInt(end * 3))) / 1000);
+          descent = Math.max(descent, Number(await firstLineMetrics.get(BigInt(end * 3 + 1))) / 1000);
+        } else {
+          natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
+          ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
+          descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
+        }
         if ((end > first || end === 0 && retainLeadingGap) && space) gaps++;
         if (bodyFit && alignment) for (let field = 0; field < (end > first || end === 0 && retainLeadingGap ? 2 : 1); field++) {
           const value = Number(await paintAdjustments.get(BigInt(end * 3 + field)) ?? 0n);
@@ -2112,7 +2142,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading);
         ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading) + ascentOffset;
         descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
-      } else if (singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
+      } else if (firstLine && firstLineMetrics && !ascent || singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
         || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         // An empty body paragraph has no run metrics, but retains its resolved mark size.
         if (paragraphFont) {

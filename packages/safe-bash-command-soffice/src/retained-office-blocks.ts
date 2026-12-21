@@ -81,6 +81,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   writerPageGeometry?: boolean;
   propLineSpacingShrinksFirstLine?: boolean;
   addExternalLeading?: boolean;
+  ignoreTabsAndBlanksForLineCalculation?: boolean;
   bodyTextOriginOffset?: number;
   bodyGlyphOriginOffset?: number;
   roundBodyFontHeight?: boolean;

@@ -949,6 +949,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
       }
       await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
+      if (blocks.ignoreTabsAndBlanksForLineCalculation && !presentation && !textFrame) {
+        // An all-blank first line falls back to its paragraph font, not the span.
+        const {size, bold, italic, face} = await font(element, "paragraph");
+        const packed = BigInt(Math.round((size ?? (heading ? 18 : bodyFontSize)) * 2)) << 5n
+          | (bold ?? (heading && !await attribute(element, "style-name", 4096)) ? 2n : 0n) | (italic ? 4n : 0n);
+        await blocks.setParagraphFont(lastParagraph, blocks.snapshot().count, packed, face ?? {position: storage.allocate(0), size: 0});
+      }
       if (!presentation) await blocks.setParagraphBox(lastParagraph, properties.box);
       await blocks.setParagraphFill(lastParagraph, blocks.snapshot().count, properties.background);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};

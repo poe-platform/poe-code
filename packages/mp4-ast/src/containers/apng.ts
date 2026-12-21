@@ -1,5 +1,5 @@
 import { apngSteps, blendApngPixels, decodeImage } from "@poe-code/image-ast/portable";
-import { concatBytes } from "../binary.js";
+import { concatBytes, gcd } from "../binary.js";
 import { buildProbeResultFromDoc, concatMp4, sliceMp4 } from "../mp4.js";
 import type { MediaAstPlugin, MediaSample, MediaVideoFrame } from "../types.js";
 
@@ -27,6 +27,7 @@ export function apngAst(): MediaAstPlugin {
       let canvas: Uint8Array = new Uint8Array();
       let width = 0, height = 0, duration = 0, position = 8, plays = 1;
       let pixFmt = "rgba";
+      let sarWidth: number | undefined, sarHeight: number | undefined;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const frames: MediaVideoFrame[] = [], samples: MediaSample[] = [];
       while (!step.done) {
@@ -48,6 +49,14 @@ export function apngAst(): MediaAstPlugin {
             budget?.checkCpu();
             const type = view.getUint32(position + 4);
             if (type === 0x49454e44) break; // IEND is not packet data.
+            // Global pHYs applies to the entire animation, regardless of units.
+            if (!frames.length && type === 0x70485973 && view.getUint32(position) === 9) {
+              const x = view.getUint32(position + 8), y = view.getUint32(position + 12);
+              if (x && y) {
+                const divisor = gcd(x, y);
+                sarWidth = x / divisor; sarHeight = y / divisor;
+              }
+            }
             if (type === 0x6663544c) {
               if (started) break;
               offset = position;
@@ -106,7 +115,7 @@ export function apngAst(): MediaAstPlugin {
         containerFormat: "apng", timescale: 1000000, duration, durationSeconds: duration / 1000000,
         tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 1000000, duration,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt }],
+          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt, sarWidth, sarHeight }],
           samples, decodedVideoFrames: frames, apngPlays: plays }], metadata: {}, byteLength: bytes.length
       };
     },

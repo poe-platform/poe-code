@@ -181,6 +181,7 @@ import { super2xsaiFrame } from "./super2xsai.js";
 import { epxFrame } from "./epx.js";
 import { hqxFrame } from "./hqx.js";
 import { signalstats } from "./signalstats.js";
+import { bench } from "./bench.js";
 import { entropy } from "./entropy.js";
 import { freezedetect } from "./freezedetect.js";
 import { vfrdet } from "./vfrdet.js";
@@ -3137,7 +3138,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "metadata", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3346,6 +3347,9 @@ async function applyVideoFilterChain(
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;
       pendingBounded = pending ? pendingBounded : true;
       pending = freezedetect(pending ?? current, argStr, pixelFormat, budget, diagnostics, signal);
+    } else if (name === "bench") {
+      pendingBounded = pending ? pendingBounded : true;
+      pending = bench(pending ?? current, argStr, budget, diagnostics, signal);
     } else if (name === "entropy") {
       pendingBounded = pending ? pendingBounded : true;
       pending = entropy(pending ?? current, argStr, pixelFormat, budget, signal);

@@ -1,0 +1,63 @@
+{
+  "input": "eJxzcBhYkDDAQGGAwf8BBgMc/aPxPxr/o/E/gAAAYAKenw==",
+  "cases": [
+    {
+      "name": "alpha_mask0",
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gbrap",
+        "-video_size",
+        "16x8",
+        "-framerate",
+        "3",
+        "-i",
+        "/in",
+        "-vf",
+        "v360=input=flat:output=equirect:interp=nearest:ih_fov=90:iv_fov=90:alpha_mask=0",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gbrap",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "output": "eJxzcBhYkDDAQGGAwf8BBgMc/aPxPxr/o/E/gAAAYAKenw=="
+    },
+    {
+      "name": "alpha_mask1",
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gbrap",
+        "-video_size",
+        "16x8",
+        "-framerate",
+        "3",
+        "-i",
+        "/in",
+        "-vf",
+        "v360=input=flat:output=equirect:interp=nearest:ih_fov=90:iv_fov=90:alpha_mask=1",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gbrap",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "output": "eJxzcBhYkDDAQGGAAQNR4D8QUMLHDQY4+kfjfzT+R+N/AOMfAIB8T+A="
+    }
+  ]
+}

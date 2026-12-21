@@ -43,13 +43,13 @@ it.each([{left:-1,top:0,width:2,height:2},{left:64,top:0,width:2,height:2},{left
   expect(storage.allocate).not.toHaveBeenCalled();
 });
 
-it.each(["before", "read", "write"])("honors cancellation %s without further storage work",async phase=>{
+it.each(["before", "read", "write"].flatMap(phase=>[4,6,8].map(orientation=>({phase,orientation}))))("honors cancellation $phase for orientation $orientation without further storage work",async ({phase,orientation})=>{
   const {stored,storage}=fixture();
   const controller=new AbortController(),reason={phase};
   if(phase==="before") controller.abort(reason);
   if(phase==="read") storage.read.mockImplementationOnce(async(_position,length)=>{controller.abort(reason);return new Uint8Array(length);});
   if(phase==="write") storage.write.mockImplementationOnce(async()=>{controller.abort(reason);});
-  await expect(transformStoredImage(stored,storage,{kind:"flip"},controller.signal)).rejects.toBe(reason);
+  await expect(transformStoredImage({...stored,orientation},storage,{kind:"autoOrient"},controller.signal)).rejects.toBe(reason);
   expect(storage.allocate).toHaveBeenCalledTimes(phase==="before"?0:1);
   expect(storage.read).toHaveBeenCalledTimes(phase==="before"?0:phase==="read"?1:32);
   expect(storage.write).toHaveBeenCalledTimes(phase==="write"?1:0);
@@ -76,7 +76,7 @@ it.each([90,270])("rejects multi-page rotation %i before allocation",async angle
   expect(storage.allocate).not.toHaveBeenCalled();
 });
 
-it.each(["cancel", "io", "geometry"])("cleans spilled storage and preserves output after chained transform %s failure",async failure=>{
+it.each(["cancel", "io", "geometry"].flatMap(failure=>[0,90].map(angle=>({failure,angle}))))("cleans spilled storage and preserves output after $angle degree transform $failure failure",async ({failure,angle})=>{
   const fs=createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const controller=new AbortController(),reason=new Error("injected transform failure");
@@ -90,7 +90,7 @@ it.each(["cancel", "io", "geometry"])("cleans spilled storage and preserves outp
     release:async(...args)=>{if(scratch.has(args[1]))closed++;else sourceClosed=true;await native.release(...args);}
   };
   const filesystem=new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile" || key==="writeFile")return async()=>{throw new Error("whole-file fallback forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
-  const operation=sharp("/input.png",{filesystem,signal:controller.signal}).flip().flop();
+  const operation=sharp("/input.png",{filesystem,signal:controller.signal}).rotate(angle).flip().flop();
   if(failure==="geometry")operation.extract({left:512,top:0,width:2,height:2});
   if(failure==="geometry")await expect(operation.png().toFile("/output.png")).rejects.toThrow("extract_area");
   else await expect(operation.png().toFile("/output.png")).rejects.toBe(reason);

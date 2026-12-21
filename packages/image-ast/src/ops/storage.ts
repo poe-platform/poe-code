@@ -66,6 +66,7 @@ export async function transformStoredImage(image:StoredRgbaImage, storage:ImageB
   const storedData16=image.storedData16?{position:storage.allocate(width*height*8),length:width*height*4}:undefined;
   const storedEvaluateSamples=image.storedEvaluateSamples===undefined?undefined:storage.allocate(width*height*32);
   const storedHueSamples=image.storedHueSamples===undefined?undefined:storage.allocate(width*height*32);
+  const planes=[{source:image.position,target:position,stride:4},...(storedPngIndices?[{source:image.storedPngIndices!.position,target:storedPngIndices.position,stride:1}]:[]),...(storedData16?[{source:image.storedData16!.position,target:storedData16.position,stride:8}]:[]),...(storedEvaluateSamples===undefined?[]:[{source:image.storedEvaluateSamples!,target:storedEvaluateSamples,stride:32}]),...(storedHueSamples===undefined?[]:[{source:image.storedHueSamples!,target:storedHueSamples,stride:32}])];
   let work=0;
   const read=async(offset:number,length:number):Promise<Uint8Array>=>{
     signal.throwIfAborted();
@@ -78,32 +79,41 @@ export async function transformStoredImage(image:StoredRgbaImage, storage:ImageB
   // Crop traverses the output rectangle; other operations traverse the input.
   const traversalWidth=operation.kind==="extract"?width:image.width;
   const traversalHeight=operation.kind==="extract"?height:image.height;
-  for(let y=0;y<traversalHeight;) {
-    const tileHeight=Math.min(32,traversalHeight-y,pageHeight===undefined?Infinity:pageHeight-y%pageHeight);
-    for(let x=0;x<traversalWidth;x+=32) {
-      const tileWidth=Math.min(32,traversalWidth-x);
-      const sourceY=pageHeight===undefined?top+y:Math.floor(y/pageHeight)*image.pageHeight!+top+y%pageHeight;
-      const destinationX=transform===2 || transform===3?image.width-x-tileWidth:transform===5 || transform===8?y:transform===6 || transform===7?image.height-y-tileHeight:x;
-      const destinationY=transform===3 || transform===4?image.height-y-tileHeight:transform===5 || transform===6?x:transform===7 || transform===8?image.width-x-tileWidth:y;
-      const outputWidth=transform>=5?tileHeight:tileWidth,outputHeight=transform>=5?tileWidth:tileHeight;
-      for(const plane of [{source:image.position,target:position,stride:4},...(storedPngIndices?[{source:image.storedPngIndices!.position,target:storedPngIndices.position,stride:1}]:[]),...(storedData16?[{source:image.storedData16!.position,target:storedData16.position,stride:8}]:[]),...(storedEvaluateSamples===undefined?[]:[{source:image.storedEvaluateSamples!,target:storedEvaluateSamples,stride:32}]),...(storedHueSamples===undefined?[]:[{source:image.storedHueSamples!,target:storedHueSamples,stride:32}])]) {
-        const data=new Uint8Array(tileWidth*tileHeight*plane.stride);
-        for(let row=0;row<tileHeight;row++) {
-          const bytes=await read(plane.source+((sourceY+row)*image.width+left+x)*plane.stride,tileWidth*plane.stride);
-          for(let col=0;col<tileWidth;col++) {
-            const dx=transform===2 || transform===3?tileWidth-1-col:transform===5 || transform===8?row:transform===6 || transform===7?tileHeight-1-row:col;
-            const dy=transform===3 || transform===4?tileHeight-1-row:transform===5 || transform===6?col:transform===7 || transform===8?tileWidth-1-col:row;
-            data.set(bytes.subarray(col*plane.stride,(col+1)*plane.stride),(dy*outputWidth+dx)*plane.stride);
+  // Transposed source columns become destination rows. Finish a band before
+  // moving on so dirty destination pages stay hot across the source's height.
+  // Aim for 256 KiB across all stored planes, without enlarging tile buffers.
+  const pixelBytes=planes.reduce((sum,plane)=>sum+plane.stride,0);
+  const bandColumns=transform>=5?Math.max(1,Math.floor(256*1024/(traversalHeight*pixelBytes))):traversalWidth;
+  const bandWidth=transform>=5 && bandColumns>=32?bandColumns-bandColumns%32:bandColumns;
+  for(let band=0;band<traversalWidth;band+=bandWidth) {
+    const bandEnd=Math.min(traversalWidth,band+bandWidth);
+    for(let y=0;y<traversalHeight;) {
+      const tileHeight=Math.min(32,traversalHeight-y,pageHeight===undefined?Infinity:pageHeight-y%pageHeight);
+      for(let x=band;x<bandEnd;x+=32) {
+        const tileWidth=Math.min(32,bandEnd-x);
+        const sourceY=pageHeight===undefined?top+y:Math.floor(y/pageHeight)*image.pageHeight!+top+y%pageHeight;
+        const destinationX=transform===2 || transform===3?image.width-x-tileWidth:transform===5 || transform===8?y:transform===6 || transform===7?image.height-y-tileHeight:x;
+        const destinationY=transform===3 || transform===4?image.height-y-tileHeight:transform===5 || transform===6?x:transform===7 || transform===8?image.width-x-tileWidth:y;
+        const outputWidth=transform>=5?tileHeight:tileWidth,outputHeight=transform>=5?tileWidth:tileHeight;
+        for(const plane of planes) {
+          const data=new Uint8Array(tileWidth*tileHeight*plane.stride);
+          for(let row=0;row<tileHeight;row++) {
+            const bytes=await read(plane.source+((sourceY+row)*image.width+left+x)*plane.stride,tileWidth*plane.stride);
+            for(let col=0;col<tileWidth;col++) {
+              const dx=transform===2 || transform===3?tileWidth-1-col:transform===5 || transform===8?row:transform===6 || transform===7?tileHeight-1-row:col;
+              const dy=transform===3 || transform===4?tileHeight-1-row:transform===5 || transform===6?col:transform===7 || transform===8?tileWidth-1-col:row;
+              data.set(bytes.subarray(col*plane.stride,(col+1)*plane.stride),(dy*outputWidth+dx)*plane.stride);
+            }
+          }
+          for(let row=0;row<outputHeight;row++) {
+            signal.throwIfAborted();
+            await storage.write(plane.target+((destinationY+row)*width+destinationX)*plane.stride,data.subarray(row*outputWidth*plane.stride,(row+1)*outputWidth*plane.stride),{signal});
+            signal.throwIfAborted();
           }
         }
-        for(let row=0;row<outputHeight;row++) {
-          signal.throwIfAborted();
-          await storage.write(plane.target+((destinationY+row)*width+destinationX)*plane.stride,data.subarray(row*outputWidth*plane.stride,(row+1)*outputWidth*plane.stride),{signal});
-          signal.throwIfAborted();
-        }
       }
+      y+=tileHeight;
     }
-    y+=tileHeight;
   }
   return {...image,position,width,height,...(storedPngIndices?{storedPngIndices}:{}),...(storedEvaluateSamples===undefined?{}:{storedEvaluateSamples}),...(storedHueSamples===undefined?{}:{storedHueSamples}),...(storedData16?{storedData16}:{}),...(pageHeight===undefined?{}:{pageHeight}),...(operation.kind==="autoOrient"?{orientation:1}:{})};
 }

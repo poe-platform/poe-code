@@ -590,8 +590,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (next.done) break;
         const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
         if (token.kind === "end-name" && tag === "table:table-row") break;
-        if (token.kind !== "start-name" || tag !== "table:table-cell" || !await opening()) continue;
-        const cell = hasRuns ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        if (token.kind !== "start-name" || tag !== "table:table-cell") continue;
+        const opened = await opening();
+        if (!opened && !docx) continue;
+        const repeat = Number(await tables?.repeats.get(BigInt(token.range.start)) ?? 1n);
+        if (docx && cells + repeat > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
+        const cell = hasRuns || !opened ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -607,28 +611,39 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));
         const shading = fill ? `<w:shd w:val="clear" w:fill="${(fill - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "";
         if (docx) {
-          const width = await tables?.cells.get(BigInt(token.range.start));
-          await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
-          const span = await tables?.spans.get(BigInt(token.range.start));
-          if (span !== undefined) await markup(`<w:gridSpan w:val="${span}"/>`);
-          const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
-          if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
-          await markup(shading);
-          const propertySize = Number(await cellProperties?.sizes.get(BigInt(token.range.start)) ?? 0n);
-          if (propertySize) await add({position: Number(await cellProperties!.positions.get(BigInt(token.range.start))), size: propertySize});
-          else {
-            await markup("<w:tcMar>");
-            for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
-            await markup("</w:tcMar>");
+          let bodyStart = 0, bodyEnd = 0;
+          for (let occurrence = 0; occurrence < repeat; occurrence++) {
+            signal.throwIfAborted();
+            const width = await tables?.cells.get(BigInt(token.range.start * 64 + occurrence));
+            await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
+            const span = await tables?.spans.get(BigInt(token.range.start));
+            if (span !== undefined) await markup(`<w:gridSpan w:val="${span}"/>`);
+            const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
+            if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
+            await markup(shading);
+            const propertySize = Number(await cellProperties?.sizes.get(BigInt(token.range.start)) ?? 0n);
+            if (propertySize) await add({position: Number(await cellProperties!.positions.get(BigInt(token.range.start))), size: propertySize});
+            else {
+              await markup("<w:tcMar>");
+              for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
+              await markup("</w:tcMar>");
+            }
+            await markup("</w:tcPr><w:p>");
+            if (!occurrence) {
+              bodyStart = count;
+              if (opened && hasRuns) await docxRuns(tag);
+              else if (cell) { await markup("<w:r><w:t>"); await add(await escaped(cell)); await markup("</w:t></w:r>"); }
+              bodyEnd = count;
+            } else for (let index = bodyStart; index < bodyEnd; index++) {
+              signal.throwIfAborted();
+              await add({position: Number(await spans.get(BigInt(index * 2))), size: Number(await spans.get(BigInt(index * 2 + 1)))});
+            }
+            await markup("</w:p></w:tc>");
           }
-          await markup("</w:tcPr><w:p>");
-          if (hasRuns) await docxRuns(tag);
-          else { await markup("<w:r><w:t>"); await add(await escaped(cell!)); await markup("</w:t></w:r>"); }
-          await markup("</w:p></w:tc>");
         }
         else if (html) { await markup("<td>"); await add(await escaped(cell!)); await markup("</td>"); }
         else await add(cell!);
-        cells++;
+        cells += repeat;
       }
       if (structured && cells) await markup(html ? "</tr>\n" : "</w:tr>");
     }

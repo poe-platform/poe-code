@@ -1,0 +1,167 @@
+[
+  {
+    "file": "odt-docx-case-arial-normal-nested.odt",
+    "family": "Arial",
+    "text": "Abc dEf GhI"
+  },
+  {
+    "file": "odt-docx-case-arial-lowercase-nested.odt",
+    "family": "Arial",
+    "text": "Abc dEf GhI"
+  },
+  {
+    "file": "odt-docx-case-arial-capitalize-span.odt",
+    "family": "Arial",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-arial-capitalize-paragraph.odt",
+    "family": "Arial",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-arial-capitalize-inherited.odt",
+    "family": "Arial",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-arial-capitalize-nested.odt",
+    "family": "Arial",
+    "text": "Abc dEf GhI"
+  },
+  {
+    "file": "odt-docx-case-times-capitalize-span.odt",
+    "family": "Times New Roman",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-times-capitalize-paragraph.odt",
+    "family": "Times New Roman",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-times-capitalize-inherited.odt",
+    "family": "Times New Roman",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-times-capitalize-nested.odt",
+    "family": "Times New Roman",
+    "text": "Abc dEf GhI"
+  },
+  {
+    "file": "odt-docx-case-courier-capitalize-span.odt",
+    "family": "Courier New",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-courier-capitalize-paragraph.odt",
+    "family": "Courier New",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-courier-capitalize-inherited.odt",
+    "family": "Courier New",
+    "text": "Abc DEf GhI"
+  },
+  {
+    "file": "odt-docx-case-courier-capitalize-nested.odt",
+    "family": "Courier New",
+    "text": "Abc dEf GhI"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-normal-nested.odt",
+    "family": "Arial",
+    "text": "aBc dEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-span.odt",
+    "family": "Arial",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-paragraph.odt",
+    "family": "Arial",
+    "text": "ABc DEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-inherited.odt",
+    "family": "Arial",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-nested.odt",
+    "family": "Arial",
+    "text": "ABc dEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-midword.odt",
+    "family": "Arial",
+    "text": "abcd Efg hij"
+  },
+  {
+    "file": "odt-docx-capitalization-arial-capitalize-nested-midword.odt",
+    "family": "Arial",
+    "text": "Abcd efg Hij"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-span.odt",
+    "family": "Times New Roman",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-paragraph.odt",
+    "family": "Times New Roman",
+    "text": "ABc DEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-inherited.odt",
+    "family": "Times New Roman",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-nested.odt",
+    "family": "Times New Roman",
+    "text": "ABc dEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-midword.odt",
+    "family": "Times New Roman",
+    "text": "abcd Efg hij"
+  },
+  {
+    "file": "odt-docx-capitalization-times-capitalize-nested-midword.odt",
+    "family": "Times New Roman",
+    "text": "Abcd efg Hij"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-span.odt",
+    "family": "Courier New",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-paragraph.odt",
+    "family": "Courier New",
+    "text": "ABc DEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-inherited.odt",
+    "family": "Courier New",
+    "text": "aBc DEf gHi"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-nested.odt",
+    "family": "Courier New",
+    "text": "ABc dEf GHi"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-midword.odt",
+    "family": "Courier New",
+    "text": "abcd Efg hij"
+  },
+  {
+    "file": "odt-docx-capitalization-courier-capitalize-nested-midword.odt",
+    "family": "Courier New",
+    "text": "Abcd efg Hij"
+  }
+]

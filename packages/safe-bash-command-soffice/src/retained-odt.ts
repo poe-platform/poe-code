@@ -1,3 +1,4 @@
+import { odtCapitalize } from "./odt-capitalize.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -200,7 +201,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
 async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
-  let count = 0, size = 0, blocks = 0, terminalTable = false;
+  let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
   const separator = { position: await storage.append(separatorBytes), size: separatorBytes.length };
@@ -214,10 +215,14 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const bytes = encoder.encode(text);
     await add({ position: await storage.append(bytes), size: bytes.length });
   };
-  const escaped = async (span: SofficeSnapshot, attribute = false): Promise<SofficeSnapshot> => {
+  const escaped = async (span: SofficeSnapshot, attribute = false, capitalize = false): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     let size = 0;
     const emit = async (text: string) => {
+      if (docx && !attribute && text) {
+        if (capitalize) ({text, wordStart} = odtCapitalize(text, wordStart));
+        else wordStart = text.endsWith(" ") || text.endsWith("\t");
+      }
       const bytes = encoder.encode(html || attribute ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         signal.throwIfAborted(); await storage.append(bytes.subarray(offset, offset + 16384));
@@ -299,6 +304,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if (token.kind === "start-name" && ["draw:frame", "text:a", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
+    wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false;
     for (;;) {
       signal.throwIfAborted();
@@ -388,8 +394,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r><w:tab/></w:r>");
+        wordStart = true;
       } else if (token.kind === "start-name" && await name(token) === "text:line-break") {
         await markup("<w:r><w:br/></w:r>");
+        wordStart = true;
       } else if (token.kind === "text" || token.kind === "start-name" && await name(token) === "text:s") {
         let span: SofficeSnapshot;
         if (token.kind === "text") span = await retainXmlText(storage, xml.read(token.range), signal, false);
@@ -422,7 +430,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup("<w:r>");
         await runProperties(token.range.start);
         await markup('<w:t xml:space="preserve">');
-        await add(await escaped(span));
+        await add(await escaped(span, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
         await markup("</w:t></w:r>");
       }
     }
@@ -438,7 +446,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const size = Number(format >> 16n) || (numeric ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
-      (format & 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
+      ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +

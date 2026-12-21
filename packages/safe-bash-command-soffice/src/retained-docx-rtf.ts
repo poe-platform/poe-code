@@ -232,6 +232,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.underline && run.underlineColor) properties += `\\ulc${await colors.get(BigInt(parseInt(run.underlineColor, 16)))}`;
           if (run.highlight) properties += `\\highlight${await colors.get(0xffff00n)}`;
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
+          if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
           if ((run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
             field = run.documentField.id;
@@ -310,7 +311,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(" ");
       }
       else if ("text" in part || "field" in part) {
-        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}`;
+        const properties = `\\plain\\kerning${part.autoKerning ? 1 : 0}\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0}${part.bold ? "\\b" : ""}${part.italic ? "\\i" : ""}${part.underline ? "\\ul" : ""}${part.strike ? "\\strike" : ""}${part.sourceFontFamily ? `\\f${await fontId(part.sourceFontFamily)}` : ""}${part.size === undefined ? "" : `\\fs${part.size * 2}`}${part.characterSpacing === undefined ? "" : `\\expndtw${part.characterSpacing}`}${part.horizontalScale === undefined ? "" : `\\charscalex${part.horizontalScale}`}`;
         if ("text" in part && (part.conditional || part.mergefield || part.custom || part.sequence || part.formula !== undefined)) {
           let instruction = part.mergefield ? `MERGEFIELD "${part.mergefield.replaceAll('"', '\\"')}"` : "";
           if (part.sequence) instruction = part.formulaFromCache && part.numberFormat === undefined

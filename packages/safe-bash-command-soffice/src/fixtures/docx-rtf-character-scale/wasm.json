@@ -1,0 +1,203 @@
+{
+  "oracle": "Actual @matbee/libreoffice-converter 2.7.2 createConverter; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; verified fonts/assets. Recorded DOCX-to-RTF exports and WASM PDF rereads; no live oracle in tests.",
+  "cases": [
+    {
+      "name": "body-w100",
+      "region": "body",
+      "sha256": "ea22a4936451813e1ad4ad69c995592bf3098f6f5c0a621dcedaf1e18b2ded6d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex100\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "abd89139f8698c0b76c389be61c1bbb9"
+        ],
+        "288": [
+          "1dea2559f1f05ca37d6f78e542775241"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "abd89139f8698c0b76c389be61c1bbb9"
+        ],
+        "288": [
+          "1dea2559f1f05ca37d6f78e542775241"
+        ]
+      }
+    },
+    {
+      "name": "body-w130",
+      "region": "body",
+      "sha256": "5a2febad639d7af0401d19fc3e380a6becd026c95c21d2131d7b4091986ff7bc",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex130\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "56774ef7a7ec8b72e9c416de1e62e968"
+        ],
+        "288": [
+          "cebcf16a2aec7f4201e02a45f0221b1f"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "56774ef7a7ec8b72e9c416de1e62e968"
+        ],
+        "288": [
+          "cebcf16a2aec7f4201e02a45f0221b1f"
+        ]
+      }
+    },
+    {
+      "name": "body-w70",
+      "region": "body",
+      "sha256": "d76497c8ac3af435c877b1764fa60821af562f2c74ddebaf5e4110bba22d2411",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex70\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "530426885cb0ce42aa35651caf33a9a5"
+        ],
+        "288": [
+          "e6a7dc409b5eea4f0089807f72272482"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "530426885cb0ce42aa35651caf33a9a5"
+        ],
+        "288": [
+          "e6a7dc409b5eea4f0089807f72272482"
+        ]
+      }
+    },
+    {
+      "name": "footer-w100",
+      "region": "footer",
+      "sha256": "eab93c6effe6735f06f88863aeadfdda4946b47b7647d197563b1684d0e56541",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex100\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "3296e6c14c8efb9aac3a98a7d91349c2"
+        ],
+        "288": [
+          "607d5ba9e10538a9deb64c1b51299402"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "3296e6c14c8efb9aac3a98a7d91349c2"
+        ],
+        "288": [
+          "607d5ba9e10538a9deb64c1b51299402"
+        ]
+      }
+    },
+    {
+      "name": "footer-w130",
+      "region": "footer",
+      "sha256": "573d47393b7ea217921f982ee43fa7a9685bfa3ba0ef285839dee0a89af1999e",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex130\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "73e86300ea8391d3b4b98f4bb45d1a11"
+        ],
+        "288": [
+          "7515a431a9e4f5ed67dc1aef3c9f1e44"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "73e86300ea8391d3b4b98f4bb45d1a11"
+        ],
+        "288": [
+          "7515a431a9e4f5ed67dc1aef3c9f1e44"
+        ]
+      }
+    },
+    {
+      "name": "footer-w70",
+      "region": "footer",
+      "sha256": "3ff500b4a6481b14acc54ec9eb175f1dec5065b29ce3975f26327be337ccdd1b",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex70\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "249cb3cbc4efbcc0050c2ceb34de811b"
+        ],
+        "288": [
+          "0c49834c379f9f3b97ca6827a94141cf"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "249cb3cbc4efbcc0050c2ceb34de811b"
+        ],
+        "288": [
+          "0c49834c379f9f3b97ca6827a94141cf"
+        ]
+      }
+    },
+    {
+      "name": "header-w100",
+      "region": "header",
+      "sha256": "0fbc0c6a1a95f013d9b1c248ede18a2084932ba2b1dbaa46c1c09802ba28a420",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex100\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "859dd126cd0c649191a724e51cbe2eb5"
+        ],
+        "288": [
+          "d9c6fcf373c925e79e425fa863299c03"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "859dd126cd0c649191a724e51cbe2eb5"
+        ],
+        "288": [
+          "d9c6fcf373c925e79e425fa863299c03"
+        ]
+      }
+    },
+    {
+      "name": "header-w130",
+      "region": "header",
+      "sha256": "959aabfb86243c9386320a2ee331c998365f5f378fcfa7f6920e6842e700412d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex130\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "dcbec838f5d588c809b5efd3bb889619"
+        ],
+        "288": [
+          "5b338d8826e03dc698f1091f84f19e5f"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "dcbec838f5d588c809b5efd3bb889619"
+        ],
+        "288": [
+          "5b338d8826e03dc698f1091f84f19e5f"
+        ]
+      }
+    },
+    {
+      "name": "header-w70",
+      "region": "header",
+      "sha256": "a90fdc3c7201cef25e63715083cf5b40aec0fbdeb421d41cb10c898cbc822840",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\charscalex70\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "31c38f95f035d6f2e13ec32a14613804"
+        ],
+        "288": [
+          "c0f2fbd39c7f56c15a681490a6fe7371"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "31c38f95f035d6f2e13ec32a14613804"
+        ],
+        "288": [
+          "c0f2fbd39c7f56c15a681490a6fe7371"
+        ]
+      }
+    }
+  ]
+}

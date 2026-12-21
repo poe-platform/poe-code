@@ -28,8 +28,10 @@ for (const recording of recordings) {
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
     assert.deepEqual(output, expected);
+    const changed = [["red", "r"], ["green", "g"], ["blue", "b"]]
+      .map(keys => keys.some(key => recording.filter.includes(`:${key}=`)));
     for (let offset = 0; offset < input.length; offset++) {
-      if (offset % 4 !== 0) assert.equal(output[offset], input[offset], `unchanged channel at ${offset}`);
+      if (!changed[offset % 4]) assert.equal(output[offset], input[offset], `unchanged channel at ${offset}`);
     }
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.ok(checks > 0);

@@ -111,7 +111,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const standaloneAudio = ["flac", "caf", "aiff", "au"].includes(containerFormat);
   const streamTags: Record<string, string | T> = {
     ...track.metadata,
-    ...(standaloneAudio || adts || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
+    ...(standaloneAudio || adts || containerFormat === "apng" || containerFormat === "webvtt" || containerFormat === "ffmetadata" || (matroska || containerFormat === "avi") && track.language === "und" ||
       containerFormat === "wav" || containerFormat === "sln" || codecName === `pcm_${containerFormat}`
       ? {} : { language: track.language || "und" })
   };

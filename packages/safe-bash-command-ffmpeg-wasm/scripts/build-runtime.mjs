@@ -73,6 +73,13 @@ await mkdir(join(prefix, 'include/rubberband'), { recursive: true });
 await copyFile(join(rubberband, 'rubberband/rubberband-c.h'), join(prefix, 'include/rubberband/rubberband-c.h'));
 await writeFile(join(prefix, 'lib/pkgconfig/rubberband.pc'),
   `prefix=${prefix}\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\nName: rubberband\nDescription: Audio time stretching and pitch shifting\nVersion: 3.3.0\nLibs: -L\${libdir} -lrubberband\nCflags: -I\${includedir}\n`);
+const vidstab = join(root, 'vidstab-build');
+run('cmake', ['-S', join(root, 'vid.stab-1.1.1'), '-B', vidstab,
+  '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),
+  '-DCMAKE_INSTALL_PREFIX=' + prefix, '-DCMAKE_BUILD_TYPE=Release',
+  '-DCMAKE_C_FLAGS=-O2 -pthread', '-DBUILD_SHARED_LIBS=OFF', '-DUSE_OMP=OFF']);
+run('cmake', ['--build', vidstab, '-j', '4']);
+run('cmake', ['--install', vidstab]);
 const assets = join(root, 'assets');
 await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
@@ -174,7 +181,7 @@ run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranl
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
-  '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
+  '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
   '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
   '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
   '--extra-ldflags=' + link.join(' '), '--progs-suffix=.js', '--disable-stripping'], directory);
@@ -185,7 +192,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.js'), join(destination, name + '.cjs'));
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
-const notices = await Promise.all(['rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
+const notices = await Promise.all(['vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING']

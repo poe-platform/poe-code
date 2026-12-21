@@ -18,6 +18,10 @@ shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Use `-vf showpalette=s=2 -pix_fmt gray` with gray raw video to render a 32×32
 palette for every input frame. RGB-to-gray8 conversion preserves FFmpeg 7 rounding.
 
+Use `-vf vidstabdetect=result=/moves.trf` to analyze camera motion while retaining
+the original video pixels. Then use `-vf vidstabtransform=input=/moves.trf`
+to stabilize the video. The motion file stays in the virtual filesystem.
+
 Use `-af rubberband=tempo=1.5:pitch=2` to change tempo and pitch independently
 with Rubber Band 3.3. Tempo and pitch factors range from 0.01 to 100; the filter
 also supports upstream transient, detector, phase, window, smoothing, formant,

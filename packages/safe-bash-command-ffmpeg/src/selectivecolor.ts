@@ -45,26 +45,18 @@ export async function selectivecolor(
       const red = frame.data[offset]!, green = frame.data[offset + 1]!, blue = frame.data[offset + 2]!;
       const maximum = Math.max(red, green, blue), minimum = Math.min(red, green, blue);
       const middle = red + green + blue - maximum - minimum;
-      const primaryWeight = maximum - middle;
-      const secondaryWeight = middle - minimum;
-      const whiteWeight = minimum > 128 ? 2 * minimum - 255 : 0;
-      const neutralWeight = 255 - (Math.abs(2 * maximum - 255) + Math.abs(2 * minimum - 255)) / 2;
-      const primary = corrections[red === maximum ? 0 : green === maximum ? 1 : 2]!;
-      const secondary = corrections[red === minimum ? 3 : green === minimum ? 4 : 5]!;
+      const weight = maximum - middle;
+      const correction = corrections[red === maximum ? 0 : green === maximum ? 1 : 2]!;
       for (let channel = 0; channel < 3; channel++) {
         const sample = frame.data[offset + channel]!;
+        // FFmpeg multiplies by a float32 reciprocal rather than dividing by 255.
         const value = Math.fround(sample * Math.fround(1 / 255));
         const headroom = Math.fround(1 - value);
-        let adjusted = sample;
-        // FFmpeg clips and rounds each color range's contribution independently.
-        for (let range = 0; range < 4; range++) {
-          const correction = (range === 0 ? primary : range === 1 ? secondary : corrections[range + 4]!)[channel]!;
-          const delta = relative ? Math.fround(correction * headroom) : correction;
-          const weighted = Math.fround(Math.max(-value, Math.min(headroom, delta)) * (range === 0 ? primaryWeight : range === 1 ? secondaryWeight : range === 2 ? whiteWeight : neutralWeight));
-          const lower = Math.floor(weighted);
-          adjusted += weighted - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(weighted);
-        }
-        data[offset + channel] = Math.max(0, Math.min(255, adjusted));
+        const delta = relative ? Math.fround(correction[channel]! * headroom) : correction[channel]!;
+        const weighted = Math.fround(Math.max(-value, Math.min(headroom, delta)) * weight);
+        const lower = Math.floor(weighted);
+        const rounded = weighted - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(weighted);
+        data[offset + channel] = Math.max(0, Math.min(255, sample + rounded));
       }
       data[offset + 3] = frame.data[offset + 3]!;
     }

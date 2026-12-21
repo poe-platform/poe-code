@@ -1,3 +1,4 @@
+import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
 import type { DocxRuby } from "./docx-ruby.js";
@@ -753,6 +754,34 @@ export class DocxStoryLines<Image = never> {
         let offset = 0;
         this.runs = this.runs.flatMap((run): DocxStoryLine<Image>["runs"] => {
           if (!("text" in run)) return [{...run, x: run.x + offset}];
+          if (this.roundFootnotePortions && !run.characterSpacing && !run.autoKerning && !run.layoutSize
+            && !run.escapementSize && !run.rotation && (run.horizontalScale ?? 100) === 100) {
+            // Keep one cumulative layout grid per real formatting portion. Word
+            // fragments must not restart its rounding or use legacy paint widths.
+            const size = run.size ?? 11, twips = Math.floor(spacingTwips);
+            const grid = docxJustifiedSpaces(size, !!run.bold, !!run.italic, run.fontFamily);
+            const parts: DocxStoryLine<Image>["runs"] = [];
+            const words = run.text.split(" ");
+            let x = run.x + offset;
+            for (const [index, word] of words.entries()) {
+              if (word) {
+                parts.push({...run, text: word, x});
+                grid.append(word);
+                for (const character of word) x += docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, true);
+              }
+              if (index < words.length - 1) {
+                const before = index || word ? index < words.length - 2 || words.at(-1) ? Math.floor(twips / 2) : twips : 0;
+                const [leading, trailing] = grid.space(before, twips - before);
+                parts.push({...run, text: " ", x: x + leading});
+                x += leading + docxRunWidth(" ", size, !!run.bold, !!run.italic, run.fontFamily, false, 0, true) + trailing;
+              }
+            }
+            // A real style boundary starts at the rounded layout end, without
+            // carrying the preceding portion's PDF rounding loss into it.
+            offset += Math.round(docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily) * 20) / 20
+              - this.measureText(run.text, run) + (words.length - 1) * twips / 20;
+            return parts;
+          }
           let x = run.x, loss = 0;
           return run.text.split(" ").map((word, index, words) => {
             const text = word + (index < words.length - 1 ? " " : "");

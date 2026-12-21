@@ -7,7 +7,8 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createQuotaFuseFileSystem} from "@poe-code/safe-fs/fs/quota";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
-import reference from "./fixtures/docx-endnote-justified-space/reference.json" with {type: "json"};
+import endnotes from "./fixtures/docx-endnote-justified-space/reference.json" with {type: "json"};
+import footnotes from "./fixtures/docx-footnote-justified-space/reference.json" with {type: "json"};
 
 async function convert(input: Uint8Array, mode: "command" | "sync", failure?: "output limit" | "cancellation" | "cancel publication") {
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
@@ -49,11 +50,13 @@ async function convert(input: Uint8Array, mode: "command" | "sync", failure?: "o
 
 // Recorded @matbee/libreoffice-converter 2.7.2 output. Check the blue text's
 // cumulative glyph origins, including stretched spaces, independently of the
-// separate black note label. Width 270 and paired left alignments are controls.
+// separate black note label. Correct-budget widths exclude the 192.1pt boundary.
+// Width 270 and paired left alignments are controls.
+for (const [story, reference] of [["endnote", endnotes], ["footnote", footnotes]] as const)
 for (const mode of ["command", "sync"] as const)
 for (const [name, expected] of Object.entries(reference))
-it(`${mode} keeps justified endnote gaps cumulative: ${name}`, async () => {
-  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-endnote-justified-space/${name}.docx`, import.meta.url)));
+it(`${mode} keeps justified ${story} gaps cumulative: ${name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-${story}-justified-space/${name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSHA256);
   const pdf = (await convert(input, mode))!;
   assert.equal(pdf.pageCount, 1);
@@ -62,6 +65,9 @@ it(`${mode} keeps justified endnote gaps cumulative: ${name}`, async () => {
   assert.ok(blue.at(-1)!.baselineY < blue[0]!.baselineY, "hard break preserves the tail line");
   const glyphs = blue.slice(0, -4);
   assert.equal(glyphs.length, expected.glyphs.length);
+  const visibleError = Math.max(...glyphs.map((glyph, index) => glyph.unicode.trim()
+    ? Math.abs(glyph.matrix[4] - Number(expected.glyphs[index]![1])) : 0));
+  assert.ok(visibleError < 0.001, `visible glyph X error: ${visibleError}pt`);
   glyphs.forEach((glyph, index) => {
     const [text, x, top, font, size] = expected.glyphs[index]!;
     assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize], [text, font, size]);
@@ -72,8 +78,9 @@ it(`${mode} keeps justified endnote gaps cumulative: ${name}`, async () => {
   });
 });
 
+for (const story of ["endnote", "footnote"] as const)
 for (const failure of ["output limit", "cancellation", "cancel publication"] as const)
-it(`keeps justified endnote output atomic on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-endnote-justified-space/endnote-both-w360.docx", import.meta.url)));
+it(`keeps justified ${story} output atomic on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-${story}-justified-space/${story}-both-w360.docx`, import.meta.url)));
   await convert(input, "command", failure);
 });

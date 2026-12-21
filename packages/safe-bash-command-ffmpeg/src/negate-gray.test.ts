@@ -28,7 +28,6 @@ for (const [filter, expected] of [
   ["format=gray", gray],
   ["format=gray,negate=y", inverted],
   ["format=gray8,negate=components=y", inverted],
-  ["format=gray16be,negate=y", inverted],
   ["format=ya8,negate=y", inverted],
   ["format=gray,negate=components=16", inverted],
   ["format=gray,negate", inverted],

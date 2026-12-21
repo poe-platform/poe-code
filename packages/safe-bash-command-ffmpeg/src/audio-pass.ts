@@ -7,6 +7,7 @@ import { audioSpeakerMasks, parseAudioChannelLayout } from "./audio-channel-layo
 export function parsePassOptions(filter: string) {
   const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
   const lowpass = name === "lowpass";
+  const allpass = name === "allpass";
   const bandpass = name === "bandpass";
   const equalizer = name === "equalizer";
   const bandreject = name === "bandreject";
@@ -24,12 +25,17 @@ export function parsePassOptions(filter: string) {
     width: "width", w: "width", width_type: "width_type", t: "width_type",
     blocksize: "blocksize", b: "blocksize"
   };
-  if (bandpass || bandreject || equalizer) { delete aliases.poles; delete aliases.p; }
+  if (allpass || bandpass || bandreject || equalizer) { delete aliases.poles; delete aliases.p; }
+  if (allpass) {
+    aliases.order = "poles"; aliases.o = "poles";
+    delete aliases.blocksize; delete aliases.b;
+  }
   if (shelf || equalizer) { aliases.gain = "gain"; aliases.g = "gain"; }
   const positional = ["frequency", "width_type", "width",
     ...(shelf ? ["gain", "poles"] : name === "equalizer" ? ["gain"] : bandpass ? ["csg"]
       : lowpass || name === "highpass" ? ["poles"] : []),
-    "mix", "channels", "normalize", "transform", "precision", "blocksize"];
+    "mix", "channels", "normalize", ...(allpass ? ["order"] : []),
+    "transform", "precision", ...(allpass ? [] : ["blocksize"])];
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   const entries = argument ? argument.split(":") : [];
   if (entries.at(-1) === "") entries.pop();
@@ -122,6 +128,7 @@ export async function passAudio(
 ): Promise<{ channels: (Float32Array | Float64Array)[]; sampleFormat: string; blocksize: number }> {
   const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
   const lowpass = name === "lowpass";
+  const allpass = name === "allpass";
   const bandpass = name === "bandpass";
   const equalizer = name === "equalizer";
   const bandreject = name === "bandreject";
@@ -212,6 +219,16 @@ export async function passAudio(
       }
       a1 /= denominator; a2 /= denominator;
       b0 /= denominator; b1 /= denominator; b2 /= denominator;
+    } else if (allpass) {
+      if (options.poles === 1) {
+        const tangent = Math.tan(angle / 2);
+        a1 = -(1 - tangent) / (1 + tangent);
+        a2 = 0; b0 = a1; b1 = 1; b2 = 0;
+      } else {
+        a1 = -2 * Math.cos(angle) / (1 + alpha);
+        a2 = (1 - alpha) / (1 + alpha);
+        b0 = a2; b1 = a1; b2 = 1;
+      }
     } else {
       const a0 = options.poles === 1 ? 1 : 1 + alpha;
       a1 = options.poles === 1 ? -Math.exp(-angle) : -2 * Math.cos(angle) / a0;
@@ -253,8 +270,8 @@ export async function passAudio(
       a0 = 1 / (1 + g * (g + k));
       a1 = g * a0; a2 = g * a1;
       b0 = shelf ? lowShelf ? 1 : amplitude * amplitude : lowpass || bandpass ? 0 : 1;
-      b1 = shelf ? lowShelf ? k * (amplitude - 1) : k * (1 - amplitude) * amplitude : equalizer ? k * (amplitude * amplitude - 1) : bandpass ? csg ? 1 : k : lowpass ? 0 : -k;
-      b2 = shelf ? lowShelf ? amplitude * amplitude - 1 : 1 - amplitude * amplitude : bandpass || bandreject || equalizer ? 0 : lowpass ? 1 : -1;
+      b1 = shelf ? lowShelf ? k * (amplitude - 1) : k * (1 - amplitude) * amplitude : equalizer ? k * (amplitude * amplitude - 1) : bandpass ? csg ? 1 : k : lowpass ? 0 : allpass ? -2 * k : -k;
+      b2 = shelf ? lowShelf ? amplitude * amplitude - 1 : 1 - amplitude * amplitude : allpass || bandpass || bandreject || equalizer ? 0 : lowpass ? 1 : -1;
     }
     if (single) {
       a0 = Math.fround(a0);

@@ -19,6 +19,7 @@ flowchart LR
 | Write raw G.726 audio | `ffmpeg -i /mono.wav -c:a g726 -b:a 32000 -f g726 /out.g726` (8000 Hz mono) |
 | Cut subsonic audio after one second | `ffmpeg -i /input.wav -af "asubcut=enable='gte(t,1)'" /output.wav` (frame-based bypass preserves filter history) |
 | Change subsonic input level during playback | `ffmpeg -i /input.wav -af "asendcmd=c='1 asubcut@cut level 1',asubcut@cut=level=0" /output.wav` (applies at the first eligible audio frame) |
+| Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |

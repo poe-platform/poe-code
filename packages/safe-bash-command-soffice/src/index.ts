@@ -4972,7 +4972,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         continue;
       }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
-      text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
+      text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeText(value.slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
       offset = style.end;
@@ -5054,7 +5054,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, docx = false): {blocks: DocBlock[]; stories: DocxStories[]} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable = false): {blocks: DocBlock[]; stories: DocxStories[]} {
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5169,7 +5169,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, docx = 
         const start = text.length;
         text += step.value;
         const sourceFontFamily = fontNames.get(step.font);
-        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = docx && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
+        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri);
@@ -5459,7 +5459,7 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx") : undefined;
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;

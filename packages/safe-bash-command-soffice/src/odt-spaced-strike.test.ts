@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {it} from "node:test";
+import {describe, it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 // Recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0
 // Emscripten, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
@@ -18,12 +18,30 @@ const reference = ["reference.json", "wrapped-reference.json"].flatMap(name => J
 const encode = (value: string) => new TextEncoder().encode(value);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const strike = 'style:text-line-through-style="solid"';
-async function convert(body: string, properties = strike, styles = "", family = "Arial", size = 12.5, pageWidth = 612, automaticStyles = "") {
-  const input = createStoredZipArchive({
+function document(body: string, properties = strike, styles = "", family = "Arial", size = 12.5, pageWidth = 612, automaticStyles = "") {
+  return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Base" style:master-page-name="Standard"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/><style:text-properties/></style:style>${automaticStyles}</office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${body}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="${size}pt" fo:font-weight="normal" fo:font-style="normal" fo:color="#3466A3" ${properties}/></style:style>${styles}</office:styles><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="${pageWidth}pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
   });
-  const original = input.slice(), fs = createMemoryFuseFileSystem();
+}
+
+async function convert(route: "command" | "sync", ...args: Parameters<typeof document>) {
+  const input = document(...args), pageWidth = args[5] ?? 612;
+  const original = input.slice();
+  if (route === "sync") {
+    const files = new Map([["/input.odt", input]]);
+    const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.odt"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.odt"), original);
+    assert.deepEqual([...files.keys()], ["/input.odt", "/input.pdf"]);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, 1);
+    const page = pdf.getPage(0);
+    assert.ok(Math.abs(page.width - pageWidth) < 0.015);
+    assert.equal(page.height, 792);
+    return page.evaluateDisplayList();
+  }
+  const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
@@ -42,8 +60,9 @@ async function convert(body: string, properties = strike, styles = "", family = 
   } finally {await fs.destroy();}
 }
 
+for (const route of ["command", "sync"] as const) describe(`spaced single strike (${route})`, () => {
 for (const sample of reference) it(`matches recorded spaced-strike controls: ${sample.family} ${sample.size} ${sample.mode ?? sample.text} strike=${sample.enabled}`, async () => {
-  const display = await convert(sample.text, sample.enabled ? strike : "", "", sample.family, sample.size, sample.pageWidth, sample.automaticStyles);
+  const display = await convert(route, sample.text, sample.enabled ? strike : "", "", sample.family, sample.size, sample.pageWidth, sample.automaticStyles);
   assert.equal(display.glyphs.length, sample.glyphs.length);
   for (const [index, glyph] of display.glyphs.entries()) {
     const [character, [x, y], font, size] = sample.glyphs[index]!;
@@ -70,8 +89,8 @@ for (const sample of reference) it(`matches recorded spaced-strike controls: ${s
 
 it("joins equal inherited strike spans across spaces without moving glyphs", async () => {
   const styles = `<style:style style:name="Parent" style:family="text"><style:text-properties ${strike}/></style:style><style:style style:name="Child" style:family="text" style:parent-style-name="Parent"/>`;
-  const whole = await convert('<text:span text:style-name="Child">AV jolt Test</text:span>', "", styles);
-  const split = await convert('<text:span text:style-name="Child">AV </text:span><text:span text:style-name="Child">jolt</text:span><text:span text:style-name="Child"> Test</text:span>', "", styles);
+  const whole = await convert(route, '<text:span text:style-name="Child">AV jolt Test</text:span>', "", styles);
+  const split = await convert(route, '<text:span text:style-name="Child">AV </text:span><text:span text:style-name="Child">jolt</text:span><text:span text:style-name="Child"> Test</text:span>', "", styles);
   assert.deepEqual(split, whole);
   assert.equal(split.paths.length, 1);
   const [start, end] = split.paths[0]!.segments;
@@ -79,9 +98,16 @@ it("joins equal inherited strike spans across spaces without moving glyphs", asy
   assert.ok(Math.abs(end.x - start.x - 63.9) < 0.00005);
 });
 
+it("keeps equivalent automatic spans across fitting wrapped blanks", async () => {
+  const automatic = `<style:style style:name="Equal" style:family="text"><style:text-properties ${strike}/></style:style>`;
+  const whole = await convert(route, '<text:span text:style-name="Equal">Test Middle End Again More Words</text:span>', strike, "", "Arial", 12.5, 216, automatic);
+  const split = await convert(route, '<text:span text:style-name="Equal">Test Middle</text:span><text:span text:style-name="Equal"> </text:span><text:span text:style-name="Equal">End Again More Words</text:span>', strike, "", "Arial", 12.5, 216, automatic);
+  assert.deepEqual(split, whole);
+});
+
 it("includes every preserved ordinary space in the physical strike width", async () => {
   const body = 'AV<text:s text:c="2"/>jolt<text:s text:c="3"/>Test';
-  const marked = await convert(body, strike, "", "Courier New"), plain = await convert(body, "", "", "Courier New");
+  const marked = await convert(route, body, strike, "", "Courier New"), plain = await convert(route, body, "", "", "Courier New");
   assert.deepEqual(marked.glyphs, plain.glyphs);
   assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), "AV  jolt   Test");
   assert.equal(marked.paths.length, 1);
@@ -94,7 +120,7 @@ for (const properties of ['fo:color="#FF0000"', 'fo:font-weight="bold"', 'fo:fon
 it(`ends a spaced strike at a real property change: ${properties}`, async () => {
   const body = 'AV <text:span text:style-name="Changed">jolt</text:span> Test';
   const styles = `<style:style style:name="Changed" style:family="text"><style:text-properties ${properties}/></style:style>`;
-  const marked = await convert(body, strike, styles), plain = await convert(body, "", styles);
+  const marked = await convert(route, body, strike, styles), plain = await convert(route, body, "", styles);
   assert.deepEqual(marked.glyphs, plain.glyphs);
   const firstChanged = marked.glyphs[3]!, lastChanged = marked.glyphs[6]!;
   assert.ok(marked.paths.length >= 2);
@@ -110,8 +136,8 @@ it(`ends a spaced strike at a real property change: ${properties}`, async () => 
 });
 
 it("finishes physical strikes at line wraps", async () => {
-  const marked = await convert("AV jolt Test", strike, "", "Courier New", 12.5, 144);
-  const plain = await convert("AV jolt Test", "", "", "Courier New", 12.5, 144);
+  const marked = await convert(route, "AV jolt Test", strike, "", "Courier New", 12.5, 144);
+  const plain = await convert(route, "AV jolt Test", "", "", "Courier New", 12.5, 144);
   assert.deepEqual(marked.glyphs, plain.glyphs);
   const baselines = [...new Set(marked.glyphs.map(glyph => glyph.baselineY))];
   assert.equal(baselines.length, 3);
@@ -128,11 +154,11 @@ it("finishes physical strikes at line wraps", async () => {
   }
 });
 
-for (const [pageWidth, blanks, firstWidth, secondWidth] of [[145.4, 1, 22.5, 30], [145.7, 1, 22.5, 37.5], [144, 2, 30, 30]] as const)
+for (const [pageWidth, blanks, firstWidth, secondWidth] of [[145.4, 1, 22.5, 30], [145.7, 1, 22.5, 37.5], [144, 2, 30, 30], [144, 3, 15, 30]] as const)
 it(`fits whole trailing blanks at the text edge (${pageWidth}pt page)`, async () => {
   const body = blanks === 1 ? "AV jolt Test" : `AV<text:s text:c="${blanks}"/>jolt Test`;
-  const marked = await convert(body, strike, "", "Courier New", 12.5, pageWidth);
-  const plain = await convert(body, "", "", "Courier New", 12.5, pageWidth);
+  const marked = await convert(route, body, strike, "", "Courier New", 12.5, pageWidth);
+  const plain = await convert(route, body, "", "", "Courier New", 12.5, pageWidth);
   assert.deepEqual(marked.glyphs, plain.glyphs);
   assert.equal(marked.paths.length, 3);
   for (const [index, path] of marked.paths.entries()) {
@@ -144,8 +170,8 @@ it(`fits whole trailing blanks at the text edge (${pageWidth}pt page)`, async ()
 
 for (const family of ["Arial", "Times New Roman", "Courier New"])
 it(`leaves wrapped word-only blanks clear (${family})`, async () => {
-  const marked = await convert("Test Middle End Again More Words", `${strike} style:text-line-through-mode="skip-white-space"`, "", family, 12.5, 216);
-  const plain = await convert("Test Middle End Again More Words", "", "", family, 12.5, 216);
+  const marked = await convert(route, "Test Middle End Again More Words", `${strike} style:text-line-through-mode="skip-white-space"`, "", family, 12.5, 216);
+  const plain = await convert(route, "Test Middle End Again More Words", "", "", family, 12.5, 216);
   // Strike flushing can reset text matrices at machine epsilon.
   const [markedGlyphs, plainGlyphs] = [marked, plain].map(page => page.glyphs.map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color,
     glyph.matrix.map(value => Math.round(value * 1e9) / 1e9)]));
@@ -164,10 +190,53 @@ it(`leaves wrapped word-only blanks clear (${family})`, async () => {
 it("keeps a changed trailing blank separate from the preceding physical strike", async () => {
   const body = 'AV<text:span text:style-name="Changed"> </text:span>jolt Test';
   const styles = '<style:style style:name="Changed" style:family="text"><style:text-properties fo:color="#FF0000"/></style:style>';
-  const marked = await convert(body, strike, styles, "Courier New", 12.5, 144);
-  const plain = await convert(body, "", styles, "Courier New", 12.5, 144);
+  const marked = await convert(route, body, strike, styles, "Courier New", 12.5, 144);
+  const plain = await convert(route, body, "", styles, "Courier New", 12.5, 144);
   assert.deepEqual(marked.glyphs, plain.glyphs);
   const paths = marked.paths.filter(path => path.segments.some(point => "y" in point && Math.abs(point.y - marked.glyphs[0]!.baselineY - 2.9) < 0.00005));
   assert.equal(paths.length, 2);
   assert.deepEqual(paths.map(path => path.strokeColor), [marked.glyphs[0]!.color, {r: 1, g: 0, b: 0}]);
+});
+});
+
+// The synchronous API has no signal or configurable byte limits. Its error
+// path must still leave both the source and a prior destination untouched.
+it("sync wrapped strike preserves the previous PDF on malformed input", () => {
+  const input = document("Test Middle End Again More Words", strike, "", "Arial", 12.5, 216).slice(0, -24);
+  const original = input.slice(), previous = encode("previous PDF");
+  const files = new Map([["/input.odt", input], ["/input.pdf", previous]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.length > 0);
+  assert.deepEqual(files, new Map([["/input.odt", original], ["/input.pdf", previous]]));
+});
+
+for (const failure of ["input limit", "output limit", "cancel publication"] as const)
+it(`wrapped strike preserves bounded atomic output on ${failure}`, async () => {
+  const input = document("Test Middle End Again More Words", strike, "", "Arial", 12.5, 216);
+  const original = input.slice(), previous = encode("previous PDF"), fs = createMemoryFuseFileSystem();
+  const controller = new AbortController(), stopped = new Error("cancel wrapped strike publication");
+  let chunks = 0;
+  try {
+    await writeFuseFile(fs, "/input.odt", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    const publish = fs.publish!.bind(fs);
+    fs.publish = async (parent, name, source, options) => publish(parent, name, (async function* () {
+      for await (const bytes of source) {
+        assert.ok(bytes.length <= 16384);
+        chunks++;
+        if (failure === "cancel publication") controller.abort(stopped);
+        yield bytes;
+      }
+    })(), options);
+    const limits = failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {};
+    await assert.rejects(async () => createSofficeCommand({limits}).execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.odt"]), signal: controller.signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel publication" ? error === stopped : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    if (failure === "cancel publication") assert.ok(chunks > 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
+  } finally {await fs.destroy();}
 });

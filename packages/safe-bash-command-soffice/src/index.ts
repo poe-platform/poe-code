@@ -3223,7 +3223,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: double?.width ?? overline.width});
                 }
               }
-              if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
+              if (active?.strike && !active.strikeWords) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor,
+                odtFonts && bodyPaint && active.strike === true && !active.characterSpacing && !active.autoKerning && !active.rotation
+                  && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing
+                  ? docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100 : undefined);
               if (rotation && rotationPaint) {
                 const content = rotationContent!, drawing = page.getContentAst();
                 content.push({kind: "graphics-group", ops: [
@@ -3531,8 +3534,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     }
                     if (segment.text.endsWith("\u00a0")) finishPatternUnderline();
                   }
-                  const physicalStrike = odtFonts && bodyPaint && active && active.start >= limit - word.length && active.end <= limit
-                    && !active.autoKerning && !active.strikeWords && (active.strike === true || active.strike === "double" || active.strike === "bold")
+                  // Single strikes complete physical words and blanks at the real
+                  // portion boundary; other forms retain their in-word scope.
+                  const physicalStrike = odtFonts && bodyPaint && active && (active.strike === true
+                    || active.start >= limit - word.length && active.end <= limit && (active.strike === "double" || active.strike === "bold"))
+                    && !active.autoKerning && !active.strikeWords
                     && !active.characterSpacing && !active.rotation && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing;
                   const deviceStrike = physicalStrike || bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
                     && !active?.verticalAlign && !active?.smallCaps && !active?.emphasis && !wordSpacing;
@@ -3648,6 +3654,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                   ]});
                   page.setContentAst(content);
+                }
+                // Only fitting blanks contribute to the physical strike portion;
+                // the existing fit decision leaves overflowing gaps in their hole.
+                if (odtFonts && active?.strike === true && !active.strikeWords && !active.characterSpacing
+                  && !active.autoKerning && !active.rotation && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing) {
+                  drawStrike(active, x, x + width, width, paintSize, rise, spaceColor,
+                    docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100);
                 }
                 spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(active?.characterSpacing, paintSize);
                 if (link) link.right = spaceX + textOriginOffset;

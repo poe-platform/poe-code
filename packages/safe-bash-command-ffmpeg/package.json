@@ -31,14 +31,14 @@
   "devDependencies": {
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.247",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.40",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.50",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
     "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.202",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
     "@noble/hashes": "2.4.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.40",
     "sharp": "0.34.5",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1"

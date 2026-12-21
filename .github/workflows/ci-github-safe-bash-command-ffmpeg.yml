@@ -18,6 +18,7 @@ on:
       - scripts/module-specifiers.mjs
       - scripts/command-cooperation.fixture.ts
       - scripts/workerd-bundle.fixture.ts
+      - packages/safe-bash/scripts/pack-dependencies.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-ffmpeg/**
@@ -35,6 +36,7 @@ on:
       - scripts/module-specifiers.mjs
       - scripts/command-cooperation.fixture.ts
       - scripts/workerd-bundle.fixture.ts
+      - packages/safe-bash/scripts/pack-dependencies.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

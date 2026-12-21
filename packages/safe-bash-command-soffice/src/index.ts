@@ -12,7 +12,7 @@ import {docxWord97Story, type Word97Story} from "./docx-word97-story.js";
 import { decodeFontBytes } from "./font-bytes.js";
 import { fontTables } from "#font-tables";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
-import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
+import { docxHardBlankGlyphs, docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance, type ColumnBalanceLine} from "./docx-column-balance.js";
 import {docxCellTabWidth} from "./docx-cell-tab-widths.js";
 import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.js";
@@ -3981,13 +3981,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               tab = cellText.indexOf("\t", offset);
               continue;
             }
-            const roundHardPortions = !!bodyTextOriginOffset && (active?.characterSpacing ?? 0) <= 0 && (!active?.characterSpacing || !active.underline) && !active?.border && !active?.position
+            const roundHardPortions = !!bodyTextOriginOffset && (active?.characterSpacing ?? 0) <= 0 && !active?.border && !active?.position
               && !active?.smallCaps && !active?.escapementSize && (active?.horizontalScale ?? 100) === 100
               && !active?.autoKerning && !active?.rotation && !active?.pageField && !active?.image && !active?.math;
             if (hardBlankAt >= 0 && hardBlankAt < offset) hardBlankAt = cellText.indexOf("\u00a0", offset);
             if (hardHyphenAt >= 0 && hardHyphenAt < offset) hardHyphenAt = cellText.indexOf("\u2011", offset);
             const hardPortionAt = Math.min(hardBlankAt < 0 ? Infinity : hardBlankAt, hardHyphenAt < 0 || active?.characterSpacing ? Infinity : hardHyphenAt);
-            const hardPortion = roundHardPortions && offset === hardPortionAt;
+            // Negative underlines retain their selection extent; only glyph paint
+            // completes hard blanks within that unsplit selection.
+            const splitHardPortions = roundHardPortions && (!active?.characterSpacing || !active.underline);
+            const hardPortion = splitHardPortions && offset === hardPortionAt;
             if (hardPortion) {
               // Complete the preceding layout portion, not each glyph or XML run.
               if (Number.isFinite(portionFit)) {
@@ -3997,7 +4000,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
-              roundHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
+              splitHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
             const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             // Adapt only the PDF paint text, before selecting its current-face font.
@@ -4105,7 +4108,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 let paintX = characterX;
                 if (bodyTextOriginOffset && (active.characterSpacing || autoKerning)) {
                   if (!trackedGlyphs || trackedSize !== size) {
-                    trackedGlyphs = docxTrackedGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, undefined, blankMappings);
+                    trackedGlyphs = roundHardPortions && active.underline && (active.characterSpacing ?? 0) < 0
+                      ? docxHardBlankGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing!, blankMappings)
+                      : docxTrackedGlyphs(size, !!active.bold, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, undefined, blankMappings);
                     trackedSize = size; trackedX = characterX - pair * scale;
                   } else if (spacing < 0 && previousSpacing === active.characterSpacing) trackedX += docxPortionTracking(previousCharacter, character, spacing);
                   trackedX += pair * scale;

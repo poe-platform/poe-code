@@ -152,7 +152,8 @@ it(`keeps a table hard-blank word on one line (${route})`, async () => {
   assert.ok(Math.abs(glyphs[8]!.matrix[4] - 101.45) < 0.002);
 });
 
-for (const [separator, sample] of [["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!]] as const)
+const underlined = negative.find(sample => sample.name === "s12-k-40-left")!;
+for (const [separator, sample] of [["\u00a0", {...underlined, name: "negative-double-underline", xml: underlined.xml.replace('w:val="none"', 'w:val="double"')}], ["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!]] as const)
 for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
 it(`bounds table portion storage and preserves atomic output on ${failure} (${sample.name}, U+${separator.codePointAt(0)!.toString(16)})`, async t => {
   const input = fixture(sample.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();

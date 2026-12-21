@@ -60,3 +60,23 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
     return offset;
   };
 }
+
+/** Complete glyph portions while a decorated selection keeps its unsplit layout cursor. */
+export function docxHardBlankGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, blankMappings: Map<string, string>): (character: string) => number {
+  const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
+  let glyphs = docxTrackedGlyphs(size, bold, italic, family, twips, undefined, blankMappings);
+  let previous = "", fit = 0, painted = 0, correction = 0;
+  return character => {
+    if (character === "\u00a0" || previous === "\u00a0") {
+      // SwBlankPortion and its adjacent text complete independently in twips.
+      // Negative SwKernPortion contributes no width beside the hard blank.
+      correction += Math.round(fit * 20 + 1e-9) / 20 - painted;
+      fit = painted = 0;
+      glyphs = docxTrackedGlyphs(size, bold, italic, family, twips, undefined, blankMappings);
+    }
+    fit += docxFitWidth(character, size, bold, italic, family) + docxPortionTracking(previous, character, spacing);
+    painted += docxRunWidth(character, size, bold, italic, family, false, 0, true) + docxPortionTracking(previous, character, paintedSpacing);
+    previous = character;
+    return correction + glyphs(character);
+  };
+}

@@ -1,0 +1,15 @@
+{
+  "xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?><w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:spacing w:val=\"-40\"/><w:sz w:val=\"24\"/><w:u w:val=\"none\"/></w:rPr><w:t xml:space=\"preserve\">HH HH</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+  "cases": [
+    {"tracking":-40,"underline":"none","x":[90.1,96.772,105.45,108.8,115.472],"decorations":[]},
+    {"tracking":-40,"underline":"single","x":[90.1,96.772,105.45,108.8,115.472],"decorations":[[90,124.008,707.45,0.6]]},
+    {"tracking":-40,"underline":"double","x":[90.1,96.772,105.45,108.8,115.472],"decorations":[[90,124.008,707.85,0.4],[90,124.008,706.55,0.4]]},
+    {"tracking":-20,"underline":"none","x":[90.1,97.768,106.45,109.8,117.468],"decorations":[]},
+    {"tracking":-20,"underline":"single","x":[90.1,97.768,106.45,109.8,117.468],"decorations":[[90,126,707.45,0.6]]},
+    {"tracking":-20,"underline":"double","x":[90.1,97.768,106.45,109.8,117.468],"decorations":[[90,126,707.85,0.4],[90,126,706.55,0.4]]},
+    {"tracking":0,"underline":"none","x":[90.1,98.764,107.45,110.8,119.464],"decorations":[]},
+    {"tracking":0,"underline":"single","x":[90.1,98.764,107.45,110.8,119.464],"decorations":[[90,107.328,707.45,0.6],[107.35,110.686,707.45,0.6],[110.7,128.028,707.45,0.6]]},
+    {"tracking":0,"underline":"double","x":[90.1,98.764,107.45,110.8,119.464],"decorations":[[90,107.328,707.85,0.4],[90,107.328,706.55,0.4],[107.35,110.686,707.85,0.4],[107.35,110.686,706.55,0.4],[110.7,128.028,707.85,0.4],[110.7,128.028,706.55,0.4]]}
+  ],
+  "body": {"text":"Second body paragraph.","x":[90.1,98.092,104.764,110.764,117.436,124.108,130.78,134.104,140.776,147.448,154.12,160.12,163.444,170.116,176.788,180.784,187.456,194.128,198.124,204.796,211.468,218.14]}
+}

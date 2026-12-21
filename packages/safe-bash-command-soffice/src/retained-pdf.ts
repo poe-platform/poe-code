@@ -1,6 +1,6 @@
 import {docxHighlightBounds} from "./docx-highlight.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
-import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
+import { docxHardBlankGlyphs, docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
 import { docxEmbeddedFont, docxCursorWidth, docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
@@ -928,6 +928,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" | "X" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
+            const hardBlankPortions = integerPaintWidths && characterSpacing <= 0
+              && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+              && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
             commentFont = {size, bold, italic, family};
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -967,7 +970,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let paintOrigins: number[] | undefined;
               if (integerPaintWidths && (characterSpacing || autoKerning)) {
                 if (!trackedGlyphs || trackedSize !== size) {
-                  trackedGlyphs = docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings);
+                  trackedGlyphs = hardBlankPortions && underline && characterSpacing < 0
+                    ? docxHardBlankGlyphs(size, bold, italic, family, characterSpacing, blankMappings)
+                    : docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings);
                   trackedSize = size; trackedX = runX;
                 }
                 let previous = previousCharacter, priorSpacing = previousSpacing;
@@ -1176,10 +1181,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (paintSize !== size) { await flush(); size = paintSize; }
                 // Writer completes the text and each hard portion separately, across
                 // storage chunks and equivalent XML runs, using original hmtx widths.
-                // Tracked underline extents still use their unsplit decoration run.
-                const hardPortion = integerPaintWidths && (character === "\u00a0" && characterSpacing <= 0 && (!characterSpacing || !underline) || character === "\u2011" && !characterSpacing)
-                  && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
-                  && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
+                // Negative underlines retain their selection extent; their glyph
+                // cursor completes the hard blanks inside the unsplit chunk.
+                const hardPortion = hardBlankPortions && (!characterSpacing || !underline)
+                  && (character === "\u00a0" || character === "\u2011" && !characterSpacing);
                 if (hardPortion) await finishHardPortion();
                 chunk += display;
                 if (hardPortion) await finishHardPortion();

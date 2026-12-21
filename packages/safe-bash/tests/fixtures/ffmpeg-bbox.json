@@ -1,0 +1,42 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "frames": 4,
+    "sha256": "defa071691c7ae97f9fbd8def166ae16443a5c7480fe67dd8bb10b800153140a",
+    "diagnostics": [
+      "n:0 pts:0 pts_time:0 x1:4 x2:27 y1:4 y2:27 w:24 h:24 crop=24:24:4:4 drawbox=4:4:24:24",
+      "n:1 pts:1 pts_time:0.25 x1:5 x2:27 y1:4 y2:27 w:23 h:24 crop=23:24:5:4 drawbox=5:4:23:24",
+      "n:2 pts:2 pts_time:0.5 x1:6 x2:27 y1:4 y2:27 w:22 h:24 crop=22:24:6:4 drawbox=6:4:22:24",
+      "n:3 pts:3 pts_time:0.75 x1:7 x2:27 y1:4 y2:27 w:21 h:24 crop=21:24:7:4 drawbox=7:4:21:24"
+    ]
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "sha256": "d3efecbbcfa74e52908fca04b745bc8a57566fe1d4e11fe03f02e9ece33bb729",
+    "diagnostics": [
+      "n:0 pts:0 pts_time:0 x1:4 x2:59 y1:4 y2:43 w:56 h:40 crop=56:40:4:4 drawbox=4:4:56:40",
+      "n:1 pts:1 pts_time:0.25 x1:5 x2:59 y1:4 y2:43 w:55 h:40 crop=55:40:5:4 drawbox=5:4:55:40",
+      "n:2 pts:2 pts_time:0.5 x1:6 x2:59 y1:4 y2:43 w:54 h:40 crop=54:40:6:4 drawbox=6:4:54:40",
+      "n:3 pts:3 pts_time:0.75 x1:7 x2:59 y1:4 y2:43 w:53 h:40 crop=53:40:7:4 drawbox=7:4:53:40"
+    ]
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 8,
+    "sha256": "9ac14020b386ad8b8b1adda24e47f7c7982f314c56d34e9001d1b491c5a63370",
+    "diagnostics": [
+      "n:0 pts:0 pts_time:0 x1:4 x2:59 y1:4 y2:43 w:56 h:40 crop=56:40:4:4 drawbox=4:4:56:40",
+      "n:1 pts:1 pts_time:0.25 x1:5 x2:59 y1:4 y2:43 w:55 h:40 crop=55:40:5:4 drawbox=5:4:55:40",
+      "n:2 pts:2 pts_time:0.5 x1:6 x2:59 y1:4 y2:43 w:54 h:40 crop=54:40:6:4 drawbox=6:4:54:40",
+      "n:3 pts:3 pts_time:0.75 x1:7 x2:59 y1:4 y2:43 w:53 h:40 crop=53:40:7:4 drawbox=7:4:53:40",
+      "n:4 pts:4 pts_time:1 x1:8 x2:59 y1:4 y2:43 w:52 h:40 crop=52:40:8:4 drawbox=8:4:52:40",
+      "n:5 pts:5 pts_time:1.25 x1:9 x2:59 y1:4 y2:43 w:51 h:40 crop=51:40:9:4 drawbox=9:4:51:40",
+      "n:6 pts:6 pts_time:1.5 x1:10 x2:59 y1:4 y2:43 w:50 h:40 crop=50:40:10:4 drawbox=10:4:50:40",
+      "n:7 pts:7 pts_time:1.75 x1:11 x2:59 y1:4 y2:43 w:49 h:40 crop=49:40:11:4 drawbox=11:4:49:40"
+    ]
+  }
+]

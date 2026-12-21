@@ -9,11 +9,14 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
-for (const effect of ["super", "sub"] as const) test(`bundled soffice preserves automatic DOCX ${effect}script around a baseline reset`, async () => {
+for (const [position, alignment, offset, halfPoints] of [
+  ["super 58%", "superscript", undefined, "48"], ["sub 58%", "subscript", undefined, "48"],
+  ["25% 70%", undefined, "12", "34"], ["-25% 70%", undefined, "-12", "34"]
+] as const) test(`bundled soffice preserves DOCX ${position} around a baseline reset`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(
-      `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="24pt" style:text-position="${effect} 58%"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Normal">B</text:span>C</text:p></office:text></office:body></office:document-content>`
+      `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="24pt" style:text-position="${position}"/></style:style><style:style style:name="Normal" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:span text:style-name="Normal">B</text:span>C</text:p></office:text></office:body></office:document-content>`
     )});
     await writeFuseFile(fs, "/input.odt", input);
     let diagnostic = "";
@@ -27,10 +30,11 @@ for (const effect of ["super", "sub"] as const) test(`bundled soffice preserves 
     const actual = runs.map(run => {
       const properties = run.children.find(node => node.localName === "rPr")!.children;
       const value = (name: string) => properties.find(node => node.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
-      assert.equal(value("sz"), "48");
-      assert.equal(value("position"), undefined);
-      return [run.children.find(node => node.localName === "t")!.text, value("vertAlign")];
+      const text = run.children.find(node => node.localName === "t")!.text;
+      assert.equal(value("sz"), text === "B" ? "48" : halfPoints);
+      assert.equal(value("position"), text === "B" ? undefined : offset);
+      return [text, value("vertAlign")];
     });
-    assert.deepEqual(actual, [["A", `${effect}script`], ["B", "baseline"], ["C", `${effect}script`]]);
+    assert.deepEqual(actual, [["A", alignment], ["B", "baseline"], ["C", alignment]]);
   } finally {await fs.destroy();}
 });

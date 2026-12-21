@@ -36,7 +36,7 @@ function inspect(output: Uint8Array, modified: string | null, title?: string) {
       assert.deepEqual(timestamp.attributes.map(attribute => [attribute.name, attribute.value]), [["xsi:type", "dcterms:W3CDTF"]]);
     }
     assert.equal(attr(properties, "xmlns:cp"), "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
-    assert.deepEqual(properties.children.filter(node => node.name !== "dcterms:created").map(node => [node.name, node.text]).sort(), [
+    assert.deepEqual(properties.children.filter(node => !["dcterms:created", "cp:lastPrinted"].includes(node.name)).map(node => [node.name, node.text]).sort(), [
       ...(title ? [["dc:title", title]] : []), ...(modified === null ? [] : [["dcterms:modified", modified]])
     ].sort());
   } else {

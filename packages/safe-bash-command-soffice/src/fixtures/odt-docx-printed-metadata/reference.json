@@ -1,0 +1,90 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (WASM)",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-timestamp-printed-arial-absent",
+      "sha256": "68757112fc9d75318d61c029fee72dac4cb6bd0af3e9a15148729dbd300bd0cd",
+      "kind": "absent",
+      "printed": null,
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-arial-metadata-only",
+      "sha256": "aca778a8604568d109cb05da590433c2ca2fb9daef6675b9c4188f74768e5976",
+      "kind": "metadata-only",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-arial-linked",
+      "sha256": "ed4e5ea5639be2b10cd501e199b1785107f1f402a1cad1300f1f66ee9dc00976",
+      "kind": "linked",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-arial-fixed",
+      "sha256": "81305cd91d5ca22bd167f3550066832d8095fe8f5c5dc70245cbb7ff8983381d",
+      "kind": "fixed",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-times-absent",
+      "sha256": "655c6e5ba8d11062deff80ff146df813b9d647f293a0f8e57d7cc4c31ed99d44",
+      "kind": "absent",
+      "printed": null,
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-times-metadata-only",
+      "sha256": "95f24d75524e64819b66b257dde6bbc32160e5e782cff0acd4445f3c31e82f8d",
+      "kind": "metadata-only",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-times-linked",
+      "sha256": "4fec37184f9ceb558b5a3a56c34437c5ff37603e8fd3e73fbfb5a5884f1f45e9",
+      "kind": "linked",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-times-fixed",
+      "sha256": "a4c046cb368504be32239e07875168b562fc6538133c3e5a3539e25ee800bc00",
+      "kind": "fixed",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-courier-absent",
+      "sha256": "b51aeaa4200b1c81e57aa82e88a0df0dd9a8e9e6f0ed9856198d8aefd12d24f7",
+      "kind": "absent",
+      "printed": null,
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-courier-metadata-only",
+      "sha256": "6ce8a7b36453c406e3846561eb4fb6c86ab2404dd4132cb7ed5f7b2647c494e4",
+      "kind": "metadata-only",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-courier-linked",
+      "sha256": "06a83ba632ab4cdf2be6733df47c8899043eed88ce8a8e0e2468b5e089aecd9f",
+      "kind": "linked",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    },
+    {
+      "id": "odt-docx-timestamp-printed-courier-fixed",
+      "sha256": "0f71e1ce9b3a79b558b3f5dc7dba6e84aa153d6dd7a2988444da8cf76aa684bc",
+      "kind": "fixed",
+      "printed": "2022-03-04T05:06:07Z",
+      "attributes": {}
+    }
+  ]
+}

@@ -2679,10 +2679,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (offset < 0 && joinUnderline) {
             // The incoming pair positions an isolated selection; its advance
             // belongs to the preceding text, not the selection's device span.
-            // GetTextWidth measures the physical Times face, not its Standard 14
+            // GetTextWidth measures the selected physical face, not its Standard 14
             // fit font. Keep that loss out of strikes and the joining endpoint.
-            const underlineWidth = isolated && odtBodyPaint && active.underline === 1 && active.fontFamily === "Times-Roman"
-              && active.sourceFontFamily?.toLowerCase() === "times new roman" ? width + underlineFontLoss
+            const underlineWidth = isolated && odtBodyPaint && active.underline === 1
+              && (active.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
+                || active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")) ? width + underlineFontLoss
               : isolated && active.autoKerning ? width - (underlineLeft - runLeft) : width;
             if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== underlineRise || joinedUnderline.size !== underlineSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
             if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += underlineWidth; }

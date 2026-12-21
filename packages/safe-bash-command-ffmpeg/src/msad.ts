@@ -5,19 +5,23 @@ import type { SignalFrame } from "./signalstats.js";
 export async function msad(
   main: SignalFrame[], reference: SignalFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<SignalFrame[]> {
-  if (argument) throw new Error("msad: unsupported options");
-  if (main.length !== reference.length) throw new Error("msad: inputs must have matching frame counts");
+  if (argument && argument !== "eof_action=repeat") throw new Error("msad: unsupported options");
+  if (main.length < reference.length || main.length > 0 && reference.length === 0) {
+    throw new Error("msad: inputs must have matching frame counts or a final reference to repeat");
+  }
   const output: SignalFrame[] = [];
   let retainedBytes = 0;
   try {
     for (let index = 0; index < main.length; index++) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const frame = main[index]!, other = reference[index]!;
+      // Reuse the final reference pixels after EOF and calculate fresh scores
+      // against each remaining main frame, keeping the main frame's timing.
+      const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("msad: inputs must have matching dimensions");
       }
-      if (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
+      if (index < reference.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
           Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
         throw new Error("msad: inputs must have matching timestamps and frame durations");
       }

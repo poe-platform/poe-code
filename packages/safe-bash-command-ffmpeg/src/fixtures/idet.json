@@ -1,0 +1,23 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "frames": 4,
+    "sha256": "defa071691c7ae97f9fbd8def166ae16443a5c7480fe67dd8bb10b800153140a",
+    "summary": "[idet] Repeated Fields: Neither:     4 Top:     0 Bottom:     0\n[idet] Single frame detection: TFF:     0 BFF:     0 Progressive:     1 Undetermined:     3\n[idet] Multi frame detection: TFF:     0 BFF:     0 Progressive:     2 Undetermined:     2\n"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "sha256": "d3efecbbcfa74e52908fca04b745bc8a57566fe1d4e11fe03f02e9ece33bb729",
+    "summary": "[idet] Repeated Fields: Neither:     4 Top:     0 Bottom:     0\n[idet] Single frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     4\n[idet] Multi frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     4\n"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 8,
+    "sha256": "9ac14020b386ad8b8b1adda24e47f7c7982f314c56d34e9001d1b491c5a63370",
+    "summary": "[idet] Repeated Fields: Neither:     8 Top:     0 Bottom:     0\n[idet] Single frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     8\n[idet] Multi frame detection: TFF:     0 BFF:     0 Progressive:     0 Undetermined:     8\n"
+  }
+]

@@ -18,7 +18,7 @@ for (const { case: sample, reference } of cases) {
       [`/${path}`, Buffer.from(hex, "hex")])));
     let stderr = "";
     const result = await executeWithVolume(createFfmpegCommand(), {
-      args: sample.args, cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "ffmpeg", args: sample.args, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
     }, volume);

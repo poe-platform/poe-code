@@ -18851,8 +18851,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             else replayGain = mode;
                           }
                           else if (key === "replaygain_preamp") {
-                            replayGainPreamp = parseFilterExpression(value, "volume", { min: -60, max: 60, default: 0 });
-                            if (!value || !Number.isFinite(replayGainPreamp) || Math.abs(replayGainPreamp) > 60) {
+                            replayGainPreamp = parseFilterExpression(value, "volume", { min: -15, max: 15, default: 0 });
+                            if (!value || !Number.isFinite(replayGainPreamp) || Math.abs(replayGainPreamp) > 15) {
                               throw new Error("volume: invalid replaygain_preamp");
                             }
                           } else if (key === "replaygain_noclip") {

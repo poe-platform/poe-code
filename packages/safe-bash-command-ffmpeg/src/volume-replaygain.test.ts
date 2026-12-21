@@ -61,7 +61,7 @@ for (const [filter, metadata, amplitude] of [
   ["volume=replaygain=default", tags, 12000],
   ["volume=replaygain=min", tags, 12000],
   ["volume=replaygain=max", tags, 3000],
-  ["volume=replaygain=track:replaygain_preamp=min", tags, 6],
+  ["volume=replaygain=track:replaygain_preamp=min", tags, 1067],
   ["volume=replaygain=track:replaygain_preamp=max", tags, 12000],
   ["volume=replaygain=track:replaygain_preamp=default", tags, 6000],
   ["volume=replaygain=ignore", tags, 12000],
@@ -72,8 +72,8 @@ for (const [filter, metadata, amplitude] of [
   ["volume=replaygain=2:replaygain_preamp=6.0206", tags, 12000],
   ["volume=replaygain=1+1:replaygain_preamp=12.0412/2", tags, 12000],
   ["volume=replaygain=track+1:replaygain_preamp=0/2", tags, 3000],
-  ["volume=replaygain=track:replaygain_preamp=20", tags, 12000],
-  ["volume=replaygain=album:replaygain_preamp=20", tags, 24000],
+  ["volume=replaygain=track:replaygain_preamp=15", tags, 12000],
+  ["volume=replaygain=album:replaygain_preamp=12.0412", tags, 12000],
   ["volume=replaygain=track:replaygain_preamp=12.0412:replaygain_noclip=0", tags, 24000],
   ["volume=replaygain=track", { REPLAYGAIN_ALBUM_GAIN: "-6.0206 dB" }, 6000],
   ["volume=replaygain=album", { REPLAYGAIN_TRACK_GAIN: "-6.0206 dB" }, 12000],
@@ -90,7 +90,11 @@ for (const [filter, metadata, amplitude] of [
   });
 }
 
-for (const option of ["replaygain=bad", "replaygain_preamp=61", "replaygain_preamp=-61", "replaygain_preamp=NaN", "replaygain_noclip=2"]) {
+for (const option of [
+  "replaygain=bad", "replaygain_preamp=15.0001", "replaygain_preamp=-15.0001",
+  "replaygain_preamp=20", "replaygain_preamp=-20", "replaygain_preamp=61", "replaygain_preamp=-61",
+  "replaygain_preamp=NaN", "replaygain_noclip=2"
+]) {
   it(`rejects invalid ${option} before writing output`, async () => {
     const { result, fs } = await run(`volume=${option}`);
     assert.equal(result.exitCode, ["replaygain=bad", "replaygain_preamp=NaN"].includes(option) ? 234 : 1);

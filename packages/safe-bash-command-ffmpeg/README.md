@@ -29,6 +29,7 @@ flowchart LR
 | Apply an IIR filter | `ffmpeg -i /input.wav -af biquad=a0=1:a1=-0.25:a2=0.125:b0=0.5:b1=0.25:b2=0.125 /output.wav` (independent channel history across audio frames) |
 | Tilt the audio spectrum | `ffmpeg -i /input.wav -af tiltshelf=f=1000:t=q:w=0.5:g=6 /output.wav` (boost lows and cut highs around the center frequency) |
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
+| Extend PCM16 audio peaks | `ffmpeg -f s16le -ar 44100 -ac 2 -i /input.raw -af hdcd=disable_autoconvert=1:force_pe=1 -c:a pcm_s32le -f s32le /output.raw` (unencoded stereo PCM16; exact HDCD peak extension; encoded HDCD packet detection and gain control are unsupported) |
 | Select or delete audio frame side data | `ffmpeg -i /input.wav -af asidedata=mode=delete:type=REPLAYGAIN /output.wav` (PCM has no frame side data: deletion preserves samples and metadata; `mode=select` produces empty audio; supports frame `enable` expressions) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Generate high-pass FIR coefficients | `ffmpeg -f lavfi -i sinc=r=8000:hp=500:att=80:hptaps=65 -f f32le /coefficients.raw` (mono linear phase; Kaiser attenuation or `beta`, automatic or explicit tap counts, `round`, and `nb_samples`/`n` frame sizes; padded to the next power of two) |

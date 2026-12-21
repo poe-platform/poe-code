@@ -89,6 +89,7 @@ import { colorcorrect } from "./colorcorrect.js";
 import { createEq } from "./eq.js";
 import { lutyuv } from "./lutyuv.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
+import { hdcdAudio } from "./audio-hdcd.js";
 import { deessAudio } from "./audio-deesser.js";
 import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
@@ -19036,6 +19037,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             }
                           }
                         }
+                      } else if (trimmed === "hdcd" || trimmed.startsWith("hdcd=")) {
+                        await hdcdAudio(stretched, trimmed === "hdcd" ? "" : trimmed.slice("hdcd=".length),
+                          filteredSampleFormat, budget, context.signal);
+                        filteredSampleFormat = panSampleFormat = "s32";
                       } else if (trimmed === "dcshift" || trimmed.startsWith("dcshift=")) {
                         const argument = trimmed === "dcshift" ? "0" : trimmed.slice("dcshift=".length).trim();
                         let shift = 0;

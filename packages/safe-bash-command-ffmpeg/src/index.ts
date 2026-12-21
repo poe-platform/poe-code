@@ -4,6 +4,7 @@ import { expressionSourceSteps } from "./aevalsrc.js";
 import { noiseSourceSteps } from "./anoisesrc.js";
 import { sincSourceSteps } from "./sinc-source.js";
 import { renderDrawgraph } from "./drawgraph.js";
+import { renderAbitscope } from "./abitscope.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
@@ -15079,8 +15080,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 decimateSource = selected[1];
                 graphDoc = { ...main.doc, tracks: [main.track] };
                 vfFilters.push(decimateGraph.expression);
-              } else if (filterComplex.includes("showwavespic") || filterComplex.includes("adrawgraph")) {
-                const visualization = filterComplex.includes("adrawgraph") ? "adrawgraph" : "showwavespic";
+              } else if (filterComplex.includes("showwavespic") || filterComplex.includes("adrawgraph") || filterComplex.includes("abitscope")) {
+                const visualization = filterComplex.includes("abitscope") ? "abitscope"
+                  : filterComplex.includes("adrawgraph") ? "adrawgraph" : "showwavespic";
                 const automaticAudio = frameChecksumOutput && !maps.length && !stripAudio
                   ? selectAutomaticStreams(loadedDocs, outPlugin).flatMap(doc => doc.tracks).find(track => track.type === "audio")
                   : undefined;
@@ -15133,7 +15135,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       ptsSeconds: sample.pts / filteredTrack.timescale, filterMetadata: sample.tags
                     };
                   })(), spec, budget, context.signal)
-                  : await renderShowwavespic(audio, spec, budget, context.signal);
+                  : visualization === "abitscope"
+                    ? await renderAbitscope(audio, audioGraphFormats.get(filteredTrack) ??
+                      pcmSampleFormat(filteredTrack.codecDescriptions[0]?.codecName) ?? "flt", spec, budget, context.signal)
+                    : await renderShowwavespic(audio, spec, budget, context.signal);
                 if (!waveform.decodedVideoFrames?.length) {
                   if (audio.channelData[0]?.length && logLevel >= 16) {
                     await writeBytes(context.stderr, encodeUtf8("showwavespic: Too few samples.\n"), context.signal);

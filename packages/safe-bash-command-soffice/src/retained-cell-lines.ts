@@ -69,7 +69,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, paintSize) : 0;
         if (!blank && (space || image)) wordTracking = leadingTracking;
         let advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), paintSize) + leadingTracking;
-        const family = active?.fontFamily === "Helvetica" ? "Arial" : active?.fontFamily === "Times-Roman" ? "Times New Roman" : active?.fontFamily;
+        // Match the cell painter's qualified authored selection; a generic
+        // layout family alone does not admit a physical font.
+        const family = active?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "") ? "Arial"
+          : active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman" ? "Times New Roman" : active?.fontFamily;
         const physicalTracking = leadingTracking ? docxFitSpacing(tracking, paintSize) : 0;
         let physical = mode !== "odt" ? 0 : image || math ? advance : docxFitWidth(display, paintSize, !!active?.bold, !!active?.italic, family) * (active?.horizontalScale ?? 100) / 100 + docxFitSpacing(Math.max(0, tracking), paintSize) + physicalTracking;
         if (!blank && (space || image)) wordPhysicalTracking = physicalTracking;
@@ -112,6 +115,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
           portionWidth += physical;
           if (!blank) wordPortionWidth += physical;
           const fittingWidth = completedWidth + Math.round(portionWidth * 20) / 20;
+          if (!blank) inkWidth = fittingWidth;
           // FormatEOL leaves fitting paragraph-terminal spaces in the text
           // portion. Soft-wrap/hard-break holes and overflowing blanks keep
           // their previous ink width. A terminal tab is not an ordinary space.

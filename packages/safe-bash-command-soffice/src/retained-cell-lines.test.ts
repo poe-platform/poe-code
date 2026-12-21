@@ -4,6 +4,44 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { retainCellLines } from "./retained-cell-lines.js";
 
+for (const [fontFamily, text, sourceFontFamily, twips] of [
+  ["Times-Roman", "AV jolt Test", "Times New Roman", 1156],
+  ["Times-Roman", "AV jolt Test", "tIMes new ROMAN", 1156],
+  ["Times-Roman", "AV jolt Test", "Times-Roman", 1157],
+  ["Times-Roman", "AV jolt Test", "Liberation Serif", 1157],
+  ["Times-Roman", "AV jolt Test", undefined, 1157],
+  ["Helvetica", "jjjjjjjjjjjjjjj", "Arial", 823],
+  ["Helvetica", "jjjjjjjjjjjjjjj", "Helvetica", 823],
+  ["Helvetica", "jjjjjjjjjjjjjjj", "lIBeration Sans", 823],
+  ["Helvetica", "jjjjjjjjjjjjjjj", "Helvetica Neue", 822],
+  ["Helvetica", "jjjjjjjjjjjjjjj", "Liberation Sans Unknown", 822],
+  ["Helvetica", "jjjjjjjjjjjjjjj", undefined, 822]
+] as const) it(`qualifies ODT cell measurement from authored ${sourceFontFamily ?? "default"} provenance`, async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  try {
+    const lines = await retainCellLines(storage, (async function* () {for (const character of text) yield new TextEncoder().encode(character);})(),
+      (async function* () {yield {start: 0, length: text.length, size: 12, bold: false, italic: true, fontFamily, sourceFontFamily};})(), 100, signal, "odt");
+    assert.equal(lines.count, 0);
+    assert.equal(Math.round(Number(await lines.widths.get(0n)) / 50_000), twips);
+  } finally {await storage.close(); await fs.destroy();}
+});
+
+it("keeps selected physical alignment out of the cell wrapping budget", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  try {
+    // Thirteen italic j's fit in 43.35pt with the selected hmtx advances,
+    // but the existing generic wrap budget must still break before the last j.
+    for (const mode of ["writer", "odt"] as const) {
+      const lines = await retainCellLines(storage, (async function* () {yield new TextEncoder().encode("jjjjjjjjjjjjj");})(),
+        (async function* () {yield {start: 0, length: 13, size: 12, bold: false, italic: true, fontFamily: "Times-Roman" as const, sourceFontFamily: "Times New Roman"};})(), 43.35, signal, mode);
+      assert.equal(lines.count, 1);
+      assert.equal(await lines.starts.get(0n), 12n);
+    }
+  } finally {await storage.close(); await fs.destroy();}
+});
+
 for (const [fontFamily, size, ascent, pitch] of [
   ["Helvetica", 9, 8.45, 10.35], ["Helvetica", 12, 11.25, 13.8],
   ["Helvetica", 18, 16.9, 20.7], ["Courier", 12, 10, 13.6],

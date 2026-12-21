@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-authorship-revision-arial-absent",
+      "sha256": "8088bd9c7d3e9d17137db124f8aae4192f45d9f62626de9266ea5cf21da0d284",
+      "revision": "0",
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-arial-metadata-only",
+      "sha256": "8a811f7e239345fa8d9b493797ebdbff9d215b5ea4593dcf0b93cbb3db59ab71",
+      "revision": "7",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-arial-linked",
+      "sha256": "a635213865a62a924103ef6b955187d5b60a7405d87083b59b1418b8c0cd3162",
+      "revision": "7",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: 7 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-arial-fixed",
+      "sha256": "d9aefe3f0dcfd5cfcdb8c0e89759756818fe58f17c32224609bab96096188b0b",
+      "revision": "7",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-times-absent",
+      "sha256": "92f6b9d2627e818bb448b00a33c6ad948ca9933a49234b908ed3c4aededa7670",
+      "revision": "0",
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-times-metadata-only",
+      "sha256": "ac50ad88894a5489ca83908c00dd126252332fcb89f9a77c5e5b6d925b628888",
+      "revision": "7",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-times-linked",
+      "sha256": "a50384b3f3da6388f1b504939deb2f5430995fe8fd94a8c1acbde6c987c17b0f",
+      "revision": "7",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: 7 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-times-fixed",
+      "sha256": "1a414720b43ba04071419b532e33e5522341a18226a14a82e4f94cd74f50b33f",
+      "revision": "7",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-courier-absent",
+      "sha256": "7d842942f80133c5a512f7b5aa3a58ad276732f673bd4988aa0de58a621d2172",
+      "revision": "0",
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-courier-metadata-only",
+      "sha256": "0b8fe416bcdfd6c0ae340135a62512fc9525af28987fd7fb42e6a62ef3826aec",
+      "revision": "7",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-courier-linked",
+      "sha256": "c546b69caa4664a6592c92c2e93ce5cbdc2b2d4816adf21fb2959730a09aed57",
+      "revision": "7",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: 7 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-revision-courier-fixed",
+      "sha256": "fd7d49c0ae2c57f4a113ed3dc9207b94a2fbcf3f306fb2dca9e83d327a41402d",
+      "revision": "7",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2 end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

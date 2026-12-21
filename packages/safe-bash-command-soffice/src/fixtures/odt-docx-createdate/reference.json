@@ -1,0 +1,223 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "packetSHA256": "ca4b404254ab24cf906f991462e3cb23281a8085b4d8439e70def9fbb95daa9d",
+  "cases": [
+    {
+      "base": "odt-docx-timestamp-created-arial-absent",
+      "kind": "absent",
+      "font": "Arial",
+      "inputSHA256": "68757112fc9d75318d61c029fee72dac4cb6bd0af3e9a15148729dbd300bd0cd",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-arial-metadata-only",
+      "kind": "metadata-only",
+      "font": "Arial",
+      "inputSHA256": "787f667ee0654783371048b48a4e903897086d9d054b7ec02f3c3d7b0133a2e3",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-arial-linked",
+      "kind": "linked",
+      "font": "Arial",
+      "inputSHA256": "73f3a82fb079b255bcd59ed9cc7b9972c1d5d4d17ab069e41ff5dd6cb692f9ca",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 03:04:05 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2020-01-02 03:04:05",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-created-arial-fixed",
+      "kind": "fixed",
+      "font": "Arial",
+      "inputSHA256": "6565ab3c4fc8bc2c8e4770ba26f518863758a1a342274e009f3d4a6918b9b798",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "1999-01-01 00:00:00",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-created-times-absent",
+      "kind": "absent",
+      "font": "Times New Roman",
+      "inputSHA256": "655c6e5ba8d11062deff80ff146df813b9d647f293a0f8e57d7cc4c31ed99d44",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-times-metadata-only",
+      "kind": "metadata-only",
+      "font": "Times New Roman",
+      "inputSHA256": "219af21d4d8480660513232ebc5d90412860f749b6bc4eb402636c581602f66b",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-times-linked",
+      "kind": "linked",
+      "font": "Times New Roman",
+      "inputSHA256": "46bf48e8396f867e4ab87b88ceec475bb97ea136156def747d7fc0a14d925fe3",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 03:04:05 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2020-01-02 03:04:05",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-created-times-fixed",
+      "kind": "fixed",
+      "font": "Times New Roman",
+      "inputSHA256": "1c30e4a6fd272883c9e493c2596cad3dd501821f8390a8be3a907fc5699a7bac",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "1999-01-01 00:00:00",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-created-courier-absent",
+      "kind": "absent",
+      "font": "Courier New",
+      "inputSHA256": "b51aeaa4200b1c81e57aa82e88a0df0dd9a8e9e6f0ed9856198d8aefd12d24f7",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-courier-metadata-only",
+      "kind": "metadata-only",
+      "font": "Courier New",
+      "inputSHA256": "299ff28ab7203e3689d27a20f33519ac8754dc594764b26c3f31a257926acd6e",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-created-courier-linked",
+      "kind": "linked",
+      "font": "Courier New",
+      "inputSHA256": "9ad8e31384656ab9b74efa7881cbd34da0f054a218a2668d45c1d76d00fe4e25",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 03:04:05 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2020-01-02 03:04:05",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-created-courier-fixed",
+      "kind": "fixed",
+      "font": "Courier New",
+      "inputSHA256": "ae62605c30c24988502e04e16aa796e022378cb664e49b8470abe67dc3cfbb23",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " CREATEDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "1999-01-01 00:00:00",
+          "separated": true
+        }
+      ]
+    }
+  ]
+}

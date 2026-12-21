@@ -1,0 +1,166 @@
+{
+  "inputHex": "00254a6f94b9de03395e83a8cdf2173c7297bce1062b5075abd0f51a3f6489aee4092e53789dc2e71d42678cb1d6fb20567ba0c5ea0f34598fb4d9fe23486d92c8ed12375c81a6cb01264b7095badf043a5f84a9cef3183d7398bde2072c51761d42678cb1d6fb20567ba0c5ea0f34598fb4d9fe23486d92c8ed12375c81a6cb01264b7095badf043a5f84a9cef3183d7398bde2072c5176acd1f61b40658aafe50a2f54799ec3e81e43688db2d7fc21577ca1c6eb10355a90b5daff24496e933a5f84a9cef3183d7398bde2072c5176acd1f61b40658aafe50a2f54799ec3e81e43688db2d7fc21577ca1c6eb10355a90b5daff24496e93c9ee13385d82a7cc02274c7196bbe0053b6085aacff4193e7499bee3082d5277add2f71c41668bb0577ca1c6eb10355a90b5daff24496e93c9ee13385d82a7cc02274c7196bbe0053b6085aacff4193e7499bee3082d5277add2f71c41668bb0e60b30557a9fc4e91f44698eb3d8fd22587da2c7ec11365b91b6db00254a6f94caef14395e83a8cd",
+  "cases": [
+    {
+      "filters": [
+        "shufflepixels=mode=block:direction=forward:width=2:height=2:seed=42",
+        "shufflepixels=m=block:d=forward:w=2:h=2:s=42"
+      ],
+      "expectedHex": "cef3a6cb5c81ea0f072cdf0495ba2348a0c534593a5f062bd9fe6d9273983f64e409c8ed567b183d1d4201268fb45176c2e712377297de03fb204b70abd0173c94b950752e5384a9cdf289ae678cbde20025789dbce14a6f395eb1d6f51a83a8eb10c3e8799e072c2449fc21b2d74065bde25176577c2348f61b8aaf90b55c810126e50a7398355a3a5f1e43acd16e93df042f548fb4fb20183d688dc8ed3459b1d66d924b70a1c6ea0fa6cb84a9daff1d4295bad9fe678c567bcef31237a0c5082de00596bb24494166193ecff45d82daff6e93749940651338a7ccadd2799e1e43022790b55277577c3b60c9ee8bb0fc214c71acd1183d355a85aae50a5176cef38aaf688dbee3072cc3e8a1c6f71c3a5fb2d7f61b84a97398eb102f54bde2254afd22b3d841665e83365bec117a9ff71c8bb091b65d823055c4e9caef96bb3b601f44add26f947499587de60ba8cd193e698ec9ee355a5277a2c702276e93eb10a7cc85aadb002449e005bee31439577ccff41338a1c690b5082d4c71daff",
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          96,
+          2282761760
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          96,
+          2826973184
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          96,
+          2565877728
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          96,
+          242167744
+        ]
+      ]
+    },
+    {
+      "filters": [
+        "shufflepixels=mode=block:direction=inverse:width=2:height=2:seed=42"
+      ],
+      "expectedHex": "3a5f183dc8ed34597398517601266d92ea0fcef3507512372348072c89ae4b70e4095c8184a9567b1d4295babde28fb4789d7297de03bce1b1d6abd0173cf51a2e53a0c594b94a6f678cd9fecdf283a8062ba6cb0025c2e73f64df04395efb20577c355ae50a517690b56e931e438aaf072ceb106d922f5440652449a6cb688d0126799ea1c673983a5fb2d7daffacd195ba8fb4fb20d9fecef3c8ed345912374b70bde2b1d6678c84a9f61bea0fa0c52348c3e81d42df045c81fc21567b183d7499527702276e93add28bb03b60a7cc2449082d8aaf4c715d824166c3e885aa1e4396bbbee390b5577ccff4f71cc9eeb2d7acd1183df61beb10e50a51762f54688ddaffcef384a9a1c61338072cbde24065e0053a5ffc21799e193e7398355a91b66f941f448bb0caefa8cd587dc4e94166254aa7cc698e7a9f5e83e005a2c73b60b3d8db00add27499ec111439e60bcff4c9ee355a1338082d02276e934c7185aaf71ceb10a1c6bee330552449daff5d82fd22577c193e96bb365b90b55277",
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          96,
+          1270885920
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          96,
+          3459264512
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          96,
+          581906400
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          96,
+          1612656576
+        ]
+      ]
+    },
+    {
+      "filters": [
+        "shufflepixels=mode=block:direction=forward:width=2:height=2:seed=7"
+      ],
+      "expectedHex": "94b900253a5f789dcdf2395e7398b1d6c8ed062b5c814a6f01263f6495ba83a81237567bea0fcef34b708fb42348072ca0c5c2e784a95075d9fefb20bde289aea6cb7297e409183ddf04abd01d4251762e53de03bce13459678c173cf51a6d92b1d61d42577c95baea0f567b90b5cef3e50a2348799e678c1e435c81b2d7a0c52f547398072ceb10688dacd140652449bde2df04a1c66d92f61b183ddaffa6cbc3e88fb40126355afc21c8ed3a5f6e934b70fb20d9fe517684a9345912378aafcef33a5f7499b2d7072c7398add2eb100227406596bb84a93b60799ecff4bde24c7190b52449082d85aac9ee5d824166dafffc21bee38aaf1338355af71cc3e8e005acd11e435277193ee50a577c8bb0688d183df61b6e93a1c651762f54a7cceb10577c91b6cff4244990b5caef082d1f445d82b3d8a1c6587d96bbec11daff698eadd24166254aa2c7e60b7a9f5e83f71c193edb00a7cc305552771439e005fd22c9ee3b606f94365b02277499a8cd85aa355a13388bb0bee36e934c71c4e9",
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          96,
+          3179294240
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          96,
+          402599936
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          96,
+          1148137440
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          96,
+          1004482496
+        ]
+      ]
+    },
+    {
+      "filters": [
+        "shufflepixels=mode=block:direction=forward:width=4:height=3:seed=42"
+      ],
+      "expectedHex": "01264b703f6489ae3a5f84a9789dc2e77398bde2b1d6fb20abd0f51aea0f3459e4092e5323486d921d42678c5c81a6cb95badf04567ba0c5cef3183d8fb4d9fe072c5176c8ed123700254a6f94b9de03395e83a8cdf2173c7297bce1062b50751e43688d5c81a6cb577ca1c695badf0490b5daffcef3183dc8ed1237072c517601264b7040658aaf3a5f84a9799ec3e8b2d7fc217398bde2eb10355aacd1f61b24496e93e50a2f541d42678cb1d6fb20567ba0c5ea0f34598fb4d9fe23486d923b6085aa799ec3e87499bee3b2d7fc21add2f71ceb10355ae50a2f5424496e931e43688d5d82a7cc577ca1c696bbe005cff4193e90b5daff082d5277c9ee133841668bb002274c713a5f84a9cef3183d7398bde2072c5176acd1f61b40658aaf587da2c796bbe00591b6db00cff4193ecaef1439082d527702274c7141668bb03b6085aa7a9fc4e97499bee3b3d8fd22ec11365badd2f71c254a6f94e60b30555e83a8cd1f44698e577ca1c6eb10355a90b5daff24496e93c9ee13385d82a7cc",
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          96,
+          3680513568
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          96,
+          400502784
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          96,
+          1615802336
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          96,
+          4189073344
+        ]
+      ]
+    }
+  ]
+}

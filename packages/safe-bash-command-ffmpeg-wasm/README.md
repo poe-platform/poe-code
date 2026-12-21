@@ -38,6 +38,11 @@ Use `[0:a]adrawgraph=size=128x96:m1=lavfi.signalstats.YAVG[v]` with
 `-map '[v]' -pix_fmt rgb24` to render audio metadata as video. Missing metadata
 keys leave the graph background unchanged, including when draining at EOF.
 
+Use `anequalizer=params='c0 f=1000 w=200 g=6 t=0':curves=1:size=64x32[a][v]`
+to equalize audio and render its frequency response together. Map `[a]` for audio
+and `[v]` for RGBA video; `mgain`, `fscale=lin|log`, and `colors=blue|yellow`
+control the display. Each input audio frame produces one response frame.
+
 Use `[0:a]agraphmonitor=size=128x96[v]` with `-map '[v]' -pix_fmt rgb24`
 to monitor an audio filter graph as video. Muxed output sink labels retain their
 FFmpeg 7 names so recorded graph frames remain stable.

@@ -1,0 +1,9 @@
+--- a/libavfilter/af_anequalizer.c
++++ b/libavfilter/af_anequalizer.c
+@@ -232,5 +232,5 @@
+     if (s->draw_curves) {
+-        ret = ff_set_common_formats_from_list2(ctx, cfg_in, cfg_out, pix_fmts);
++        ret = ff_formats_ref(ff_make_format_list(pix_fmts), &cfg_out[1]->formats);
+         if (ret < 0)
+             return ret;
+     }

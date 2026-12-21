@@ -1,4 +1,4 @@
-import { readFile, mkdir, copyFile, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, copyFile, writeFile, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeBuild } from '../../safe-bash-media-wasm/scripts/native-build.mjs';
@@ -78,6 +78,11 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// FFmpeg 8 removed pp; retain the upstream 7.0.2 postprocessor.
+await cp(join(root, 'ffmpeg-7.0.2/libpostproc'), join(directory, 'libavfilter/libpostproc'), { recursive: true });
+await copyFile(join(root, 'ffmpeg-7.0.2/libavfilter/vf_pp.c'), join(directory, 'libavfilter/vf_pp.c'));
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./pp-restore.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./ffprobe-stdout.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

@@ -5,6 +5,11 @@
     "sha256": "05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41"
   },
   {
+    "directory": "ffmpeg-7.0.2",
+    "url": "https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz",
+    "sha256": "8646515b638a3ad303e23af6a3587734447cb8fc0a0c064ecdb8e95c4fd8b389"
+  },
+  {
     "directory": "x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497",
     "path": "packages/media-codecs/vendor/sources/x264-c24e06c.tar.gz",
     "sha256": "090d730e867fc63631782a1287974635d1237d0fa7c6fd1d09fd543620a56689"

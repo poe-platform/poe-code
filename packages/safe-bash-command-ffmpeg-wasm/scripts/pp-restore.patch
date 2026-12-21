@@ -1,0 +1,92 @@
+--- a/configure
++++ b/configure
+@@ -4010,6 +4010,7 @@
+ pan_filter_deps="swresample"
+ perspective_filter_deps="gpl"
+ phase_filter_deps="gpl"
++pp_filter_deps="gpl"
+ pp7_filter_deps="gpl"
+ prewitt_opencl_filter_deps="opencl"
+ procamp_vaapi_filter_deps="vaapi"
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -436,6 +436,7 @@
+ OBJS-$(CONFIG_PIXDESCTEST_FILTER)            += vf_pixdesctest.o
+ OBJS-$(CONFIG_PIXELIZE_FILTER)               += vf_pixelize.o
+ OBJS-$(CONFIG_PIXSCOPE_FILTER)               += vf_datascope.o
++OBJS-$(CONFIG_PP_FILTER)                     += vf_pp.o qp_table.o libpostproc/postprocess.o
+ OBJS-$(CONFIG_PP7_FILTER)                    += vf_pp7.o qp_table.o
+ OBJS-$(CONFIG_PREMULTIPLY_FILTER)            += vf_premultiply.o framesync.o
+ OBJS-$(CONFIG_PREWITT_FILTER)                += vf_convolution.o
+--- a/libavfilter/allfilters.c
++++ b/libavfilter/allfilters.c
+@@ -408,6 +408,7 @@
+ extern const FFFilter ff_vf_pixdesctest;
+ extern const FFFilter ff_vf_pixelize;
+ extern const FFFilter ff_vf_pixscope;
++extern const FFFilter ff_vf_pp;
+ extern const FFFilter ff_vf_pp7;
+ extern const FFFilter ff_vf_premultiply;
+ extern const FFFilter ff_vf_prewitt;
+--- a/libavfilter/vf_pp.c
++++ b/libavfilter/vf_pp.c
+@@ -26,8 +26,9 @@
+
+ #include "libavutil/avassert.h"
+ #include "libavutil/opt.h"
++#include "libavutil/mem.h"
+
+-#include "internal.h"
++#include "filters.h"
+ #include "qp_table.h"
+ #include "video.h"
+
+@@ -175,9 +176,9 @@
+     },
+ };
+
+-const AVFilter ff_vf_pp = {
+-    .name            = "pp",
+-    .description     = NULL_IF_CONFIG_SMALL("Filter video using libpostproc."),
++const FFFilter ff_vf_pp = {
++    .p.name          = "pp",
++    .p.description   = NULL_IF_CONFIG_SMALL("Filter video using libpostproc."),
+     .priv_size       = sizeof(PPFilterContext),
+     .init            = pp_init,
+     .uninit          = pp_uninit,
+@@ -185,6 +186,6 @@
+     FILTER_OUTPUTS(ff_video_default_filterpad),
+     FILTER_PIXFMTS_ARRAY(pix_fmts),
+     .process_command = pp_process_command,
+-    .priv_class      = &pp_class,
+-    .flags           = AVFILTER_FLAG_SUPPORT_TIMELINE_GENERIC,
++    .p.priv_class    = &pp_class,
++    .p.flags         = AVFILTER_FLAG_SUPPORT_TIMELINE_GENERIC,
+ };
+--- a/libavfilter/libpostproc/postprocess.h
++++ b/libavfilter/libpostproc/postprocess.h
+@@ -34,12 +34,12 @@
+  * @{
+  */
+
+-#include "libpostproc/version_major.h"
++#include "version_major.h"
+ #ifndef HAVE_AV_CONFIG_H
+ /* When included as part of the ffmpeg build, only include the major version
+  * to avoid unnecessary rebuilds. When included externally, keep including
+  * the full version information. */
+-#include "libpostproc/version.h"
++#include "version.h"
+ #endif
+
+ /**
+--- a/libavfilter/libpostproc/postprocess.c
++++ b/libavfilter/libpostproc/postprocess.c
+@@ -77,6 +77,7 @@
+ #include "libavutil/avassert.h"
+ #include "libavutil/cpu.h"
+ #include "libavutil/intreadwrite.h"
++#include "libavutil/mem.h"
+ #include <inttypes.h>
+ #include <stdio.h>
+ #include <stdlib.h>

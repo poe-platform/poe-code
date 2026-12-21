@@ -6,9 +6,24 @@ import { command, settings, type StreamInspectionCommandsOptions, type StreamIns
 export type ColCommandsOptions = StreamInspectionCommandsOptions;
 export type ColLimits = StreamInspectionLimits;
 
-// One heap entry per retained map entry; admission precedes copying and each
-// comparison. Yielding entries incrementally also preserves output backpressure.
+type Cell = { bytes: Uint8Array; width: number; alternate: boolean };
+
+// Ordered maps need no heap. Admit each scan, copy and comparison, and yield
+// incrementally so both paths preserve cancellation and output backpressure.
 async function* orderedEntries<T>(entries: Map<number, T>, session: Session) {
+  let previous = -Infinity, ordered = true;
+  for (const position of entries.keys()) {
+    const step = session.step(); if (step) await step;
+    if (position < previous) { ordered = false; break; }
+    previous = position;
+  }
+  if (ordered) {
+    for (const entry of entries) {
+      const step = session.step(); if (step) await step;
+      yield entry;
+    }
+    return;
+  }
   const heap: [number, T][] = [];
   for (const entry of entries) {
     const step = session.step(); if (step) await step;
@@ -117,7 +132,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const tabs = tabOption !== "x";
     const noBackspaces = parsed.flags.has("b");
     const fine = parsed.flags.has("f");
-    const rows = new Map<number, { cells: Map<number, { bytes: Uint8Array; width: number; alternate: boolean }[]>; bytes: number }>();
+    // Shared singletons belong only to this execution and are never mutated.
+    const singles: Cell[][] = [];
+    const rows = new Map<number, { cells: Map<number, Cell[]>; bytes: number }>();
     let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
     let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
@@ -163,6 +180,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           outputColumn = Math.max(0, outputColumn + cells.at(-1)!.width);
         }
         retained -= line.bytes;
+        line.cells.clear();
         rows.delete(lineNumber);
       }
     };
@@ -215,14 +233,19 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         }
         let line = rows.get(position);
         if (!line) { line = { cells: new Map(), bytes: 0 }; rows.set(position, line); }
-        const cell = { bytes: encoder.encode(character), width, alternate };
+        const normal = !alternate && codePoint >= 33 && codePoint <= 126;
+        const single = normal
+          ? singles[codePoint] ??= [{ bytes: encoder.encode(character), width, alternate }]
+          : [{ bytes: encoder.encode(character), width, alternate }];
+        const cell = single[0]!;
         const previous = line.cells.get(column);
         // With -b a column always contains exactly one retained cell.
         const added = cell.bytes.length - (noBackspaces && previous ? previous[0]!.bytes.length : 0);
         retained += added;
         line.bytes += added;
         session.check(retained, limits.maxRecordBytes, "record");
-        if (noBackspaces || !previous) line.cells.set(column, [cell]);
+        if (noBackspaces || !previous) line.cells.set(column, single);
+        else if (previous.length === 1) line.cells.set(column, [previous[0]!, cell]);
         else previous.push(cell);
         lastWidth = cell.width;
         column += Math.max(0, cell.width);

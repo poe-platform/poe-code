@@ -239,3 +239,22 @@ test("col expands Unicode cursor spacing with -x and bounds the resulting output
     assert.match(result.stderr, /limit exceeded/u);
   }
 });
+
+test("col keeps shared ASCII independent across columns, rows and executions", async () => {
+  const command = createColCommand();
+  for (const [input, expected] of [
+    ["aaa\bX\rY\naaa\n", "a\bYaa\bX\naaa\n"],
+    ["a\x0ea\x0fa\bZ\n", "a\x0ea\x0fa\bZ\n"],
+    ["aaa\n", "aaa\n"],
+  ]) {
+    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+    const result = await command.execute({
+      command: "col", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+      stdin: toByteSource(input!),
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+      stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: new AbortController().signal,
+    });
+    assert.deepEqual({ ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() },
+      { exitCode: 0, stdout: expected, stderr: "" });
+  }
+});

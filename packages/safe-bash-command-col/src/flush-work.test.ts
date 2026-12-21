@@ -161,3 +161,11 @@ test("col releases retained multibyte overstrikes after flushing", async () => {
     });
   }
 });
+
+test("col flushes ordered columns within a linear work budget", async () => {
+  const text = "a".repeat(256) + "\n";
+  const input: ByteSource = { async *[Symbol.asyncIterator]() { yield Buffer.from(text); } };
+  assert.deepEqual(await run(input, { limits: { maxSteps: 1400 } }), {
+    exitCode: 0, stdout: text, stderr: "",
+  });
+});

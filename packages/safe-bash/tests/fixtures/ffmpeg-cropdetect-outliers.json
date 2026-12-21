@@ -1,0 +1,39 @@
+{
+  "reference": "FFmpeg 7.0.2",
+  "input": "eJzt1UEKgDAMRNEcw+P3OD2WCCKCSQcpQlL/bB9dtDNQs27jjL2LqPOHb0Eub27wKi76VfvI7OwfZ/9z+8/gfjc3d7st5OJ+6n3wQNl/DWf/n3iO/ce/6+ntEfyNi/dV/azr7P8Xvuz+d66F7r4=",
+  "cases": [
+    {
+      "filter": "cropdetect=limit=16:round=2:skip=0:reset=0:max_outliers=0:mode=black",
+      "reports": [
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:0 t:0.000000 limit:16.000000 crop=26:18:2:2",
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:1 t:0.250000 limit:16.000000 crop=26:18:2:2",
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:2 t:0.500000 limit:16.000000 crop=26:18:2:2",
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:3 t:0.750000 limit:16.000000 crop=26:18:2:2",
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:4 t:1.000000 limit:16.000000 crop=26:18:2:2",
+        "x1:2 x2:27 y1:2 y2:19 w:26 h:18 x:2 y:2 pts:5 t:1.250000 limit:16.000000 crop=26:18:2:2"
+      ]
+    },
+    {
+      "filter": "cropdetect=limit=16:round=2:skip=0:reset=0:max_outliers=1:mode=black",
+      "reports": [
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:0 t:0.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:1 t:0.250000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:2 t:0.500000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:3 t:0.750000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:4 t:1.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:5 t:1.250000 limit:16.000000 crop=24:16:4:4"
+      ]
+    },
+    {
+      "filter": "cropdetect=limit=16:round=2:skip=0:reset=0:max_outliers=2:mode=black",
+      "reports": [
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:0 t:0.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:1 t:0.250000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:2 t:0.500000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:3 t:0.750000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:4 t:1.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:5 t:1.250000 limit:16.000000 crop=24:16:4:4"
+      ]
+    }
+  ]
+}

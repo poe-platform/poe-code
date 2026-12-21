@@ -2527,7 +2527,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
+          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && active.underline === 1
+            && !active.verticalAlign && !active.baselineRise && (active.horizontalScale ?? 100) === 100)
+          && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
           if (active.start === 0 && active.length === markerUnderlineEnd) return true;
           while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
@@ -2623,16 +2625,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const lineLeft = (offset < 0 && !common ? underlineLeft : runLeft) + (singleSpace && !local ? decorationOriginOffset : 0);
           if (offset < 0 && active.noteLabel) lineRight = lineLeft + Math.trunc(width * 10 + 1e-9) / 10;
           if (offset < 0 && joinUnderline) {
+            // The incoming pair positions an isolated selection; its advance
+            // belongs to the preceding text, not the selection's device span.
+            const underlineWidth = isolated && active.autoKerning ? width - (underlineLeft - runLeft) : width;
             if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== underlineRise || joinedUnderline.size !== underlineSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
-            if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += width; }
+            if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += underlineWidth; }
             else {
-              // Writer moves completed ODT portions on the twip grid, then paints
+              // Writer positions completed portions on the twip grid, then paints
               // the single underline from the device origin. Keep the continuous
               // layout endpoint for joining; glyphs and other decorations stay put.
               const left = local && odtBodyPaint
                 ? Math.round((lineLeft - odtDecorationLoss) * 20 + 1e-9) / 20 + textOriginOffset
-                : lineLeft;
-              joinedUnderline = {active, left, right: lineRight, width, rise: underlineRise, size: underlineSize, offset, thickness, paint: linePaint, local};
+                : isolated && active.autoKerning ? Math.round(lineLeft * 20) / 20 : lineLeft;
+              joinedUnderline = {active, left, right: lineRight, width: underlineWidth, rise: underlineRise, size: underlineSize, offset, thickness, paint: linePaint, local};
             }
             continue;
           }
@@ -2790,7 +2795,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
               ? "Times New Roman" : active?.fontFamily;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
-            if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
+            if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) {
+              // The preceding selection owns the pair advance to the next glyph.
+              // Peek one UTF-8 character with at most four bytes; keep both cursors.
+              if (!localUnderline && !hardBlankUnderline && joinedUnderline.local && joinedUnderline.active.autoKerning
+                && continuesRunKerning(joinedUnderline.active, active) && !active?.math && !active?.image && !active?.pageField
+                && !active?.verticalAlign && !active?.smallCaps) {
+                const decoder = new TextDecoder();
+                for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: Math.min(4, limit - offset)})) {
+                  signal.throwIfAborted();
+                  const [character] = decoder.decode(bytes, {stream: true});
+                  if (!character) continue;
+                  joinedUnderline.width += runKerning(paintedCharacter, character, joinedUnderline.active.bold ?? heading,
+                    !!joinedUnderline.active.italic, joinedUnderline.active.fontFamily) * paintedSize;
+                  break;
+                }
+              }
+              await finishJoinedUnderline();
+            }
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
               || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
@@ -2919,7 +2941,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? Math.round(runSize * 10) / 10 : undefined;
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-            let runLeft = x, hardBlank = false, endnoteDecorationLoss = 0;
+            const isolatedKernedUnderline = !!active?.autoKerning && active.underline === 1 && await isolatedUnderline(active);
+            let runLeft = x, underlineLeadingKern = 0, hardBlank = false, endnoteDecorationLoss = 0;
             // ODT keeps its fit font separate from the physical face. Measure only
             // ordinary strikes from complete resolved portions inside this word.
             // A style continuing across whitespace must keep its continuous span.
@@ -3258,6 +3281,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active)
                           ? docxPortionTracking(paintedCharacter, character, layoutTracking) - docxPortionTracking(paintedCharacter, character, tracking) : 0);
                       kernEnabled = !!active.autoKerning;
+                      if (firstCharacter && isolatedKernedUnderline && !sameDocxRunProperties(previousPaintedStyle, active)) underlineLeadingKern = kern;
                       if (firstCharacter && active.underline === 3) runLeft += kern;
                       if (firstWaveCharacter) {
                         // A continued word moves the shared endpoint with its first glyph.
@@ -3404,7 +3428,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const script = docxScript(runSize, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis);
               // Join continued underline fragments at their contracted endpoint;
               // strike-through retains the original uncontracted origin.
-              const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
+              const underlineLeft = runLeft + underlineLeadingKern - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
               await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth, odtBodyPaint ? runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0) : undefined);
             }

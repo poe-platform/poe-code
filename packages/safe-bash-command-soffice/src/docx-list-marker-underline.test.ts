@@ -130,18 +130,19 @@ for (const decoration of ["single", "double", "words"]) for (const route of ["sy
       return start.kind === "move" && (decoration === "double" ? [1.6, 3.4] : [2.2]).some(offset => Math.abs(start.y - (label[0]!.baselineY - offset)) < 0.001);
     });
     assert.equal(strokes.length > 0, index < 5 || decoration === "single");
-    const expectedEnd = suffix === "tab" && decoration !== "words" ? line.find(g => g.unicode === "B")!.matrix[4] - 0.1 : label[0]!.matrix[4] - 0.1 + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
+    const origin = label[0]!.matrix[4] - (route === "command" && decoration === "single" && suffix !== "tab" ? 0 : 0.1);
+    const expectedEnd = suffix === "tab" && decoration !== "words" ? line.find(g => g.unicode === "B")!.matrix[4] - 0.1 : origin + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.ok(Math.abs(stroke.strokeWidth - (decoration === "double" ? 0.6 : 1)) < 0.001);
-      assert.ok(start.x >= label[0]!.matrix[4] - 0.1 - 1e-10);
+      assert.ok(start.x >= origin - 1e-10);
       assert.ok(end.x <= expectedEnd + 0.001);
     }
     if (index < 5 || decoration === "single") {
       assert.deepEqual([...new Set(strokes.map(path => Math.round((label[0]!.baselineY - (path.segments[0] as {y: number}).y) * 10) / 10))], decoration === "double" ? [1.6, 3.4] : [2.2]);
       const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
-      assert.ok(Math.abs(Math.min(...endpoints) - (label[0]!.matrix[4] - 0.1)) < 0.001);
+      assert.ok(Math.abs(Math.min(...endpoints) - origin) < 0.001);
       assert.ok(Math.abs(Math.max(...endpoints) - expectedEnd) < 0.001);
     }
   }

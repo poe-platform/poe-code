@@ -25,8 +25,8 @@ export async function renderAbitscope(
   const rate = parseFilterExpression(options.rate ?? "25", "abitscope", { ntsc: 30000 / 1001, pal: 25, film: 24 });
   if (!Number.isFinite(rate) || rate <= 0 || rate > 2147483647) throw new Error("abitscope: invalid rate");
   const mode = parseFilterExpression(options.mode ?? "bars", "abitscope", { bars: 0, trace: 1 });
-  if (mode !== 1) throw new Error("abitscope: only trace mode is supported");
-  if (sampleFormat !== "s16" && sampleFormat !== "s16p") throw new Error("abitscope: trace requires signed PCM16 audio");
+  if (mode !== 0 && mode !== 1) throw new Error("abitscope: invalid mode");
+  if (sampleFormat !== "s16" && sampleFormat !== "s16p") throw new Error("abitscope: requires signed PCM16 audio");
   const channels = audio.channelData;
   const count = channels[0]?.length ?? 0;
   const samplesPerFrame = Math.max(1, Math.round(audio.sampleRate / rate));
@@ -34,6 +34,7 @@ export async function renderAbitscope(
     .replaceAll(" ", "|").split("|").filter(Boolean);
   const channelWidth = Math.floor(width / channels.length);
   const bitWidth = Math.floor(channelWidth / 16);
+  const bitHeight = Math.floor(height / 16);
   const bytes = width * height * 4;
   const scratchBytes = bytes + 16 * 8 + channels.length * 4;
   const frames: MediaVideoFrame[] = [];
@@ -64,6 +65,12 @@ export async function renderAbitscope(
       budget.checkDuration((pts + 1) / rate);
       const end = Math.min(count, start + samplesPerFrame);
       const row = frames.length % height;
+      if (mode === 0) {
+        for (let offset = 0; offset < bytes; offset += 65536) {
+          await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+          canvas.fill(0, offset, Math.min(bytes, offset + 65536));
+        }
+      }
       for (let channel = 0; channel < channels.length; channel++) {
         counters.fill(0);
         const samples = channels[channel]!;
@@ -74,13 +81,27 @@ export async function renderAbitscope(
           if (work >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         }
         for (let bit = 0; bit < 16; bit++) {
-          const intensity = Math.floor(counters[15 - bit]! * 255 / (end - start));
-          const offset = (row * width + channel * channelWidth + bit * bitWidth) * 4;
-          for (let x = 0; x < bitWidth; x++) {
-            for (let component = 0; component < 4; component++) {
-              canvas[offset + x * 4 + component] = Math.floor((intensity * foreground[channel * 4 + component]! + 127) / 255);
+          if (mode === 0) {
+            const length = Math.floor((channelWidth - 1) * counters[15 - bit]! / (end - start));
+            if (length <= 0) continue;
+            for (let y = 1; y < bitHeight - 1; y++) {
+              const offset = ((bit * bitHeight + y) * width + channel * channelWidth) * 4;
+              for (let x = 0; x < length; x++) {
+                for (let component = 0; component < 4; component++) {
+                  canvas[offset + x * 4 + component] = foreground[channel * 4 + component]!;
+                }
+                if (++work >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+              }
             }
-            if (++work >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          } else {
+            const intensity = Math.floor(counters[15 - bit]! * 255 / (end - start));
+            const offset = (row * width + channel * channelWidth + bit * bitWidth) * 4;
+            for (let x = 0; x < bitWidth; x++) {
+              for (let component = 0; component < 4; component++) {
+                canvas[offset + x * 4 + component] = Math.floor((intensity * foreground[channel * 4 + component]! + 127) / 255);
+              }
+              if (++work >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            }
           }
         }
       }

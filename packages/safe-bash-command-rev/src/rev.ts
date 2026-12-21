@@ -49,7 +49,8 @@ async function reversed(bytes: Uint8Array, encoding: ReturnType<typeof localeEnc
       if (!character) return undefined;
       width = end - offset;
     }
-    result.set(bytes.subarray(offset, offset + width), bytes.length - offset - width);
+    const destination = bytes.length - offset - width;
+    for (let index = 0; index < width; index++) result[destination + index] = bytes[offset + index]!;
     offset += width;
   }
   if (typeof encoding !== "string") {

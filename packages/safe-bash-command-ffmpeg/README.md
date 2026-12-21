@@ -87,7 +87,7 @@ console.log(result.exitCode, result.stdout);
 
 `tmedian=radius=1` takes each pixel's median over complete three-frame windows of grayscale video. Radius `r` uses `2*r+1` frames and preserves 8-bit or 16-bit samples and the oldest frame's timestamp. Incomplete windows produce no output.
 
-`il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale frames and preserve 8-bit or 16-bit samples and frame timing.
+`il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale or 8-bit YUVA420P/YUVA444P frames and preserve native samples and frame timing. `luma_swap=1` (or `ls=1`) reverses field order in either mode; with `l=none`, it swaps adjacent luma rows. Chroma and alpha remain unchanged.
 
 `scroll=h=0.25:v=-0.5` wraps grayscale video horizontally and vertically on each frame. It preserves 8-bit and 16-bit samples and frame timing; `hpos` and `vpos` set the initial position.
 

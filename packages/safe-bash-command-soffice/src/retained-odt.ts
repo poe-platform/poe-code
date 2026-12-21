@@ -346,8 +346,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let ordinaryParagraph = false;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
+  const bookmarkEnds = new SpanMap(storage, signal);
+  let bookmarkCount = 0;
   const docxRuns = async (end: string) => {
     wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false;
@@ -357,7 +359,43 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
+      if (token.kind === "start-name" && ["text:bookmark", "text:bookmark-start", "text:bookmark-end"].includes(await name(token))) {
+        const kind = await name(token);
+        let attribute = "", bookmark: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "start-end") break;
+          const part = next.value;
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:name") {
+            const position = storage.allocate(0);
+            let size = 0;
+            for await (const bytes of xml.value(part.range, true)) {
+              signal.throwIfAborted();
+              await storage.append(bytes); size += bytes.length;
+            }
+            bookmark = {position, size};
+          }
+        }
+        if (!bookmark?.size) continue;
+        if (kind === "text:bookmark-end") {
+          const closing = await bookmarkEnds.get(bookmark);
+          if (closing?.size) {
+            await add(closing);
+            await bookmarkEnds.set(bookmark, {position: closing.position, size: 0});
+          }
+        } else {
+          const id = bookmarkCount++;
+          await markup(`<w:bookmarkStart w:id="${id}" w:name="`);
+          await add(await escaped(bookmark, true));
+          await markup('"/>');
+          const closing = encoder.encode(`<w:bookmarkEnd w:id="${id}"/>`);
+          const span = {position: await storage.append(closing), size: closing.length};
+          if (kind === "text:bookmark") await add(span);
+          else await bookmarkEnds.set(bookmark, span);
+        }
+      } else if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
         const values: (SofficeSnapshot | undefined)[] = [];
         let attribute = "", empty = false;
         for (;;) {

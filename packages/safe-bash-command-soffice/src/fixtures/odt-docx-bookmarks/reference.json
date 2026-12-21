@@ -1,0 +1,128 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "paragraphs": [
+    "DocStart",
+    "Before Anchor After",
+    "DocEnd"
+  ],
+  "cases": [
+    {
+      "id": "odt-docx-bookmark-arial-none",
+      "sha256": "5bb2881ab6dc7d67fce2b886305db733eca89ca1f8f3969d34778d95cd5dc7d9",
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-bookmark-arial-point",
+      "sha256": "ae020fb6ddfd9552da95f5fb7d1f6db712f26b527ee82d877154e5b993ac791a",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-arial-range",
+      "sha256": "29edf4f4dff1452a8eaee434d46d14a1481194a22a75a8459dccf21d42134852",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 13
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-times-none",
+      "sha256": "083b35d1b3d66b2d416e59fadb58e449e0ff2db9a762f9c95770369aa3619fdd",
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-bookmark-times-point",
+      "sha256": "e664f5ee860c014ba0e3bb68f5792fc4a328f444f1686e6d78b0b9ddb4e15e52",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-times-range",
+      "sha256": "433e36d9e9166070a16b827b9a270663a11bec2c4c6d484b3234d6eeccd8e516",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 13
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-courier-none",
+      "sha256": "c2ce5e72a9d1a236552633787914e9f530b17303e4fa9080b62af181355de6ed",
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-bookmark-courier-point",
+      "sha256": "4d8ddf8d9d28aeb976d265248837856d2549ad31f90e286157ebca6e14b798f7",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-courier-range",
+      "sha256": "74cd8e821adad66d37c58e800a06f234fbe5a18540d431d2d5c588efd682142f",
+      "bookmarks": [
+        {
+          "name": "TargetMark",
+          "start": {
+            "paragraph": 1,
+            "offset": 7
+          },
+          "end": {
+            "paragraph": 1,
+            "offset": 13
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -29,7 +29,7 @@ import {docxReliefUnderline} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
-import { runKerning } from "./pptx-kerning.js";
+import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { htmlTableWidths } from "./html-table-widths.js";
 import { htmlTableBorderLines } from "./html-table-border.js";
 import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
@@ -1640,7 +1640,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -2082,7 +2082,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       byteOffsets[text.length] = byte;
       // Page fields are resolved while painting each page; shaping their placeholder freezes it.
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
-      const bidiStyles = styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
+      // RTF pairs stay in the simple painter: enabling them must not admit
+      // optional ligatures or change the existing glyph clusters.
+      const bidiStyles = styles.map(style => ({...style, ...(rtf ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
       const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
       const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
         ?? (bodyFit && bodyTextOriginOffset && !odtFonts ? docxLigatureText(text, bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
@@ -2338,7 +2340,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
           const trackingAdvance = bidi || invisible || endnotePaint && (text[offset - 1] === "\u200b" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff") || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
-            + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
+            + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0)
+            + (rtf && previousStyle && continuesRunKerning(previousStyle, active)
+              ? runKerning(text[offset - 1] ?? "", char, previousStyle.bold ?? heading, !!previousStyle.italic, previousStyle.fontFamily) * previousFitSize : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
           const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && text[offset - 1] !== "\u200b" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
             + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
@@ -3005,7 +3009,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>, physicalWidth?: number) => {
             const local = style.noteLabel && style.strike === true || bodyPaint && !!glyphOriginOffset && !style.characterSpacing && !style.rotation;
             const device = local && (style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
-            const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
+            const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && (!style.autoKerning || rtf)
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();
             if (joinedStrike) { joinedStrike.right = right; joinedStrike.width += physicalWidth ?? width; }
@@ -3194,12 +3198,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? "Times New Roman" : active?.fontFamily;
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = preciseTracking && !active?.verticalAlign && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
-                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
+                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && (!active.autoKerning || rtf)
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && (!active.autoKerning || rtf) && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               // SpaceDistribution adjusts the cumulative glyph array inside each portion;
               // endnotes use the same grid as body text, with their own fit budget.
@@ -3222,11 +3226,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
               // Comment fields complete a portion independently of annotation visibility.
               const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
+              if (rtf && portionBoundary) trackedGlyphs = undefined;
               if (commentBoundary || odtFonts && bodyPaint && portionBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
               if (odtFonts && bodyPaint && portionBoundary) finishStrike();
               if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
+                let boundaryKerning = 0;
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
                   && previous.strike !== active.strike
@@ -3237,10 +3243,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
                   && (courierComment || odtPhysicalBoundary || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
-                  && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
+                  && !previous.characterSpacing && (!previous.autoKerning || rtf) && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
-                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
+                  // The preceding RTF portion owns the pair across its boundary.
+                  if (rtf && quantizedTracking && continuesRunKerning(previous, active))
+                    boundaryKerning = runKerning(text[offset - 1] ?? "", text[offset] ?? "", previous.bold ?? heading, !!previous.italic, previous.fontFamily) * (previous.size ?? size);
+                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) + boundaryKerning - portionLeft;
                   // GetTextSize completes the physical advance array in twips;
                   // glyph paint and the annotation cursor keep their own widths.
                   const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
@@ -3257,7 +3266,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 if (!bodyPaint || !sameProperties || !gridSpaces || odtFonts) { x += spacingLoss; spacingLoss = 0; }
                 paintStyleIndex = styleIndex;
-                if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+                if (!sameProperties) { portionLeft = x + boundaryKerning; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
@@ -3288,6 +3297,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                 layoutLoss += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, trackingLoss);
               }
+              const kern = rtf && quantizedTracking && previousStyle && continuesRunKerning(previousStyle, active)
+                ? runKerning(text[offset - 1] ?? "", " ", previousStyle.bold ?? heading, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.size ?? size) : 0;
+              x += kern;
               previousStyle = active;
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;
               const rotationContent = rotation ? [...page.getContentAst()] : undefined;
@@ -3323,7 +3335,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
-              const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
+              const paintOffset = quantizedTracking ? trackedGlyphs!(" ", kern) : 0;
               const paintFont = endnoteLayout ? runFont(paintFamily, active.bold ?? heading, active.italic, " ", true) : font;
               const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font: paintFont, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
@@ -3391,12 +3403,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? "Times New Roman" : active?.fontFamily;
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
-                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
+                || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && (!active.autoKerning || rtf)
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
               const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && (!active.autoKerning || rtf) && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               // SpaceDistribution adjusts the cumulative glyph array inside each portion;
               // endnotes use the same grid as body text, with their own fit budget.
@@ -3412,11 +3424,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
               // Comment fields complete a portion independently of annotation visibility.
               const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
+              if (rtf && portionBoundary) trackedGlyphs = undefined;
               if (commentBoundary || odtFonts && bodyPaint && portionBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
               if (odtFonts && bodyPaint && portionBoundary) finishStrike();
               if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
+                let boundaryKerning = 0;
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
                   && previous.strike !== active.strike
@@ -3427,10 +3441,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
                   && (courierComment || odtPhysicalBoundary || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
-                  && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
+                  && !previous.characterSpacing && (!previous.autoKerning || rtf) && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
-                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
+                  // The preceding RTF portion owns the pair across its boundary.
+                  if (rtf && quantizedTracking && continuesRunKerning(previous, active))
+                    boundaryKerning = runKerning(text[offset - 1] ?? "", text[offset] ?? "", previous.bold ?? heading, !!previous.italic, previous.fontFamily) * (previous.size ?? size);
+                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) + boundaryKerning - portionLeft;
                   // GetTextSize completes the physical advance array in twips;
                   // glyph paint and the annotation cursor keep their own widths.
                   const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
@@ -3446,7 +3463,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 if (!bodyPaint || !sameProperties || !gridSpaces || odtFonts) { x += spacingLoss; spacingLoss = 0; }
                 paintStyleIndex = styleIndex;
-                if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+                if (!sameProperties) { portionLeft = x + boundaryKerning; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const hardBlankPortions = bodyPaint || endnoteLayout && !active?.underline;
               const hardPortionAt = hardBlankPortions ? Math.min(...[text.indexOf("\u00a0", offset), bodyPaint ? text.indexOf("\u2011", offset) : limit].filter(position => position >= 0), limit) : limit;
@@ -3595,9 +3612,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     fillBackground(x + layoutLoss, y + portionRise - descent, width + segmentLayoutLoss, ascent + descent, active, portionSize, !!active.italic && end === limit && segment === segments.at(-1) && index === words.length - 1 && (lastLine || manualBreaks.has(lineIndex)) && segment.text.trim().length > 0);
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
+                  const kern = rtf && quantizedTracking && previousStyle && continuesRunKerning(previousStyle, active)
+                    ? runKerning(text[offset - 1] ?? "", segment.text, previousStyle.bold ?? heading, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.size ?? size) : 0;
+                  // A continued wave follows the incoming pair without restarting its phase.
+                  if (patternUnderline && patternUnderline.style === active && !segment.text.startsWith("\u00a0") && Math.abs(patternUnderline.right - x) < 0.001) {
+                    patternUnderline.right += kern;
+                    if (deviceUnderline) patternUnderline.width += kern;
+                  }
+                  x += kern;
+                  if (joinedUnderline && sameDocxRunProperties(joinedUnderline.style, active)) underlineGap += kern;
                   previousStyle = active;
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
-                  const paintX = x + (rotation ? 0 : glyphOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
+                  const paintX = x + (rotation ? 0 : glyphOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text, kern) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {
                     const sourceEnd = Math.min(active.end, shadowLineEnd);
@@ -4558,11 +4584,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -4571,7 +4597,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   for (const page of glyphPages.keys()) page.setContentAst(page.getContentAst());
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
@@ -5147,8 +5173,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        if (previous?.autoKerning === (pdf && !inRow ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({...(pdf && !inRow ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }
@@ -5449,7 +5475,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
             ...(margins ? {stories: [{header: [], footer: [], margins}]} : {}),
             ...(lowerIn.endsWith(".odt") ? {addParaTableSpacing: true} : {}),
-            writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, tagged: useTaggedPdf(filterOpts)});
+            rtf: lowerIn.endsWith(".rtf"), writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "doc") {

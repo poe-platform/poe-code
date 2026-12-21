@@ -4,12 +4,19 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand } from "./index.js";
+import { createSofficeCommand, runSofficeCliSync } from "./index.js";
 import { DocxStoryLines, renderDocxStory } from "./docx-stories.js";
 
-async function convert(source: string) {
+async function convert(source: string, route: "command" | "sync" = "command") {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(source);
   try {
+    if (route === "sync") {
+      const files = new Map([["/input.rtf", input]]);
+      const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.rtf"], files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(files.get("/input.rtf"), input);
+      return PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+    }
     await writeFuseFile(fs, "/input.rtf", input);
     let diagnostic = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
@@ -40,13 +47,18 @@ function document(content: string, story: string, width = 468) {
 }
 
 for (const story of ["body", "header", "footer"]) {
-  for (const alignment of ["ql", "qc", "qr"]) it(`${story} preserves alignment and kerning across color scopes`, async () => {
-    const plain = await convert(document(`\\${alignment} H A`, story));
-    const colored = await convert(document(`\\${alignment} H {\\cf1 A}`, story));
+  for (const alignment of ["ql", "qc", "qr"]) for (const route of ["command", "sync"] as const) if (story === "body" || route === "command")
+  it(`${story} preserves alignment and kerning across color scopes (${route})`, async () => {
+    const plain = await convert(document(`\\${alignment} H A`, story), route);
+    const colored = await convert(document(`\\${alignment} H {\\cf1 A}`, story), route);
     assert.equal(plain.length, colored.length);
-    // Arial hmtx H + space = (1479 + 569) / 2048 em. A new RTF
-    // portion restores the precision lost by its integer PDF glyph widths.
-    const boundaryAdvance = (1 - (722 + 277) / 1000) * 18;
+    // Recorded WASM 24.8.8 body PDF: plain uses TJ=54 before A (17.01pt);
+    // the color portion starts at 17pt. Stories retain their physical cursor.
+    const boundaryAdvance = story === "body" ? -0.01 : (1 - (722 + 277) / 1000) * 18;
+    if (story === "body") {
+      assert.ok(Math.abs(plain[2]!.matrix[4] - plain[0]!.matrix[4] - 17.01) < 0.000001);
+      assert.ok(Math.abs(colored[2]!.matrix[4] - colored[0]!.matrix[4] - 17) < 0.000001);
+    }
     plain.forEach((g, i) => assert.ok(Math.abs(g.matrix[4] + (i === 2 ? boundaryAdvance : 0) - colored[i]!.matrix[4]) < 0.01));
   });
   for (const [name, content, width] of [
@@ -94,13 +106,21 @@ for (const story of ["body", "header", "footer"]) {
     assert.ok(Math.abs(alignment === "qr" ? right - 540 : alignment === "qc" ? (left + right) / 2 - 306 : left - 72) < (story === "body" && alignment === "qr" ? 0.08 : 0.04));
     assert.deepEqual(glyphs.map(g => [g.fontName, g.fontSize, g.color.b]), [["LiberationSans", 12, 0], ["LiberationSans", 12, 0], ["LiberationSans", 24, 1]]);
   });
-  for (const control of [String.raw`\b`, String.raw`\i`, String.raw`\b\i`, String.raw`\f1`]) it(`${story} takes the pair from the left font (${control})`, async () => {
-    const plain = (await convert(document(`${control} Ta`, story))).filter(g => g.unicode === "T" || g.unicode === "a");
-    const mixed = (await convert(document(`${control} T{\\b0\\i0\\f0\\fs48\\cf1 a}`, story))).filter(g => g.unicode === "T" || g.unicode === "a");
+  // Exact body origins recorded from WASM 24.8.8 PDF Td/TJ operands.
+  for (const [control, plainOrigin, mixedOrigin] of [[String.raw`\b`, 9.666, 9.65], [String.raw`\i`, 9.342, 9.35],
+    [String.raw`\b\i`, 10.332, 10.35], [String.raw`\f1`, 9.738, 9.75]] as const)
+  for (const route of ["command", "sync"] as const) if (story === "body" || route === "command")
+  it(`${story} takes the pair from the left font (${control}, ${route})`, async () => {
+    const plain = (await convert(document(`${control} Ta`, story), route)).filter(g => g.unicode === "T" || g.unicode === "a");
+    const mixed = (await convert(document(`${control} T{\\b0\\i0\\f0\\fs48\\cf1 a}`, story), route)).filter(g => g.unicode === "T" || g.unicode === "a");
     assert.equal(mixed.length, 2);
-    // T has a 1251/2048 em hmtx advance in each selected face, truncated
-    // to 610 PDF units in body and story text. The font boundary restores that loss.
-    const boundaryAdvance = (1251 / 2048 - 610 / 1000) * 18;
+    // Stories retain T's physical hmtx residual. Body portions complete their
+    // preceding pair in twips and paint through the recorded integer PDF widths.
+    const boundaryAdvance = story === "body" ? mixedOrigin - plainOrigin : (1251 / 2048 - 610 / 1000) * 18;
+    if (story === "body") {
+      assert.ok(Math.abs(plain[1]!.matrix[4] - plain[0]!.matrix[4] - plainOrigin) < 0.000001);
+      assert.ok(Math.abs(mixed[1]!.matrix[4] - mixed[0]!.matrix[4] - mixedOrigin) < 0.000001);
+    }
     assert.ok(Math.abs((mixed[1]!.matrix[4] - mixed[0]!.matrix[4]) - (plain[1]!.matrix[4] - plain[0]!.matrix[4]) - boundaryAdvance) < 0.01);
     assert.equal(mixed[0]!.fontName, plain[0]!.fontName);
     assert.deepEqual([mixed[1]!.fontName, mixed[1]!.fontSize, mixed[1]!.color.b], ["LiberationSans", 24, 1]);

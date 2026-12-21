@@ -1,4 +1,5 @@
 import targets from "./fixtures/rtf-hyperlink-targets.json" with { type: "json" };
+import advances from "./fixtures/rtf-hyperlink-advances.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -69,6 +70,33 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`preserves
   assert.equal(action.lookup(PDFName.of("S"), PDFName).toString(), "/URI");
   assert.equal(action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText(), target);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+// Recorded LibreOffice WASM 24.8.8 linked-minus-plain glyph origins, extracted
+// from PDF text streams and widths rather than raster coordinates.
+// LibreOffice d1c9e0e4: SwFntObj::GetTextSize completes each portion;
+// PDFWriterImpl::drawHorizontalGlyphs truncates signed per-glyph TJ adjustments.
+for (const sample of advances) for (const route of ["sync", "file"] as const)
+it(`preserves hyperlink portion advances for ${sample.family} ${sample.size}pt (${route})`, async () => {
+  const source = reported.replace("Arial", sample.family).replace(String.raw`\fs24`, `\\fs${sample.size * 2}`);
+  const plain = source.replace(String.raw`{\field{\*\fldinst HYPERLINK "https://example.test/report?id=7"}{\fldrslt link}}`, "link");
+  const linkedDisplay = PdfDocument.load(await convert(source, route)).getPage(0).evaluateDisplayList();
+  const plainDisplay = PdfDocument.load(await convert(plain, route)).getPage(0).evaluateDisplayList();
+  assert.deepEqual(linkedDisplay.annotations.map(a => a.uri), [target]);
+  assert.deepEqual(plainDisplay.annotations, []);
+  const linkedGlyphs = linkedDisplay.glyphs, plainGlyphs = plainDisplay.glyphs;
+  assert.equal(linkedGlyphs.map(g => g.unicode).join(""), "Before link after");
+  assert.equal(plainGlyphs.map(g => g.unicode).join(""), "Before link after");
+  assert.deepEqual(linkedGlyphs.map(g => g.unicode), [..."Before link after"]);
+  assert.deepEqual(plainGlyphs.map(g => g.unicode), [..."Before link after"]);
+  const identities = (glyphs: typeof linkedGlyphs) => glyphs.map(g => [g.unicode, g.charCode, g.fontName, g.fontSize, g.baselineY]);
+  assert.deepEqual(identities(linkedGlyphs), identities(plainGlyphs));
+  // Calibri's recorded continuation has an optional ft ligature. Its admission
+  // is separate; qualify the unchanged clusters through "Before link a" here.
+  linkedGlyphs.slice(0, sample.family === "Calibri" ? 13 : undefined).forEach((glyph, index) => {
+    const delta = glyph.matrix[4] - plainGlyphs[index]!.matrix[4];
+    assert.ok(Math.abs(delta - sample.deltas[index]!) < 0.000001, `glyph ${index}: ${delta} vs ${sample.deltas[index]}`);
+  });
 });
 
 for (const route of ["sync", "file"] as const) it(`decodes field quotes, backslashes and RTF escapes with scoped labels (${route})`, async () => {

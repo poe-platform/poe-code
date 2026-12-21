@@ -3115,7 +3115,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
-              || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
+              || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && (!active.autoKerning || text instanceof RetainedRtfText)
               && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
             // SwTextCursor::GetCharRect_ uses SwFntObj::GetTextSize, not PDF widths.
             // Courier paints through Standard 14 but its cursor uses physical hmtx.
@@ -3128,9 +3128,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const fractionalBodyHeight = text.roundBodyFontHeight && preciseTracking && !active?.verticalAlign && !active?.characterSpacing
               && active?.escapementSize === undefined && Math.round((active?.size ?? size) * 10) / 10 !== (active?.size ?? size);
             const quantizedTracking = preciseTracking && active && (fractionalBodyHeight || active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
-            const quantizedKerning = preciseTracking && !!bodyTextOriginOffset && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
+            const quantizedKerning = preciseTracking && (!!bodyTextOriginOffset || text instanceof RetainedRtfText) && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
+            const rtfKerning = quantizedKerning && text instanceof RetainedRtfText;
             if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             // SpaceDistribution adjusts the cumulative glyph array inside each portion;
             // endnotes use the same grid as body text, with their own fit budget.
@@ -3156,6 +3157,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // RTF links complete a layout portion without changing glyph paint
               // properties. The URI span also keeps annotation ownership scoped.
               const rtfLinkBoundary = text instanceof RetainedRtfText && paintedStyle?.uri?.position !== active?.uri?.position;
+              if (rtfLinkBoundary) trackedGlyphs = undefined;
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && !rtfLinkBoundary && sameDocxRunProperties(paintedStyle, active);
               // Named style, authored font, size and text/underline colors end Writer portions;
               // decoration selections do not. Keep script, bidi and tracking guards.
@@ -3336,6 +3338,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined, fractionalBodyHeight ? deviceSize : undefined);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
+                  // Retain the decoded tail's font selection even when it is empty.
+                  if (rtfKerning && !value) await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, undefined, bodyPaint || endnoteLayout, deviceSize);
+                  let adjusted = false;
                   for (const character of value) {
                     const before = tracking < 0 && sameDocxRunProperties(previous, active) ? tracking : 0;
                     const trackingLoss = Math.max(0, layoutTracking) - Math.max(0, tracking)
@@ -3345,13 +3350,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     x += before + expansion;
                     const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) : 0;
                     pairKerning = 0;
-                    await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset + paintOffset} ${y} Tm\n`);
+                    if (!rtfKerning || tracking || paintOffset) {
+                      adjusted = true;
+                      await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset + paintOffset} ${y} Tm\n`);
+                    }
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint || endnoteLayout, deviceSize)) * scale;
                     if (tracking > 0) x += tracking;
                     layoutLoss += spaceLayoutLoss + trackingLoss + (active?.spaceExpansion ?? 0) - expansion;
                     previous = active;
                   }
-                  await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                  if (!rtfKerning || adjusted) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 };
                 if (!retainGaps) await drawSpaces(" ");
                 else {
@@ -3469,7 +3477,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const scriptShadow = quantizedTracking && active?.verticalAlign && active.shadow && !active.emboss && !active.imprint;
               const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
                 const paintX = x + paintOffset + textOriginOffset;
-                if (quantizedTracking || quantizedKerning) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
+                if (quantizedTracking || quantizedKerning && (!rtfKerning || paintOffset)) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && !scriptShadow && value && offset >= shadowEnd) {
                   const shadowOffset = docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily);
                   const shadow = docxShadowColor(active.color ?? (heading ? "1A2647" : "000000"));
@@ -3653,6 +3661,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       }
                       firstWaveCharacter = false;
                       firstCharacter = false;
+                      // Keep unchanged RTF text shows intact; only a nonzero
+                      // device adjustment needs a separate glyph origin.
+                      if (rtfKerning && paintOffset && run) {
+                        x += (await paintText(run, part.size)) * scale;
+                        run = "";
+                      }
                       if (kern) {
                         if (run) x += (await paintText(run, part.size)) * scale;
                         // Position in points: the preceding font owns this advance,
@@ -3676,7 +3690,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         }
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
-                      if (rotation || tracking > 0 || active.emphasis || quantizedTracking || quantizedKerning) {
+                      if (rotation || tracking > 0 || active.emphasis || quantizedTracking || quantizedKerning && (!rtfKerning || paintOffset)) {
                         x += (await paintText(run, part.size, paintOffset)) * scale + Math.max(0, tracking);
                         if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                         run = "";

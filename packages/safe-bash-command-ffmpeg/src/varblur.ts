@@ -4,24 +4,25 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 export async function varblur(
   main: MediaVideoFrame[], radiusMap: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { min_r: 0, max_r: 8, planes: 15, eof_action: 0, shortest: 0 };
+  const options = { min_r: 0, max_r: 8, planes: 15, eof_action: 0, shortest: 0, repeatlast: 1 };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
     const separator = part.indexOf("=");
-    const key = separator < 0 ? ["min_r", "max_r", "planes", "eof_action", "shortest"][index] : part.slice(0, separator).trim();
+    const key = separator < 0 ? ["min_r", "max_r", "planes", "eof_action", "shortest", "repeatlast"][index] : part.slice(0, separator).trim();
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    if (key !== "min_r" && key !== "max_r" && key !== "planes" && key !== "eof_action" && key !== "shortest") throw new Error(`varblur: unsupported option ${key}`);
+    if (key !== "min_r" && key !== "max_r" && key !== "planes" && key !== "eof_action" && key !== "shortest" && key !== "repeatlast") throw new Error(`varblur: unsupported option ${key}`);
     const value = key === "eof_action" && text === "endall" ? 1 :
-      key === "eof_action" && text === "repeat" ? 0 : Number(text);
+      key === "eof_action" && text === "repeat" ? 0 : key === "eof_action" && text === "pass" ? 2 : Number(text);
     const min = key === "max_r" ? 1 : 0;
-    const max = key === "min_r" ? 254 : key === "max_r" ? 255 : key === "planes" ? 15 : 1;
+    const max = key === "min_r" ? 254 : key === "max_r" ? 255 : key === "planes" ? 15 : key === "eof_action" ? 2 : 1;
     if (!text || !Number.isInteger(value) || value < min || value > max) throw new Error(`varblur: invalid ${key}`);
     options[key] = value;
   }
   options.max_r = Math.max(options.max_r, options.min_r + 1);
   const stop = options.shortest || options.eof_action === 1;
-  if (!stop && main.length && !radiusMap.length) throw new Error("varblur: requires a radius map");
+  const pass = options.eof_action === 2 || !options.repeatlast;
+  if (!stop && !pass && main.length && !radiusMap.length) throw new Error("varblur: requires a radius map");
   const output: MediaVideoFrame[] = [];
   const minRadius = 2 * options.min_r + 1;
   const scale = Math.fround(2 * (options.max_r - options.min_r) / 255);
@@ -29,6 +30,7 @@ export async function varblur(
   for (let index = 0; index < count; index++) {
     const frame = main[index]!;
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+    if (pass && index >= radiusMap.length) { output.push(frame); continue; }
     const other = radiusMap[Math.min(index, radiusMap.length - 1)]!;
     const { width, height } = frame;
     if (width !== other.width || height !== other.height) throw new Error("varblur: inputs must have matching dimensions");

@@ -5,6 +5,7 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import cases from "./fixtures/estdif.json" with { type: "json" };
+import edges from "./fixtures/estdif-edges.json" with { type: "json" };
 
 async function run(input: Buffer, width: number, height: number, filter: string) {
   const volume = Volume.fromJSON({ "/in": input, "/out": "KEEP" });
@@ -76,3 +77,12 @@ it("rejects unsupported estdif options without replacing output", async () => {
     assert.equal(output.toString(), "KEEP");
   }
 });
+
+// Recorded upstream FFmpeg WASM 0.0.36: sloped edges, odd height, and both parities.
+for (const { width, height, filter, inputHex, outputHex } of edges) {
+  it(`matches recorded diagonal edge interpolation for ${filter}`, async () => {
+    const { result, stderr, output } = await run(Buffer.from(inputHex, "hex"), width, height, filter);
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(output.toString("hex"), outputHex);
+  });
+}

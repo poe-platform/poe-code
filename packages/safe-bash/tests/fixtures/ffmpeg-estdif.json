@@ -1,0 +1,29 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "frames": 4,
+    "filter": "estdif=mode=frame:parity=tff",
+    "inputSha256": "defa071691c7ae97f9fbd8def166ae16443a5c7480fe67dd8bb10b800153140a",
+    "outputFrames": 4,
+    "outputSha256": "e876a1b920688c3ff67d103428140a3271e59214e78d7ecd5e948013f25c9a2c"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "filter": "estdif=mode=frame:parity=tff",
+    "inputSha256": "d3efecbbcfa74e52908fca04b745bc8a57566fe1d4e11fe03f02e9ece33bb729",
+    "outputFrames": 4,
+    "outputSha256": "50f0172fd55068c83353bbe87e9a23f4df4049527e36485b2aaa9f55a4015f44"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 8,
+    "filter": "estdif=mode=frame:parity=tff",
+    "inputSha256": "9ac14020b386ad8b8b1adda24e47f7c7982f314c56d34e9001d1b491c5a63370",
+    "outputFrames": 8,
+    "outputSha256": "b72a65026bdd645ae7bcf38f1ec1805c32077251874e2715c1671858be00a502"
+  }
+]

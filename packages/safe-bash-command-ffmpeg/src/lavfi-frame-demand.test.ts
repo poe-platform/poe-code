@@ -13,6 +13,7 @@ async function run(source: string, args: string[] = [], limits: FfmpegCommandsOp
   const result = await executeWithVolume(createFfmpegCommand({ limits, onMetrics(stats) {
     decodedFrames = stats.decodedFrames;
   } }), {
+    command: "ffmpeg",
     args: ["-v", "error", ...before, "-f", "lavfi", "-i", source, ...args, ...output, "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },

@@ -1,7 +1,7 @@
 import { tryExecFast } from "./sync-extra-evaluators.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { writeDiagnostic } from "../escaping.js";
-import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createExecutableFileSystem } from "./executable-filesystem.js";
 import { builtInDirectContextExecutors, CommandRegistry, resolvePath } from "../contracts/index.js";
 import type {
   ByteSink, CommandDefinition, FileSystemFactory, Middleware, PluginHost,
@@ -857,11 +857,11 @@ export class Shell implements PluginHost {
         let runtimeFs: typeof filesystem;
         if (options.fs === undefined) {
           if (!this.#defaultRuntimeFs) {
-            this.#defaultRuntimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFuseFileSystem(filesystem);
+            this.#defaultRuntimeFs = createExecutableFileSystem(filesystem, this.commands, this._options.deviceView === "provided");
           }
           runtimeFs = this.#defaultRuntimeFs;
         } else {
-          runtimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFuseFileSystem(filesystem);
+          runtimeFs = createExecutableFileSystem(filesystem, this.commands, this._options.deviceView === "provided");
           const native = runtimeFs === filesystem ? undefined : runtimeFs;
           if (native) scope.registerFinalizer(() => native.destroy());
         }

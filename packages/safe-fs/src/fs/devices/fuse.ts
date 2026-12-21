@@ -34,6 +34,39 @@ export interface FuseDescriptorSource {
   }>;
 }
 
+/** Live entries merged into a directory without changing the backing namespace. */
+export interface FuseDirectoryProjection {
+  readonly path: string;
+  get(name: string): FuseDescriptorSource | undefined;
+  names(): Iterable<string>;
+}
+
+interface Projection {
+  readonly path: string;
+  readonly children: Map<string, Projection>;
+  files?: FuseDirectoryProjection;
+}
+
+export function createProjectedFuseFileSystem(backing: FuseFileSystem, projections: readonly FuseDirectoryProjection[]): FuseFileSystem {
+  const root: Projection = { path: "/", children: new Map() };
+  for (const files of projections) {
+    if (!files.path.startsWith("/") || files.path === "/" || files.path.endsWith("/")) fail("EINVAL");
+    let directory = root;
+    for (const name of files.path.slice(1).split("/")) {
+      if (!name || name === "." || name === ".." || name.includes("\0")) fail("EINVAL");
+      let child = directory.children.get(name);
+      if (!child) {
+        child = { path: `${directory.path === "/" ? "" : directory.path}/${name}`, children: new Map() };
+        directory.children.set(name, child);
+      }
+      directory = child;
+    }
+    if (directory.files) fail("EINVAL");
+    directory.files = files;
+  }
+  return createSyntheticFileSystem(backing, [], undefined, root);
+}
+
 type DeviceName = typeof deviceNames[number];
 interface Node {
   token: FuseInode;
@@ -41,6 +74,7 @@ interface Node {
   source?: FuseDescriptorSource;
   backing?: FuseInode;
   deviceDirectory?: boolean;
+  projection?: Projection;
   followParent?: { readonly virtual: FuseInode; readonly directory: ResolvedFusePath };
   references: number;
   backingReferences: number;
@@ -64,6 +98,7 @@ type DirectoryCursor = { phase: "synthetic"; index: number }
 interface DirectoryPosition { ordinal: bigint; cursor: DirectoryCursor }
 interface DirectoryHandle {
   node: Node;
+  synthetic?: readonly string[];
   backing?: { ino: FuseInode; dh: FuseDirectoryHandle };
   pending: Set<Promise<unknown>>;
   checkpoints: Map<bigint, DirectoryPosition>;
@@ -74,11 +109,15 @@ interface DirectoryHandle {
 function named(bytes: Uint8Array, name: string): boolean {
   return bytes.length === name.length && bytes.every((byte, index) => byte === name.charCodeAt(index));
 }
+const projectionDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+function projectionName(bytes: Uint8Array): string | undefined {
+  try { return projectionDecoder.decode(bytes); } catch { return undefined; }
+}
 function virtualStat(node: Node, identityDomain: object): FuseStat {
   const directory = node.kind === "directory" || node.kind === "descriptors";
   return { type: directory ? "directory" : "character", size: 0n, allocatedBytes: 0n,
-    identityDomain, dev: 0n, ino: node.kind === "directory" ? 1n : node.kind === "descriptors" ? 2n : BigInt(deviceNames.indexOf(node.kind as DeviceName) + 3),
-    mode: directory ? 0o040755 : 0o020666, uid: 0, gid: 0, nlink: directory ? 2n : 1n,
+    ...(node.projection ? {} : { identityDomain, dev: 0n, ino: node.kind === "directory" ? 1n : node.kind === "descriptors" ? 2n : BigInt(deviceNames.indexOf(node.kind as DeviceName) + 3) }),
+    mode: directory ? node.projection ? 0o040555 : 0o040755 : 0o020666, uid: 0, gid: 0, nlink: directory ? 2n : 1n,
     atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...(directory ? {} : {
       rdevMajor: 1n, rdevMinor: deviceMinors[node.kind as DeviceName], preferredIoBlockSize: 4096n,
     }) };
@@ -93,6 +132,13 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   selection: "all" | "null" = "all"): FuseFileSystem {
   if (backing && !descriptors && deviceOverlays.get(backing) === selection) return backing;
   const visibleDevices: readonly DeviceName[] = selection === "null" ? ["null"] : deviceNames;
+  const core = createSyntheticFileSystem(backing, visibleDevices, descriptors);
+  if (backing && !descriptors) deviceOverlays.set(core, selection);
+  return core;
+}
+
+function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleDevices: readonly DeviceName[],
+  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }, projectionRoot?: Projection): FuseFileSystem {
   const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
     options.signal?.throwIfAborted();
     return Reflect.apply(method, backing, args) as Promise<Value>;
@@ -100,6 +146,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   const nodes = new Map<FuseInode, Node>();
   const byBacking = new Map<FuseInode, Node>();
   const deviceDirectories = new Map<FuseInode, Node>();
+  const projectedDirectories = new Map<Projection, Map<FuseInode, Node>>();
   const qualified = new WeakMap<FuseInode, FuseInode>();
   const virtual = new Map<Node["kind"] | object, Node>();
   const handles = new Map<FuseFileHandle, Handle>();
@@ -132,25 +179,35 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     try { return await operation(); }
     finally { active.delete(marker); node?.pending.delete(marker); held?.pending.delete(marker); settle(); if (node) retire(node); }
   };
-  const allocate = (kind: Node["kind"], ino?: FuseInode, source?: FuseDescriptorSource, followParent?: Node["followParent"], deviceDirectory = false): Node => {
-    const token = ino === undefined || followParent || deviceDirectory ? {} as FuseInode : qualified.get(ino) ?? {} as FuseInode;
-    if (ino !== undefined && !followParent && !deviceDirectory) qualified.set(ino, token);
+  const allocate = (kind: Node["kind"], ino?: FuseInode, source?: FuseDescriptorSource, followParent?: Node["followParent"], deviceDirectory = false, projection?: Projection): Node => {
+    const token = ino === undefined || followParent || deviceDirectory || projection ? {} as FuseInode : qualified.get(ino) ?? {} as FuseInode;
+    if (ino !== undefined && !followParent && !deviceDirectory && !projection) qualified.set(ino, token);
     const node: Node = { token, kind, ...(ino === undefined ? {} : { backing: ino }), ...(source === undefined ? {} : { source }), ...(followParent ? { followParent } : {}),
-      deviceDirectory, references: 0, backingReferences: 0, borrowedBoundaries: 0, entryBoundaries: new Set(), opens: 0, pending: new Set() };
+      deviceDirectory, ...(projection ? { projection } : {}), references: 0, backingReferences: 0, borrowedBoundaries: 0, entryBoundaries: new Set(), opens: 0, pending: new Set() };
     nodes.set(node.token, node);
     if (ino !== undefined) {
-      if (deviceDirectory) deviceDirectories.set(ino, node);
+      if (projection) {
+        let entries = projectedDirectories.get(projection);
+        if (!entries) { entries = new Map(); projectedDirectories.set(projection, entries); }
+        entries.set(ino, node);
+      } else if (deviceDirectory) deviceDirectories.set(ino, node);
       else if (!followParent) byBacking.set(ino, node);
     }
-    else virtual.set(source?.identity ?? kind, node);
+    else virtual.set(source?.identity ?? projection ?? kind, node);
     return node;
   };
   const root = backing ? allocate("root",backing.root) : allocate("directory");
+  if (projectionRoot) root.projection = projectionRoot;
   const retire = (node: Node): void => {
     if (node === root || node.references || node.borrowedBoundaries || node.opens || node.pending.size) return;
     nodes.delete(node.token);
     if (node.backing !== undefined) { if (byBacking.get(node.backing) === node) byBacking.delete(node.backing); }
-    else virtual.delete(node.source?.identity ?? node.kind);
+    else virtual.delete(node.source?.identity ?? node.projection ?? node.kind);
+    if (node.projection && node.backing !== undefined) {
+      const entries = projectedDirectories.get(node.projection);
+      entries?.delete(node.backing);
+      if (!entries?.size) projectedDirectories.delete(node.projection);
+    }
     if (node.deviceDirectory) deviceDirectories.delete(node.backing!);
     for (const boundary of node.entryBoundaries) { boundary.borrowedBoundaries--; retire(boundary); }
     node.entryBoundaries.clear();
@@ -165,16 +222,17 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (!held || held.node.token !== ino || held.closing) fail("EBADF");
     return held;
   };
-  const publish = (entry: FuseEntry, followParent?: Node["followParent"], deviceDirectory = false, parent?: Node): FuseEntry => {
-    const node = deviceDirectory ? deviceDirectories.get(entry.ino) ?? allocate("backing", entry.ino, undefined, undefined, true)
+  const publish = (entry: FuseEntry, followParent?: Node["followParent"], deviceDirectory = false, parent?: Node, projection?: Projection): FuseEntry => {
+    const node = projection ? projectedDirectories.get(projection)?.get(entry.ino) ?? allocate("backing", entry.ino, undefined, undefined, false, projection)
+      : deviceDirectory ? deviceDirectories.get(entry.ino) ?? allocate("backing", entry.ino, undefined, undefined, true)
       : followParent ? allocate("backing", entry.ino, undefined, followParent) : byBacking.get(entry.ino) ?? allocate("backing", entry.ino);
     node.references++;
     node.backingReferences++;
     let boundary: FuseInode | undefined;
     if (entry.boundary !== undefined) {
       const held = entry.boundary === node.backing ? node
-        : parent?.deviceDirectory && entry.boundary === parent.backing ? parent
-        : [...parent?.entryBoundaries ?? []].find(boundary => boundary.deviceDirectory && boundary.backing === entry.boundary)
+        : (parent?.deviceDirectory || parent?.projection) && entry.boundary === parent.backing ? parent
+        : [...parent?.entryBoundaries ?? []].find(boundary => (boundary.deviceDirectory || boundary.projection) && boundary.backing === entry.boundary)
           ?? byBacking.get(entry.boundary) ?? allocate("backing", entry.boundary);
       boundary = held.token;
       if (held !== node && held !== root && !node.entryBoundaries.has(held)) {
@@ -182,7 +240,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         node.entryBoundaries.add(held);
       }
     }
-    return { ino: node.token, attr: node.deviceDirectory ? {...entry.attr,treeRemoval:false,recursiveRemoval:false} : entry.attr, ...(boundary === undefined ? {} : { boundary }) };
+    return { ino: node.token, attr: node.deviceDirectory || node.projection ? {...entry.attr,treeRemoval:false,recursiveRemoval:false} : entry.attr, ...(boundary === undefined ? {} : { boundary }) };
   };
   const virtualEntry = async (node: Node, options: FsOptions): Promise<FuseEntry> => {
     const acquiring = (async () => node === root ? await dispatch(backing!.getattr!, options, backing!.root, undefined, options)
@@ -221,10 +279,16 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     held.checkpoints.set(position.ordinal, { ordinal: position.ordinal, cursor });
     if (held.checkpoints.size > 32) held.checkpoints.delete(held.checkpoints.keys().next().value!);
   };
-  const syntheticNames = (node: Node): readonly string[] => node === root && backing ? ["dev"]
+  const syntheticNames = (node: Node): readonly string[] => node.projection ? [...new Set([...node.projection.children.keys(), ...node.projection.files?.names() ?? []])] : node === root && backing ? ["dev"]
     : node.deviceDirectory || node.kind === "directory" ? descriptors ? ["fd", "stdin", "stdout", "stderr"] : visibleDevices : [];
-  const shadowed = (node: Node, name: Uint8Array): boolean => syntheticNames(node).some(value => named(name, value))
-    || node.kind === "descriptors" && name.length > 0 && name.every(byte => byte >= 48 && byte <= 57);
+  const shadowed = (node: Node, name: Uint8Array): boolean => {
+    if (node.projection) {
+      const text = projectionName(name);
+      return text !== undefined && (node.projection.children.has(text) || node.projection.files?.get(text) !== undefined);
+    }
+    return syntheticNames(node).some(value => named(name, value))
+      || node.kind === "descriptors" && name.length > 0 && name.every(byte => byte >= 48 && byte <= 57);
+  };
   const readBackingPage = async (held: DirectoryHandle, offset: bigint, maximum: number, options: FsOptions): Promise<FuseDirectoryPage> => {
     options.signal?.throwIfAborted();
     const page = await dispatch(backing!.readdir!, options, held.backing!.ino, held.backing!.dh, offset, maximum, options);
@@ -255,11 +319,20 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     };
     const encode = (name: string) => new TextEncoder().encode(name);
     if (cursor.phase === "synthetic") {
-      const names = syntheticNames(held.node);
+      const names = held.synthetic ?? syntheticNames(held.node);
       for (let index = cursor.index; index < names.length; index++) {
         const name = names[index]!;
         cursor = { phase: "synthetic", index: index + 1 };
         let type: ExactFileStat["type"] = name === "dev" || name === "fd" ? "directory" : "character";
+        if (held.node.projection) {
+          if (held.node.projection.children.has(name)) type = "directory";
+          else {
+            const source = held.node.projection.files?.get(name);
+            if (!source) continue;
+            type = (await source.getattr(options)).type;
+            options.signal?.throwIfAborted();
+          }
+        }
         if (descriptors && (held.node.kind === "directory" || held.node.deviceDirectory) && index > 0) {
           const source = descriptors.get(index - 1); if (!source) continue;
           let attr: ExactFileStat;
@@ -331,7 +404,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (held.backing) await readBackingPage(held, cursor?.phase === "backing" ? cursor.offset : 0n, 0, options);
       return { entries: [], eof: false };
     }
-    let position: DirectoryPosition = { ordinal: 0n, cursor: held.node.kind === "backing" && !held.node.deviceDirectory
+    let position: DirectoryPosition = { ordinal: 0n, cursor: held.node.kind === "backing" && !held.node.deviceDirectory && !held.node.projection
       ? { phase: "backing", offset: 0n, anchor: 0n, distance: 0n, power: 1n }
       : held.node.kind === "descriptors" ? { phase: "descriptors" } : { phase: "synthetic", index: 0 } };
     for (const saved of held.checkpoints.values()) if (saved.ordinal <= offset && saved.ordinal > position.ordinal) position = saved;
@@ -392,7 +465,26 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (named(name, ".") || named(name, "..")) fail("EINVAL");
       const node = inode(parent);
       if (node.kind !== "backing" && node.kind !== "root" && node.kind !== "directory" && node.kind !== "descriptors") fail("ENOTDIR");
-      if (backing && node === root && named(name, "dev")) {
+      if (node.projection) {
+        const text = projectionName(name);
+        const projection = text === undefined ? undefined : node.projection.children.get(text);
+        if (projection) {
+          if (node.backing !== undefined) {
+            let entry: FuseEntry | undefined;
+            try { entry = await dispatch(backing!.lookup, options, node.backing, name, options); }
+            catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+            if (entry) {
+              if (options.signal?.aborted) { await retireAcquired(() => backing!.forget(entry!.ino, 1), options.signal.reason); options.signal.throwIfAborted(); }
+              if (entry.attr.type === "directory") return publish(entry, undefined, false, node, projection);
+              await backing!.forget(entry.ino, 1);
+            }
+          }
+          return virtualEntry(virtual.get(projection) ?? allocate("directory", undefined, undefined, undefined, false, projection), options);
+        }
+        const source = text === undefined ? undefined : node.projection.files?.get(text);
+        if (source) return virtualEntry(virtual.get(source.identity) ?? allocate("descriptor", undefined, source), options);
+      }
+      if (!projectionRoot && backing && node === root && named(name, "dev")) {
         await dispatch(backing!.access!, options, backing!.root, 1, options);
         options.signal?.throwIfAborted();
         let entry: FuseEntry | undefined;
@@ -410,7 +502,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         }
         return virtualEntry(virtual.get("directory") ?? allocate("directory"), options);
       }
-      if (node.deviceDirectory || node.kind === "directory" || node.kind === "descriptors") {
+      if (!node.projection && (node.deviceDirectory || node.kind === "directory" || node.kind === "descriptors")) {
         if (descriptors) {
           if (node.deviceDirectory || node.kind === "directory") {
             if (named(name, "fd")) return virtualEntry(virtual.get("descriptors") ?? allocate("descriptors"), options);
@@ -432,7 +524,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         // directory identities; they never reopen files by pathname.
         if (!backing) fail("ENOENT");
         let directory: ResolvedFusePath;
-        try { directory = await resolveFusePath(backing!, node.kind === "descriptors" ? "/dev/fd" : "/dev", options); }
+        try { directory = await resolveFusePath(backing!, node.projection?.path ?? (node.kind === "descriptors" ? "/dev/fd" : "/dev"), options); }
         catch (error) { if (error instanceof FsError && error.code === "ENOTDIR") fail("ENOENT"); throw error; }
         let entry: FuseEntry | undefined;
         try {
@@ -591,7 +683,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options = { ...options };
       options.signal?.throwIfAborted();
       const node = inode(directory);
-      if (node.backing === undefined || node.deviceDirectory) throw new FsError("EBUSY");
+      if (node.backing === undefined || node.deviceDirectory || node.projection) throw new FsError("EBUSY");
       if (!backing!.trashRestore) fail("ENOTSUP");
       await dispatch(backing!.trashRestore!, options, node.backing, item, options);
     },
@@ -648,7 +740,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     async link(ino, parent, input, options = {}) {
       const source = inode(ino), { node, name } = mutationParent(parent, input);
       options.signal?.throwIfAborted();
-      if (source === root || source.deviceDirectory || source.backing === undefined) throw new FsError("EPERM");
+      if (source === root || source.deviceDirectory || source.projection || source.backing === undefined) throw new FsError("EPERM");
       if (!backing!.link) fail("ENOTSUP");
       return invoke(async () => {
         const entry = await dispatch(backing!.link!, options, source.backing!, node.backing!, name, backupOptions(options));
@@ -726,7 +818,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         return dispatch(backing!.getpath!, options, node.backing, options);
       }
       if (node.kind !== "directory" && node.kind !== "descriptors") fail("ENOTDIR");
-      return new BytePath(new TextEncoder().encode(node.kind === "directory" ? backing ? "/dev" : "/" : backing ? "/dev/fd" : "/fd"));
+      return new BytePath(new TextEncoder().encode(node.projection?.path ?? (node.kind === "directory" ? backing ? "/dev" : "/" : backing ? "/dev/fd" : "/fd")));
     },
     async getattr(ino, fh, options = {}) {
       options.signal?.throwIfAborted();
@@ -736,7 +828,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : held?.descriptor ? await held.descriptor.getattr(options)
         : node.source ? await node.source.getattr(options) : virtualStat(node, core);
-      return node.kind === "backing" ? node.deviceDirectory ? {...attr,treeRemoval:false,recursiveRemoval:false} : attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
+      return node.kind === "backing" ? node.deviceDirectory || node.projection ? {...attr,treeRemoval:false,recursiveRemoval:false} : attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
@@ -1014,7 +1106,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     async setattr(ino, changes, fh, options = {}) {
       options.signal?.throwIfAborted();
       const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
-      if (node === root || node.deviceDirectory) throw new FsError("EBUSY");
+      if (node === root || node.deviceDirectory || node.projection) throw new FsError("EBUSY");
       if (held?.descriptor) {
         if (held.access === "read") fail("EBADF");
         if (!held.descriptor.setattr) fail("ENOTSUP");
@@ -1072,7 +1164,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const opening = Promise.resolve().then(async () => {
         let target = node.backing;
         if (target === undefined && backing) {
-          try { retained = await resolveFusePath(backing!, node.kind === "descriptors" ? "/dev/fd" : "/dev", options); target = retained.ino; }
+          try { retained = await resolveFusePath(backing!, node.projection?.path ?? (node.kind === "descriptors" ? "/dev/fd" : "/dev"), options); target = retained.ino; }
           catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error; }
         }
         if (target !== undefined) {
@@ -1087,7 +1179,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       try {
         await opening;
         const dh = {} as FuseDirectoryHandle;
-        directories.set(dh, { node, ...(acquired === undefined ? {} : { backing: acquired }), pending: new Set(), checkpoints: new Map(), highWater: 0n, queue: Promise.resolve() });
+        directories.set(dh, { node, ...(node.projection ? { synthetic: syntheticNames(node) } : {}), ...(acquired === undefined ? {} : { backing: acquired }), pending: new Set(), checkpoints: new Map(), highWater: 0n, queue: Promise.resolve() });
         node.opens++;
         return dh;
       } catch (error) {
@@ -1287,7 +1379,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     const parentBacking = (parent: FuseInode, name: Uint8Array): FuseInode => {
       const node = inspect(parent);
       // Synthetic names and descriptor sources have no synchronous revision proof.
-      if (node.backing === undefined || node.deviceDirectory || node === root && named(name, "dev")) fail("ENOTSUP");
+      if (node.backing === undefined || node.deviceDirectory || shadowed(node, name)) fail("ENOTSUP");
       return node.backing;
     };
     fuseAtomicInspections.set(core, {
@@ -1315,8 +1407,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   }, other), ino);
   if (backing) {
     inheritFuseRuntimeIdentity(core, backing);
-    if (!descriptors) deviceOverlays.set(core, selection);
   }
-  Object.defineProperty(core, "metadataRevision", { get: () => closed || descriptors ? undefined : backing?.metadataRevision });
+  Object.defineProperty(core, "metadataRevision", { get: () => closed || descriptors || projectionRoot ? undefined : backing?.metadataRevision });
   return core;
 }

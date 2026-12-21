@@ -195,7 +195,7 @@ test("null directory listings merge siblings without duplicates or backing alloc
   await writeFuseFile(fs, "/dev/null", new Uint8Array([1]));
   await writeFuseFile(fs, "/dev/sibling", new Uint8Array([2]));
   assert.equal((await shell.exec("ls /dev")).stdout, "fd\nnull\nrandom\nsibling\nstderr\nstdin\nstdout\nurandom\nzero\n");
-  assert.equal((await shell.exec("ls /")).stdout, "dev\n");
+  assert.equal((await shell.exec("ls /")).stdout, "bin\ndev\nusr\n");
 });
 
 test("regular file copies, identity and capabilities survive the root device view", async context => {

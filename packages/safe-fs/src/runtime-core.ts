@@ -11,7 +11,7 @@ export type { MemoryFileSystemLimits, MemoryFileSystemOptions } from "./fs/memor
 export * from "./contracts/fuse.js";
 export { resolveFusePublicationTarget, resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, statFuseChildren, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
 export type { OpenFuseFileOptions, FusePublicationTarget } from "./fs/fuse-runtime.js";
-export { createDeviceFuseFileSystem, type FuseDescriptorSource } from "./fs/devices/fuse.js";
+export { createDeviceFuseFileSystem, createProjectedFuseFileSystem, type FuseDescriptorSource, type FuseDirectoryProjection } from "./fs/devices/fuse.js";
 export { scopeFuseFileSystem } from "./fs/fuse-scoped.js";
 export { compareFuseInodes, registerFuseIdentity, resolveFuseIdentity } from "./fs/fuse-identity.js";
 export { getFuseRuntimeIdentity } from "./fs/fuse-runtime-identity.js";

@@ -91,6 +91,8 @@ try {
 
 Here `fs` is your supplied filesystem. Command plugins must be registered; shell builtins remain available. Duplicate registration fails unless replacement is explicit.
 
+Registered commands and the `bash`, `sh`, and `zsh` interpreters appear as read-only executable files in `/bin` and `/usr/bin`. Listings follow plugin additions and removals without writing files to your filesystem. Existing files in those directories remain available with their original permissions; registered names cannot be overwritten through the shell. Missing directories are supplied as read-only views.
+
 | Workflow                   | Explore                                                                                                                                                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Find and inspect files     | [find](../safe-bash-command-find/README.md), [rg](../safe-bash-command-rg/README.md), [tree](../safe-bash-command-tree/README.md), [file](../safe-bash-command-file/README.md)                                                                          |

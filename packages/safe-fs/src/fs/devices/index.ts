@@ -1,1 +1,1 @@
-export { createDeviceFuseFileSystem, type FuseDescriptorSource } from "./fuse.js";
+export { createDeviceFuseFileSystem, createProjectedFuseFileSystem, type FuseDescriptorSource, type FuseDirectoryProjection } from "./fuse.js";

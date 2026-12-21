@@ -1,0 +1,216 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "italic-default-empty",
+      "sha256": "0834a439781064b2eb6600d517b61a9154143e78f52643e4db86a8896b5f3a1d",
+      "paragraphs": [
+        {
+          "text": "First",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}"
+        },
+        {
+          "text": "",
+          "italic": true,
+          "runs": ""
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-default-trailing",
+      "sha256": "35f72a5c7ad71a8dc72ee211d5e30a270512ab488f3a7502ef06680c67bff35e",
+      "paragraphs": [
+        {
+          "text": "First\n",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}{\\b0\\i1\\fs24\\f1 \\cf1 \\line }"
+        },
+        {
+          "text": "Middle",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Middle}"
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-named-empty",
+      "sha256": "aabbde73a20393845af3a99822712dfa0e6ed046e34d3a05f97e49900fb07c68",
+      "paragraphs": [
+        {
+          "text": "First",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}"
+        },
+        {
+          "text": "",
+          "italic": true,
+          "runs": ""
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-named-trailing",
+      "sha256": "86f33f85f3470c912eba4900c065d6040829fa80d3bada64996e9a50fdacb0d5",
+      "paragraphs": [
+        {
+          "text": "First\n",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}{\\b0\\i1\\fs24\\f1 \\cf1 \\line }"
+        },
+        {
+          "text": "Middle",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Middle}"
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-direct-empty",
+      "sha256": "0d54ad6700151d2b5b142f0af19b259c1eccb0c30437471bbb9ba1eaa22d3ba8",
+      "paragraphs": [
+        {
+          "text": "First",
+          "italic": false,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}"
+        },
+        {
+          "text": "",
+          "italic": false,
+          "runs": ""
+        },
+        {
+          "text": "Last",
+          "italic": false,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-direct-trailing",
+      "sha256": "90f4b89987c5673642be583d6ff555163cc6d50626a654b0fc5d7ae322ece201",
+      "paragraphs": [
+        {
+          "text": "First\n",
+          "italic": false,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 First}{\\b0\\i1\\fs24\\f1 \\cf1 \\line }"
+        },
+        {
+          "text": "Middle",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Middle}"
+        },
+        {
+          "text": "Last",
+          "italic": false,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-reset-empty",
+      "sha256": "5f88a01f917c10d3e31d1fd5da5065ae872ea927ef499f6c424b020d0b9df428",
+      "paragraphs": [
+        {
+          "text": "First",
+          "italic": true,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 First}"
+        },
+        {
+          "text": "",
+          "italic": true,
+          "runs": ""
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-reset-trailing",
+      "sha256": "08011de3b78f5d07e974b85217f9484a24e15d84ccb8c0ee07ffa5d402a63e2e",
+      "paragraphs": [
+        {
+          "text": "First\n",
+          "italic": true,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 First}{\\b0\\i0\\fs24\\f1 \\cf1 \\line }"
+        },
+        {
+          "text": "Middle",
+          "italic": true,
+          "runs": "{\\b0\\i1\\fs24\\f1 \\cf1 Middle}"
+        },
+        {
+          "text": "Last",
+          "italic": true,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-normal-empty",
+      "sha256": "99e66d4f15f947db165f121a178bd286108351c185755d284000a164235de4b5",
+      "paragraphs": [
+        {
+          "text": "First",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 First}"
+        },
+        {
+          "text": "",
+          "italic": false,
+          "runs": ""
+        },
+        {
+          "text": "Last",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    },
+    {
+      "name": "italic-normal-trailing",
+      "sha256": "d58cae6b7a7cc3755a048898ff095d6115f8d73e71e4ba28acbccabc66a85f38",
+      "paragraphs": [
+        {
+          "text": "First\n",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 First}{\\b0\\i0\\fs24\\f1 \\cf1 \\line }"
+        },
+        {
+          "text": "Middle",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Middle}"
+        },
+        {
+          "text": "Last",
+          "italic": false,
+          "runs": "{\\b0\\i0\\fs24\\f1 \\cf1 Last}"
+        }
+      ]
+    }
+  ]
+}

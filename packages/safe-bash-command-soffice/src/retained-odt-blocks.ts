@@ -373,7 +373,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
     const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
-    let {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = await font(element, "paragraph");
+    const paragraphFont = await font(element, "paragraph");
+    let {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = paragraphFont;
     // Named paragraph styles own their weight; only unnamed headings use the fallback.
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
@@ -795,7 +796,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const runUnderline = underlineWords && (underline === true || underline === 1) ? 3 : underline || insertion;
         const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
-        if (portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
+        // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
+        if (portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
@@ -1352,8 +1354,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         // Editable RTF also needs the inherited font for empty paragraph marks.
         if (lineSpacing?.rule === "leading" || blocks.authoredOdtTabStops) {
           const resolved = await font(element, "paragraph", undefined, index, blocks.authoredOdtTabStops);
-          // Keep the resolved bold bit for leading; the spare bit owns the RTF mark.
-          const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n);
+          // Keep resolved face bits for leading; the spare bits own RTF marks.
+          const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfItalic ? 16n : 0n);
           await blocks.setParagraphFont(firstParagraph, lastParagraph + 1, bits, resolved.face ?? {position: 0, size: 0});
         }
       }

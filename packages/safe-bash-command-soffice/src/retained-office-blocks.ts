@@ -505,11 +505,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.paragraphFonts.set(BigInt(index * 3 + 2), BigInt(source.size));
     }
   }
-  async paragraphFont(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; rtfBold: boolean; sourceFontFamily?: string | undefined}> {
+  async paragraphFont(snapshot: RetainedTextSnapshot, index: number): Promise<{size: number | undefined; bold: boolean; italic: boolean; rtfBold: boolean; rtfItalic: boolean; sourceFontFamily?: string | undefined}> {
     const key = BigInt((snapshot.firstBlock + index) * 3);
     const font = await this.paragraphFonts.get(key) ?? 0n;
     const position = Number(await this.paragraphFonts.get(key + 1n) ?? 0n), length = Number(await this.paragraphFonts.get(key + 2n) ?? 0n);
-    return {size: Number((font >> 5n) & 2047n) / 2 || undefined, bold: !!(font & 2n), italic: !!(font & 4n), rtfBold: !!(font & 8n),
+    return {size: Number((font >> 5n) & 2047n) / 2 || undefined, bold: !!(font & 2n), italic: !!(font & 4n), rtfBold: !!(font & 8n), rtfItalic: !!(font & 16n),
       sourceFontFamily: length ? new TextDecoder().decode(await this.storage.read(position, length)) : undefined};
   }
   async setLineSpacing(first: number, end: number, value: DocxLineSpacing | undefined): Promise<void> {

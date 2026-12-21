@@ -320,12 +320,13 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
-    await append(`{\\pard\\plain\\f1\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
+    const list = await document.odtList(snapshot, block);
+    const font = list?.bullet || list?.numbering ? undefined : await document.paragraphFont(snapshot, block);
+    await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font?.sourceFontFamily ?? "Times New Roman")))}\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
     const line = await document.lineSpacing(snapshot, block);
     const spacing = odtExportLineSpacing(line, line?.rule === "leading" ? await document.paragraphFont(snapshot, block) : undefined);
     if (spacing && spacing.rule !== "auto") await append(`\\sl${spacing.rule === "exact" ? -spacing.line : spacing.line}\\slmult0 `);
     if (spacing?.rule === "auto") await append(`\\sl${spacing.line}\\slmult1 `);
-    const list = await document.odtList(snapshot, block);
     if (list?.bullet || list?.numbering) {
       const key = list.bullet ? BigInt(list.bullet.style * 65 + list.bullet.level) * 2n : BigInt(list.numbering!.id) * 2n + 1n;
       const id = await lists.get(key);

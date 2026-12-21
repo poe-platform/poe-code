@@ -345,8 +345,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       const {after} = await document.paragraphSpacing(snapshot, block);
       if (after !== undefined) await append(`\\sa${Math.round(after * 20)} `);
       for (const stop of await document.tabStops(snapshot, block)) {
-        if (stop.alignment === "left" || stop.alignment === "right")
-          await append(`${stop.alignment === "right" ? "\\tqr" : ""}\\tx${Math.round(stop.position * 20)} `);
+        if (stop.alignment === "left" || stop.alignment === "right" || stop.alignment === "center")
+          await append(`${stop.alignment === "center" ? "\\tqc" : stop.alignment === "right" ? "\\tqr" : ""}\\tx${Math.round(stop.position * 20)} `);
       }
       const indent = await document.indent(snapshot, block);
       if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)} `);

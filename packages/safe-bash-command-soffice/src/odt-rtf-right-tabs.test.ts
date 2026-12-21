@@ -68,15 +68,19 @@ async function paragraphs(output: Uint8Array) {
 // Exact original ODTs from recorded Matbee 2.7.2 / LibreOffice WASM 24.8.8
 // exports and PDF/DOCX rereads. Effective DOCX stops (including named styles):
 // direct/inherited/named right = right4800; mixed = left2400 + right4800.
-// All 12 positive cases shift horizontally before the fix; six left/no-stop
-// controls pass. The independent 12pt paragraph-after spacing is excluded.
+// Recorded center exports/rereads likewise retain center4800 for direct/named
+// and left2400 + center4800 for mixed stops. Their nine cases lose the center
+// stop before the fix; the same nine left/right/no-stop controls pass.
+// The independent 12pt paragraph-after spacing is excluded.
 for (const [font, family] of [["arial", "Arial"], ["times", "Times New Roman"], ["courier", "Courier"]])
-for (const mode of ["direct-right", "inherited-right", "named-right", "mixed", "left", "none"]) it(`exports recorded ${font} ${mode} body stops`, async () => {
-  const fixture = mode === "left" || mode === "none" ? `odt-rtf-left-tabs/${font}-${mode === "left" ? "direct" : "none"}` : `odt-rtf-right-tabs/${font}-${mode}`;
+for (const mode of ["direct-right", "inherited-right", "named-right", "mixed", "direct-center", "named-center", "mixed-center", "left", "none"]) it(`exports recorded ${font} ${mode} body stops`, async () => {
+  const fixture = mode.endsWith("center") ? `odt-rtf-center-tabs/${font}-${mode === "mixed-center" ? "mixed" : mode}` : mode === "left" || mode === "none" ? `odt-rtf-left-tabs/${font}-${mode === "left" ? "direct" : "none"}` : `odt-rtf-right-tabs/${font}-${mode}`;
   const output = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url))));
-  const stops = mode === "mixed" ? [[2400, "left"], [4800, "right"]] : mode === "none" ? [] : [[4800, mode === "left" ? "left" : "right"]];
-  const twoTabs = mode === "named-right" || mode === "mixed" || mode === "none";
+  const alignment = mode.endsWith("center") ? "center" : "right";
+  const stops = mode === "mixed" || mode === "mixed-center" ? [[2400, "left"], [4800, alignment]] : mode === "none" ? [] : [[4800, mode === "left" ? "left" : alignment]];
+  const twoTabs = mode === "named-right" || mode === "named-center" || mode === "mixed" || mode === "mixed-center" || mode === "none";
   assert.deepEqual(await paragraphs(output), [1, twoTabs ? 2 : 1, 1].map(tabs => ({stops, tabs})));
+  assert.ok(!new TextDecoder().decode(output).includes("\\qc"), "center tabs must not center the paragraph");
   const groups = new Map<number, number>(), fonts = new Map<number, number>(), colors = new Map<number, number>();
   const parser = rtfTextSteps(output.length);
   let step = parser.next(), text = "";
@@ -114,12 +118,21 @@ it("preserves right-left-right stop order, twip rounding and paragraph resets th
   assert.deepEqual(await paragraphs(output), [{stops, tabs: 2}, {stops: [], tabs: 1}, {stops, tabs: 2}]);
 });
 
-it("emits the full bounded list of 64 alternating right/left stops", async () => {
-  const stops = Array.from({length: 64}, (_, i) => [i + 1, i % 2 ? "left" : "right"] as const);
+for (const alignments of [["center", "left", "right"], ["center", "right", "left"]]) it(`preserves ${alignments.join("-")} stops without alignment leakage through the file API`, async () => {
+  const stops = alignments.map((alignment, i) => [120 * (i + 1), alignment] as const);
+  const output = await convert(fixture(stops.map(([position, alignment]) => stop(position, alignment)).join("")), "file");
+  const expected = stops.map(([position, alignment]) => [position * 20, alignment]);
+  assert.deepEqual(await paragraphs(output), [{stops: expected, tabs: 2}, {stops: [], tabs: 1}, {stops: expected, tabs: 2}]);
+  const controls = alignments[1] === "left" ? "\\tqc\\tx2400 \\tx4800 \\tqr\\tx7200 " : "\\tqc\\tx2400 \\tqr\\tx4800 \\tx7200 ";
+  assert.ok(new TextDecoder().decode(output).includes(controls));
+});
+
+it("emits the full bounded list of 64 alternating center/right/left stops", async () => {
+  const stops = Array.from({length: 64}, (_, i) => [i + 1, ["center", "right", "left"][i % 3]!] as const);
   const output = await convert(fixture(stops.map(([position, alignment]) => stop(position, alignment)).join("")));
   assert.deepEqual((await paragraphs(output))[0]!.stops, stops.map(([position, alignment]) => [position * 20, alignment]));
 });
 
-for (const failure of ["output", "cancel", "stops", "cycle"] as const) it(`keeps right-tab source and existing RTF atomic on ${failure}`, async () => {
-  await convert(fixture(failure === "stops" ? Array.from({length: 65}, (_, i) => stop(i + 1)).join("") : stop(120) + stop(240, "left"), failure === "cycle"), failure === "cancel" ? "file" : "command", failure);
+for (const failure of ["output", "cancel", "stops", "cycle"] as const) it(`keeps centered-tab source and existing RTF atomic on ${failure}`, async () => {
+  await convert(fixture(failure === "stops" ? Array.from({length: 65}, (_, i) => stop(i + 1, "center")).join("") : stop(120, "center") + stop(240, "left"), failure === "cycle"), failure === "cancel" ? "file" : "command", failure);
 });

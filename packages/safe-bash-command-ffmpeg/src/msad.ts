@@ -11,23 +11,27 @@ export async function msad(
     const separator = option.indexOf("=");
     const key = option.slice(0, separator), value = option.slice(separator + 1);
     if (key === "shortest") shortest = parseFilterBoolean(value, "msad: invalid shortest");
-    else if (key === "eof_action" && value === "endall") endall = true;
+    else if (key === "eof_action" && (value === "endall" || value === "repeat")) endall = value === "endall";
     else throw new Error("msad: unsupported options");
   }
   const stop = shortest || endall;
-  if (!stop && main.length !== reference.length) throw new Error("msad: inputs must have matching frame counts");
+  if (!stop && (main.length < reference.length || main.length > 0 && reference.length === 0)) {
+    throw new Error("msad: inputs must have matching frame counts or a final reference to repeat");
+  }
   const output: SignalFrame[] = [];
   let retainedBytes = 0;
   try {
     const count = stop ? Math.min(main.length, reference.length) : main.length;
     for (let index = 0; index < count; index++) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const frame = main[index]!, other = reference[index]!;
+      // Reuse the final reference pixels after EOF and calculate fresh scores
+      // against each remaining main frame, keeping the main frame's timing.
+      const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("msad: inputs must have matching dimensions");
       }
-      if (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
+      if (index < reference.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
           Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
         throw new Error("msad: inputs must have matching timestamps and frame durations");
       }

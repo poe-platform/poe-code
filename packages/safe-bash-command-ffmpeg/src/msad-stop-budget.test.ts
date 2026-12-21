@@ -10,7 +10,7 @@ function frame(width = 128, height = 64) {
     native: { pixels, rgba: data, width, height, format: 5, colorspace: 0, fullRange: 0 } };
 }
 
-for (const argument of ["shortest=1", "eof_action=endall", "shortest=0:eof_action=endall", "shortest=yes"]) {
+for (const argument of ["shortest=1", "eof_action=endall", "shortest=0:eof_action=endall", "shortest=yes", "shortest=1:eof_action=repeat", "eof_action=repeat:shortest=1"]) {
   it(`stops at either EOF without copying pixels: ${argument}`, async () => {
     const first = frame(8, 8), second = { ...first, ptsSeconds: 0.25 };
     for (const [main, reference] of [

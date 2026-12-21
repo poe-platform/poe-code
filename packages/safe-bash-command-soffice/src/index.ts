@@ -2399,6 +2399,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
         let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!, portionLayoutWidth = 0;
+        const ignoreSpaceMetrics = bodyPaint && writerPageGeometry && !odtFonts && lineIndex === 0
+          && [...line].some(character => character !== " " && character !== "\t");
         for (let index = styleIndex; styles[index] && styles[index]!.start < end && !singleSpace; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -2430,6 +2432,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             portionLayoutWidth += layoutWidth;
           }
           covered = Math.max(covered, style.end);
+          // Writer excludes ordinary blank text portions from the first line's
+          // font box, after accounting for their width and source coverage.
+          // Keep empty/all-blank lines and non-text portions on their own paths.
+          if (ignoreSpaceMetrics && !style.image && !style.math && !style.rotation && style.end > style.start
+            && [...text.slice(Math.max(start, style.start), Math.min(end, style.end))].every(character => character === " ")) continue;
           const rotation = rotations.get(style.start);
           if (rotation) {
             ascent = Math.max(ascent, rotation.ascent + ascentOffset); descent = Math.max(descent, rotation.descent);

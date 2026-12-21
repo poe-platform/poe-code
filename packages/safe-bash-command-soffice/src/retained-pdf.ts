@@ -2315,7 +2315,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let odtDecorationLoss = 0, odtFontLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
-      let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number; bottom: number; top: number} | undefined;
       let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
@@ -2374,7 +2374,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       const finishLink = async () => {
         if (link) {
-          const corners = [[link.left, y - descent], [link.right, y - descent], [link.right, y + ascent], [link.left, y + ascent]]
+          const corners = [[link.left, link.bottom], [link.right, link.bottom], [link.right, link.top], [link.left, link.top]]
             .map(([x, y]) => frameTransform ? [frameTransform[0]! * x! + frameTransform[2]! * y! + frameTransform[4]!,
               frameTransform[1]! * x! + frameTransform[3]! * y! + frameTransform[5]!] : [x!, y!]);
           await pdf.link(link.uri, [Math.min(...corners.map(p => p[0]!)), Math.min(...corners.map(p => p[1]!)),
@@ -2971,8 +2971,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             // Clickable bounds follow glyph paint, not the authored layout origin.
-            if (active?.uri && !link) link = {uri: active.uri, left: x + textOriginOffset, right: x};
+            if (active?.uri && !link) link = {uri: active.uri, left: x + textOriginOffset, right: x, bottom: y - descent, top: y + ascent};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
+            if (link) {
+              const font = docxEmbeddedFont((active?.bold ?? heading) ? active?.italic ? "BoldItalic" : "Bold" : active?.italic ? "Italic" : "Regular", paintFamily);
+              link.bottom = Math.min(link.bottom, y + Math.min(font.bbox[1], font.descender) * runSize / 1000);
+              link.top = Math.max(link.top, y + Math.max(font.bbox[3], font.ascender) * runSize / 1000);
+            }
             const deviceSize = text.roundBodyFontHeight && bodyPaint && !active?.verticalAlign && active?.escapementSize === undefined && !active?.smallCaps
               ? Math.round(runSize * 10) / 10 : undefined;
             const scale = (active?.horizontalScale ?? 100) / 100;
@@ -3531,7 +3536,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = active?.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
             const rise = active?.baselineRise ?? script.baselineRise;
             if (link?.uri.position !== active?.uri?.position) await finishLink();
-            if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
+            if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX, bottom: y - descent, top: y + ascent};
             // Emit incrementally without allocating the authored gap.
             for (let position = offset; position < next; position++) {
               await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);

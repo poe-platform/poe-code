@@ -46,6 +46,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   const isolatedUnderlines = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length && !line.tabs?.length
     && glyphs.every(glyph => !glyph.style?.border && glyph.style?.escapementSize === undefined);
   let underlineEnd = -1, underlineLeft = 0, underlineWidth = 0, isolatedUnderline = false;
+  let link: {uri: string; rect: [number, number, number, number]} | undefined;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
@@ -94,12 +95,14 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       }
       glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern, expansion) - glyph.x;
     }
-    // Fitting trailing gaps are appended beyond the shaped line width. Their
-    // links must follow the final painted origin, including kerning rounding.
-    if (style?.uri && glyph.x >= line.width && glyph.advance > 0) {
-      const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+    // Link bounds follow final glyph paint, including fitting trailing gaps.
+    if (link && link.uri !== style?.uri) { page.addLinkAnnotation(link); link = undefined; }
+    if (style?.uri) {
       const start = left + paintOffset + glyphOffset;
-      page.addLinkAnnotation({uri: style.uri, rect: [start, bottom - descent, start + glyph.advance, bottom + ascent]});
+      const low = bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000;
+      const high = bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000;
+      if (link) link.rect = [Math.min(link.rect[0], start), Math.min(link.rect[1], low), Math.max(link.rect[2], start + glyph.advance), Math.max(link.rect[3], high)];
+      else link = {uri: style.uri, rect: [start, low, start + glyph.advance, high]};
     }
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
@@ -302,6 +305,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
       content.push({kind: "state-op", operator: "EMC", operands: []});
   }
+  if (link) page.addLinkAnnotation(link);
   if (deviceUnderline) {
     const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);
     const double = underlineStyle.underline === 2 ? docxDoubleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font) : undefined;

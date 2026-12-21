@@ -1,0 +1,162 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "819467e5836e0e9db117cdec9bbad768d7c61b76d3d0e62b2e4cc9732550d885",
+    "referenceSHA256": "52dee09954589ba1c0cb34c0dec9d202d8cca2514efb39ee4f60e39e733e32dc",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "align-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\ql ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "b949650cb1023a5c79472d7a19e1d6f0154e15bcfcb4decb8f146a0a6e0d7cf2",
+    "referenceSHA256": "52dee09954589ba1c0cb34c0dec9d202d8cca2514efb39ee4f60e39e733e32dc",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "align-center",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\qc ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "efa7adf123abd5820e8d60950261899af7dd835548126aad304536adf689f16b",
+    "referenceSHA256": "f1a2ca924545427226344b926300b31524f7ae1cffcf978540b88e9ab04a0a7d",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "center"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "align-right",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\qr ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "2d70234c682669881d36440c53f2cd1bcc0b5d1ee3b0a29fd679cf359b7e30b0",
+    "referenceSHA256": "3541fb14b8d998cb26587519b5d8a2bbc59cdf89289da2424f5b78ea43fb79f5",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "right"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "align-justify",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\qj ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "971be1b6b0454c4e5c610bb94f836cd991c6b328b83141082337e6ddbf0e0f70",
+    "referenceSHA256": "2e11a93b296e9c186e45ccb7209f1f35d50b382b56bcb586c57201dbaffb198d",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "both"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "indent-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\li720 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "7a45b1fffaeedf061df0a7d205abbf1f51b0e9c619e9fabe2dfd4bcf966f35b1",
+    "referenceSHA256": "919e4b8a0feb3a898e36c1ab4511bcff16bbb077ce049db8b2fda78f412bda0e",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "indent-first",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\fi360 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "d9f9392359e78bb7da24a65a2893e09bf8fe0ffe7df37fe055f86a969f65e239",
+    "referenceSHA256": "0fb90eef4619b4eb1e293f4941768f0e001f3b125b5d70e61698084edda485a0",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "indent-hanging",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\li720\\fi-360 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "693b0dcbc9452f90fd5ca754d9f053202962064e3e567b980fbf9710ce8e0a7a",
+    "referenceSHA256": "2e7aae601ea880acd416165790fe793722e766ece79524430ca227560d2f0597",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "indent-right",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\ri720 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "7ebfc11440c4911959df51e87de2323d30f926525838b71c4afc79a714f7dede",
+    "referenceSHA256": "c4dfacb952e9b1cf85144a1c01eaa5d6ce6ddd8afb942f81a90c6f968a895b52",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  },
+  {
+    "name": "indent-combined",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\li360\\fi180\\ri540 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs22 SECOND.\\par}",
+    "inputSHA256": "49c9dd2bc0b47880c1c7ba7b4b82d7ee1fc9598d61b2299ec770a42569ab6357",
+    "referenceSHA256": "1d4d903d860f9644433863899dbafd8d8357c622550e906356aa4d70b6bc840c",
+    "paragraphs": [
+      {
+        "text": "ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.",
+        "alignment": "left"
+      },
+      {
+        "text": "SECOND.",
+        "alignment": "left"
+      }
+    ]
+  }
+]

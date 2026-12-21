@@ -11,11 +11,13 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
       signal.throwIfAborted();
-      yield encoder.encode(!(await text.isHeading(snapshot, block)) ? "<w:p>" : '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>');
+      const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
+      const alignment = table ? undefined : await text.alignment?.(snapshot, block);
+      yield encoder.encode(`<w:p>${heading || alignment ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
-      if (text.styles && !(await text.table?.(snapshot, block))) for await (const run of text.styles(snapshot, block)) {
+      if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
         if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color) { hasStyle = true; break; }
       }
       let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;

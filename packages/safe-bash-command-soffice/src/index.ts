@@ -5221,7 +5221,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
         }
         runs += "</w:t></w:r>";
       } else runs = `<w:r><w:t>${esc(text)}</w:t></w:r>`;
-      bodyParts.push(`<w:p>${b.kind === "heading" ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : ""}${runs}</w:p>`);
+      const alignment = rtf ? b.alignment : undefined;
+      bodyParts.push(`<w:p>${b.kind === "heading" || alignment ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const enc = new TextEncoder();

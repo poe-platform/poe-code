@@ -4953,7 +4953,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 
-function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFamilies = false): Uint8Array {
+function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
   const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", rtf ? "<br>" : "\n");
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   const styledText = (value: string, styles: DocBlock["styles"]) => {
@@ -4972,7 +4972,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         continue;
       }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
-      text += (css ? `<span${authoredFamilies && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
+      text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeText(value.slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
       offset = style.end;
@@ -5646,7 +5646,7 @@ function* runSofficeSteps(
       if (targetExt === "odt" && !lowerIn.endsWith(".odt")) {
         const html = outBytes;
         outBytes = (yield async () => {
-          if (lowerIn.endsWith(".rtf")) return (await import("./rtf-odt-family.js")).rtfOdtFamilies(html, signal);
+          if (lowerIn.endsWith(".rtf")) return (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal);
           const result = await (await import("safe-bash-command-pandoc")).convert([{ bytes: html }], { from: "html", to: "odt" }, { signal });
           if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
           return result.bytes;

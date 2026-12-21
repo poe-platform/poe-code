@@ -4,9 +4,9 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
-/** The HTML ODT writer flattens font spans. Retain their authored family only,
+/** The HTML ODT writer flattens font spans. Retain their authored family and size,
  * leaving its paragraph markup, other text properties and package parts intact. */
-export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   const result = await writeDocument(document, {to: "odt"}, {signal});
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
@@ -26,7 +26,7 @@ export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Pro
     }
   };
   collect(document.blocks);
-  const replacements = new Map<XmlElement, string>(), families = new Map<string, string>();
+  const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>();
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
     const node = pending.pop()!;
@@ -45,23 +45,23 @@ export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Pro
     // Use the reader's actual whitespace and paragraph normalization. Source
     // emphasis and links may split a family across any number of output spans.
     let text = "", offset = 0, index = 0;
-    const runs: {end: number; family: string | undefined}[] = [];
-    const append = (value: string, family: string | undefined) => {
+    const runs: {end: number; family: string | undefined; size: string | undefined}[] = [];
+    const append = (value: string, family: string | undefined, size: string | undefined) => {
       if (!value) return;
       text += value;
       const previous = runs.at(-1);
-      if (previous && previous.family === family) previous.end = text.length;
-      else runs.push({end: text.length, family});
+      if (previous && previous.family === family && previous.size === size) previous.end = text.length;
+      else runs.push({end: text.length, family, size});
     };
-    const read = (inlines: readonly Inline[], family?: string) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string) => {
       for (const inline of inlines) {
-        if (inline.t === "Str") append(inline.c, family);
-        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family);
-        else if (inline.t === "LineBreak") append("\n", family);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family);
-        else if (inline.t === "Link" || inline.t === "Cite") read(inline.c[1], family);
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family);
-        else if (inline.t === "Code") append(inline.c[1], family);
+        if (inline.t === "Str") append(inline.c, family, size);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size);
+        else if (inline.t === "LineBreak") append("\n", family, size);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size);
+        else if (inline.t === "Link" || inline.t === "Cite") read(inline.c[1], family, size);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size);
+        else if (inline.t === "Code") append(inline.c[1], family, size);
         else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
@@ -73,6 +73,15 @@ export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Pro
         while (runs[index] && runs[index]!.end <= offset) index++;
         const run = runs[index]!, length = Math.min(value.length - first, run.end - offset);
         let part = markup ?? escape(value.slice(first, first + length));
+        if (run.size) {
+          let name = sizes.get(run.size);
+          if (!name) {
+            let serial = sizes.size;
+            do {name = `RtfSize${++serial}`;} while (names.has(name));
+            names.add(name); sizes.set(run.size, name);
+          }
+          part = `<text:span text:style-name="${name}">${part}</text:span>`;
+        }
         if (run.family) {
           let name = families.get(run.family);
           if (!name) {
@@ -100,8 +109,8 @@ export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Pro
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
-  if (!families.size) return bytes;
-  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("")));
+  if (!families.size && !sizes.size) return bytes;
+  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("")));
   parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));

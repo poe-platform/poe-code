@@ -1,3 +1,4 @@
+import { rubberbandAudio } from "./audio-rubberband.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
@@ -20424,6 +20425,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         // Commands for later filters follow the corresponding input frame.
                         for (const command of audioCommands) command.sample += padding;
                         audioInitialFrameUnavailable = false;
+                      } else if (filterName === "rubberband") {
+                        if (!autoConversionFilters && filteredSampleFormat !== "fltp") throw new Error(audioConversionDisabled);
+                        stretched = await convertAudioSampleFormat(stretched, filteredSampleFormat, "fltp", budget, context.signal);
+                        const firstPts = audioTimestamps?.[0]?.pts ?? audioStartSample;
+                        const filtered = await rubberbandAudio(stretched, origRate, trimmed, budget, context.signal);
+                        stretched = filtered.channels;
+                        filteredSampleFormat = panSampleFormat = "fltp";
+                        const samplesPerTick = (audioTimeBase ?? 1 / origRate) * origRate;
+                        audioTimestamps = filtered.frames;
+                        for (const frame of audioTimestamps) {
+                          if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                          frame.pts = firstPts + Math.round(frame.start / samplesPerTick) * samplesPerTick;
+                        }
+                        for (const command of audioCommands) {
+                          if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                          command.sample = Math.round(command.sample / filtered.tempo);
+                        }
                       } else if (trimmed === "atempo" || trimmed.startsWith("atempo=")) {
                         // atempo only accepts packed samples. Its required converter can
                         // negotiate the output format before tempo blending rounds samples.

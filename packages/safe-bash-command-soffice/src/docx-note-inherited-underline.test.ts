@@ -32,7 +32,62 @@ async function convert(input: Uint8Array, mode: "command" | "sync") {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-const glyphLayout = (glyphs: Awaited<ReturnType<typeof convert>>["glyphs"]) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, fontName, color}) => ({unicode, matrix: matrix.map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, fontName, color}));
+const glyphLayout = (glyphs: readonly Pick<Awaited<ReturnType<typeof convert>>["glyphs"][number], "unicode" | "matrix" | "advanceWidth" | "fontSize" | "fontName" | "color">[], portions: number[] = []) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, fontName, color}, index) => {
+  const start = portions.filter(start => start <= index).at(-1);
+  return {unicode, matrix: matrix.map((value, component) => Math.round((value - (component === 4 && start !== undefined ? glyphs[start]!.matrix[4] : 0)) * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, fontName, color};
+});
+
+// Recorded Matbee LibreOffice WASM 2.7.2 / 24.8.8.0.0, not a live oracle.
+// Writer paints formatting portions at separate origins (itrpaint.cxx).
+// Exact implicit notes move MARKER by 0.014pt and After by 0.061pt;
+// the Arial 12pt expansion moves them by 0.022pt and 0.072pt.
+// Each portion retains its spacing; Before, font, size, color and Y stay fixed.
+for (const record of [
+  {name: "footnote implicit", fontName: "BAAAAA+Carlito", fontSize: 11, y: 74.75,
+    text: ["B", "e", "f", "o", "r", "e", "M", "A", "R", "K", "E", "R", "A", "ft", "e", "r"],
+    plain: [77.7, 83.673, 89.052, 92.176, 97.973, 101.669, 107.136, 116.53, 122.888, 128.85, 134.559, 139.927, 145.889, 152.247, 158.88, 164.358],
+    underlined: [77.7, 83.673, 89.052, 92.176, 97.973, 101.669, 107.15, 116.544, 122.902, 128.864, 134.573, 139.941, 145.95, 152.308, 158.941, 164.419],
+    advances: [5.973, 5.467, 3.355, 5.797, 3.828, 5.467, 9.394, 6.358, 5.962, 5.709, 5.368, 5.962, 6.358, 6.765, 5.467, 3.828]},
+  {name: "footnote Arial12", fontName: "CAAAAA+LiberationSans", fontSize: 12, y: 74.55,
+    text: ["B", "e", "f", "o", "r", "e", "M", "A", "R", "K", "E", "R", "A", "f", "t", "e", "r"],
+    plain: [77.1, 85.092, 91.764, 95.088, 101.76, 105.756, 112.428, 122.424, 130.416, 139.08, 147.072, 155.064, 163.728, 171.72, 175.044, 178.368, 185.04],
+    underlined: [77.1, 85.092, 91.764, 95.088, 101.76, 105.756, 112.45, 122.446, 130.438, 139.102, 147.094, 155.086, 163.8, 171.792, 175.116, 178.44, 185.112],
+    advances: [7.992, 6.672, 3.324, 6.672, 3.996, 6.672, 9.996, 7.992, 8.664, 7.992, 7.992, 8.664, 7.992, 3.324, 3.324, 6.672, 3.996]},
+  {name: "endnote implicit", fontName: "BAAAAA+Carlito", fontSize: 11, y: 682.4,
+    text: ["B", "e", "f", "o", "r", "e", "M", "A", "R", "K", "E", "R", "A", "ft", "e", "r"],
+    plain: [74.6, 80.573, 85.952, 89.076, 94.873, 98.569, 104.036, 113.43, 119.788, 125.75, 131.459, 136.827, 142.789, 149.147, 155.78, 161.258],
+    underlined: [74.6, 80.573, 85.952, 89.076, 94.873, 98.569, 104.05, 113.444, 119.802, 125.764, 131.473, 136.841, 142.85, 149.208, 155.841, 161.319],
+    advances: [5.973, 5.467, 3.355, 5.797, 3.828, 5.467, 9.394, 6.358, 5.962, 5.709, 5.368, 5.962, 6.358, 6.765, 5.467, 3.828]},
+  {name: "endnote Arial12", fontName: "CAAAAA+LiberationSans", fontSize: 12, y: 685.65,
+    text: ["B", "e", "f", "o", "r", "e", "M", "A", "R", "K", "E", "R", "A", "f", "t", "e", "r"],
+    plain: [74.9, 82.892, 89.564, 92.888, 99.56, 103.556, 110.228, 120.224, 128.216, 136.88, 144.872, 152.864, 161.528, 169.52, 172.844, 176.168, 182.84],
+    underlined: [74.9, 82.892, 89.564, 92.888, 99.56, 103.556, 110.25, 120.246, 128.238, 136.902, 144.894, 152.886, 161.6, 169.592, 172.916, 176.24, 182.912],
+    advances: [7.992, 6.672, 3.324, 6.672, 3.996, 6.672, 9.996, 7.992, 8.664, 7.992, 7.992, 8.664, 7.992, 3.324, 3.324, 6.672, 3.996]},
+]) it(`accepts recorded note portion shifts and rejects other layout changes (${record.name})`, () => {
+  const glyphs = (xs: number[]) => xs.map((x, index) => ({
+    unicode: record.text[index]!, matrix: [1, 0, 0, 1, x, record.y] satisfies [number, number, number, number, number, number],
+    advanceWidth: record.advances[index]!, fontSize: record.fontSize,
+    fontName: record.fontName, color: {r: 0, g: 0, b: 0}
+  }));
+  const plain = glyphs(record.plain), underlined = glyphs(record.underlined);
+  assert.notDeepEqual(glyphLayout(underlined), glyphLayout(plain), "global X equality rejects the reference");
+  assert.deepEqual(glyphLayout(underlined, [6, 12]), glyphLayout(plain, [6, 12]));
+  for (const mutate of [
+    (g: typeof plain) => {g[0]!.matrix[4]! += 0.01;}, // unchanged prefix
+    (g: typeof plain) => {g[7]!.matrix[4]! += 0.01;}, // MARKER spacing
+    (g: typeof plain) => {g[13]!.matrix[4]! += 0.01;}, // After spacing
+    (g: typeof plain) => {g[6]!.matrix[5]! += 0.01;},
+    (g: typeof plain) => {g[6]!.unicode = "X";},
+    (g: typeof plain) => {g[6]!.fontName = "Other";},
+    (g: typeof plain) => {g[6]!.fontSize += 1;},
+    (g: typeof plain) => {g[6]!.color.r = 1;},
+    (g: typeof plain) => {g[6]!.advanceWidth += 0.01;}
+  ]) {
+    const changed = structuredClone(underlined);
+    mutate(changed);
+    assert.notDeepEqual(glyphLayout(changed, [6, 12]), glyphLayout(plain, [6, 12]));
+  }
+});
 
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const) {
   it(`${kind} retains inherited underline on exactly its note runs (${mode})`, async t => {
@@ -53,10 +108,20 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
       ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="single"/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
     ] as const) await t.test(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
       const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
-      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline does not change text, font, advance or note layout");
       const text = page.glyphs.map(glyph => glyph.unicode).join("");
       const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
       assert.ok(before > 0 && marker > before && after > marker, text);
+      const portions = target && !surrounding ? [marker, after] : [];
+      assert.deepEqual(glyphLayout(page.glyphs, portions), glyphLayout(control.glyphs, portions), "underline preserves text, font, advance, Y and spacing within each note portion");
+      if (target && !surrounding) {
+        // These are measured reference shifts, not tolerances around own output.
+        // The implicit-font renderer still has origin/ligature residuals: keep
+        // them observable rather than treating relative layout as full parity.
+        for (const [index, shift] of [[marker, 0.014], [after, 0.061]] as const) {
+          const actual = page.glyphs[index]!.matrix[4] - control.glyphs[index]!.matrix[4];
+          assert.ok(Math.abs(actual - shift) < 0.001, `note portion ${index} X shift ${actual}, reference ${shift}`);
+        }
+      }
       // Generated labels have a separate formatting policy; inspect the authored note body.
       for (let index = before; index < page.glyphs.length; index++) {
         const glyph = page.glyphs[index]!;
@@ -83,7 +148,12 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     const definition = style("RedUnderline", '<w:u w:val="single"/><w:color w:val="FF0000"/>');
     const page = await convert(fixture(kind, font + '<w:rStyle w:val="RedUnderline"/>', definition), mode);
     const control = await convert(fixture(kind, font + '<w:color w:val="FF0000"/>'), mode);
-    assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs));
+    const text = page.glyphs.map(glyph => glyph.unicode).join("");
+    const portions = [text.indexOf("MARKER"), text.indexOf("After")];
+    assert.ok(portions[0]! > 0 && portions[1]! > portions[0]!);
+    assert.deepEqual(glyphLayout(page.glyphs, portions), glyphLayout(control.glyphs, portions));
+    const direct = await convert(fixture(kind, font + '<w:color w:val="FF0000"/><w:u w:val="single"/>'), mode);
+    assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(direct.glyphs), "inherited and direct underline retain the same absolute origins");
     const paths = page.paths.filter(path => path.strokeColor?.r === 1);
     assert.equal(paths.length, 1);
     assert.deepEqual(paths[0]!.strokeColor, {r: 1, g: 0, b: 0});

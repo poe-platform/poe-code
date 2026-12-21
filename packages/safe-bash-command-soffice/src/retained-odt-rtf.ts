@@ -194,7 +194,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   }
   if (!listCount) await append("}\n");
   // Color indices stay in paged storage, so the palette does not grow the JS heap.
-  const colors = new IntegerTable(storage), footer = document.stories?.footer;
+  const colors = new IntegerTable(storage), header = document.stories?.header, footer = document.stories?.footer;
   let colorCount = 0;
   await append("{\\colortbl;");
   const palette = async (styles: AsyncIterable<{color?: string | undefined}> | Iterable<{color?: string | undefined}>) => {
@@ -219,11 +219,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await palette(document.styles(snapshot, block));
     }
   }
-  if (footer) await palette(footer.filter(part => "text" in part));
+  for (const story of [header, footer]) if (story) await palette(story.filter(part => "text" in part || "field" in part));
   await append("}\n");
   const page = document.pageSize;
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
-  const header = document.stories?.header;
   const headerMinHeight = header?.length ? document.stories?.headerMinHeight : undefined;
   const footerMinHeight = footer?.length ? document.stories?.footerMinHeight : undefined;
   const margins = page.margins;
@@ -236,20 +235,16 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (side === "bottom" && footer?.length) await append(`\\footery${Math.round(margins.bottom * 20)}`);
   }
   await append("\n");
-  if (header?.length) {
-    // The reader bounds this story to one page; it must not enter the body flow.
-    const text = header.flatMap(part => "text" in part ? [part.text] : []).join("");
-    await append("{\\header\\pard\\plain\\f0\\fs22 ");
-    await escaped(text.endsWith("\n") ? text.slice(0, -1) : text);
-    await append("\\par}\n");
-  }
-  if (footer?.length) {
-    await append("{\\footer\\pard\\plain\\f0\\fs22 ");
-    for (const part of footer) {
+  for (const kind of ["header", "footer"] as const) {
+    const story = document.stories?.[kind];
+    if (!story?.length) continue;
+    await append(`{\\${kind}\\pard\\plain\\f0\\fs22 `);
+    for (const part of story) {
       await yieldTurn(signal);
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
+        await append(`\\li${Math.round((part.leftIndent ?? 0) * 20)}`);
         await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
         continue;
       }
@@ -324,6 +319,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await escaped(list.label);
         await append("}");
       }
+    }
+    if (!list?.bullet && !list?.numbering) {
+      const indent = await document.indent(snapshot, block);
+      if (indent) await append(`\\li${Math.round(indent.left * 20)} `);
     }
     await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0);
     await append("\\par}\n");

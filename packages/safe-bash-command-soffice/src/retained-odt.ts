@@ -131,7 +131,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         for (const part of story) {
           signal.throwIfAborted();
           if ("alignment" in part) {
-            paragraph += `<w:pPr><w:jc w:val="${part.alignment}"/></w:pPr>`;
+            paragraph += `<w:pPr>${part.leftIndent === undefined ? "" : `<w:ind w:left="${Math.round(part.leftIndent * 20)}"/>`}<w:jc w:val="${part.alignment}"/></w:pPr>`;
           } else if ("text" in part || "field" in part) {
             const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
             const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
@@ -488,11 +488,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const keepNext = await paragraphs?.keepNext.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
     const list = await lists?.get(BigInt(token.range.start));
+    const encodedLeft = await paragraphs?.left.get(BigInt(token.range.start));
+    const left = encodedLeft === undefined ? undefined : encodedLeft % 2n ? -(encodedLeft + 1n) / 2n : encodedLeft / 2n;
     const before = await paragraphs?.before.get(BigInt(token.range.start));
     const after = await paragraphs?.after.get(BigInt(token.range.start));
     const tabSize = Number(await paragraphs?.tabSizes.get(BigInt(token.range.start)) ?? 0n);
     const tabs = tabSize ? decoder.decode(await storage.read(Number(await paragraphs!.tabPositions.get(BigInt(token.range.start))), tabSize)) : "";
-    await markup(`<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    await markup(`<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     await markup("</w:pPr>");
   };

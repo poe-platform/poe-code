@@ -28,6 +28,8 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
   }
   const bidi = docxBidiText(text, styles, false, signal, paragraph.direction);
   if (!bidi) return;
+  const left = paragraph.leftIndent ?? 0;
+  width -= left;
   const lines: DocxStoryLine<Image>[] = [], breaker = new DocxCellLines(width);
   let used = 0;
   const append = (span: {start: number; end: number}) => {
@@ -49,8 +51,8 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
     const shift = paragraph.alignment === "right"
       ? Math.max(0, Math.round(width * 20) + 1 - Math.round(shaped.width * 20)) / 20
       : paragraph.alignment === "center" ? (width - shaped.width) / 2 : 0;
-    for (const glyph of shaped.glyphs) glyph.x += shift;
-    for (const border of shaped.borders) {border.left += shift; border.right += shift;}
+    for (const glyph of shaped.glyphs) glyph.x += left + shift;
+    for (const border of shaped.borders) {border.left += left + shift; border.right += left + shift;}
     used += advance;
     if (used > height) throw new Error("DOCX header/footer does not fit on the page");
     lines.push({height: advance, ascent, direction: paragraph.direction ?? "ltr", runs: [], shaped});

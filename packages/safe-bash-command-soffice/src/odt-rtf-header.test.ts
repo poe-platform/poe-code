@@ -21,17 +21,23 @@ async function text(bytes: Uint8Array) {
 }
 async function inspect(bytes: Uint8Array) {
   const headers: string[] = [];
-  let depth = 0, start = -1, headerDepth = 0, pages = 1;
+  let depth = 0, start = -1, headerDepth = 0, pages = 1, tableStart = -1;
+  let tables = "";
   for await (const token of tokenizeRtf(toByteSource(bytes), {signal: new AbortController().signal})) {
     if (token.kind === "open") depth++;
+    if (token.kind === "control" && (token.name === "fonttbl" || token.name === "colortbl")) tableStart = token.offset - 1;
     if (token.kind === "control" && token.name === "header") {
       assert.equal(depth, 2, "ordinary header is a document-level destination");
       start = token.offset + "\\header".length; headerDepth = depth;
     }
     if (token.kind === "control" && token.name === "page") pages++;
     if (token.kind === "close") {
+      if (depth === 2 && tableStart >= 0) {
+        tables += new TextDecoder().decode(bytes.subarray(tableStart, token.offset + 1));
+        tableStart = -1;
+      }
       if (depth === headerDepth) {
-        headers.push(await text(encode("{\\rtf1\\ansi\\uc1{\\fonttbl{\\f0 Arial;}} " + new TextDecoder().decode(bytes.subarray(start, token.offset)) + "}")));
+        headers.push(await text(encode("{\\rtf1\\ansi\\uc1" + tables + " " + new TextDecoder().decode(bytes.subarray(start, token.offset)) + "}")));
         headerDepth = 0;
       }
       depth--;

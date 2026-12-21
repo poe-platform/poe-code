@@ -65,8 +65,8 @@ for (const expected of reference.cases) it(`retains recorded WASM custom propert
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), []);
-  // Custom metadata must not alter field caches, formatting, or any body part.
-  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml") assert.deepEqual(actual.get(path), bytes, path);
+  // Linked fields refresh from metadata; unrelated parts remain unchanged.
+  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml" && !(expected.kind === "linked" && path === "word/document.xml")) assert.deepEqual(actual.get(path), bytes, path);
 });
 
 function document(properties: string) {

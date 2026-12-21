@@ -62,7 +62,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
     let alignment: "left" | "center" | "right" | "justify" | undefined;
-    let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], right: number | undefined;
+    let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], left: number | undefined, right: number | undefined;
     while (true) {
       if (!remaining--) throw new Error("Invalid ODT paragraph style inheritance cycle");
       const style = styles.get(`paragraph:${name}`);
@@ -79,6 +79,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (spaceAfter < 0 || spaceAfter > 14400) throw new Error("Invalid ODT paragraph bottom margin");
         spacing = {spaceBefore, spaceAfter};
       }
+      const marginLeft = properties && attribute(properties, "margin-left");
+      if (left === undefined && marginLeft !== undefined) left = odtLength(marginLeft);
       const marginRight = properties && attribute(properties, "margin-right");
       if (right === undefined && marginRight !== undefined) right = odtLength(marginRight);
       const distance = properties && attribute(properties, "tab-stop-distance");
@@ -97,7 +99,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
         }
       }
-      if (!name) return {...spacing, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(right === undefined ? {} : {indent: {left: 0, firstLine: 0, right}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined ? {} : {indent: {left: left ?? 0, firstLine: 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

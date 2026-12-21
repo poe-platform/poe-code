@@ -1,0 +1,99 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "source": "LibreOffice/core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 sw/source/filter/ww8/rtfattributeoutput.cxx CharCaseMap: Uppercase emits CAPS; reset emits SCAPS0 and CAPS0.",
+  "proof": "Recorded direct DOCX and RTF reopens are page-exact at 144/288 DPI. Clearing caps in the reference recovers Mixed Case. previousRtf records the prior writer output to protect every unrelated byte; enabled BODY literals there were incorrectly uppercased.",
+  "cases": [
+    {
+      "name": "on",
+      "sha256": "c92c1ecc59f156b5afc8d9ffac92c98255984b7e56b99aa57aaac72fb0b792e5",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\caps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referenceText": "Header\nMixed Case\n",
+      "referencePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1{\\fonttbl{\\f0\\fnil ;}{\\f1\\fnil Arial;}}\n{\\stylesheet{\\s1\\fs20 Paragraph1;}{\\s2\\fs20 Paragraph2;}}\n{\\colortbl;\\red52\\green102\\blue163;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\expndtw0 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 MIXED CASE}}\\par}\n}\n"
+    },
+    {
+      "name": "inherited",
+      "sha256": "8d23ae7df3ee3c0448072e9d244b5a885973d514d2ddad47e7d632a13ccb0764",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\caps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referenceText": "Header\nMixed Case\n",
+      "referencePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1{\\fonttbl{\\f0\\fnil ;}{\\f1\\fnil Arial;}}\n{\\stylesheet{\\s1\\fs20 Paragraph1;}{\\s2\\fs20 Paragraph2;}}\n{\\colortbl;\\red52\\green102\\blue163;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\expndtw0 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 MIXED CASE}}\\par}\n}\n"
+    },
+    {
+      "name": "off",
+      "sha256": "39b1c108c452a187bcf737b2dae43c5649c50aa7973591ecdb2bf606fe1ad220",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referenceText": "Header\nMixed Case\n",
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1{\\fonttbl{\\f0\\fnil ;}{\\f1\\fnil Arial;}}\n{\\stylesheet{\\s1\\fs20 Paragraph1;}{\\s2\\fs20 Paragraph2;}}\n{\\colortbl;\\red52\\green102\\blue163;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\expndtw0 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    },
+    {
+      "name": "inherited-reset",
+      "sha256": "ce88fd19ae1ace8e97a6396de051c25205312995caa1f86c33707505b22a289a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\caps\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referenceText": "Header\nMixed Case\n",
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1{\\fonttbl{\\f0\\fnil ;}{\\f1\\fnil Arial;}}\n{\\stylesheet{\\s1\\fs20 Paragraph1;}{\\s2\\fs20 Paragraph2;}}\n{\\colortbl;\\red52\\green102\\blue163;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\expndtw0 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}}\\par}\n}\n"
+    }
+  ]
+}

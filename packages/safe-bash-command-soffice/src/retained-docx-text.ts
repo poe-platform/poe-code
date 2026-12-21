@@ -883,7 +883,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
-      if (caps && !documentBlocks?.preserveTextCase) {
+      // Editable block writers serialize caps as formatting. PDF and text
+      // projections still need display letters; other field policies stay separate.
+      if (caps && (!documentBlocks || pdf)) {
         const turkishCase = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {

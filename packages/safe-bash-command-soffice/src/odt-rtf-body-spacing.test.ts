@@ -43,14 +43,15 @@ async function convert(input: Uint8Array, route = "command", failure?: "output" 
 }
 
 async function paragraphs(output: Uint8Array) {
-  const result: {text: string; after: number; controls: [string, number | undefined][]}[] = [];
+  const result: {text: string; before: number; after: number; controls: [string, number | undefined][]}[] = [];
   let current: (typeof result)[number] | undefined;
   for await (const token of tokenizeRtf(toByteSource(output), {signal: new AbortController().signal})) {
     if (token.kind === "byte" && current) current.text += String.fromCharCode(token.byte);
     if (token.kind !== "control") continue;
-    if (token.name === "pard") current = {text: "", after: 0, controls: []};
+    if (token.name === "pard") current = {text: "", before: 0, after: 0, controls: []};
     if (!current) continue;
     if (["sa", "sb", "sl", "slmult"].includes(token.name)) current.controls.push([token.name, token.parameter]);
+    if (token.name === "sb") current.before = token.parameter!;
     if (token.name === "sa") current.after = token.parameter!;
     if (token.name === "line") current.text += "\n";
     if (token.name === "par") {result.push(current); current = undefined;}
@@ -68,21 +69,35 @@ for (const mode of ["default12", "named12", "direct12", "reset0", "zero"]) it(`p
   const actual = await paragraphs(await convert(input));
   assert.deepEqual(actual.map(({text, after}) => ({text, after})), ["First", "Middle", "Last"].map((text, index) =>
     ({text, after: mode === "zero" || mode === "reset0" && index === 1 ? 0 : 240})));
-  assert.ok(actual.every(({controls}) => controls.every(([name]) => name !== "sb")));
+  assert.ok(actual.every(({before}) => before === 0));
+});
+
+// Recorded from the same WASM version: before-spacing survives even on the
+// first paragraph. All 15 reference RTF rereads match their original ODT pages
+// at 144/288/576 DPI; the three all-zero controls were already pixel-exact.
+for (const font of ["arial", "times", "courier"])
+for (const mode of ["default12", "named12", "direct12", "reset0", "zero"]) it(`preserves recorded ${font} ${mode} body before-spacing`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-body-before/${font}-${mode}.odt`, import.meta.url)));
+  const actual = await paragraphs(await convert(input));
+  assert.deepEqual(actual.map(({text, before, after}) => ({text, before, after})), ["First", "Middle", "Last"].map((text, index) =>
+    ({text, before: mode === "zero" || mode === "reset0" && index === 1 ? 0 : 240, after: 0})));
+  assert.deepEqual(actual.map(({controls}) => controls.filter(([name]) => name === "sb")), actual.map(({before}) => [["sb", before]]));
 });
 
 const boundaryInput = () => createStoredZipArchive({
-  "content.xml": encode('<office:document-content><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="7pt" fo:margin-bottom="12.03pt" fo:line-height="18pt"/></style:style><style:style style:name="Zero" style:family="paragraph" style:parent-style-name="P"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A<text:line-break/>B<text:line-break/></text:p><text:p text:style-name="Zero">C</text:p><text:p>D</text:p><text:p text:style-name="P"/><text:p text:style-name="P">E</text:p></office:text></office:body></office:document-content>')
+  "content.xml": encode('<office:document-content><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="7.03pt" fo:margin-bottom="12.03pt" fo:line-height="18pt"/></style:style><style:style style:name="Zero" style:family="paragraph" style:parent-style-name="P"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P"><text:line-break/>A<text:line-break/>B<text:line-break/></text:p><text:p text:style-name="Zero">C</text:p><text:p>D</text:p><text:p text:style-name="P"/><text:p text:style-name="P">E</text:p></office:text></office:body></office:document-content>')
 });
 
-it("applies after-spacing once per ordinary paragraph, including hard breaks, empty paragraphs and zero resets", async () => {
+it("applies before/after-spacing once per ordinary paragraph, including hard breaks, empty paragraphs and zero resets", async () => {
   const actual = await paragraphs(await convert(boundaryInput(), "file"));
   assert.deepEqual(actual.map(({text, after}) => ({text, after})), [
-    {text: "A\nB\n", after: 241}, {text: "C", after: 0}, {text: "D", after: 0}, {text: "", after: 241}, {text: "E", after: 241}
+    {text: "\nA\nB\n", after: 241}, {text: "C", after: 0}, {text: "D", after: 0}, {text: "", after: 241}, {text: "E", after: 241}
   ]);
   assert.deepEqual(actual.map(({controls}) => controls.filter(([name]) => name === "sa")), [[["sa", 241]], [["sa", 0]], [["sa", 0]], [["sa", 241]], [["sa", 241]]]);
-  // Before-spacing stays untouched; existing fixed line spacing survives.
-  assert.deepEqual(actual.map(({controls}) => controls.filter(([name]) => name !== "sa")), [
+  assert.deepEqual(actual.map(({before}) => before), [141, 0, 0, 141, 141]);
+  assert.deepEqual(actual.map(({controls}) => controls.filter(([name]) => name === "sb")), [[["sb", 141]], [["sb", 0]], [["sb", 0]], [["sb", 141]], [["sb", 141]]]);
+  // Existing fixed line spacing survives independently of both margins.
+  assert.deepEqual(actual.map(({controls}) => controls.filter(([name]) => name !== "sa" && name !== "sb")), [
     [["sl", -360], ["slmult", 0]], [["sl", -360], ["slmult", 0]], [], [["sl", -360], ["slmult", 0]], [["sl", -360], ["slmult", 0]]
   ]);
 });

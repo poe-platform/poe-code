@@ -1,3 +1,4 @@
+import { colorspace } from "./colorspace.js";
 import { firSourceSteps } from "./afirsrc.js";
 import { expressionSourceSteps } from "./aevalsrc.js";
 import { noiseSourceSteps } from "./anoisesrc.js";
@@ -3712,6 +3713,12 @@ async function applyVideoFilterChain(
       diagnostics.sarHeight = denominator / divisor;
       diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight;
       current = await mapWork(current, ({ sarWidth: _sarWidth, sarHeight: _sarHeight, ...frame }) => frame, signal);
+    } else if (name === "colorspace") {
+      current = await colorspace(current, argStr, budget, signal);
+      pixelFormat = diagnostics.pixelFormat = current[0]?.native?.format === 68 ? "yuv444p10le"
+        : current[0]?.native?.format === 131 ? "yuv444p12le" : "yuv444p";
+      if (diagnostics.codec) diagnostics.codec = { ...diagnostics.codec,
+        colorSpace: named.space, colorPrimaries: named.primaries, colorTransfer: named.trc };
     } else if (name === "setrange") {
       if (positional.at(-1) === "") positional.pop();
       if (positional.slice(1).some(part => !part.includes("=")) || Object.keys(named).some(key => key !== "range")) {

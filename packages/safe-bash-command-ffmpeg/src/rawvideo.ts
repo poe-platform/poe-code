@@ -260,6 +260,12 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           bytes[planeSize * 2 + pixel] = Math.max(0, Math.min(255, (((v * 4663 - 9289992) >> 12) + 64) >> 7));
         }
         append(bytes);
+      } else if (format === "yuv444p12le") {
+        const native = frame.native;
+        if (native?.format !== 131 || native.rgba !== frame.data || native.width !== frame.width || native.height !== frame.height) {
+          throw new Error("yuv444p12le output requires retained 12-bit YUV444 planes");
+        }
+        append(native.pixels);
       } else if (format === "yuv422p" || format === "yuv444p" || format === "yuv444p10le" || format === "yuv444p16le" || format === "yuv420p16le") {
         const shift = format === "yuv444p10le" ? 2 : format === "yuv444p16le" || format === "yuv420p16le" ? 8 : 0;
         const chromaWidth = format === "yuv422p" || format === "yuv420p16le" ? Math.ceil(frame.width / 2) : frame.width;

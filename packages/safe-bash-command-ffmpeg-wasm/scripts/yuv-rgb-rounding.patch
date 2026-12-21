@@ -1,0 +1,49 @@
+--- a/libswscale/yuv2rgb.c
++++ b/libswscale/yuv2rgb.c
+@@ -558,9 +558,46 @@
+ YUV422FUNC_DITHER(yuv422p_bgr4,      uint8_t,  LOADDITHER4D,  PUTRGB4D,  4)
+ YUV422FUNC_DITHER(yuv422p_bgr4_byte, uint8_t,  LOADDITHER4DB, PUTRGB4DB, 8)
+ 
++/* Scalar form of x86/yuv_2_rgb.asm's unscaled 8-bit conversion.
++ * Keep the signed multiply-high truncation of each component: the generic
++ * lookup tables quantize chroma offsets before applying the luma scale.
++ * Original SIMD implementation: Michael Niedermayer (2001-2007) and
++ * Konstantin Shishkov (2010), LGPL-2.1-or-later.
++ */
++static int yuv420_rgb24_fixed(SwsInternal *c, const uint8_t *const src[],
++                            const int srcStride[], int srcSliceY, int srcSliceH,
++                            uint8_t *const dst[], const int dstStride[])
++{
++    const int bgr = c->opts.dst_format == AV_PIX_FMT_BGR24;
++    for (int y = 0; y < srcSliceH; y++) {
++        const uint8_t *py = src[0] + y * srcStride[0];
++        const uint8_t *pu = src[1] + (y / 2) * srcStride[1];
++        const uint8_t *pv = src[2] + (y / 2) * srcStride[2];
++        uint8_t *out = dst[0] + (srcSliceY + y) * dstStride[0];
++        for (int x = 0; x < c->opts.dst_w; x++) {
++            int u = av_clip_int16(pu[x / 2] * 8 - (int16_t)c->uOffset);
++            int v = av_clip_int16(pv[x / 2] * 8 - (int16_t)c->vOffset);
++            int luma = ((int16_t)(py[x] * 8 - (int16_t)c->yOffset) *
++                        (int16_t)c->yCoeff) >> 16;
++            int r = (v * (int16_t)c->vrCoeff) >> 16;
++            int g = ((u * (int16_t)c->ugCoeff) >> 16) +
++                    ((v * (int16_t)c->vgCoeff) >> 16);
++            int b = (u * (int16_t)c->ubCoeff) >> 16;
++            out[x * 3 + (bgr ? 2 : 0)] = av_clip_uint8(luma + r);
++            out[x * 3 + 1] = av_clip_uint8(luma + av_clip_int16(g));
++            out[x * 3 + (bgr ? 0 : 2)] = av_clip_uint8(luma + b);
++        }
++    }
++    return srcSliceH;
++}
++
+ SwsFunc ff_yuv2rgb_get_func_ptr(SwsInternal *c)
+ {
+     SwsFunc t = NULL;
++
++    if (c->opts.src_format == AV_PIX_FMT_YUV420P &&
++        (c->opts.dst_format == AV_PIX_FMT_RGB24 || c->opts.dst_format == AV_PIX_FMT_BGR24))
++        return yuv420_rgb24_fixed;
+ 
+ #if ARCH_PPC
+     t = ff_yuv2rgb_init_ppc(c);

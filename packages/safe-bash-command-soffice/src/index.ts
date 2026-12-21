@@ -2783,10 +2783,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             else joinedUnderline = {options, baseline, width, style, size: underlineSize, local};
           };
           // Paint the complete text portion before its continuous strike.
-          let joinedStrike: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>; local: boolean; device: boolean} | undefined;
+          let joinedStrike: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>; local: boolean; device: boolean; physical: boolean} | undefined;
           const finishStrike = () => {
             if (!joinedStrike) return;
-            const {style, left, right, width, size, rise, paint, local, device} = joinedStrike;
+            const {style, left, right, width, size, rise, paint, local, device, physical} = joinedStrike;
             if (style.strike === "/" || style.strike === "X") {
               const span = Math.trunc(Math.round(width * 120) / 12) / 10;
               const ascent = Math.round(docxFontAscent(size, style.bold, !!style.italic, style.fontFamily) * 10) / 10;
@@ -2806,7 +2806,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : style.strike === true || style.strike === "bold" ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : undefined;
             for (const offset of double?.offsets ?? [size * 0.3]) {
               const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
-              page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
+              page.drawLine({x1: local ? 0 : left, x2: local ? physical ? Math.trunc(width * 10 + 1e-9) / 10 : device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
                 y1: lineY, y2: lineY, stroke: paint, strokeWidth: single ? Math.round(single.width * 20) / 20 : double?.width ?? size * 0.05});
               if (local) {
                 const content = page.getContentAst(), drawing = content.pop()!;
@@ -2818,14 +2818,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             joinedStrike = undefined;
           };
-          const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
+          const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>, physicalWidth?: number) => {
             const local = style.noteLabel && style.strike === true || bodyPaint && !!glyphOriginOffset && !style.characterSpacing && !style.rotation;
             const device = local && (style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
             const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
             if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();
-            if (joinedStrike) { joinedStrike.right = right; joinedStrike.width += width; }
-            else joinedStrike = {style, left, right, width, size, rise, paint, local, device};
+            if (joinedStrike) { joinedStrike.right = right; joinedStrike.width += physicalWidth ?? width; }
+            else joinedStrike = {style, left, right, width: physicalWidth ?? width, size, rise, paint, local, device, physical: physicalWidth !== undefined};
             if (!join) finishStrike();
           };
           let patternUnderline: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>} | undefined;
@@ -3165,7 +3165,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const limit = offset + word.length;
             let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
             let hardPortionAt = bodyPaint ? Math.min(...[text.indexOf("\u00a0", offset), text.indexOf("\u2011", offset)].filter(position => position >= 0), limit) : limit;
-            let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0;
+            let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0, decorationStrikeWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
               emitComments(offset, x);
@@ -3442,7 +3442,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     }
                     if (segment.text.endsWith("\u00a0")) finishPatternUnderline();
                   }
-                  const deviceStrike = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
+                  const physicalStrike = odtFonts && bodyPaint && active?.start === limit - word.length && active?.end === limit
+                    && !active.autoKerning && !active.strikeWords && (active.strike === true || active.strike === "double" || active.strike === "bold")
+                    && !active.characterSpacing && !active.rotation && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing;
+                  const deviceStrike = physicalStrike || bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
                     && !active?.verticalAlign && !active?.smallCaps && !active?.emphasis && !wordSpacing;
                   const isolatedWords = active?.underline === 3 && isolatedUnderlines.has(active) && !wordSpacing;
                   // Word decorations follow rounded layout positions; glyphs and strikes keep their own origins.
@@ -3451,9 +3454,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   const scriptWidth = scriptWords ? docxScriptUnderlineWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 : 0;
                   if (scriptWords) scriptWordLayout += scriptWidth;
+                  // PDFWriterImpl truncates the full physical layout width to
+                  // 720dpi units. Fit widths and PDF glyph advances remain separate.
+                  const strikeWidth = physicalStrike
+                    ? docxFitWidth(segment.text, segment.size, bold, !!italic, paintFamily) * (active?.horizontalScale ?? 100) / 100
+                    : advance + segmentLayoutLoss;
                   if (deviceStrike && quantizedTracking || scriptWords) {
-                    if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = 0; }
+                    if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = decorationStrikeWidth = 0; }
                     decorationWidth += scriptWords ? scriptWidth : advance + segmentLayoutLoss;
+                    decorationStrikeWidth += strikeWidth;
                   }
                   // Script doubles join their unrounded layout advances just like singles.
                   const deviceStraightUnderline = (deviceUnderline || active && isolatedUnderlines.has(active) && !wordSpacing) && (active?.underline === 2 && !active.verticalAlign || active?.underline === 3);
@@ -3473,7 +3482,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   } else if (active?.strike && (!deviceStrike || !quantizedTracking || end === decorationEnd)) {
                     drawStrike(active, deviceStrike && quantizedTracking ? decorationLeft : x, x + advance,
                       deviceStrike && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss, segment.size, rise,
-                      paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);
+                      paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color,
+                      physicalStrike ? quantizedTracking ? decorationStrikeWidth : strikeWidth : undefined);
                   }
                   // Endnote words and spaces share physical font advances;
                   // retain the layout font for decorations and completed portions.

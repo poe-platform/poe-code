@@ -2497,7 +2497,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await paintOverline(active, left, right, size, rise, paint);
         joinedOverline = undefined;
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number) => {
         if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
           commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
@@ -2578,7 +2578,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           else {
             // Strikes share the glyph paint origin, including ODT's separate offset.
             if (local) await pdf.append(`1 0 0 1 ${lineLeft + (offset > 0 ? textOriginOffset : decorationOriginOffset)} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset > 0 && physicalStrikeWidth !== undefined ? Math.trunc(physicalStrikeWidth * 10 + 1e-9) / 10 : deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
@@ -2848,6 +2848,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             let runLeft = x, hardBlank = false, endnoteDecorationLoss = 0;
+            // ODT keeps its fit font separate from the physical face. Measure only
+            // ordinary strikes from the complete painted portion, before PDF rounding.
+            let physicalStrikeWidth = odtBodyPaint && !frame && !range.space && range.start === active?.start && range.length === active?.length && (active?.strike === true || active?.strike === "double" || active?.strike === "bold")
+              && !active.strikeWords && !active.characterSpacing && !active.autoKerning && !active.rotation
+              && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing ? 0 : undefined;
             const underlineLayoutLoss = layoutLoss;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
@@ -3065,6 +3070,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (glyph) commentLayoutLoss += (commentFont.getAdvanceWidthUnits(glyph) * fontSize / commentFont.unitsPerEm
                     - docxRunWidth(character, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
                 }
+                if (physicalStrikeWidth !== undefined)
+                  physicalStrikeWidth += docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, paintFamily) * scale;
                 if (odtBodyPaint && paintFamily !== active?.fontFamily)
                   odtFontLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, paintFamily)
                     - docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
@@ -3296,7 +3303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;

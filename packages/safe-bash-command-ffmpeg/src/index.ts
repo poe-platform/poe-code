@@ -17357,8 +17357,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       }
                       if (filterName === "firequalizer") {
                         if (!autoConversionFilters && filteredSampleFormat !== "fltp") throw new Error(audioConversionDisabled);
+                        const mask = filteredChannelMask ?? [0, 4, 3, 0xb, 0x107, 0x37, 0x3f, 0x70f, 0x63f][stretched.length] ?? 0;
+                        const names = filteredChannelNames ?? Object.keys(audioSpeakerMasks)
+                          .filter(name => Math.floor(mask / audioSpeakerMasks[name]!) % 2 === 1);
+                        const channelIds = names.map(name => audioSpeakerMasks[name] === undefined ? -1 : Math.log2(audioSpeakerMasks[name]!));
                         const steps = firequalizerSteps(stretched, origRate, trimmed,
-                          audioTimestamps ?? [{ start: 0, end: stretched[0]?.length ?? 0, pts: audioStartSample }], budget);
+                          audioTimestamps ?? [{ start: 0, end: stretched[0]?.length ?? 0, pts: audioStartSample }], budget, channelIds);
                         try {
                           let step = steps.next();
                           while (!step.done) {

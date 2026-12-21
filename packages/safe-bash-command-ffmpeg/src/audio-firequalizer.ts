@@ -8,10 +8,10 @@ import { compileFilterExpressionSteps } from "./filter-expression-syntax.js";
 export function* firequalizerSteps(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number, filter: string,
   frames: readonly { start: number; end: number; pts: number; pos?: number | undefined }[],
-  budget: MediaBudgetTracker
+  budget: MediaBudgetTracker, channelIds: readonly number[] = []
 ) {
   const options: Record<string, string> = {
-    gain: "gain_interpolate(f)", gain_entry: "", delay: "0.01", accuracy: "5", wfunc: "hann"
+    gain: "gain_interpolate(f)", gain_entry: "", delay: "0.01", accuracy: "5", wfunc: "hann", multi: "0"
   };
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   const optionBytes = argument.length * 64 + 512;
@@ -27,6 +27,8 @@ export function* firequalizerSteps(
       if (!Object.hasOwn(options, key)) throw new Error(`firequalizer: unsupported option ${key}`);
       options[key] = (equals < 0 ? part : part.slice(equals + 1)).trim();
     }
+    const multi = yield* parseFilterExpressionSteps(options.multi!, "firequalizer", { true: 1, false: 0 });
+    if (multi !== 0 && multi !== 1) throw new RangeError("firequalizer: invalid multi");
     const delay = yield* parseFilterExpressionSteps(options.delay!, "firequalizer", {});
     const accuracy = yield* parseFilterExpressionSteps(options.accuracy!, "firequalizer", {});
     if (!Number.isFinite(delay) || delay < 0 || !Number.isFinite(accuracy) || accuracy < 0) {
@@ -72,31 +74,37 @@ export function* firequalizerSteps(
     const kernelReal = new Float32Array(size), kernelImaginary = new Float32Array(size);
     const blockReal = new Float32Array(size), blockImaginary = new Float32Array(size);
     const output = channels.map(() => new Float32Array(outputLength));
-    let segment = 0;
-    for (let bin = 0; bin <= analysisSize / 2; bin++) {
-      if (bin % 1024 === 0) { budget.checkCpu(); yield; }
-      const frequency = bin * sampleRate / analysisSize;
-      while (segment + 1 < entries.length && frequency >= entries[segment + 1]!.frequency) segment++;
-      const left = entries[segment], right = entries[segment + 1];
-      const gain = gainExpression ? yield* parseFilterExpressionSteps(gainExpression, "firequalizer", { f: frequency, sr: sampleRate, ch: 0, chs: channels.length })
-        : !left ? 0 : !right || frequency <= left.frequency ? left.gain
-        : ((frequency - left.frequency) * right.gain + (right.frequency - frequency) * left.gain) / (right.frequency - left.frequency);
-      real[bin] = 10 ** (gain / 20);
-      if (!Number.isFinite(real[bin])) throw new Error("firequalizer: nonfinite gain");
-      if (bin > 0 && bin < analysisSize / 2) real[analysisSize - bin] = real[bin]!;
-    }
-    budget.checkCpu(); yield;
-    transform(real, imaginary, true);
-    for (let i = 0; i < taps; i++) {
-      if (i % 1024 === 0) { budget.checkCpu(); yield; }
-      const distance = Math.abs(i - center);
-      const window = options.wfunc === "hann" || options.wfunc === "1" ? 0.5 + 0.5 * Math.cos(distance * Math.PI / center) : 1;
-      kernelReal[i] = real[distance]! / analysisSize * window;
-    }
-    budget.checkCpu(); yield;
-    transform(kernelReal, kernelImaginary);
     const hop = size - taps + 1;
     for (let c = 0; c < channels.length; c++) {
+      // Build one curve per channel in multi mode; otherwise share channel zero's
+      // kernel. Reuse the scratch planes so retained memory does not grow per curve.
+      if (c === 0 || multi) {
+        real.fill(0); imaginary.fill(0);
+        kernelReal.fill(0); kernelImaginary.fill(0);
+        let segment = 0;
+        for (let bin = 0; bin <= analysisSize / 2; bin++) {
+          if (bin % 1024 === 0) { budget.checkCpu(); yield; }
+          const frequency = bin * sampleRate / analysisSize;
+          while (segment + 1 < entries.length && frequency >= entries[segment + 1]!.frequency) segment++;
+          const left = entries[segment], right = entries[segment + 1];
+          const gain = gainExpression ? yield* parseFilterExpressionSteps(gainExpression, "firequalizer", { f: frequency, sr: sampleRate, ch: c, chid: channelIds[c] ?? -1, chs: channels.length })
+            : !left ? 0 : !right || frequency <= left.frequency ? left.gain
+            : ((frequency - left.frequency) * right.gain + (right.frequency - frequency) * left.gain) / (right.frequency - left.frequency);
+          real[bin] = 10 ** (gain / 20);
+          if (!Number.isFinite(real[bin])) throw new Error("firequalizer: nonfinite gain");
+          if (bin > 0 && bin < analysisSize / 2) real[analysisSize - bin] = real[bin]!;
+        }
+        budget.checkCpu(); yield;
+        transform(real, imaginary, true);
+        for (let i = 0; i < taps; i++) {
+          if (i % 1024 === 0) { budget.checkCpu(); yield; }
+          const distance = Math.abs(i - center);
+          const window = options.wfunc === "hann" || options.wfunc === "1" ? 0.5 + 0.5 * Math.cos(distance * Math.PI / center) : 1;
+          kernelReal[i] = real[distance]! / analysisSize * window;
+        }
+        budget.checkCpu(); yield;
+        transform(kernelReal, kernelImaginary);
+      }
       for (let start = 0; start < length; start += hop) {
         budget.checkCpu(); yield;
         blockReal.fill(0); blockImaginary.fill(0);

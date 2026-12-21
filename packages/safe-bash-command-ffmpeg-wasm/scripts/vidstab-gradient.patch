@@ -1,0 +1,54 @@
+--- a/src/localmotion2transform.c
++++ b/src/localmotion2transform.c
+@@ -26,6 +26,8 @@
+ #include "transformtype_operations.h"
+ #include <assert.h>
+ #include <string.h>
++#include <stdint.h>
++#include <pthread.h>
+ 
+ /* #include <sys/time.h> */
+ /* long timeOfDayinMS() { */
+@@ -216,6 +218,33 @@
+ 
+ 
+ 
++/* Match the native glibc sequence used for finite-difference directions.
++ * Each Wasm invocation starts with the same default seed as native FFmpeg. */
++static unsigned int gradientRandom(void){
++  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++  static int initialized = 0;
++  static uint32_t state[31];
++  static unsigned int front = 3, rear = 0;
++  int warmup = 0;
++  pthread_mutex_lock(&lock);
++  if(!initialized){
++    initialized = 1;
++    state[0] = 1;
++    for(int i = 1; i < 31; i++)
++      state[i] = (uint64_t)state[i-1] * 16807 % 2147483647;
++    warmup = 310;
++  }
++  uint32_t value;
++  do {
++    value = state[front] + state[rear];
++    state[front] = value;
++    front = (front + 1) % 31;
++    rear = (rear + 1) % 31;
++  } while(warmup--);
++  pthread_mutex_unlock(&lock);
++  return value >> 1;
++}
++
+ /* n-dimensional general purpose gradient descent algorithm */
+ VSArray vsGradientDescent(double (*eval)(VSArray, void*),
+                          VSArray params, void* dat,
+@@ -228,7 +257,7 @@
+   for(int i=0; i< N*dim && v > threshold; i++){
+     int k=i%dim;
+     VSArray x2 = vs_array_copy(x);
+-    double h = rand()%2 ? 1e-6 : -1e-6;
++    double h = gradientRandom()%2 ? 1e-6 : -1e-6;
+     x2.dat[k]+=h;
+     double v2 = eval(x2, dat);
+     vs_array_zero(&grad);

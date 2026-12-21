@@ -73,6 +73,9 @@ await mkdir(join(prefix, 'include/rubberband'), { recursive: true });
 await copyFile(join(rubberband, 'rubberband/rubberband-c.h'), join(prefix, 'include/rubberband/rubberband-c.h'));
 await writeFile(join(prefix, 'lib/pkgconfig/rubberband.pc'),
   `prefix=${prefix}\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\nName: rubberband\nDescription: Audio time stretching and pitch shifting\nVersion: 3.3.0\nLibs: -L\${libdir} -lrubberband\nCflags: -I\${includedir}\n`);
+// Match native finite-difference directions during motion fitting.
+run('patch', ['--batch', '--forward', '--directory', join(root, 'vid.stab-1.1.1'), '-p1', '-i',
+  fileURLToPath(new URL('./vidstab-gradient.patch', import.meta.url))]);
 const vidstab = join(root, 'vidstab-build');
 run('cmake', ['-S', join(root, 'vid.stab-1.1.1'), '-B', vidstab,
   '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),

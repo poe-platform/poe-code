@@ -20,7 +20,9 @@ palette for every input frame. RGB-to-gray8 conversion preserves FFmpeg 7 roundi
 
 Use `-vf vidstabdetect=result=/moves.trf` to analyze camera motion while retaining
 the original video pixels. Then use `-vf vidstabtransform=input=/moves.trf`
-to stabilize the video. The motion file stays in the virtual filesystem.
+to stabilize the video. The motion file stays in the virtual filesystem. Native
+binary motion files can be applied to grayscale rawvideo while retaining its
+dimensions and frame count.
 
 Use `-af rubberband=tempo=1.5:pitch=2` to change tempo and pitch independently
 with Rubber Band 3.3. Tempo and pitch factors range from 0.01 to 100; the filter

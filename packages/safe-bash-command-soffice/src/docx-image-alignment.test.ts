@@ -60,7 +60,7 @@ for (const mode of ["sync", "command"] as const) {
       assert.equal(images.length, 1);
       assert.equal(images[0]!.matrix[0], width);
       close(images[0]!.matrix[4]!, alignment === "left" ? 90 : alignment === "center" ? (612 - width) / 2 : 522.05 - width);
-      close(page.height - images[0]!.matrix[5]! - 24, mode === "sync" ? 83 : 71.95);
+      close(page.height - images[0]!.matrix[5]! - 24, 71.95);
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "After");
     });
   for (const alignment of ["center", "right"] as const) {

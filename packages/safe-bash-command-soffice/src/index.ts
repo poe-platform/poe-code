@@ -4442,6 +4442,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ensureSpace(boxHeight + 12);
         if (page !== previousPage) { imageAdvance = 0; imageLineHeight = 0; }
         if (!imageAdvance) {
+          imageLineHeight = boxHeight;
           let lineWidth = boxWidth, continues = block.imageContinues;
           for (let next = blockIndex + 1; continues && next < blocks.length; next++) {
             if (++work % 32 === 0) yield undefined;
@@ -4450,12 +4451,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const candidateWidth = (candidate.width ?? 400) + (candidate.imageMargins?.left ?? 0) + (candidate.imageMargins?.right ?? 0);
             if (lineWidth + candidateWidth > contentWidth()) break;
             lineWidth += candidateWidth;
+            imageLineHeight = Math.max(imageLineHeight, (candidate.height ?? 210) + (candidate.imageMargins?.top ?? 0) + (candidate.imageMargins?.bottom ?? 0));
             continues = candidate.imageContinues;
           }
           imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (contentWidth() - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
         }
       }
-      const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y : y - (margins?.top ?? 0);
+      // Word's cursor is a text baseline. Recover the line top, then place
+      // each picture above the shared ascent measured from all fitting pictures.
+      // This is the same line frame used by retained Writer and FlyCnt::SetBase.
+      const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y
+        : y + (writerPageGeometry ? layout.baselineInset + boxHeight - imageLineHeight : 0) - (margins?.top ?? 0);
       const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;

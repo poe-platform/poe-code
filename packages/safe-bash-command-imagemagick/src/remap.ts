@@ -35,6 +35,8 @@ export async function remapStoredImage(image: StoredRgbaImage, paletteImage: Sto
     const white = (paletteImage.space === "b-w" || paletteImage.space === "grey16") && palette.length === 2
         ? palette[palette[0]![0]! > palette[1]![0]! ? 0 : 1] : undefined;
     const count = image.width * image.height, cache = new RasterBackingCache(storage, signal);
+    const source16 = dither ? undefined : image.storedData16;
+    const sourceBytes = source16 ? 2 : 1;
     const errors = dither ? { position: storage.allocate(count * 16), length: count * 16 } : undefined;
     if (errors) for (let start = 0; start < count; start += 1024) {
         await yieldTurn(signal);
@@ -58,11 +60,13 @@ export async function remapStoredImage(image: StoredRgbaImage, paletteImage: Sto
         const direction = dither && y % 2 !== 0 ? -1 : 1;
         const length = Math.min(1024, dither ? image.width - column : count - scanned);
         const start = y * image.width + (direction === 1 ? column : image.width - column - length);
-        const pixels = new Uint8Array(await storage.read(image.position + start * 4, length * 4, { signal }));
-        if (pixels.length !== length * 4) throw new Error("Truncated remap pixels");
+        const bytes = await storage.read((source16?.position ?? image.position) + start * 4 * sourceBytes, length * 4 * sourceBytes, { signal });
+        if (bytes.length !== length * 4 * sourceBytes) throw new Error("Truncated remap pixels");
+        const pixels = new Uint8Array(length * 4);
         const samples = storedData16 ? new Uint16Array(length * 4) : undefined;
         const hueBytes = hue ? await storage.read(image.storedHueSamples! + start * 32, length * 32, { signal }) : undefined;
-        const input = hueBytes ? Float64Array.from(new Float64Array(hueBytes.slice().buffer), value => value * 255) : pixels;
+        const input = hueBytes ? Float64Array.from(new Float64Array(hueBytes.slice().buffer), value => value * 255)
+            : source16 ? Float64Array.from(new Uint16Array(bytes.slice().buffer), value => value / 257) : bytes;
         const hueSamples = hue ? new Float64Array(length * 4) : undefined;
         for (let step = 0; step < length; step++) {
             const i = direction === 1 ? step : length - 1 - step;

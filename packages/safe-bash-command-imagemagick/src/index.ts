@@ -1484,7 +1484,8 @@ function* applyMagickRemapSteps(img: RgbaImage, palImg: RgbaImage, dither: boole
         ? palette[palette[0]!.r > palette[1]!.r ? 0 : 1] : undefined;
     const w = img.width;
     const h = img.height;
-    const buf = paletteSamples && img.hueSamples ? Float32Array.from(img.hueSamples, value => value * 255) : new Float32Array(img.data);
+    const buf = paletteSamples && img.hueSamples ? Float32Array.from(img.hueSamples, value => value * 255)
+        : !dither && img.data16 ? Float64Array.from(img.data16, value => value / 257) : new Float32Array(img.data);
     const hueSamples = paletteSamples ? new Float64Array(img.data.length) : undefined;
     // Native diffusion works on associated RGB; ClosestColor applies alpha again.
     if (palImg.hasAlpha) for (let i = 0; i < buf.length; i += 4) {

@@ -37,7 +37,8 @@ to blend matching video streams. Weights repeat their final value for omitted
 inputs; nonzero `scale` overrides normalization and `planes` selects planes to mix.
 Gray8, Gray16 and 10-bit YUV retain native sample precision and nearest-even rounding.
 
-Use `pp=hb`, `spp=quality=2:qp=3`, or `fspp=quality=4:qp=3` to reduce block artifacts
+Use `pp=hb`, `spp=quality=2:qp=3`, `fspp=quality=4:qp=3`, or
+`uspp=quality=1:qp=3` to reduce block artifacts
 in 8-bit grayscale video while preserving frame count and timing. The `pp` filter
 retains the upstream FFmpeg 7.0.2 postprocessor removed in FFmpeg 8.
 

@@ -2836,6 +2836,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             joinedUnderline = undefined;
           };
+          let underlineFontEnd = -1;
+          let underlineFont: ReturnType<typeof docxEmbeddedFont> | undefined;
           const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], underlineSize: number, local: boolean, width = options.x2 - options.x1) => {
             // CheckSpecialUnderline keeps the normal portion's font and baseline
             // across equivalent superscript portions; CalcEsc only raises glyphs.
@@ -2845,6 +2847,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily);
               baseline = y;
               options = {...options, y1: y + metrics.offsets[0]!, y2: y + metrics.offsets[0]!, strokeWidth: metrics.width};
+            }
+            if (bodyPaint && !odtFonts && style.underline === 1 && (localUnderline || isolatedUnderlines.has(style) || commonUnderlines.has(style))) {
+              if (style.start >= underlineFontEnd) {
+                let first = styleIndex, last = styleIndex + 1;
+                while (first > 0 && styles[first]!.start > start && styles[first - 1]!.end === styles[first]!.start && styles[first - 1]!.underline === 1
+                  && styles[first]!.verticalAlign !== "subscript" && styles[first - 1]!.verticalAlign !== "subscript") first--;
+                while (last < styles.length && styles[last]!.start === styles[last - 1]!.end && styles[last]!.underline === 1
+                  && styles[last - 1]!.verticalAlign !== "subscript" && styles[last]!.verticalAlign !== "subscript") last++;
+                const selected = styles[first]!;
+                underlineFontEnd = styles[last - 1]!.end;
+                // The first physical portion owns common underline metrics,
+                // including when its literal FEFF is in a separate XML run.
+                underlineFont = text[Math.max(start, selected.start)] === "\ufeff" ? docxEmbeddedFont(
+                  selected.boldCs ? selected.italicCs ? "BoldItalic" : "Bold" : selected.italicCs ? "Italic" : "Regular",
+                  docxRunFont(selected.fontFamilyCs) ?? "DejaVu Sans") : undefined;
+              }
+              if (underlineFont && style.underlineOffset === undefined) {
+                const metrics = docxSingleUnderline(underlineSize, style.bold, !!style.italic, style.fontFamily, underlineFont);
+                options = {...options, y1: baseline - metrics.offset, y2: baseline - metrics.offset, strokeWidth: metrics.width};
+              }
             }
             if (style.noteLabel) options = {...options, x2: options.x1 + Math.trunc(width * 10 + 1e-9) / 10};
             local ||= isolatedUnderlines.has(style) && !wordSpacing;

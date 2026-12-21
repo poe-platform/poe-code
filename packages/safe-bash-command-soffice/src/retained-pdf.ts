@@ -2633,6 +2633,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const deviceUnderline = hardBlankUnderline || localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+      let underlineFontStart = -1;
+      let underlineFont: ReturnType<typeof docxEmbeddedFont> | undefined;
       let joinedUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
       const finishJoinedUnderline = async () => {
         if (!joinedUnderline) return;
@@ -2788,13 +2790,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        let selectedUnderlineFont: typeof underlineFont;
+        if (bodyPaint && !odtBodyPaint && active.underline === 1 && (localUnderline || isolated || common)) {
+          const start = Math.max(Number(await words.get(BigInt(first * 9))),
+            localUnderline ? underlineStyle!.start : common ? commonStart : isolatedStart);
+          if (start !== underlineFontStart) {
+            underlineFontStart = start;
+            underlineFont = undefined;
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            let character = "";
+            for await (const bytes of text.streamBlock(snapshot, block, {start, length: Math.min(3, position - start)})) {
+              signal.throwIfAborted();
+              character += decoder.decode(bytes, {stream: true});
+            }
+            // CheckSpecialUnderline clones the starting physical font. A leading
+            // FEFF selects the CTL face; a later FEFF cannot replace that font.
+            if (character === "\ufeff") underlineFont = docxEmbeddedFont(
+              active.boldCs ? active.italicCs ? "BoldItalic" : "Bold" : active.italicCs ? "Italic" : "Regular",
+              docxRunFont(active.fontFamilyCs) ?? "DejaVu Sans");
+          }
+          selectedUnderlineFont = underlineFont;
+        }
         const underlineSize = common && commonFontSize ? commonFontSize : paintSize;
         const underlineRise = common && commonFontSize ? 0 : rise;
         // Ordinary ODT single underlines use the selected 720dpi font height.
         // Keep authored layout sizes and other decoration metrics independent.
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(
           odtBodyPaint && active.underline === 1 && !active.verticalAlign && active.escapementSize === undefined && !active.smallCaps
-            ? Math.round(underlineSize * 10) / 10 : underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+            ? Math.round(underlineSize * 10) / 10 : underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily, selectedUnderlineFont) : undefined;
         // Writer draws bold ODT body strikes from the local text baseline with
         // GetBoldStrikeoutOffset/Size, integer half-thickness and HCONV. Reuse
         // the physical device metrics rather than the raw OS/2 strike position.

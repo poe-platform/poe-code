@@ -7,7 +7,8 @@ import { ffmpegCommands } from "../src/commands/ffmpeg/index.js";
 import fixture from "./fixtures/h264-rgb24.json" with { type: "json" };
 
 // Two lossless 16x16 H.264 frames, limited range: Y=57/181, U=V=128.
-// The bundled upstream FFmpeg Wasm uses 47/192 for RGB24 and 46/190 for RGBA.
+// Native upstream FFmpeg 8.0.1 records 47/192 with x86 SIMD and 46/190 with
+// -cpuflags 0. Wasm reproduces the SIMD RGB24 path and the scalar RGBA path.
 // Keep the formats separate: decoding to RGBA first changes the RGB24 bytes.
 test("bundled FFmpeg converts decoded H.264 directly to RGB24 across containers", async t => {
   const fs = createMemoryFuseFileSystem();

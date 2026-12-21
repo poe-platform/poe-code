@@ -1,4 +1,4 @@
-import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
+import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 
@@ -22,10 +22,13 @@ export function createFloodfill(argument: string, pixelFormat: string | undefine
     // Integer AVOptions round ties to even.
     values[index] = value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
   }
-  if (!["gray", "gray8", "gray16le", "gray16be"].includes(pixelFormat ?? "")) {
-    throw new Error("floodfill: requires 8-bit or 16-bit grayscale input");
+  const rgb = pixelFormat === "gbrap";
+  const yuva = pixelFormat === "yuva444p";
+  if (!rgb && !yuva && !["gray", "gray8", "gray16le", "gray16be"].includes(pixelFormat ?? "")) {
+    throw new Error("floodfill: requires 8-bit or 16-bit grayscale input, yuva444p or gbrap");
   }
-  const x = values[0]!, y = values[1]!, source = values[2]!;
+  const x = values[0]!, y = values[1]!;
+  const channels = rgb ? [1, 2, 0, 3] : yuva ? [0, 1, 2, 3] : [0];
   const registers = new Float64Array(10);
   return async (frame: MediaVideoFrame, n: number): Promise<MediaVideoFrame> => {
     signal?.throwIfAborted();
@@ -38,36 +41,53 @@ export function createFloodfill(argument: string, pixelFormat: string | undefine
       if (!(Math.abs(parseFilterExpression(enable, "floodfill enable", variables, undefined, registers)) >= 0.5)) return frame;
     }
     if (x >= width || y >= height) return frame;
-    const native = frame.native?.rgba === frame.data && frame.native.width === width && frame.native.height === height &&
-      [8, 29, 30].includes(frame.native.format) ? frame.native : undefined;
+    const native = !rgb && frame.native?.rgba === frame.data && frame.native.width === width && frame.native.height === height &&
+      (yuva ? frame.native.format === 79 : [8, 29, 30].includes(frame.native.format)) ? frame.native : undefined;
     if (!native && (pixelFormat === "gray16le" || pixelFormat === "gray16be")) {
       throw new Error("floodfill: requires retained 16-bit grayscale samples");
     }
-    const highDepth = native && native.format !== 8;
+    if (yuva && (!native || native.pixels.length !== width * height * 4)) {
+      throw new Error("floodfill: requires retained yuva444p samples");
+    }
+    const highDepth = native && [29, 30].includes(native.format);
     const input = highDepth ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
     const seed = y * width + x;
-    const seedValue = input ? input.getUint16(seed * 2, native!.format === 30)
-      : native ? native.pixels[seed]! : frame.data[seed * 4]!;
-    const match = source === -1 ? seedValue : source;
-    const destination = values[6]! & (highDepth ? 65535 : 255);
-    if (seedValue !== match || match === destination) return frame;
+    const count = width * height;
+    const seedValues = channels.map(channel => input ? input.getUint16(seed * 2, native!.format === 30)
+      : native ? native.pixels[(yuva ? channel * count : 0) + seed]! : frame.data[seed * 4 + channel]!);
+    const match = seedValues.map((value, plane) => values[plane + 2] === -1 ? value : values[plane + 2]!);
+    const destination = channels.map((_, plane) => values[plane + 6]! & (highDepth ? 65535 : 255));
+    if (seedValues.some((value, plane) => value !== match[plane]) || match.every((value, plane) => value === destination[plane])) return frame;
     budget.recordFrame(width, height);
-    const scratchBytes = width * height * Uint32Array.BYTES_PER_ELEMENT;
-    budget.allocateMemory(frame.data.byteLength + (native?.pixels.byteLength ?? 0) + scratchBytes);
+    const outputBytes = frame.data.byteLength + (native?.pixels.byteLength ?? 0);
+    // The converter also copies the retained planes and RGBA output into its runtime.
+    const scratchBytes = count * Uint32Array.BYTES_PER_ELEMENT + (yuva ? outputBytes + 128 : 0);
+    let completed = false;
     try {
-      const data = frame.data.slice();
+      budget.allocateMemory(outputBytes + scratchBytes);
+      let data = yuva ? frame.data : frame.data.slice();
       const pixels = native?.pixels.slice();
       const samples = highDepth && pixels ? new DataView(pixels.buffer) : undefined;
-      const stack = new Uint32Array(width * height);
+      const stack = new Uint32Array(count);
       let size = 0;
       const visit = (i: number): void => {
-        const value = samples ? samples.getUint16(i * 2, native!.format === 30) : pixels ? pixels[i]! : data[i * 4]!;
-        if (value !== match) return;
+        for (let plane = 0; plane < channels.length; plane++) {
+          const channel = channels[plane]!;
+          const value = samples ? samples.getUint16(i * 2, native!.format === 30)
+            : pixels ? pixels[(yuva ? channel * count : 0) + i]! : data[i * 4 + channel]!;
+          if (value !== match[plane]) return;
+        }
         // Mark on insertion, so each pixel occupies the stack at most once.
-        if (samples) samples.setUint16(i * 2, destination, native!.format === 30);
-        else if (pixels) pixels[i] = destination;
-        const preview = highDepth ? destination >> 8 : destination;
-        data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = preview;
+        for (let plane = 0; plane < channels.length; plane++) {
+          const value = destination[plane]!;
+          if (samples) samples.setUint16(i * 2, value, native!.format === 30);
+          else if (pixels) pixels[(yuva ? plane * count : 0) + i] = value;
+          if (rgb) data[i * 4 + channels[plane]!] = value;
+          else if (!yuva) {
+            const preview = highDepth ? value >> 8 : value;
+            data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = preview;
+          }
+        }
         stack[size++] = i;
       };
       visit(seed);
@@ -83,11 +103,15 @@ export function createFloodfill(argument: string, pixelFormat: string | undefine
         if (i >= width) visit(i - width);
         if (i + width < width * height) visit(i + width);
       }
+      if (yuva) data = scaleVideoPicture({ ...frame, native: { ...native!, pixels: pixels! } }, width, height)!;
+      signal?.throwIfAborted();
+      budget.checkCpu();
+      completed = true;
       if (native && pixels) return { ...frame, data, native: { ...native, pixels, rgba: data } };
       const { native: ignoredNative, ...output } = frame;
       return { ...output, data };
     } finally {
-      budget.releaseMemory(scratchBytes);
+      budget.releaseMemory(scratchBytes + (completed ? 0 : outputBytes));
     }
   };
 }

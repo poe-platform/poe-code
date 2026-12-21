@@ -749,7 +749,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       }
       const membership = new Map<number, typeof runs[number]>();
       for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
-      const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph<T>[] = [];
+      const seen = new Set<typeof runs[number]>(), glyphs: (DocxShapedGlyph<T> & {sourceOffset: number})[] = [];
       let width = 0;
       const borders: DocxShapedBorder[] = [];
       const tabPortions: DocxShapedTab<T>[] = [];
@@ -763,7 +763,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         const run = membership.get(index)!;
         if (seen.has(run)) continue;
         seen.add(run);
-        for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, x: glyph.x + width});
+        for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, sourceOffset: byteOffsets[glyph.index]!, x: glyph.x + width});
         if (run.math) equations.push({math: run.math, x: width, index: run.first, advance: run.width});
         if (run.image) {
           const {style, size} = selected[run.first]!;

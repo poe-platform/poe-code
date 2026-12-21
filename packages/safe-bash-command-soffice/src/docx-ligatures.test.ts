@@ -121,6 +121,46 @@ for (const autoKerning of [false, true]) it(`keeps ligature fitting advances sep
   }
 });
 
+for (const autoKerning of [false, true]) it(`keeps retained URI ownership separate from visual continuity (kern ${autoKerning})`, async () => {
+  const prefix = "é".repeat(2045) + " A", label = "V office", middle = " after " + "office ".repeat(1754);
+  const secondLabel = "office staff", suffix = " after";
+  const value = prefix + label + middle + secondLabel + suffix, bytes = encode(value);
+  const uri = {position: 17, size: 29}, secondUri = {position: 46, size: 31};
+  const stream = async function* (range = {start: 0, length: bytes.length}) {
+    assert.ok(range.length <= 16384);
+    for (let offset = range.start; offset < Math.min(bytes.length, range.start + range.length); offset += 1023)
+      yield bytes.subarray(offset, Math.min(offset + 1023, range.start + range.length, bytes.length));
+  };
+  const properties = {...style, autoKerning};
+  const runs = async function* () {
+    yield {...properties, start: 0, length: encode(prefix).length};
+    yield {...properties, start: encode(prefix).length, length: encode(label).length, uri};
+    yield {...properties, start: encode(prefix + label).length, length: encode(middle).length};
+    yield {...properties, start: encode(prefix + label + middle).length, length: encode(secondLabel).length, uri: secondUri};
+    yield {...properties, start: encode(prefix + label + middle + secondLabel).length, length: encode(suffix).length};
+  };
+  const shaped = (await docxLigatureParagraph(stream, runs, false, new AbortController().signal))!;
+  const line = await shaped.line(0, bytes.length);
+  assert.ok("segments" in line);
+  let actual = "", linked = "", secondLinked = "", width = 0;
+  for await (const segment of line.segments()) {
+    actual += segment.line.glyphs.map(glyph => glyph.unicode).join("");
+    linked += segment.line.glyphs.filter(glyph => glyph.style?.uri === uri).map(glyph => glyph.unicode).join("");
+    secondLinked += segment.line.glyphs.filter(glyph => glyph.style?.uri === secondUri).map(glyph => glyph.unicode).join("");
+    width += segment.line.width;
+  }
+  assert.equal(actual, value);
+  assert.equal(linked, label);
+  assert.equal(secondLinked, secondLabel);
+  const control = (await docxLigatureParagraph(stream, async function* () {
+    yield {...properties, start: 0, length: bytes.length};
+  }, false, new AbortController().signal))!;
+  assert.equal(width, (await control.line(0, bytes.length)).width);
+  const tail = await shaped.line(encode(prefix).length - 1, encode(prefix + label + " after").length);
+  const plain = await control.line(encode(prefix).length - 1, encode(prefix + label + " after").length);
+  assert.deepEqual(tail.glyphs.map(g => [g.unicode, g.id, g.x, g.advance]), plain.glyphs.map(g => [g.unicode, g.id, g.x, g.advance]));
+});
+
 it("bounds retained text and style windows, including a single oversized line", async () => {
   const bytes = encode("f".repeat(70000));
   let largestRead = 0, visitedStyles = 0;

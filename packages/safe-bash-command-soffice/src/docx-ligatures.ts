@@ -179,7 +179,7 @@ export async function docxLigatureParagraph(
       }
       // The lookahead supplies outgoing pair kerning without consuming the next
       // cluster. Retain only its few styles when advancing to the next window.
-      return {value, size, consumed: encoder.encode(value.slice(0, stop)).length, stop, selected};
+      return {value, size, consumed: encoder.encode(value.slice(0, stop)).length, stop, selected, sources: retained};
     };
   };
   const read = await reader();
@@ -211,11 +211,22 @@ export async function docxLigatureParagraph(
       async function* segments() {
         let left = 0;
         for (let offset = start; offset < end;) {
-          const {value, size, consumed, stop, selected} = await paint(offset, Math.min(16384, end - offset), end - offset > 16384);
+          const {value, size, consumed, stop, selected, sources} = await paint(offset, Math.min(16384, end - offset), end - offset > 16384);
           const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
           const localTabs = tabs && new Map([...tabs].filter(([byte]) => byte >= offset && byte < offset + size)
             .map(([byte, width]) => [byte - offset, width - left]));
           const line = shaped.line(0, size, availableWidth - left, localTabs), first = offset;
+          // Visual coalescing must not transfer hyperlink ownership. Restore
+          // each glyph's authored URI after shaping, using original byte offsets
+          // even when small capitals expand the rendered text.
+          let source = 0;
+          for (const glyph of line.glyphs) {
+            signal.throwIfAborted();
+            const byte = offset + glyph.sourceOffset;
+            while (sources[source] && sources[source]!.start + sources[source]!.length <= byte) source++;
+            const original = sources[source], uri = original && original.start <= byte ? original.uri : undefined;
+            if (glyph.style && glyph.style.uri !== uri) glyph.style = {...glyph.style, uri};
+          }
           let width = line.width;
           if (consumed < size) {
             width = 0;

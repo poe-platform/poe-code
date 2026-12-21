@@ -9,12 +9,12 @@ import {createSofficeCommand} from "./index.js";
 // Recorded @matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0
 // PDF baselines in points below the page top, measured independently with PyMuPDF.
 for (const [name, baseline, size, font] of [
-  ["odt-table-layout-plain", 65.25, 12, "Helvetica"],
-  ["odt-table-next-arial9", 62.45, 9, "Helvetica"],
-  ["odt-table-next-arial18", 70.9, 18, "Helvetica"],
-  ["odt-table-next-times12", 65.2, 12, "Times-Roman"],
+  ["odt-table-layout-plain", 65.25, 12, "LiberationSans"],
+  ["odt-table-next-arial9", 62.45, 9, "LiberationSans"],
+  ["odt-table-next-arial18", 70.9, 18, "LiberationSans"],
+  ["odt-table-next-times12", 65.2, 12, "LiberationSerif"],
   ["odt-table-next-courier12", 64, 12, "LiberationMono"],
-  ["odt-table-next-body-before", 79.05, 12, "Helvetica"]
+  ["odt-table-next-body-before", 79.05, 12, "LiberationSans"]
 ] as const) {
   it(`matches recorded Writer cell baselines and preserves row geometry: ${name}`, async () => {
     const fixture = name === "odt-table-layout-plain" ? name : `odt-cell-baselines/${name}`;
@@ -43,13 +43,13 @@ for (const [name, baseline, size, font] of [
         assert.equal(glyph.fontName, font);
       }
       for (const row of [0, 8]) {
-        assert.equal(cells[row]!.matrix[4], 54);
+        assert.equal(cells[row]!.matrix[4], 54.1);
         assert.equal(cells[row + 4]!.matrix[4] - cells[row]!.matrix[4], 144);
       }
       if (before) for (const glyph of glyphs.slice(0, 6)) {
         assert.ok(Math.abs(page.height - glyph.baselineY - 65.25) < 0.1);
         assert.equal(glyph.fontSize, 12);
-        assert.equal(glyph.fontName, "Helvetica");
+        assert.equal(glyph.fontName, "LiberationSans");
       }
     } finally { await fs.destroy(); }
   });

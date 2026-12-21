@@ -881,7 +881,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
           };
-          const integerPaintWidths = !!text.bodyTextOriginOffset;
+          let integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
           let portionWidth = 0, portionFit = 0, commentFit = 0, commentCorrection = 0;
           let paintedX: number | undefined, paintedSize = 0;
@@ -934,6 +934,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             localUnderline = undefined;
           };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" | "X" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
+            // ODT retains the authored family separately from its layout font.
+            // Reuse the physical faces only for these authored table selections.
+            if (text.bodyGlyphOriginOffset !== undefined) {
+              family = family === "Helvetica" && previousStyle?.sourceFontFamily?.toLowerCase() === "arial" ? "Arial"
+                : family === "Times-Roman" && previousStyle?.sourceFontFamily?.toLowerCase() === "times new roman" ? "Times New Roman" : family;
+              integerPaintWidths = family === "Arial" || family === "Times New Roman";
+            }
             const scale = horizontalScale / 100, originalSize = size;
             const hardBlankPortions = integerPaintWidths && (characterSpacing <= 0 || !underline)
               && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100

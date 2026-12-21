@@ -17,7 +17,7 @@
     ],
     "fonts": [
       "LiberationSans",
-      "Helvetica",
+      "LiberationSans",
       "LiberationSans"
     ],
     "advances": [
@@ -31,17 +31,17 @@
       ],
       [
         0,
-        8.004,
-        16.008,
-        19.344,
-        22.008,
-        28.68,
-        31.344,
-        34.68,
-        38.016,
-        45.348,
-        52.02,
-        58.02
+        7.992,
+        15.984,
+        19.308,
+        21.972,
+        28.644,
+        31.308,
+        34.632,
+        37.956,
+        45.276,
+        51.948,
+        57.948
       ],
       [
         0.0,
@@ -51,7 +51,12 @@
         21.312
       ]
     ],
-    "bodySha256": "1138e5570a600ca8aa3c338d9101dda21aca856b14c21710d66c146a0701da93"
+    "bodySha256": "1138e5570a600ca8aa3c338d9101dda21aca856b14c21710d66c146a0701da93",
+    "outlineSha256": [
+      "1c51a4b4fc99359f06fd3d7046638bdcab63517ce210b90d5ecb5697fe0cf5ee",
+      "54c80df7862865e6ce3e8538e87f7d9a9fad64ecf8a9056d1d21b45cdd3b19b2",
+      "0b6812f2f72f8c44f2aaa94f144c7684391821d081f2727487208845df433970"
+    ]
   },
   {
     "id": "Arial-bolditalic",
@@ -71,7 +76,7 @@
     ],
     "fonts": [
       "LiberationSans-BoldItalic",
-      "Helvetica-BoldOblique",
+      "LiberationSans-BoldItalic",
       "LiberationSans-BoldItalic"
     ],
     "advances": [
@@ -86,16 +91,16 @@
       [
         0,
         8.664,
-        16.668,
-        20.004,
-        23.34,
-        30.672,
-        34.008,
-        38.004,
-        41.34,
-        48.672,
-        55.344,
-        62.016
+        16.656,
+        19.98,
+        23.304,
+        30.624,
+        33.948,
+        37.944,
+        41.268,
+        48.588,
+        55.26,
+        61.932
       ],
       [
         0.0,
@@ -105,7 +110,12 @@
         23.328
       ]
     ],
-    "bodySha256": "d79c65f4555befd84c3fe3e8b2aeacb5c6beb6b90e37ee30fce92d1d0520d237"
+    "bodySha256": "d79c65f4555befd84c3fe3e8b2aeacb5c6beb6b90e37ee30fce92d1d0520d237",
+    "outlineSha256": [
+      "4f246034ff53c85d6b3131ed4984f1839a1c26da2fb42afd239d0e6dbdee8af4",
+      "cddfe635997b84c057c8d921b544b0fda2bf58cc96b3f0ae1d6854b29a0db2c4",
+      "295028f62f7fe6778e580c54c097a46ce8599c87d37928b88329a33485536515"
+    ]
   },
   {
     "id": "Times-New-Roman-regular",
@@ -125,7 +135,7 @@
     ],
     "fonts": [
       "LiberationSerif",
-      "Times-Roman",
+      "LiberationSerif",
       "LiberationSerif"
     ],
     "advances": [
@@ -142,14 +152,14 @@
         8.664,
         17.328,
         20.328,
-        23.664,
-        29.664,
-        33,
-        36.336,
-        39.336,
-        46.668,
-        51.996,
-        56.664
+        23.652,
+        29.652,
+        32.976,
+        36.3,
+        39.3,
+        46.62,
+        51.936,
+        56.604
       ],
       [
         0.0,
@@ -159,7 +169,12 @@
         21.3
       ]
     ],
-    "bodySha256": "a129a446e2fd16d2458b859649ac51c6e66258d91336fe924f4eda8ade30189e"
+    "bodySha256": "a129a446e2fd16d2458b859649ac51c6e66258d91336fe924f4eda8ade30189e",
+    "outlineSha256": [
+      "d90d0f92927dda2e5db7d684c0eea004a46b3ae32ae954e7e0cb45d9899da0c3",
+      "1ba2a717ecf05b8291b77f9681b16083dfca54cbe0ddef256535100ee5c58445",
+      "bbb37f79f57904d7e02800d738af2841b06630aec5f88122f7973985a498cba6"
+    ]
   },
   {
     "id": "Times-New-Roman-bolditalic",
@@ -179,7 +194,7 @@
     ],
     "fonts": [
       "LiberationSerif-BoldItalic",
-      "Times-BoldItalic",
+      "LiberationSerif-BoldItalic",
       "LiberationSerif-BoldItalic"
     ],
     "advances": [
@@ -193,17 +208,17 @@
       ],
       [
         0,
-        8.004,
-        16.008,
-        19.008,
-        22.344,
-        28.344,
-        31.68,
-        35.016,
-        38.016,
-        45.348,
-        50.676,
-        55.344
+        7.992,
+        15.984,
+        18.984,
+        22.308,
+        28.308,
+        31.632,
+        34.956,
+        37.956,
+        45.276,
+        50.592,
+        55.26
       ],
       [
         0.0,
@@ -213,7 +228,12 @@
         20.628
       ]
     ],
-    "bodySha256": "c55be06e639d5d640b6ba1471d47291b53e8ff54f5c12df163b6e0180bc51753"
+    "bodySha256": "c55be06e639d5d640b6ba1471d47291b53e8ff54f5c12df163b6e0180bc51753",
+    "outlineSha256": [
+      "66de91614343f8e78a67fdd82a496aa0b7f51023c5c708fb82971fe9807c5507",
+      "85cfd4839e3e5423ea1912d66c0efe066fc79c9ef159170cfa8e9d7d6f9d85e2",
+      "e5963ca311dbd0760b623a7282a96bb1db34e86f81113a9dae19fc11ef962414"
+    ]
   },
   {
     "id": "Courier-New-regular",
@@ -251,12 +271,12 @@
         14.4,
         21.6,
         28.8,
-        36.0,
+        36,
         43.2,
         50.4,
         57.6,
         64.8,
-        72.0,
+        72,
         79.2
       ],
       [
@@ -267,7 +287,12 @@
         28.8
       ]
     ],
-    "bodySha256": "50586eafbf68ee153a125ab6c20b988610fde286946955d672209867fbc6044b"
+    "bodySha256": "50586eafbf68ee153a125ab6c20b988610fde286946955d672209867fbc6044b",
+    "outlineSha256": [
+      "ed2bc576ee3c3cfe7056042ae194e83d6545a8a1de454950e9cb7e27285bc4b6",
+      "a393df2991e0f750db480bd250181d7b30deb49dbf336420e906d19c8d80c7bd",
+      "d11966a6ffbc2ef350eacaa9d44cbd0b32f2a08ba217eaa63a8e410dc44facf7"
+    ]
   },
   {
     "id": "Courier-New-bolditalic",
@@ -305,12 +330,12 @@
         14.4,
         21.6,
         28.8,
-        36.0,
+        36,
         43.2,
         50.4,
         57.6,
         64.8,
-        72.0,
+        72,
         79.2
       ],
       [
@@ -321,6 +346,11 @@
         28.8
       ]
     ],
-    "bodySha256": "f4f027881e3bcc5d669bdb8cfa3dd153725072ba455d9adba2d65e119ed6964b"
+    "bodySha256": "f4f027881e3bcc5d669bdb8cfa3dd153725072ba455d9adba2d65e119ed6964b",
+    "outlineSha256": [
+      "77b45bbbf01bbbb56026b4885c68eb1ffe3e1a876fcdd16baeb9bd8c93e024d9",
+      "c848d33df9e2ba6fd71e62b59c8be968f865a501cb1318204ff5a5f46f577549",
+      "4c80812ba4f193966975b8cf6d35c55d06716b186cc237fa60a5b7281a5d36b0"
+    ]
   }
 ]

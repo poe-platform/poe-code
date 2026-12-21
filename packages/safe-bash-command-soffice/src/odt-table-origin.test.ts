@@ -31,9 +31,10 @@ function close(actual: number, expected: number) {
 
 // Origins: recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev
 // 24.8.8.0.0 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
-// Fonts, relative advances and body PDF hashes preserve the existing renderer;
-// Arial/Times table font selection is independent of the physical glyph origin.
-for (const sample of samples) it(`matches recorded table origins without changing advances or body PDFs: ${sample.id}`, async () => {
+// Font outlines and advances are recorded from the same actual WASM PDFs;
+// body PDF hashes preserve the existing renderer. Support revision:
+// 45363cd37d67fe0649e423ea047246bf2a7331fa.
+for (const sample of samples) it(`matches recorded table glyphs and origins without changing body PDFs: ${sample.id}`, async () => {
   const fixture = (mode: string) => new Uint8Array(readFileSync(new URL(`./fixtures/odt-table-origin/${sample.id}-${mode}.odt`, import.meta.url)));
   const pdf = PdfDocument.load(await convert(fixture("table")));
   assert.equal(pdf.pageCount, 1);
@@ -51,6 +52,10 @@ for (const sample of samples) it(`matches recorded table origins without changin
       close(glyph.matrix[5], y!);
       close(glyph.matrix[4] - glyphs[0]!.matrix[4], sample.advances[lineIndex]![index]!);
     }
+    const outlines = glyphs.filter(g => g.unicode !== " ").map(g => g.outline?.segments.map(segment =>
+      Object.fromEntries(Object.entries(segment).map(([key, value]) => [key, typeof value === "number"
+        ? Number(((value - (key.startsWith("x") ? g.matrix[4] : g.baselineY)) / g.fontSize).toFixed(6)) : value]))));
+    assert.equal(createHash("sha256").update(JSON.stringify(outlines)).digest("hex"), sample.outlineSha256[lineIndex]);
   }
   assert.equal(createHash("sha256").update(await convert(fixture("body"))).digest("hex"), sample.bodySha256);
 });
@@ -107,7 +112,8 @@ it("applies the glyph offset in table-only documents without moving padded align
 for (const failure of ["input", "output", "cancel"] as const)
 it(`preserves table source, previous output and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = tableOnly(), previous = encode("previous PDF"), reason = new Error("cancel table export");
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/odt-table-origin/Arial-regular-table.odt", import.meta.url)));
+  const previous = encode("previous PDF"), reason = new Error("cancel table export");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     if (failure === "cancel") {

@@ -57,8 +57,9 @@ it(`retains recorded RTF DOCX family, size and color ${sample.name} (${route})`,
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });
 
-for (const property of ["family", "size", "color"] as const) for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX ${property} through ${route}`, async () => {
-  const sample = cases.find(sample => sample.name === `${property}-mixed`)!, input = encode(sample.rtf), original = input.slice();
+for (const [property, name] of [["family", "family-mixed"], ["size", "size-mixed"], ["color", "color-mixed"], ["explicit black", "color-explicit-black"]] as const)
+for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX ${property} through ${route}`, async () => {
+  const sample = cases.find(sample => sample.name === name)!, input = encode(sample.rtf), original = input.slice();
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.rtf", input]]);
   await writeFuseFile(fs, "/input.rtf", input);
   const args = ["--convert-to", "docx", "/input.rtf"];
@@ -156,4 +157,21 @@ for (const route of ["file", "sync"] as const) it(`preserves RGB colors and half
   for (const property of ["b", "i"])
     assert.equal(runs.filter(run => run.children.some(node => node.localName === "rPr" && node.children.some(p => p.localName === property))).flatMap(run => run.children.filter(node => node.localName === "t").map(node => node.text)).join(""), "éCD");
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
+});
+
+for (const route of ["file", "sync"] as const) for (const nested of [false, true])
+it(`preserves explicit black through ${nested ? "nested automatic and plain resets" : "an otherwise default run"} (${route})`, async () => {
+  const input = encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}{\colortbl;\red0\green0\blue0;}\f0\fs22 `
+    + (nested ? String.raw`A{\cf1\b\i\fs27 B{\cf0 C}{\plain D}E}F` : String.raw`\cf1 A`) + "}");
+  const original = input.slice(), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.rtf", input);
+    const args = ["--convert-to", "docx", "/input.rtf"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+    assert.equal(result.exitCode, 0);
+    const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
+    assert.deepEqual(actual.colors, nested ? [["A", "auto"], ["B", "000000"], ["C", "auto"], ["D", "auto"], ["E", "000000"], ["F", "auto"]] : [["A", "000000"]]);
+    assert.deepEqual(actual.sizes, nested ? [["A", 11], ["B", 13.5], ["C", 13.5], ["D", 12], ["E", 13.5], ["F", 11]] : [["A", 11]]);
+    assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
+  } finally { await fs.destroy(); }
 });

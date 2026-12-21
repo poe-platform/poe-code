@@ -54,7 +54,7 @@ export class RetainedRtfText {
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
-  async retain(position: number, size: number, pdf = false, html = false): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, pdf = false, html = false, docx = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
     const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
@@ -292,9 +292,10 @@ export class RetainedRtfText {
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
             const fontPosition = Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n), fontSize = Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n);
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
+            const color = docx && step.autoColor ? 0x1000000 : step.color;
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
-            if (runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color || runHighlight !== step.highlight) {
-              await finishRun(); runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color; runHighlight = step.highlight;
+            if (runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -407,6 +408,7 @@ export class RetainedRtfText {
       const at = BigInt(run * 15), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       const rise = Number(await this.runs.get(at + 9n));
+      const color = Number(await this.runs.get(at + 6n));
       const fontSize = Number(await this.runs.get(at + 14n));
       const sourceFontFamily = fontSize ? new TextDecoder().decode(await this.storage.read(Number(await this.runs.get(at + 13n)), fontSize)) : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
@@ -426,7 +428,7 @@ export class RetainedRtfText {
         highlight: (await this.runs.get(at + 12n)) ? (Number(await this.runs.get(at + 12n)) - 1).toString(16).padStart(6, "0") : false,
         strike: await this.runs.get(at + 7n) === 2n ? "double" as const : !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),
-        color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),
+        color: color === 0x1000000 ? undefined : color.toString(16).padStart(6, "0"),
         spaceExpansion: Number(await this.runs.get(at + 3n)) & 4 ? Number(await this.runs.get(at + 2n)) / 120 : 0,
         size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }

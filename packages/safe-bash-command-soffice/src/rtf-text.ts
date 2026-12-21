@@ -20,7 +20,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -32,6 +32,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let highlight = 0, autoKerning = true;
   let longerSpaceSequence = true, generatorDepth = 0, generatorPrefix = "";
   let lineSpace = 0, lineMultiple = false, keepLines = false, keepNext = false, widowControl = false;
+  // Zero is automatic; RGB + 1 preserves explicit black in the scoped state.
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
@@ -97,7 +98,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, uri, alignment, color, highlight, font, autoKerning, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
     // Retain only one lookahead character: expansion is layout metadata, never text.
     if (pdf && longerSpaceSequence && value === " ") {
       if (pendingSpace) {
@@ -336,7 +337,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             const selected = parameter === 0 ? 0 : yield { kind: "color-read", index: parameter };
             if (selected === undefined) throw new Error("Invalid RTF color reference");
             if (word === "highlight") highlight = parameter === 0 ? 0 : selected + 1;
-            else color = selected;
+            else color = parameter === 0 ? 0 : selected + 1;
           }
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";

@@ -114,3 +114,38 @@ it("keeps memory, output, CPU and cancellation limits active while repeating", a
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
 });
+
+it("passes main frames through without retaining stale measurements after reference EOF", async () => {
+  const input = frame(2, 1);
+  const main = Array.from({ length: 4 }, (_, index) => ({ ...input, ptsSeconds: index / 4 }));
+  const reference = main.slice(0, 2);
+  for (const argument of ["eof_action=pass", "repeatlast=0", "eof_action=repeat:repeatlast=0",
+    "repeatlast=0:eof_action=repeat", "eof_action=pass:repeatlast=1"]) {
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: 24 + 2 * 1536 });
+    let stats = "";
+    assert.equal(await psnr(main, reference, `f=/stats:${argument}`, budget,
+      async (_file, text) => { stats = text; }), main);
+    assert.equal(stats, [1, 2].map(n =>
+      `n:${n} mse_avg:0.00 mse_y:0.00 mse_u:0.00 mse_v:0.00 psnr_avg:inf psnr_y:inf psnr_u:inf psnr_v:inf \n`).join(""));
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+});
+
+it("checks CPU and cancellation after reference EOF before writing statistics", async () => {
+  const input = frame(2, 1);
+  const main = Array.from({ length: 4 }, (_, index) => ({ ...input, ptsSeconds: index / 4 }));
+  for (const cancel of [false, true]) {
+    const controller = new AbortController(), reason = new Error("stop passthrough");
+    const budget = new MediaBudgetTracker();
+    let checks = 0;
+    budget.checkCpu = () => {
+      if (++checks === 9) {
+        if (cancel) controller.abort(reason);
+        else throw reason;
+      }
+    };
+    await assert.rejects(psnr(main, main.slice(0, 2), "f=/stats:eof_action=pass", budget,
+      async () => assert.fail("interrupted passthrough must not write statistics"), controller.signal), error => error === reason);
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+});

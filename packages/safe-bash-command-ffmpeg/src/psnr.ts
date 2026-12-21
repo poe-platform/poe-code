@@ -10,7 +10,7 @@ export async function psnr(
   let shortest = false, endall = false;
   let version = 1;
   let outputMax = false;
-  let repeat = false;
+  let repeat = false, pass = false, repeatLast = true;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
     const key = separator < 0 && index === 0 ? "stats_file" : option.slice(0, separator);
@@ -25,14 +25,18 @@ export async function psnr(
       outputMax = parseFilterBoolean(value, "psnr: invalid output_max");
     } else if (key === "shortest") {
       shortest = parseFilterBoolean(value, "psnr: invalid shortest");
+    } else if (key === "repeatlast") {
+      repeatLast = parseFilterBoolean(value, "psnr: invalid repeatlast");
     } else if (key === "eof_action") {
-      if (value !== "repeat" && value !== "endall") throw new Error("psnr: unsupported eof_action");
+      if (value !== "repeat" && value !== "endall" && value !== "pass") throw new Error("psnr: unsupported eof_action");
       repeat = value === "repeat";
+      pass = value === "pass";
       endall = value === "endall";
     } else throw new Error("psnr: unsupported option");
   }
   if (outputMax && version !== 2) throw new Error("psnr: output_max requires stats_version=2");
-  if (!shortest && !endall && main.length !== reference.length && (!repeat || reference.length === 0)) {
+  pass ||= !repeatLast;
+  if (!shortest && !endall && !pass && main.length !== reference.length && (!repeat || reference.length === 0)) {
     throw new Error("psnr: inputs must have matching frame counts");
   }
   const count = shortest || endall ? Math.min(main.length, reference.length) : main.length;
@@ -42,7 +46,7 @@ export async function psnr(
     retainedBytes += 24;
     budget.allocateMemory(24);
     const mse = [0, 0, 0];
-    if (file !== undefined && version === 2 && count > 0) {
+    if (file !== undefined && version === 2 && count > 0 && reference.length > 0) {
       retainedBytes += 1024;
       budget.allocateMemory(1024);
       const header = "psnr_log_version:2 fields:n,mse_avg,mse_y,mse_u,mse_v,psnr_avg,psnr_y,psnr_u,psnr_v" +
@@ -54,6 +58,7 @@ export async function psnr(
     for (let index = 0; index < count; index++) {
       const frame = main[index]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      if (pass && index >= reference.length) continue;
       const other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {

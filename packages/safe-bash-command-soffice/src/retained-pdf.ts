@@ -1814,6 +1814,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await words.set(BigInt(count * 9), BigInt(position));
             await words.set(BigInt(count * 9 + 1), 0n);
             await words.set(BigInt(count * 9 + 2), 0n);
+            if (odtBodyPaint) await words.set(BigInt(count * 9 + 6), BigInt(gapPosition));
             await words.set(BigInt(count * 9 + 8), BigInt(Math.round(runHeight * 1_000_000)));
             await words.set(BigInt(count * 9 + 7), 0n); count++;
             if (tabLayout || retainLeadingGap) { gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; whitespace = false; }
@@ -2878,7 +2879,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let shadowLineEnd: number | undefined;
       let shadowEnd = 0, shadowScanEnd = 0, continuousShadow = false;
       let paintedCharacter = "", paintedStyle: typeof paragraphStyle, paintedSize = size;
-      for (let word = first; !shaped && word < end; word++) {
+      // A blank manual continuation owns the gap before its forced-line marker.
+      // Paint its source bytes with their styles, leaving the empty line's metrics intact.
+      const blankManualGap = odtBodyPaint && first > 0 && leadingGap && end === first && end < count
+        && Number(await words.get(BigInt(end * 9 + 6))) < Number(await words.get(BigInt(end * 9)));
+      for (let word = first; !shaped && word < end + (blankManualGap ? 1 : 0); word++) {
         const terminalWord = word === end - 1 && (manualBreak || end === count);
         const lastWord = word === end - 1 && (manualBreak || end < count);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
@@ -2969,7 +2974,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           continue;
         }
         const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: word === count - 1 && terminalLength !== undefined ? terminalLength : Number(await words.get(BigInt(word * 9 + 1))), space: singleSpace }];
-        if ((word > first || leadingGap) && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
+        if (blankManualGap || (word > first || leadingGap) && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           if (afterTab && !range.space) {
             x += layoutLoss; layoutLoss = 0; afterTab = false;

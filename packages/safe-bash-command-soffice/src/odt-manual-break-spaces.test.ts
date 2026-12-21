@@ -7,10 +7,13 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import recorded from "./fixtures/odt-manual-break-spaces/wasm.json" with {type: "json"};
+import expanded from "./fixtures/odt-manual-break-spaces/expanded-wasm.json" with {type: "json"};
 
 // Actual Matbee LibreOffice converter 2.7.2 WASM, LibreOfficeDev 24.8.8.0.0,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Original 144pt inputs;
-// top-down glyph origins rounded to 0.001pt. No live reference runtime.
+// top-down glyph origins rounded to 0.001pt. Expanded records use actual PDF
+// get_texttrace glyphs, including spaces, rather than inferred extraction gaps.
+// No live reference runtime.
 const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.odt"];
 async function convert(input: Uint8Array, route: "command" | "sync") {
   const original = input.slice();
@@ -41,19 +44,21 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 }
 
 for (const route of ["command", "sync"] as const)
-for (const sample of recorded)
+for (const sample of [...recorded, ...expanded])
 it(`preserves recorded spaces after ODT manual breaks: ${sample.file} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-manual-break-spaces/${sample.file}`, import.meta.url)));
   const page = await convert(input, route);
   assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), sample.glyphs.map(glyph => glyph.text).join(""));
+  const colors = expanded.find(record => record.file === sample.file)?.glyphs;
   for (const [index, glyph] of page.glyphs.entries()) {
     const expected = sample.glyphs[index]!;
     assert.equal(glyph.fontName.split("+").at(-1), sample.font);
     assert.equal(glyph.fontSize, 12);
     assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.001, `glyph ${index} X: ${glyph.matrix[4]} / ${expected.x}`);
     assert.ok(Math.abs(792 - glyph.baselineY - expected.y) < 0.001, `glyph ${index} baseline`);
-    for (const [channel, value] of Object.entries({r: 0x34, g: 0x66, b: 0xa3}))
-      assert.ok(Math.abs(glyph.color[channel as "r" | "g" | "b"] - value / 255) < 0.001);
+    const color = colors?.[index]?.color ?? [0x34, 0x66, 0xa3];
+    for (const [channel, value] of Object.entries(glyph.color))
+      assert.ok(Math.abs(value - color[["r", "g", "b"].indexOf(channel)]! / 255) < 0.001);
   }
 });
 
@@ -110,9 +115,36 @@ it(`omits automatic-wrap gaps after an indented manual continuation (${route})`,
   assert.equal(page.glyphs.filter(glyph => glyph.unicode !== " ").map(glyph => glyph.unicode).join(""), "Before" + "After".repeat(5));
 });
 
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const counts of [[1], [2], [3], [1, 3], [2, 1, 3]])
+it(`retains authored glyphs on blank manual lines: ${family} ${counts}`, async () => {
+  const body = "Before<text:line-break/>" + counts.map(count => `<text:span text:style-name="Red"><text:s text:c="${count}"/></text:span><text:line-break/>`).join("") + '<text:s text:c="1"/>After';
+  const page = await convert(document(body, family), "command");
+  assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), "Before" + " ".repeat(counts.reduce((sum, count) => sum + count, 1)) + "After");
+  const sample = expanded.find(sample => sample.family === family && sample.mode === "blank-between")!;
+  const spaces = sample.glyphs.filter(glyph => glyph.text === " ");
+  const firstY = sample.glyphs[0]!.y, pitch = spaces[0]!.y - firstY;
+  let offset = 6;
+  for (const [line, count] of counts.entries()) {
+    for (let index = 0; index < count; index++) {
+      const glyph = page.glyphs[offset++]!;
+      assert.equal(glyph.unicode, " ");
+      assert.equal(glyph.fontName.split("+").at(-1), sample.font);
+      assert.equal(glyph.fontSize, 12);
+      assert.deepEqual(glyph.color, {r: 0.8, g: 0, b: 0});
+      assert.ok(Math.abs(glyph.matrix[4] - (spaces[0]!.x + index * (spaces[1]!.x - spaces[0]!.x))) < 0.001);
+      assert.ok(Math.abs(792 - glyph.baselineY - (firstY + (line + 1) * pitch)) < 0.001);
+    }
+  }
+  const after = page.glyphs[offset + 1]!;
+  assert.equal(after.unicode, "A");
+  assert.ok(Math.abs(after.matrix[4] - sample.glyphs.find(glyph => glyph.text === "A")!.x) < 0.001);
+  assert.ok(Math.abs(792 - after.baselineY - (firstY + (counts.length + 1) * pitch)) < 0.001);
+});
+
 for (const failure of ["none", "output limit", "cancel", "storage"] as const)
 it(`keeps manual-gap output bounded and atomic on ${failure}`, async t => {
-  const input = document('Before<text:line-break/><text:s text:c="2"/>After<text:line-break/>  After', "Arial");
+  const input = document('Before<text:line-break/><text:s text:c="2"/><text:line-break/><text:s text:c="1"/>After', "Arial");
   const original = input.slice(), previous = encode("previous PDF"), backing = createMemoryFuseFileSystem();
   const scratch = new Set<unknown>(), controller = new AbortController();
   const fs = {...backing,

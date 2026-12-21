@@ -21,7 +21,7 @@ export async function varblur(
   }
   options.max_r = Math.max(options.max_r, options.min_r + 1);
   const stop = options.shortest || options.eof_action === 1;
-  if (!stop && main.length !== radiusMap.length) throw new Error("varblur: inputs must have matching frame counts");
+  if (!stop && main.length && !radiusMap.length) throw new Error("varblur: requires a radius map");
   const output: MediaVideoFrame[] = [];
   const minRadius = 2 * options.min_r + 1;
   const scale = Math.fround(2 * (options.max_r - options.min_r) / 255);
@@ -29,10 +29,11 @@ export async function varblur(
   for (let index = 0; index < count; index++) {
     const frame = main[index]!;
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-    const other = radiusMap[index]!;
+    const other = radiusMap[Math.min(index, radiusMap.length - 1)]!;
     const { width, height } = frame;
     if (width !== other.width || height !== other.height) throw new Error("varblur: inputs must have matching dimensions");
-    if (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
+    // After secondary EOF, reuse its pixels without changing the main timing.
+    if (index < radiusMap.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
         Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
       throw new Error("varblur: inputs must have matching timestamps and frame durations");
     }

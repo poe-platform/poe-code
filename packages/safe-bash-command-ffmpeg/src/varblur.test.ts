@@ -86,11 +86,10 @@ for (const [graph, message] of [
   assert.equal(output.bytes.toString(), "KEEP");
 });
 
-it("rejects unequal frame counts without replacing output", async () => {
+it("repeats the final radius map by default", async () => {
   const output = await run(Buffer.alloc(8, 37), Buffer.alloc(4), 2, 2, "[0:v][1:v]varblur[out]");
-  assert.notEqual(output.result.exitCode, 0);
-  assert.ok(output.stderr.includes("matching frame counts"), output.stderr);
-  assert.equal(output.bytes.toString(), "KEEP");
+  assert.equal(output.result.exitCode, 0, output.stderr);
+  assert.deepEqual(output.bytes, Buffer.alloc(8, 37));
 });
 
 it("accounts for scratch and output memory before replacing output", async () => {

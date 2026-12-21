@@ -3381,6 +3381,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
               if (bodyPaint && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\ufeff" || text[offset] === "\u200b") || endnotePaint && text[offset] === "\u200b") {
+                // Common underline fonts span controls, but their painted strokes do not.
+                if (controlUnderline) finishJoinedUnderline();
                 // Invisible controls retain source offsets and a whole-twip portion boundary.
                 const width = x + layoutLoss - portionLeft;
                 x = portionLeft + Math.round(width * 20) / 20;

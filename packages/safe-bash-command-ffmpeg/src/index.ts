@@ -15112,6 +15112,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
+                if (name === "identity") {
+                  const timescale = selected.reduce((scale, { track }) =>
+                    lcm(scale, Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]), 1);
+                  graphDoc = rescaleVideoTracks(graphDoc, timescale, budget);
+                }
               } else if (decimateGraph) {
                 if (vfFilters.length) throw new Error("decimate: cannot combine simple and complex video filters");
                 const selected = decimateGraph.inputs.map(({ input, ordinal }) => {

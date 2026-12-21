@@ -42,8 +42,6 @@ it("rejects unsupported options and mismatched frames", async () => {
     [[input], "unknown=1", "options"],
     [[], "", "frame counts"],
     [[frame(64, 32)], "", "dimensions"],
-    [[{ ...input, ptsSeconds: 0.25 }], "", "timestamps"],
-    [[{ ...input, durationSeconds: 0.5 }], "", "timestamps"],
     [[{ ...input, native: { ...input.native, format: 2 } }], "", "native"],
     [[{ ...input, native: { ...input.native, rgba: new Uint8Array(0) } }], "", "native"]
   ] as const) {

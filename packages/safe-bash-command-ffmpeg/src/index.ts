@@ -3123,9 +3123,9 @@ async function applyVideoFilterChain(
     const eqIdx = filterSpec.indexOf("=");
     const name = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).split("@", 1)[0]!.trim().toLowerCase();
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
-    if (pending && name === "format" && filterIndex === filters.length - 1) {
+    if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "metadata", "freezedetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "freezedetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -5989,28 +5989,45 @@ async function applyVideoFilterChain(
         const data = scaleVideoPicture({ ...f, native }, f.width, f.height)!;
         return { ...f, data, native: { ...native, rgba: data } };
       }, signal);
-    } else if (name === "format") {
+    } else if (name === "format" || name === "noformat") {
+      const supportedFormats = ["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"];
       let formats: string[] | undefined;
       for (const [index, part] of (argStr ? positional : []).entries()) {
         const separator = part.indexOf("=");
         const key = separator < 0 ? (index === 0 ? "pix_fmts" : undefined) : part.slice(0, separator).trim();
-        if (key !== "pix_fmts") throw new Error(`format: unsupported option ${part}`);
+        if (key !== "pix_fmts") throw new Error(`${name}: unsupported option ${part}`);
         const values = (separator < 0 ? part : part.slice(separator + 1)).trim().split("|");
         for (const value of values) {
-          if (!["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"].includes(value)) {
-            throw new Error(`format: unsupported pixel format ${value}`);
+          if (!supportedFormats.includes(value)) {
+            throw new Error(`${name}: unsupported pixel format ${value}`);
           }
         }
         formats = values;
+      }
+      if (name === "noformat") {
+        const excluded = new Set(formats?.map(format => format === "gray8" ? "gray" : format));
+        const source = pixelFormat === "gray8" ? "gray" : pixelFormat ?? "rgba";
+        if (!excluded.has(source)) continue;
+        await materializePending();
+        // Prefer another gray depth/byte order before introducing color planes.
+        const candidates = source.startsWith("gray")
+          ? ["gray16le", "gray16be", "gray", "ya8", "rgb24", ...supportedFormats]
+          : ["rgb24", "rgba", ...supportedFormats];
+        formats = candidates.filter(format => !excluded.has(format === "gray8" ? "gray" : format));
+        if (!formats.length) throw new Error("noformat: no supported pixel format remains");
       }
       if (formats) {
         const previousPixelFormat = pixelFormat;
         pixelFormat = formats.includes(pixelFormat ?? "rgba") ? pixelFormat ?? "rgba" : formats[0]!;
         diagnostics.pixelFormat = pixelFormat;
+        if (pixelFormat === previousPixelFormat) continue;
         if (pixelFormat === "yuv420p" || pixelFormat === "yuv422p" || pixelFormat === "yuv444p" || pixelFormat === "yuva444p") {
           const target = pixelFormat;
           current = await mapWork(current, async frame => {
             budget.checkCpu();
+            const chromaWidth = target === "yuv444p" || target === "yuva444p" ? frame.width : Math.ceil(frame.width / 2);
+            const chromaHeight = target === "yuv420p" ? Math.ceil(frame.height / 2) : frame.height;
+            budget.allocateMemory(frame.data.byteLength + frame.width * frame.height * (target === "yuva444p" ? 2 : 1) + chromaWidth * chromaHeight * 2 + 128);
             const converted = await formatYuv(frame, target, signal);
             budget.checkCpu();
             return converted;
@@ -6031,6 +6048,7 @@ async function applyVideoFilterChain(
             [7, 172, 48, 213, 3, 168, 45, 210]
           ];
           current = await mapWork(current, async f => {
+            budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
             for (let i = 0; i < data.length; i += 4) {
               if (i % 65536 === 0) {
@@ -6049,8 +6067,10 @@ async function applyVideoFilterChain(
         }
         if (pixelFormat === "pal8" && previousPixelFormat !== "pal8") {
           current = await mapWork(current, async (f) => {
+            budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
             // swscale's default error diffusion carries three channel errors across rows.
+            budget.allocateMemory(3 * (f.width + 2) * Int32Array.BYTES_PER_ELEMENT);
             const errors = Array.from({ length: 3 }, () => new Int32Array(f.width + 2));
             for (let y = 0; y < f.height; y++) {
               const previous = [0, 0, 0];
@@ -6081,6 +6101,7 @@ async function applyVideoFilterChain(
         if (pixelFormat === "rgb24" || pixelFormat === "bgr24" || pixelFormat === "rgb48be" || pixelFormat === "gbrp" ||
             pixelFormat === "gbrap" && previousPixelFormat !== "gbrap") {
           current = await mapWork(current, async (f) => {
+            budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
             for (let i = 3; i < data.length; i += 4) {
               if (i % 65536 === 3) {
@@ -6105,8 +6126,16 @@ async function applyVideoFilterChain(
             if ((pixelFormat === "gray16be" || pixelFormat === "gray16le") &&
                 native?.rgba === f.data && native.width === f.width && native.height === f.height &&
                 (native.format === 29 || native.format === 30)) {
-              // Keep all sample bits; native.format records the stored byte order.
-              return { ...f, native };
+              const format = pixelFormat === "gray16le" ? 30 : 29;
+              if (native.format === format) return { ...f, native };
+              budget.allocateMemory(native.pixels.byteLength + 128);
+              const pixels = new Uint8Array(native.pixels.byteLength);
+              for (let i = 0; i < pixels.length; i += 2) {
+                if (i % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                pixels[i] = native.pixels[i + 1]!;
+                pixels[i + 1] = native.pixels[i]!;
+              }
+              return { ...f, native: { ...native, pixels, format } };
             }
             const planar = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
               [0, 4, 5, 12, 13, 14, 33].includes(native.format) ? native : undefined;
@@ -6116,9 +6145,11 @@ async function applyVideoFilterChain(
             const gray16 = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
               [29, 30].includes(native.format) && (pixelFormat === "gray" || pixelFormat === "gray8")
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+            budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
-            const pixels = pixelFormat === "gray" || pixelFormat === "gray8"
-              ? new Uint8Array(f.width * f.height) : undefined;
+            const depth = pixelFormat === "gray16be" || pixelFormat === "gray16le" ? 2 : 1;
+            if (pixelFormat !== "ya8") budget.allocateMemory(f.width * f.height * depth);
+            const pixels = pixelFormat !== "ya8" ? new Uint8Array(f.width * f.height * depth) : undefined;
             for (let i = 0; i < data.length; i += 4) {
               if (i % 65536 === 0) {
                 await yieldTurn(signal);
@@ -6143,7 +6174,10 @@ async function applyVideoFilterChain(
                   : Math.max(0, Math.min(255, Math.round((planar.pixels[i / 4]! - 16) * 255 / 219)))
                 : Math.round(0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!);
               data[i] = data[i + 1] = data[i + 2] = gray;
-              if (pixels) pixels[i / 4] = gray;
+              if (pixels) {
+                pixels[i / 4 * depth] = gray;
+                if (depth === 2) pixels[i / 4 * depth + 1] = gray;
+              }
               if (pixelFormat !== "ya8") data[i + 3] = 255;
               else if (previousPixelFormat !== "ya8") {
                 // Match swscale's rounded alpha conversion from RGB to YA8.
@@ -6151,7 +6185,8 @@ async function applyVideoFilterChain(
               }
             }
             return { ...f, data, ...(pixels ? { native: {
-              pixels, format: 8, width: f.width, height: f.height, rgba: data, fullRange: 1, colorspace: 5
+              pixels, format: depth === 1 ? 8 : pixelFormat === "gray16le" ? 30 : 29,
+              width: f.width, height: f.height, rgba: data, fullRange: 1, colorspace: 5
             } } : {}) };
           }, signal);
         }

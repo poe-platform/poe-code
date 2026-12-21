@@ -73,6 +73,7 @@ import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
 import { bwdif } from "./bwdif.js";
+import { dejudder } from "./dejudder.js";
 import { kerndeint } from "./kerndeint.js";
 import { estdif } from "./estdif.js";
 import { tmedian } from "./tmedian.js";
@@ -7660,6 +7661,11 @@ async function applyVideoFilterChain(
       timescale *= 2;
     } else if (name === "kerndeint") {
       current = await kerndeint(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "dejudder") {
+      const result = await dejudder(current, argStr, pixelFormat, timescale, budget, signal);
+      frameDuration *= timescale / result.timescale;
+      current = result.frames;
+      timescale = result.timescale;
     } else if (name === "bwdif") {
       current = await bwdif(current, argStr, pixelFormat, budget, signal);
       timescale *= 2;

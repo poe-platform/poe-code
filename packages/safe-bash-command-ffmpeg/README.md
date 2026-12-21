@@ -42,6 +42,7 @@ flowchart LR
 | Detect grayscale interlacing | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf idet -pix_fmt gray -f rawvideo /output.raw` (default thresholds; repeated-field, single-frame and multi-frame classifications, `lavfi.idet.*` metadata and summary; pixels and timestamps unchanged) |
 | Measure spatial detail and motion | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf siti=print_summary=1 -pix_fmt gray -f rawvideo /output.raw` (8-bit grayscale, at least 3×3; per-frame `lavfi.siti.si` / `lavfi.siti.ti` metadata and an optional summary; pixels and timestamps unchanged) |
 | Measure VMAF motion | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf vmafmotion -pix_fmt gray -f rawvideo /output.raw` (8-bit grayscale, at least 3×3; per-frame `lavfi.vmafmotion.score` metadata and final `VMAF Motion avg`; pixels and timestamps unchanged; default options only) |
+| Apply dejudder to regular grayscale timing | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -framerate 4 -i /input.raw -vf dejudder=cycle=4 -fps_mode passthrough -pix_fmt gray -f rawvideo /output.raw` (8-bit gray; cycle 2–240, default 4; preserves every frame and pixel; irregular cadence is unsupported) |
 | Detect variable frame timing | `ffmpeg -v info -f rawvideo -pixel_format gray -video_size 32x32 -framerate 4 -i /input.raw -vf vfrdet -fps_mode passthrough -pix_fmt gray -f rawvideo /output.raw` (reports timestamp interval changes; pixels and timestamps pass through unchanged) |
 
 ## Use it in Safe Bash

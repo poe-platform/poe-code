@@ -1417,14 +1417,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     const commonUnderlines = new IntegerTable(storage);
-    let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionPaintOnly = true, selectionBaselineOnly = true, selectionSuperscriptOnly = true;
+    let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionRetainedPortions = false, selectionPaintOnly = true, selectionBaselineOnly = true, selectionSuperscriptOnly = true;
     const finishUnderlineSelection = async () => {
-      if (selectionStyle && selectionUniform) {
+      if (selectionStyle && selectionUniform && !selectionRetainedPortions) {
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1 && selectionStyle.fontFamily === "Helvetica"
-        && ["arial", "helvetica", "liberation sans"].includes(selectionStyle.sourceFontFamily?.toLowerCase() ?? "")
+      } else if (selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1
+        && (selectionStyle.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(selectionStyle.sourceFontFamily?.toLowerCase() ?? "")
+          || selectionRetainedPortions && selectionUniform && (selectionStyle.fontFamily === "Times-Roman" && selectionStyle.sourceFontFamily?.toLowerCase() === "times new roman"
+            || selectionStyle.fontFamily === "Courier"))
         && !selectionStyle.verticalAlign && !selectionStyle.revision && (selectionStyle.horizontalScale ?? 100) === 100)
         && (selectionStyle.underline === 1 || selectionStyle.underline === 2) && (selectionStyle.underline === 1 && selectionPaintOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
@@ -1436,11 +1438,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         commonCount++;
       }
       selectionStyle = undefined;
+      selectionRetainedPortions = false;
       selectionUniform = selectionPaintOnly = selectionBaselineOnly = selectionSuperscriptOnly = true;
     };
     // Resolved document defaults need font measurements even without explicit run properties.
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      // GetNextAttrImpl visits authored starts/ends even when effective properties
+      // match. CheckSpecialUnderline counts those portions in the selection.
+      const retainedUnderlinePortion = odtBodyPaint && style.underline === 1 && style.portionStart === style.start && style.start > 0;
+      if (retainedUnderlinePortion) uniformUnderline = false;
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) uniformUnderlineFont = false;
       underlineEnd = style.start + style.length;
@@ -1451,6 +1458,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
       if (bodyPaint && typeof style.underline === "number" && style.underline > 0) {
         if (selectionStyle) {
+          selectionRetainedPortions ||= retainedUnderlinePortion;
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           // Writer's IsUnderlineBreak does not break on weight or posture changes.
           // Keep the same layout size; only ordinary ODT single lines opt in.
@@ -2751,7 +2759,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // belongs to the preceding text, not the selection's device span.
             // GetTextWidth measures the selected physical face, not its Standard 14
             // fit font. Keep that loss out of strikes and the joining endpoint.
-            const underlineWidth = isolated && odtBodyPaint && active.underline === 1
+            const underlineWidth = (isolated || common) && odtBodyPaint && active.underline === 1
               && (active.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
                 || active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")) ? width + underlineFontLoss
               : isolated && active.autoKerning ? width - (underlineLeft - runLeft) : width;
@@ -2989,7 +2997,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // portion even when PDF annotation export is disabled.
             const commentBoundary = bodyPaint && !odtBodyPaint && commentOffset === offset;
             if (commentBoundary || odtHintBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
-            if (odtHintBoundary) await finishStrike();
+            if (odtHintBoundary) {
+              await finishStrike();
+              if (active?.underline === 1) await finishJoinedUnderline();
+            }
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
               // Named style, authored font, size and text/underline colors end Writer portions;

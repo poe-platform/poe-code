@@ -1,0 +1,93 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "numberFormat": "lowerRoman",
+  "cases": [
+    {
+      "id": "arial-endnote",
+      "sha256": "2341302d33e056212b4d419cd759c6eb452457e0723f60421cce130dadb7615c",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [
+        {
+          "paragraph": 1,
+          "offset": 18
+        }
+      ],
+      "notes": [
+        "Note detail."
+      ]
+    },
+    {
+      "id": "arial-none",
+      "sha256": "d45eec3aaf5fc325fd5d8818f35a7df5b8f710a5aaa901e76e87aba0c7af9929",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [],
+      "notes": []
+    },
+    {
+      "id": "times-endnote",
+      "sha256": "2fb1e7c811a7f83aa5f7633a2808b869f46764b2b6bc6b3a343ee761b0eee222",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [
+        {
+          "paragraph": 1,
+          "offset": 18
+        }
+      ],
+      "notes": [
+        "Note detail."
+      ]
+    },
+    {
+      "id": "times-none",
+      "sha256": "981a597eefe25fddc0ab65933699291d5556bedc276bc74ccb76521c6ee3dace",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [],
+      "notes": []
+    },
+    {
+      "id": "courier-endnote",
+      "sha256": "b4b730a5d2af21eac8ad751758e0547205b93ed329761749f2e77be46efad89b",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [
+        {
+          "paragraph": 1,
+          "offset": 18
+        }
+      ],
+      "notes": [
+        "Note detail."
+      ]
+    },
+    {
+      "id": "courier-none",
+      "sha256": "00739df86add7422a50f7ecc43fde312f01f622b1fa602805c4e8b95c6cf087d",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "anchors": [],
+      "notes": []
+    }
+  ]
+}

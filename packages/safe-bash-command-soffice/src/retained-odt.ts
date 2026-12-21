@@ -363,7 +363,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if (token.kind === "start-name" && ["text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
-  let bookmarkCount = 0, inFootnote = false;
+  let bookmarkCount = 0, inNote = false;
   const docxRuns = async (end: string) => {
     wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false;
@@ -374,7 +374,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
       if (token.kind === "start-name" && await name(token) === "text:note") {
-        let attribute = "", footnote = false, empty = false;
+        let attribute = "", kind = "", empty = false;
         for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
@@ -385,12 +385,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (part.kind === "attribute-value" && attribute === "text:note-class" && part.range.length <= 32) {
             let value = "";
             for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
-            footnote = value === "footnote";
+            kind = value;
           }
         }
-        if (!footnote || empty) continue;
-        if (inFootnote) throw new Error("Unsupported nested ODT footnote");
-        inFootnote = true;
+        if (kind !== "footnote" && kind !== "endnote" || empty) continue;
+        if (inNote) throw new Error("Unsupported nested ODT note");
+        inNote = true;
         const first = count, bodySize = size;
         const bodyWordStart: boolean = wordStart, bodyOrdinaryParagraph: boolean = ordinaryParagraph;
         let marker = false;
@@ -404,16 +404,16 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const opened = await opening(tag === "text:h");
           await paragraphStart(tag, part);
           if (!marker) {
-            await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>`);
+            await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Ref/></w:r>`);
             marker = true;
           }
           if (opened) await docxRuns(tag);
           await paragraphEnd(part);
         }
-        if (!marker) await markup(`<w:p><w:r><w:footnoteRef/></w:r></w:p>`);
-        const id = await options.docx!.footnote(await collect(first, size - bodySize));
-        count = first; size = bodySize; wordStart = bodyWordStart; ordinaryParagraph = bodyOrdinaryParagraph; inFootnote = false;
-        await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`);
+        if (!marker) await markup(`<w:p><w:r><w:${kind}Ref/></w:r></w:p>`);
+        const id = await options.docx!.note(kind, await collect(first, size - bodySize));
+        count = first; size = bodySize; wordStart = bodyWordStart; ordinaryParagraph = bodyOrdinaryParagraph; inNote = false;
+        await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="${id}"/></w:r>`);
       } else if (token.kind === "start-name" && ["text:bookmark", "text:bookmark-start", "text:bookmark-end"].includes(await name(token))) {
         const kind = await name(token);
         let attribute = "", bookmark: SofficeSnapshot | undefined;

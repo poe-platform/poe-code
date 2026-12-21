@@ -1,0 +1,203 @@
+{
+  "oracle": "Actual @matbee/libreoffice-converter 2.7.2 createConverter; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; verified fonts/assets. Recorded DOCX-to-RTF exports and WASM PDF rereads; no live oracle in tests.",
+  "cases": [
+    {
+      "name": "body--20",
+      "region": "body",
+      "sha256": "097451d13ff9fa5f7162f693cabf531526bfd6cdf6dd779739be7a4c3ac7df9d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd-4\\expndtw-20\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "45c6582a1d81881ce28441d7ae9c533b"
+        ],
+        "288": [
+          "55e0f619d44c6f8ed176401b1f196d02"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "45c6582a1d81881ce28441d7ae9c533b"
+        ],
+        "288": [
+          "55e0f619d44c6f8ed176401b1f196d02"
+        ]
+      }
+    },
+    {
+      "name": "body-0",
+      "region": "body",
+      "sha256": "962a3567a8d2c22a81009a0f40b03a4846677a9d3496a83c04df66ff534a4fa2",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd0\\expndtw0\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "abd89139f8698c0b76c389be61c1bbb9"
+        ],
+        "288": [
+          "1dea2559f1f05ca37d6f78e542775241"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "abd89139f8698c0b76c389be61c1bbb9"
+        ],
+        "288": [
+          "1dea2559f1f05ca37d6f78e542775241"
+        ]
+      }
+    },
+    {
+      "name": "body-40",
+      "region": "body",
+      "sha256": "5f53182e5bf9899bcb3bf3cee2965961a54fb052c079376a597e9062d42cd935",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd8\\expndtw40\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "624fb1e6211da10ccb4df598dc7d3918"
+        ],
+        "288": [
+          "ba848d21b232a9b14a2c3ce38ecacb5a"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "624fb1e6211da10ccb4df598dc7d3918"
+        ],
+        "288": [
+          "ba848d21b232a9b14a2c3ce38ecacb5a"
+        ]
+      }
+    },
+    {
+      "name": "header--20",
+      "region": "header",
+      "sha256": "5c1fff405c01151b72ae9db04609f5ce5e597b26ce9766d1f236536dd5f3ec7f",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd-4\\expndtw-20\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "d16839de7aa93bacc855ce9a2a5561c3"
+        ],
+        "288": [
+          "2307b97dfb3294d1e58ee33a1a845bee"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "d16839de7aa93bacc855ce9a2a5561c3"
+        ],
+        "288": [
+          "2307b97dfb3294d1e58ee33a1a845bee"
+        ]
+      }
+    },
+    {
+      "name": "header-0",
+      "region": "header",
+      "sha256": "c68c5db18547bfcaa5be33a1968c1ad23ced1779a9ce6d19bd66de616ad28e47",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd0\\expndtw0\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "859dd126cd0c649191a724e51cbe2eb5"
+        ],
+        "288": [
+          "d9c6fcf373c925e79e425fa863299c03"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "859dd126cd0c649191a724e51cbe2eb5"
+        ],
+        "288": [
+          "d9c6fcf373c925e79e425fa863299c03"
+        ]
+      }
+    },
+    {
+      "name": "header-40",
+      "region": "header",
+      "sha256": "a7f5d856c81199dee97e8b79e700f840bb0807092ba7f34d6d180174ea997345",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd8\\expndtw40\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "e8a64d23e3f5e9db56e6568a748dff06"
+        ],
+        "288": [
+          "267c99976f92820e9d2b601a969cd2b1"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "e8a64d23e3f5e9db56e6568a748dff06"
+        ],
+        "288": [
+          "267c99976f92820e9d2b601a969cd2b1"
+        ]
+      }
+    },
+    {
+      "name": "footer--20",
+      "region": "footer",
+      "sha256": "3f044e0062aa7a496dae75e0a34795f9bd9dcade3824295bf2c08129b1c5c2a5",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd-4\\expndtw-20\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "708c5e741d9abfdb7af4742add4181d4"
+        ],
+        "288": [
+          "e44ad4b6c12b973cd9db3923e1567e7c"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "708c5e741d9abfdb7af4742add4181d4"
+        ],
+        "288": [
+          "e44ad4b6c12b973cd9db3923e1567e7c"
+        ]
+      }
+    },
+    {
+      "name": "footer-0",
+      "region": "footer",
+      "sha256": "0a6856e4bf4ef0df6bb0871411075c325be25d71f00d39234b991b9e65bf2bd7",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd0\\expndtw0\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "3296e6c14c8efb9aac3a98a7d91349c2"
+        ],
+        "288": [
+          "607d5ba9e10538a9deb64c1b51299402"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "3296e6c14c8efb9aac3a98a7d91349c2"
+        ],
+        "288": [
+          "607d5ba9e10538a9deb64c1b51299402"
+        ]
+      }
+    },
+    {
+      "name": "footer-40",
+      "region": "footer",
+      "sha256": "9e3406181a6d1cef90b8e8694b6241eb931d272a68f4fc41501c3d24763e45d1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\expnd8\\expndtw40\\f6\\dbch\\af8\\loch\nABCDEF}",
+      "referencePixels": {
+        "144": [
+          "f8772442d098990df5015464f4a528ba"
+        ],
+        "288": [
+          "ba08c613f6cc1411dfadccbc5ac3e390"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "f8772442d098990df5015464f4a528ba"
+        ],
+        "288": [
+          "ba08c613f6cc1411dfadccbc5ac3e390"
+        ]
+      }
+    }
+  ]
+}

@@ -74,6 +74,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           for await (const set of configuration.elements(0, configuration.count, ["config-item-set"], true)) {
             if (await attribute(set, "name") !== "ooo:configuration-settings") continue;
             options.blocks.propLineSpacingShrinksFirstLine = false;
+            options.blocks.addExternalLeading = false;
             // xmlimp.cxx enables this legacy override only for imported settings.
             let forceZeroExternalLeading = true;
             for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {

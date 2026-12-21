@@ -51,6 +51,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (set.localName !== "config-item-set" || attribute(set, "name") !== "ooo:configuration-settings") continue;
       // An imported configuration uses the legacy false default for omission.
       propLineSpacingShrinksFirstLine = false;
+      addExternalLeading = false;
       // xmlimp.cxx enables this legacy override only when configuration exists.
       let forceZeroExternalLeading = true;
       for (const item of set.children) {

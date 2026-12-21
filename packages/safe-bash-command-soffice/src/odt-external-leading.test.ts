@@ -14,6 +14,9 @@ import recorded from "./fixtures/odt-external-leading/recorded.json" with {type:
 // Independent UnxForceZeroExtLeading=true references have the same disabled
 // baselines. Six combined-override reference pages match either single override
 // pixel-for-pixel at 144/288/576 DPI; neither override removes leading twice.
+// Fresh 12pt A/B/C references also cover no settings file, empty configuration,
+// and omission of either/both flags: imported Add defaults false, Unx true.
+// With no settings file, the constructor keeps normal leading.
 const encode = (value: string) => new TextEncoder().encode(value);
 const setting = (name: string, value: string) => `<config:config-item config:name="${name}" config:type="boolean">${value}</config:config-item>`;
 for (const sample of recorded) {
@@ -23,11 +26,12 @@ for (const sample of recorded) {
   assert.ok(settings.includes(setting("UnxForceZeroExtLeading", "false")));
   for (const route of ["command", "sync"] as const)
   for (const mode of ["default", "disabled", "former", "absent", "force-zero", "both", "zero-absent", "settings-absent",
+    ...(sample.size === 12 ? ["empty-settings", "both-absent"] as const : []),
     ...(sample.name === "Arial-8-regular" ? ["zero-one-first", "both-first", "zero-off"] as const : [])] as const)
   it(`ODT external leading ${sample.name}: ${mode} (${route})`, async () => {
     let changed = mode === "disabled" || mode === "both" || mode === "both-first" ? settings.replace(setting("AddExternalLeading", "true"), setting("AddExternalLeading", "false"))
       : mode === "former" ? settings.replace(setting("UseFormerLineSpacing", "false"), setting("UseFormerLineSpacing", "true"))
-      : mode === "absent" ? settings.replace(setting("AddExternalLeading", "true"), "") : settings;
+      : (mode === "absent" || mode === "both-absent") ? settings.replace(setting("AddExternalLeading", "true"), "") : settings;
     if (mode === "force-zero" || mode === "both") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), setting("UnxForceZeroExtLeading", "true"));
     if (mode === "zero-one-first" || mode === "both-first") {
       changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), "");
@@ -35,7 +39,11 @@ for (const sample of recorded) {
       changed = changed.replace(external, setting("UnxForceZeroExtLeading", "1") + external);
     }
     if (mode === "zero-off") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), setting("UnxForceZeroExtLeading", "0"));
-    if (mode === "zero-absent") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), "");
+    if (mode === "zero-absent" || mode === "both-absent") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), "");
+    if (mode === "empty-settings") {
+      const start = changed.indexOf('>', changed.indexOf('<config:config-item-set config:name="ooo:configuration-settings"')) + 1;
+      changed = changed.slice(0, start) + changed.slice(changed.indexOf('</config:config-item-set>', start));
+    }
     const parts: Record<string, Uint8Array> = {...Object.fromEntries(entries), "settings.xml": encode(changed)};
     // No settings file retains the new-document defaults. An imported
     // configuration missing UnxForceZeroExtLeading uses the legacy true value.
@@ -47,11 +55,14 @@ for (const sample of recorded) {
     try {
       await writeFuseFile(fs, "/input.odt", input);
       await writeFuseFile(fs, "/input.pdf", previous);
+      const read = fs.read.bind(fs);
+      fs.read = async (...args) => {assert.ok(args[3] <= 16384, "bounded backing reads"); return read(...args);};
       let stderr = "";
       const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({
         command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
       });
+      fs.read = read;
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.deepEqual(files.get("/input.odt"), original);
       assert.deepEqual(await readFuseFile(fs, "/input.odt"), original);
@@ -63,7 +74,7 @@ for (const sample of recorded) {
       assert.deepEqual([page.width, page.height], [612, 792]);
       assert.equal(display.images.length, 0); assert.equal(display.paths.length, 0);
       const ys = [...new Set(display.glyphs.map(glyph => glyph.baselineY))];
-      const baselines = mode === "disabled" || mode === "force-zero" || mode === "both" || mode === "zero-absent" || mode === "zero-one-first" || mode === "both-first" ? sample.disabled : sample.baselines;
+      const baselines = mode === "absent" || mode === "empty-settings" || mode === "both-absent" || mode === "disabled" || mode === "force-zero" || mode === "both" || mode === "zero-absent" || mode === "zero-one-first" || mode === "both-first" ? sample.disabled : sample.baselines;
       assert.equal(ys.length, baselines.length);
       for (const [index, expected] of baselines.entries()) {
         const glyphs = display.glyphs.filter(glyph => glyph.baselineY === ys[index]);
@@ -80,14 +91,15 @@ for (const sample of recorded) {
   });
 }
 
-for (const mode of ["disabled", "force-zero", "both"] as const)
+for (const mode of ["disabled", "force-zero", "both", "absent"] as const)
 for (const failure of ["input limit", "output limit", "publication cancellation"] as const)
 it(`keeps ${mode} leading conversion atomic on ${failure}`, async () => {
   const entries = readZipArchiveEntries(await readFile(new URL("./fixtures/odt-external-leading/Arial-8-regular.odt", import.meta.url)));
   const settings = new TextDecoder().decode(entries.get("settings.xml"));
   let changed = settings;
-  if (mode !== "force-zero") changed = changed.replace(setting("AddExternalLeading", "true"), setting("AddExternalLeading", "false"));
-  if (mode !== "disabled") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), setting("UnxForceZeroExtLeading", "true"));
+  if (mode === "absent") changed = changed.replace(setting("AddExternalLeading", "true"), "");
+  else if (mode !== "force-zero") changed = changed.replace(setting("AddExternalLeading", "true"), setting("AddExternalLeading", "false"));
+  if (mode === "force-zero" || mode === "both") changed = changed.replace(setting("UnxForceZeroExtLeading", "false"), setting("UnxForceZeroExtLeading", "true"));
   entries.set("settings.xml", encode(changed));
   const input = createStoredZipArchive(Object.fromEntries(entries)), original = input.slice(), previous = encode("previous PDF");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();

@@ -184,5 +184,65 @@
       "B",
       "C"
     ]
+  },
+  {
+    "name": "Arial-12-regular",
+    "size": 12.0,
+    "font": "LiberationSans",
+    "baselines": [
+      65.25,
+      79.05,
+      92.85
+    ],
+    "disabled": [
+      64.85,
+      78.25,
+      91.65
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Times-New-Roman-12-regular",
+    "size": 12.0,
+    "font": "LiberationSerif",
+    "baselines": [
+      65.2,
+      79.0,
+      92.8
+    ],
+    "disabled": [
+      64.7,
+      78.0,
+      91.3
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Courier-New-12-regular",
+    "size": 12.0,
+    "font": "LiberationMono",
+    "baselines": [
+      64.0,
+      77.6,
+      91.2
+    ],
+    "disabled": [
+      64.0,
+      77.6,
+      91.2
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
   }
 ]

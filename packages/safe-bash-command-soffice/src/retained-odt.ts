@@ -582,6 +582,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
       if (token.kind === "end-name" && tag === "table:table") break;
       if (token.kind !== "start-name" || tag !== "table:table-row" || !await opening()) continue;
+      const height = await tables?.rows.get(BigInt(token.range.start));
       let cells = 0;
       for (;;) {
         const next = await tokens.next();
@@ -599,6 +600,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             terminalTable = true;
           } else if (!structured) await add(newline);
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
+          if (docx && height !== undefined) await markup(`<w:trPr><w:trHeight w:val="${height}" w:hRule="exact"/></w:trPr>`);
           rows++;
         } else if (!structured) await add(tab);
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));

@@ -8,8 +8,8 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
-  const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
-  const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage);
+  const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
+  const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage), rows = new IntegerTable(storage);
   let styleCount = 0;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
     const range = await source.attribute(element, name);
@@ -24,17 +24,22 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     const bytes = new TextEncoder().encode(value);
     return {position: await storage.append(bytes), size: bytes.length};
   };
-  type Style = {width?: number; relative?: number; parent?: string};
+  type Style = {width?: number; relative?: number; height?: number; parent?: string};
   for (const source of [definitions, content]) if (source) {
     for await (const style of source.elements(0, source.count, ["style"], true)) {
       const family = await attribute(source, style, "family");
-      if (family !== "table" && family !== "table-column") continue;
+      if (family !== "table" && family !== "table-column" && family !== "table-row") continue;
       const name = await attribute(source, style, "name", 4096);
       if (name === undefined) continue;
       const properties: Style = {};
       for await (const property of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
         const width = await attribute(source, property, family === "table" ? "width" : "column-width");
         if (width !== undefined) properties.width = odtLength(width);
+        const height = await attribute(source, property, "row-height");
+        if (family === "table-row" && height !== undefined) {
+          properties.height = Math.round(odtLength(height) * 20);
+          if (!Number.isSafeInteger(properties.height) || properties.height <= 0) throw new Error("Invalid ODT row height");
+        }
         const relative = await attribute(source, property, "rel-column-width");
         if (relative?.endsWith("*")) properties.relative = Number(relative.slice(0, -1));
       }
@@ -42,7 +47,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
         throw new Error("Invalid ODT table width");
       const parent = await attribute(source, style, "parent-style-name", 4096);
       if (parent !== undefined) properties.parent = parent;
-      await (family === "table" ? tableStyles : columnStyles).set(await retain(name), await retain(JSON.stringify(properties)));
+      await (family === "table" ? tableStyles : family === "table-column" ? columnStyles : rowStyles).set(await retain(name), await retain(JSON.stringify(properties)));
       styleCount++;
     }
   }
@@ -56,11 +61,16 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as Style;
       if (style.width !== undefined) result.width ??= style.width;
+      if (style.height !== undefined) result.height ??= style.height;
       if (style.relative !== undefined) result.relative ??= style.relative;
       name = style.parent;
     }
     return result;
   };
+  for await (const row of content.elements(0, content.count, ["table-row"], true)) {
+    const height = (await resolve(row, rowStyles)).height;
+    if (height !== undefined) await rows.set(BigInt(row.name.start), BigInt(height));
+  }
   for await (const table of content.elements(0, content.count, ["table"])) {
     const total = (await resolve(table, tableStyles)).width;
     // Keep implicit tables on the existing automatic layout path.
@@ -108,5 +118,5 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       }
     }
   }
-  return {positions, sizes, cells};
+  return {positions, sizes, cells, rows};
 }

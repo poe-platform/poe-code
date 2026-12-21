@@ -87,7 +87,7 @@ it("preserves timestamps and original history, including repeated endpoints", as
 it("uses the selected neighbor for previous-only and next-only windows", async () => {
   const input = frames(), options = "sigma=12:block=8:overlap=0.25:method=hard";
   const previous = await fftdnoiz(input, `${options}:prev=1`, new MediaBudgetTracker());
-  const next = await fftdnoiz(input.toReversed(), `${options}:next=1`, new MediaBudgetTracker());
+  const next = await fftdnoiz(input.slice().reverse(), `${options}:next=1`, new MediaBudgetTracker());
   assert.equal(previous.length, input.length);
   assert.equal(next.length, input.length);
   for (let i = 0; i < input.length; i++) assert.deepEqual(previous[i]!.native!.pixels, next[input.length - 1 - i]!.native!.pixels);

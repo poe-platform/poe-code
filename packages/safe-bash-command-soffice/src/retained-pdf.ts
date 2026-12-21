@@ -2863,10 +2863,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (odtHintBoundary) await finishStrike();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
-              // Color changes end Writer text portions; decoration selections do
+              // Text and underline color changes end Writer portions; decoration selections do
               // not. Keep the existing script, bidi, tracking and font guards.
               const kernedColorBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
-                && (paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
+                && ((paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
+                  || paintedStyle.underline && active?.underline
+                  && (paintedStyle.underlineColor ?? paintedStyle.color ?? "000000") !== (active?.underlineColor ?? active?.color ?? "000000"))
                 && !paintedStyle.verticalAlign && !paintedStyle.spaceExpansion
                 && !active?.math && !active?.image && !active?.pageField && !paintedStyle.pageField;
               let boundaryKerning = 0;

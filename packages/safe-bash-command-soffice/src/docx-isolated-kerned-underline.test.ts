@@ -68,12 +68,14 @@ async function convert(sample: typeof recorded[number], route = "command") {
 }
 
 // Recorded actual LibreOffice WASM 24.8.8.0.0 / Matbee 2.7.2 geometry.
-// Keep each renderer's exact pre-change glyph records, including paint boundaries.
+// Keep each renderer's exact glyph records, including completed color portions.
 // Color-split common selections remain on their existing path; their recorded
 // WASM geometry documents the separate mismatch without broadening admission.
 for (const route of ["command", "sync"]) for (const sample of recorded) it(`retains isolated single underline ${sample.id} (${route})`, async () => {
   const page = await convert(sample, route);
-  assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), route === "sync" ? sample.syncGlyphSha256 : sample.glyphSha256, "every glyph record unchanged");
+  assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), route === "sync" ? sample.syncGlyphSha256 : sample.glyphSha256, "every glyph record retained");
+  if (sample.colorOrigins) for (const [index, expected] of sample.colorOrigins.entries())
+    assert.ok(Math.abs(page.glyphs[index]!.matrix[4] - expected) < 0.0001, "completed color origin matches recorded WASM");
   const paths = page.paths.map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));
   // Normalize only arithmetic noise, using the existing recorded-geometry precision.
   const geometry = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item: unknown) => typeof item === "number" ? Math.round(item * 1e9) / 1e9 : item));

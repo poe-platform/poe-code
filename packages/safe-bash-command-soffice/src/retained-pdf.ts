@@ -2849,6 +2849,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (odtHintBoundary) await finishStrike();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
+              // Color changes end Writer text portions; decoration selections do
+              // not. Keep the existing script, bidi, tracking and font guards.
+              const kernedColorBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
+                && (paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
+                && !paintedStyle.verticalAlign && !paintedStyle.spaceExpansion
+                && !active?.math && !active?.image && !active?.pageField && !paintedStyle.pageField;
+              let boundaryKerning = 0;
               const courierComment = commentBoundary && paintedStyle?.fontFamily === "Courier";
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
@@ -2881,10 +2888,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && (!wordSpacing || endnoteLayout) && paintedStyle
                 && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
-                && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
+                && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedColorBoundary) && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
-                const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
+                if (kernedColorBoundary && continuesRunKerning(paintedStyle, active)) {
+                  // The preceding portion owns this pair, including space-to-text.
+                  // Read one UTF-8 character without consuming either style cursor.
+                  const decoder = new TextDecoder();
+                  for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: Math.min(4, limit - offset)})) {
+                    signal.throwIfAborted();
+                    const [character] = decoder.decode(bytes, {stream: true});
+                    if (!character) continue;
+                    if (character !== "\u00a0") boundaryKerning = runKerning(paintedCharacter, character,
+                      paintedStyle.bold ?? heading, !!paintedStyle.italic, paintedStyle.fontFamily) * paintedSize;
+                    break;
+                  }
+                }
+                const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) + boundaryKerning - portionLeft;
                 // GetTextSize completes the physical font's advance array in twips;
                 // SwLinePortion::Move advances by that width, not PDF /Widths.
                 // Courier comments keep their independent annotation cursor.
@@ -2910,7 +2930,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
-              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+              if (!sameProperties && !continuousOdtPaint) { portionLeft = x + boundaryKerning; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);

@@ -15113,7 +15113,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
-                if (name === "msad" || name === "identity") {
+                if (name === "corr" || name === "msad" || name === "identity") {
                   const timescale = selected.reduce((scale, { track }) =>
                     lcm(scale, Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]), 1);
                   graphDoc = rescaleVideoTracks(graphDoc, timescale, budget);

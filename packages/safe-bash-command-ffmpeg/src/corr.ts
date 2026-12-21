@@ -6,13 +6,16 @@ import type { SignalFrame } from "./signalstats.js";
 export async function corr(
   main: SignalFrame[], reference: SignalFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<SignalFrame[]> {
-  let shortest = false, endall = false, pass = false, repeatLast = true;
+  let shortest = false, endall = false, pass = false, repeatLast = true, nearest = false;
   for (const option of argument ? argument.split(":") : []) {
     const separator = option.indexOf("=");
     const key = option.slice(0, separator), value = option.slice(separator + 1);
     if (key === "shortest") shortest = parseFilterBoolean(value, "corr: invalid shortest");
     else if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "corr: invalid repeatlast");
-    else if (key === "eof_action" && (value === "endall" || value === "repeat" || value === "pass")) {
+    else if (key === "ts_sync_mode") {
+      if (value !== "default" && value !== "nearest") throw new Error("corr: unsupported ts_sync_mode");
+      nearest = value === "nearest";
+    } else if (key === "eof_action" && (value === "endall" || value === "repeat" || value === "pass")) {
       endall = value === "endall";
       pass = value === "pass";
     }
@@ -20,31 +23,41 @@ export async function corr(
   }
   pass ||= !repeatLast;
   const stop = shortest || endall;
-  if (!stop && !pass && (reference.length > main.length || main.length > 0 && reference.length === 0)) {
+  if (!stop && !pass && main.length > 0 && reference.length === 0) {
     throw new Error("corr: inputs must have matching frame counts or a final reference to repeat");
   }
-  const count = stop ? Math.min(main.length, reference.length) : main.length;
   const output: SignalFrame[] = [];
-  let retainedBytes = 0;
+  const lastReferencePts = reference.at(-1)?.ptsSeconds ?? -Infinity;
+  let retainedBytes = 0, referenceIndex = -1;
   try {
-    for (let index = 0; index < count; index++) {
+    for (let index = 0; index < main.length || !stop && !pass && referenceIndex + 1 < reference.length; index++) {
+      const frame = main[index] ?? main.at(-1);
+      if (!frame) break;
+      // Main timestamps drive output until EOF, then remaining reference timestamps
+      // drive repetitions of the last main picture without copying decoded pixels.
+      const timing = main[index] ?? reference[referenceIndex + 1]!;
+      if (stop && timing.ptsSeconds > lastReferencePts + 1e-9) break;
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const frame = main[index]!;
-      if (pass && index >= reference.length) {
+      while (reference[referenceIndex + 1]) {
+        const next = reference[referenceIndex + 1]!, previous = reference[referenceIndex];
+        // Midpoint ties retain the earlier reference.
+        if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(nearest && previous &&
+            next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+        referenceIndex++;
+        if ((referenceIndex + 1) % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted(); }
+      }
+      if (index >= main.length) budget.recordFrame(frame.width, frame.height);
+      const other = pass && timing.ptsSeconds > lastReferencePts + 1e-9 ? undefined : reference[referenceIndex];
+      if (!other) {
         // The input owns its frame and metadata; retain only the array entry.
         retainedBytes += 8;
         budget.allocateMemory(8);
         output.push(frame);
         continue;
       }
-      const other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("corr: inputs must have matching dimensions");
-      }
-      if (index < reference.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
-          Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
-        throw new Error("corr: inputs must have matching timestamps and frame durations");
       }
       const planes = frame.native?.format === 8 ? 1 : 3;
       if ([frame, other].some(input => !input.native || ![5, 8].includes(input.native.format) ||
@@ -53,7 +66,7 @@ export async function corr(
           input.native.pixels.length !== size * planes)) {
         throw new Error("corr: requires matching native 8-bit YUV444P or grayscale inputs");
       }
-      // Decoding meters frames and pixels. Reuse their buffers and reserve only
+      // Decoding meters input frames and pixels. Reuse their buffers and reserve only
       // the output header, array entry and per-frame measurement metadata.
       let bytes = 1024;
       for (const key in frame.filterMetadata) bytes += 64 + key.length * 2;
@@ -88,7 +101,7 @@ export async function corr(
         average += score;
       }
       metadata["lavfi.corr.corr_avg"] = Math.fround(average / planes).toFixed(6);
-      output.push({ ...frame, filterMetadata: metadata });
+      output.push({ ...frame, ptsSeconds: timing.ptsSeconds, filterMetadata: metadata });
     }
     return output;
   } catch (error) {

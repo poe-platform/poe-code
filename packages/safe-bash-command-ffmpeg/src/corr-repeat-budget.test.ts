@@ -50,8 +50,13 @@ it("checks CPU and cancellation during comparison with the repeated reference", 
   }
 });
 
-it("still rejects timestamp and duration mismatches before reference EOF", async () => {
+it("pairs differing timestamps and durations while preserving main timing", async () => {
   for (const other of [frame(0.25), { ...frame(0), durationSeconds: 0.5 }]) {
-    await assert.rejects(corr([frame(0), frame(0.25)], [other], "eof_action=repeat", new MediaBudgetTracker()), /timestamps and frame durations/);
+    const main = [frame(0), frame(0.25)];
+    const output = await corr(main, [other], "eof_action=repeat", new MediaBudgetTracker());
+    assert.deepEqual(output.map(value => value.ptsSeconds), [0, 0.25]);
+    assert.deepEqual(output.map(value => value.durationSeconds), [0.25, 0.25]);
+    assert.equal(output[1]!.filterMetadata!["lavfi.corr.corr.Y"], "1.000000");
+    if (other.ptsSeconds > 0) assert.equal(output[0], main[0]);
   }
 });

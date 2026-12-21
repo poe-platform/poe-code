@@ -5,13 +5,132 @@ import type {RetainedTextBlocks} from "./retained-blocks.js";
 
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
 
+function ligatureWindowEnd(value: string) {
+  let stop = value.length;
+  if (stop <= 2048) return stop;
+  const space = value.lastIndexOf(" ", stop - 4);
+  if (space >= stop / 2) return space + 1;
+  stop -= 4;
+  if (value.charCodeAt(stop - 1) >= 0xd800 && value.charCodeAt(stop - 1) <= 0xdbff) stop--;
+  // Keep ff/fi/fl/ft/ffi/ffl intact, including an unbroken f sequence.
+  let first = stop;
+  while (first && value[first - 1] === "f") first--;
+  if (first) return first;
+  stop -= stop % 2;
+  if (value[stop] !== "f") stop -= 2;
+  return stop;
+}
+
 /** Admit ordinary Latin only when the selected font actually substitutes a
- * cluster. Oversized synchronous paragraphs keep their existing plain path. */
+ * cluster. Large plain paragraphs use the retained path's bounded windows. */
 export function docxLigatureText<T extends Parameters<typeof docxBidiText>[1][number]>(
   text: string, styles: readonly T[], heading: boolean, signal: AbortSignal,
   paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>
 ) {
-  if (text.length > 65536 || styles.length > 65536 || !["ff", "fi", "fl", "ft"].some(pair => text.includes(pair))) return undefined;
+  if (!["ff", "fi", "fl", "ft"].some(pair => text.includes(pair))) return undefined;
+  if (text.length > 65536 || styles.length > 65536) {
+    const encoder = new TextEncoder();
+    const reader = () => {
+      let character = 0, byte = 0;
+      return (start: number, length: number, window: boolean) => {
+        signal.throwIfAborted();
+        // Keep only a cursor into the already-buffered source, not another
+        // paragraph-sized character/byte map. Each phase advances independently.
+        if (start < byte) {character = 0; byte = 0;}
+        while (byte < start && character < text.length) {
+          signal.throwIfAborted();
+          const cp = text.codePointAt(character)!;
+          byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+          character += cp > 65535 ? 2 : 1;
+        }
+        let last = character, size = 0;
+        while (last < text.length) {
+          const cp = text.codePointAt(last)!, bytes = cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+          if (size + bytes > length) break;
+          size += bytes; last += cp > 65535 ? 2 : 1;
+        }
+        const value = text.slice(character, last), end = start + size;
+        let low = 0, high = styles.length;
+        while (low < high) {
+          const middle = (low + high) >>> 1, style = styles[middle]!;
+          if (style.start + style.length <= start) low = middle + 1;
+          else high = middle;
+        }
+        const selected: T[] = [];
+        for (let index = low; styles[index] && styles[index]!.start < end; index++) {
+          signal.throwIfAborted();
+          const style = styles[index]!, first = Math.max(start, style.start);
+          const local = {...style, start: first - start, length: Math.min(end, style.start + style.length) - first};
+          if (local.length > 0) selected.push(local);
+        }
+        const stop = window ? ligatureWindowEnd(value) : value.length;
+        return {value, size, stop, consumed: encoder.encode(value.slice(0, stop)).length, selected};
+      };
+    };
+    const read = reader();
+    let found = false;
+    for (let start = 0; !found;) {
+      const {value, consumed, selected} = read(start, 4096, true);
+      if (!consumed) return undefined;
+      found = !!docxLigatureText(value, selected, heading, signal, paragraphFont);
+      start += consumed;
+    }
+    const measurement = reader(), paint = reader();
+    let first = -1, end = -1, measured: ReturnType<typeof docxBidiText<T>>;
+    const measure = (byte: number) => {
+      signal.throwIfAborted();
+      if (byte < first || byte >= end) {
+        const {value, consumed, selected} = measurement(byte, 4096, true);
+        first = byte; end = byte + consumed;
+        measured = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true);
+      }
+      return measured!;
+    };
+    return {
+      textAscent: 0, textDescent: 0, mathAscent: 0, mathDescent: 0,
+      fontAt(byte: number) {return measure(byte).fontAt(byte - first);},
+      widthAt(byte: number) {return measure(byte).widthAt(byte - first);},
+      line(start: number, end: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>, spacing = 0) {
+        function* segments() {
+          let left = 0;
+          for (let offset = start; offset < end;) {
+            const {value, size, stop, consumed, selected} = paint(offset, Math.min(16384, end - offset), end - offset > 16384);
+            const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
+            const localTabs = tabs && new Map([...tabs].filter(([byte]) => byte >= offset && byte < offset + size)
+              .map(([byte, width]) => [byte - offset, width - left]));
+            const line = shaped.line(0, size, availableWidth - left, localTabs, spacing), first = offset;
+            let width = line.width;
+            if (stop < value.length) {
+              width = 0;
+              for (let byte = 0; byte < consumed; byte++) width += shaped.widthAt(byte);
+              for (const char of value.slice(0, stop)) if (char === " ") width += spacing;
+            }
+            yield {line: {...line, text: value.slice(0, stop), width,
+              glyphs: line.glyphs.filter(glyph => glyph.index < stop),
+              images: line.images.filter(image => image.index < stop),
+              equations: line.equations.filter(equation => equation.index < stop),
+              borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),
+              anchor(byte: number) {return line.anchor(byte - first);}}, left, end: offset + consumed};
+            left += width; offset += consumed;
+          }
+        }
+        if (end - start <= 16384) {
+          const {value, size, selected} = paint(start, end - start, false);
+          const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
+          const localTabs = tabs && new Map([...tabs].filter(([byte]) => byte >= start && byte < end).map(([byte, width]) => [byte - start, width]));
+          const line = shaped.line(0, size, availableWidth, localTabs, spacing);
+          return {...line, anchor(byte: number) {return line.anchor(byte - start);}};
+        }
+        const iterator = segments(), first = iterator.next().value!.line;
+        let width = first.width;
+        for (const segment of iterator) width += segment.line.width;
+        return {...first, width, segments, anchor(byte: number) {
+          for (const segment of segments()) if (byte <= segment.end) return segment.left + segment.line.anchor(byte);
+          return width;
+        }};
+      }
+    };
+  }
   const shaped = docxBidiText(text, styles, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
   return shaped.line(0, new TextEncoder().encode(text).length).glyphs.some(glyph => glyph.unicode.length > 1) ? shaped : undefined;
 }
@@ -37,23 +156,7 @@ export async function docxLigatureParagraph(
       }
       // Leave an incomplete UTF-8 character to the next window.
       if (!window) value += decoder.decode();
-      let stop = value.length;
-      if (window && stop > 2048) {
-        const space = value.lastIndexOf(" ", stop - 4);
-        if (space >= stop / 2) stop = space + 1;
-        else {
-          stop -= 4;
-          if (value.charCodeAt(stop - 1) >= 0xd800 && value.charCodeAt(stop - 1) <= 0xdbff) stop--;
-          // Keep ff/fi/fl/ft/ffi/ffl intact, including an unbroken f sequence.
-          let first = stop;
-          while (first && value[first - 1] === "f") first--;
-          if (first) stop = first;
-          else {
-            stop -= stop % 2;
-            if (value[stop] !== "f") stop -= 2;
-          }
-        }
-      }
+      const stop = window ? ligatureWindowEnd(value) : value.length;
       const size = encoder.encode(value).length, end = start + size;
       if (start < stylePosition) {
         await styles?.return?.(); styles = runs?.()[Symbol.asyncIterator](); next = await styles?.next(); retained = [];

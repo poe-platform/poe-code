@@ -2083,7 +2083,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // Page fields are resolved while painting each page; shaping their placeholder freezes it.
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
       const bidiStyles = styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
-      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, true, false, bodyFit && !!bodyTextOriginOffset)
+      const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
+      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
         ?? (bodyFit && bodyTextOriginOffset && !odtFonts ? docxLigatureText(text, bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
@@ -2576,38 +2577,43 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined, wordSpacing);
         if (shaped) {
           ascent = 0; descent = 0; natural = 0; covered = end;
-          for (const {math} of shaped.equations) {
-            const rise = docxMathRise(math, mathAscent, mathDescent);
-            ascent = Math.max(ascent, textAscent + ascentOffset, math.ascent * docxMathSize + rise);
-            descent = Math.max(descent, textDescent, math.descent * docxMathSize - rise);
-            natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
-          }
-          for (const glyph of shaped.glyphs) {
-            const portion = glyph.rotationMetrics ?? glyph.rubyMetrics ?? glyph.combineMetrics;
-            if (portion) {
-              ascent = Math.max(ascent, portion.ascent + ascentOffset);
-              descent = Math.max(descent, portion.descent);
-              natural = Math.max(natural, portion.ascent + portion.descent);
-              continue;
+          for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped}]) {
+            const shaped = segment.line;
+            for (const {math} of shaped.equations) {
+              const rise = docxMathRise(math, mathAscent, mathDescent);
+              ascent = Math.max(ascent, textAscent + ascentOffset, math.ascent * docxMathSize + rise);
+              descent = Math.max(descent, textDescent, math.descent * docxMathSize - rise);
+              natural = Math.max(natural, textAscent + textDescent, (math.ascent + math.descent) * docxMathSize);
             }
-            // Note blanks supply proportional leading without moving the
-            // visible ascent/descent band or the first baseline.
-            if (glyph.unicode === " ") {
-              if (block.endnoteSeparator !== undefined) {
-                blankHeight = Math.max(blankHeight, docxFontHeight(glyph.citationSize ?? glyph.size, false, false, undefined, glyph.font, addExternalLeading));
+            for (const glyph of shaped.glyphs) {
+              const portion = glyph.rotationMetrics ?? glyph.rubyMetrics ?? glyph.combineMetrics;
+              if (portion) {
+                ascent = Math.max(ascent, portion.ascent + ascentOffset);
+                descent = Math.max(descent, portion.descent);
+                natural = Math.max(natural, portion.ascent + portion.descent);
                 continue;
               }
-              if (lineIndex === 0) continue;
+              // Note blanks supply proportional leading without moving the
+              // visible ascent/descent band or the first baseline.
+              if (glyph.unicode === " ") {
+                if (block.endnoteSeparator !== undefined) {
+                  blankHeight = Math.max(blankHeight, docxFontHeight(glyph.citationSize ?? glyph.size, false, false, undefined, glyph.font, addExternalLeading));
+                  continue;
+                }
+                if (lineIndex === 0) continue;
+              }
+              const metricFont = glyph.primaryFont ?? glyph.font;
+              const lineSize = glyph.citationSize ?? glyph.size;
+              const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, metricFont) : undefined;
+              const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont, addExternalLeading);
+              const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, metricFont, addExternalLeading);
+              const clearance = glyph.style?.border ? glyph.style.border.width + glyph.style.border.space : 0;
+              ascent = Math.max(ascent, a + clearance + ascentOffset);
+              descent = Math.max(descent, h - a + clearance);
+              natural = Math.max(natural, h + 2 * clearance);
             }
-            const metricFont = glyph.primaryFont ?? glyph.font;
-            const lineSize = glyph.citationSize ?? glyph.size;
-            const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, metricFont) : undefined;
-            const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont, addExternalLeading);
-            const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, metricFont, addExternalLeading);
-            const clearance = glyph.style?.border ? glyph.style.border.width + glyph.style.border.space : 0;
-            ascent = Math.max(ascent, a + clearance + ascentOffset);
-            descent = Math.max(descent, h - a + clearance);
-            natural = Math.max(natural, h + 2 * clearance);
+            for (const {image} of shaped.images)
+              ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));
           }
         }
         // FEFF is an invisible CTL portion. Its metrics do not change the
@@ -2623,8 +2629,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           descent = Math.max(descent, h - a);
           natural = Math.max(natural, h);
         }
-        if (shaped) for (const {image} of shaped.images)
-          ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));
         if (covered < end && !singleSpace) {
           natural = Math.max(natural, docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading));
           ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading) + ascentOffset);
@@ -2818,7 +2822,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (shaped) {
           // The breaker excludes separator spaces. Keep a whole fitting LTR
           // gap in the PDF without changing line layout or reshaping its words.
-          if (bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
+          if (!("segments" in shaped) && bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
             && shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
               && !glyph.bidiOriginOffset && !glyph.cluster)) {
             let gapEnd = end, gapWidth = 0;
@@ -2839,11 +2843,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;
             }
           }
-          drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
-          for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
-          while (comments[commentIndex] && comments[commentIndex]!.offset <= end) {
-            const offset = comments[commentIndex]!.offset;
-            emitComments(offset, lineLeft + shaped.anchor(byteOffsets[offset]!));
+          for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
+            drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
+            for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
+            while (comments[commentIndex] && byteOffsets[comments[commentIndex]!.offset]! <= segment.end) {
+              const offset = comments[commentIndex]!.offset;
+              emitComments(offset, lineLeft + segment.left + segment.line.anchor(byteOffsets[offset]!));
+            }
           }
           offset = end;
         }

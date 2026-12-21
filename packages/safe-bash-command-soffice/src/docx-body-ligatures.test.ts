@@ -137,11 +137,58 @@ it("streams a retained Latin paragraph beyond the synchronous shaper ceiling", a
   assert.equal(ligatures, 2300);
 });
 
-it("preserves the oversized synchronous paragraph's plain fallback", async () => {
-  // This remains a limitation: optional ligatures are not admitted beyond the
-  // synchronous shaper's ceiling. Do not turn a successful export into an error.
+for (const repeats of [9362, 9400]) it(`keeps synchronous ligatures across the paragraph limit (${repeats})`, async () => {
+  // Recorded LibreOffice WASM: both documents preserve every word and form
+  // one ffi per office on 15 pages, on either side of 65536 characters.
+  const text = "office ".repeat(repeats).trimEnd();
+  const pdf = await convert(document(text, "Calibri", 12, 0), true);
+  assert.equal(pdf.pageCount, 15);
+  let actual = "", ligatures = 0;
+  for (let page = 0; page < pdf.pageCount; page++) {
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    ligatures += glyphs.filter(g => g.unicode === "ffi").length;
+    assert.ok(glyphs.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 12));
+    actual += glyphs.map(g => g.unicode).join("");
+  }
+  assert.equal(actual.replaceAll(" ", ""), text.replaceAll(" ", ""));
+  assert.equal(ligatures, repeats);
+});
+
+it("paints a condensed synchronous line in bounded ligature segments", async () => {
   const text = "office ".repeat(9400).trimEnd();
-  assert.ok(text.length > 65536);
+  const pdf = await convert(document([[text, '<w:w w:val="1"/>']], "Calibri", 1, 0), true);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 1);
+  assert.equal(glyphs.map(g => g.unicode).join(""), text);
+  assert.equal(glyphs.filter(g => g.unicode === "ffi").length, 9400);
+  // The display list reports the horizontally scaled size, as for a short
+  // condensed control; the vertical text matrix retains the authored 1pt.
+  assert.ok(glyphs.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 0.01 && g.matrix[0] === 0.01 && g.matrix[3] === 1));
+});
+
+it("preserves synchronous link annotations in a long ligature paragraph", async () => {
+  const prefix = "office ".repeat(9400), uri = "https://example.org/open";
+  const run = (text: string) => `<w:r><w:rPr><w:rFonts w:ascii="Calibri"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const pdf = await convert(createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run(prefix + "office Before ")}<w:hyperlink r:id="link">${run("open")}</w:hyperlink>${run(" after")}</w:p></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="link" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${uri}" TargetMode="External"/></Relationships>`)
+  }), true);
+  const displays = pdf.getPages().map(page => page.evaluateDisplayList());
+  assert.equal(displays.flatMap(display => display.annotations).length, 1);
+  let linked = "", actual = "";
+  for (const display of displays) for (const glyph of display.glyphs) {
+    actual += glyph.unicode;
+    if (display.annotations.some(annotation => annotation.uri === uri
+      && (glyph.bbox[0] + glyph.bbox[2]) / 2 > annotation.rect[0] && (glyph.bbox[0] + glyph.bbox[2]) / 2 < annotation.rect[2]
+      && (glyph.bbox[1] + glyph.bbox[3]) / 2 > annotation.rect[1] && (glyph.bbox[1] + glyph.bbox[3]) / 2 < annotation.rect[3])) linked += glyph.unicode;
+  }
+  assert.equal(linked, "open");
+  assert.equal(actual.replaceAll(" ", ""), (prefix + "office Before open after").replaceAll(" ", ""));
+});
+
+it("preserves successful oversized synchronous text without optional ligatures", async () => {
+  const text = "plain ".repeat(11000).trimEnd();
   const pdf = await convert(document(text, "Calibri", 12, 0), true);
   let actual = "";
   for (let page = 0; page < pdf.pageCount; page++) {

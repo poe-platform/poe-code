@@ -1,10 +1,102 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
-import {docxLigatureParagraph} from "./docx-ligatures.js";
+import fontkit from "@pdf-lib/fontkit";
+import {docxLigatureParagraph, docxLigatureText} from "./docx-ligatures.js";
 import {docxBidiText} from "./docx-bidi.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const style = {bold: false, italic: false, size: 12, fontFamily: "Carlito" as const, autoKerning: false};
+
+it("bounds synchronous shaping and paint segments across UTF-8 and ligature edges", t => {
+  const create = fontkit.create;
+  let largest = 0;
+  t.mock.method(fontkit, "create", (...args: Parameters<typeof create>) => {
+    const font = create(...args), layout = font.layout;
+    t.mock.method(font, "layout", (...args: Parameters<typeof layout>) => {
+      largest = Math.max(largest, encode(args[0]).length);
+      assert.ok(encode(args[0]).length <= 16384);
+      return layout.apply(font, args);
+    });
+    return font;
+  });
+  const text = "é".repeat(2046) + "office" + "f".repeat(70000), length = encode(text).length;
+  const controller = new AbortController();
+  const shaped = docxLigatureText(text, [{...style, start: 0, length}], false, controller.signal)!;
+  assert.ok(shaped);
+  let measured = 0;
+  for (let byte = 0; byte < length; byte++) measured += shaped.widthAt(byte);
+  const line = shaped.line(0, length);
+  assert.ok("segments" in line);
+  assert.ok(line.glyphs.length <= 16384);
+  let actual = "", width = 0, count = 0;
+  for (const segment of line.segments()) {
+    assert.equal(segment.left, width);
+    assert.ok(segment.line.glyphs.length <= 16384);
+    actual += segment.line.glyphs.map(g => g.unicode).join("");
+    width += segment.line.width; count++;
+  }
+  assert.equal(actual, text);
+  assert.equal(width, line.width);
+  assert.equal(measured, line.width);
+  assert.ok(count > 1 && largest === 16384);
+  const iterator = line.segments();
+  iterator.next();
+  const reason = new Error("cancel synchronous paint segment");
+  controller.abort(reason);
+  assert.throws(() => iterator.next(), (error: unknown) => error === reason);
+  assert.throws(() => shaped.widthAt(0), (error: unknown) => error === reason);
+});
+
+for (const autoKerning of [false, true]) it(`keeps long synchronous run features and fitting widths (kern ${autoKerning})`, () => {
+  const prefix = "A ".repeat(33000), tail = "office office office office office";
+  const text = prefix + tail, length = encode(text).length;
+  const styles = [{...style, autoKerning, start: 0, length: prefix.length},
+    ...[-1, 0, 1, 0, 0].map((characterSpacing, index) => ({...style, autoKerning, characterSpacing,
+      start: prefix.length + index * 7, length: index === 4 ? 6 : 7,
+      ...(index === 3 ? {fontFamily: "Arial" as const} : {})}))];
+  const shaped = docxLigatureText(text, styles, false, new AbortController().signal)!;
+  assert.ok(shaped);
+  const line = shaped.line(prefix.length, length);
+  const control = docxLigatureText(tail, styles.slice(1).map(run => ({...run, start: run.start - prefix.length})), false, new AbortController().signal)!.line(0, tail.length);
+  assert.equal(line.width, control.width);
+  assert.deepEqual(line.glyphs.map(g => [g.unicode, g.id, g.x, g.advance, g.font.postScriptName]),
+    control.glyphs.map(g => [g.unicode, g.id, g.x, g.advance, g.font.postScriptName]));
+  assert.equal(line.glyphs.filter(g => g.unicode === "ffi").length, 2);
+  assert.deepEqual([shaped.widthAt(prefix.length + 8), shaped.widthAt(prefix.length + 9), shaped.widthAt(prefix.length + 10)],
+    [control.glyphs.find(g => g.unicode === "ffi")!.advance, 0, 0]);
+});
+
+it("preserves synchronous link ownership across long shaping windows", () => {
+  const prefix = "A ".repeat(33000), tail = "office Before open after";
+  const uri = "https://example.org/open";
+  const runs = [{text: prefix + "office Before "}, {text: "open", uri}, {text: " after"}];
+  let start = 0;
+  const styles = runs.map(run => {
+    const selected = {...style, start, length: run.text.length, uri: run.uri};
+    start += selected.length;
+    return selected;
+  });
+  const shaped = docxLigatureText(prefix + tail, styles, false, new AbortController().signal)!;
+  const glyphs = shaped.line(prefix.length, start).glyphs;
+  assert.equal(glyphs.filter(glyph => glyph.style?.uri === uri).map(glyph => glyph.unicode).join(""), "open");
+  assert.equal(glyphs.filter(glyph => !glyph.style?.uri).map(glyph => glyph.unicode).join(""), "office Before  after");
+});
+
+it("keeps long non-ligature and tracked text on the existing plain path", () => {
+  const signal = new AbortController().signal;
+  for (const [text, properties] of [["plain ".repeat(12000), {}], ["office ".repeat(10000), {fontFamily: "Arial" as const}],
+    ["office ".repeat(10000), {characterSpacing: 1}]] as const)
+    assert.equal(docxLigatureText(text, [{...style, ...properties, start: 0, length: text.length}], false, signal), undefined);
+});
+
+it("cancels a synchronous admission scan before the final ligature window", t => {
+  const text = "A ".repeat(40000) + "office", controller = new AbortController(), reason = new Error("cancel admission scan");
+  const check = controller.signal.throwIfAborted.bind(controller.signal);
+  let checks = 0;
+  t.mock.method(controller.signal, "throwIfAborted", () => {if (++checks === 10000) controller.abort(reason); check();});
+  assert.throws(() => docxLigatureText(text, [{...style, start: 0, length: text.length}], false, controller.signal), (error: unknown) => error === reason);
+  assert.equal(checks, 10000);
+});
 
 for (const [size, plainWidth, kernedWidth] of [[11, 111.04736328125, 110.51025390625],
   [12, 121.142578125, 120.556640625], [24, 242.28515625, 241.11328125]] as const)

@@ -1,0 +1,1648 @@
+[
+  {
+    "id": "list-Arial-default-words",
+    "inputSha256": "e0b49f4b09d880ce7b1e545dba2e1d6c6eb6cc983dc64ef17dd8fa3a28b9f4ff",
+    "referenceSha256": "6b3b157ea7f2e84b91f2ff7dffa01dd9a8420058b9f370af554b0184c33d09c7",
+    "syncGlyphSha256": "e3a08e8621f5a614ec2d4ebcdea9fe2d61be56e4e45dbf6587fb1f456b5a9131",
+    "commandSha256": "94f0e15e400f05485fd9ebdea00ded4550ba1c3e930c4d0b7202b8026a87e0e4",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "list-Arial-off-words",
+    "inputSha256": "fd504b08979131c68e3e0eb3c10ddc14fd97732cb91cd565956448d822502b82",
+    "referenceSha256": "56dbb75e67bd3ab32dd30a59757bc0806be568329f6838e3eda6fb81ce9110fe",
+    "syncGlyphSha256": "bb349b4213c2e1ceb8ecb312a2f2b00cd65f4a4e5d6b2c1d53695b9fd91ca23c",
+    "syncSha256": "8b8c933d28e498ce5f3400409813a2d53833054369791854451f3696420661a9",
+    "commandSha256": "b49aed6106b60d10c99eeca365ad6e78f04575a091e4f35f3f228d003162f1ad",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "list-Arial-on-words",
+    "inputSha256": "e1811778d680dab62ac8dc9ac25ac0f1189421de99e666891a93e7b4b981f841",
+    "referenceSha256": "72d13301c61754d764ea8e43d4edd071588a14ca44674a876c2df93d992ce3bc",
+    "syncGlyphSha256": "d09fecc25431e0c0697265c8ee0085296e19046c330e1af06bbbc922fa91ecff",
+    "commandSha256": "969e8ece0c1d2cb1060143c81b2aef882826080573993f53d6f607c0a1c910cb",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "list-Courier-New-default-words",
+    "inputSha256": "e9bf7516cb10427ff20b037cc7e70c30a11ec2f387d76d873cb168c207a4d2ff",
+    "referenceSha256": "2c2047d5f0b3bff721a92ed6b742778d7ba972b43be5ced324409cd3cff5c5f3",
+    "syncGlyphSha256": "785e5fc32628a8071ce68ffc42ba2b65f2767f262b81f765e374d41721ecc6c8",
+    "commandSha256": "6e77a87d9655371ce8c5867e76c8b7f62b8ed7f0d8e969857462c7b49c67b640",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "list-Courier-New-off-words",
+    "inputSha256": "7288380a8f7816749d03aba5cd47ce232bcb24af221a5e4b82a3f72addbbf454",
+    "referenceSha256": "92b70ad1e332185809636e4f2aceed0987716141b4c62eec042bc7ea12e1f4f3",
+    "syncGlyphSha256": "7d1cdf125099a145850a97d937c0f9d031bc9ba4f592f323634c4849fada4a3d",
+    "syncSha256": "8319930130eb8b8921aba437e7578792d2d8c31f6543fee9a6d2e2b649e1f621",
+    "commandSha256": "08f2f3a9be49d84779be9ac319083503df3ff8bfef1145dc099215d1bc99624b",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "list-Courier-New-on-words",
+    "inputSha256": "ccbf4edbb1b8ae4e65c56e54b440494e1a133317e1176d1fe595fd34847c11bd",
+    "referenceSha256": "b4562b1a5e114e8b77422f4be1cad3508bfaad00864bbf3765bbc7276f230b99",
+    "syncGlyphSha256": "5428d71e372a9aab4d5fdefbd8bfd95aae31554b2f564c0ba6236dc2ccc5ef3e",
+    "commandSha256": "85a445ad5a009b176f4ba0dae6d2696e5d32793fd4120aeb23147a41076ffb08",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Arial-default-words",
+    "inputSha256": "2a3bb05a4e65161e10c1f6d1db4f95e9e0c2101c598cf520ffaa71af2a181a09",
+    "referenceSha256": "e533838014a1228033944a380cec615ff0a5f07e73bd8ee5d3ae19eb67e12d5e",
+    "syncGlyphSha256": "e3a08e8621f5a614ec2d4ebcdea9fe2d61be56e4e45dbf6587fb1f456b5a9131",
+    "commandSha256": "94f0e15e400f05485fd9ebdea00ded4550ba1c3e930c4d0b7202b8026a87e0e4",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Arial-off-words",
+    "inputSha256": "f68f058724a0e1cc34332839e8141892f1eaaa259fed2365c7fe93b7dde1e017",
+    "referenceSha256": "1e1643a00105bbe7fe86d33d2c2510d39fd6633cd1fd0a1dd05c715b26c4cffe",
+    "syncGlyphSha256": "bb349b4213c2e1ceb8ecb312a2f2b00cd65f4a4e5d6b2c1d53695b9fd91ca23c",
+    "syncSha256": "8b8c933d28e498ce5f3400409813a2d53833054369791854451f3696420661a9",
+    "commandSha256": "b49aed6106b60d10c99eeca365ad6e78f04575a091e4f35f3f228d003162f1ad",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Arial-on-words",
+    "inputSha256": "9e0359bd949285a7b11acafc5e1c020061324abd747f200c18c6324d2d8329e8",
+    "referenceSha256": "9ebb59174e39780e4be78e35209ee835d8f3c680dd54e699f99ba1bddff0ff22",
+    "syncGlyphSha256": "d09fecc25431e0c0697265c8ee0085296e19046c330e1af06bbbc922fa91ecff",
+    "commandSha256": "969e8ece0c1d2cb1060143c81b2aef882826080573993f53d6f607c0a1c910cb",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 102.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Courier-New-default-words",
+    "inputSha256": "a8b8a27ada058d144f43d701d0cc4169f246f2be48e9d239ec1d421333528597",
+    "referenceSha256": "1262d619c5ad0e0633954c250d00f30d6a96fc13a65b76e10c46af7ff75b5733",
+    "syncGlyphSha256": "785e5fc32628a8071ce68ffc42ba2b65f2767f262b81f765e374d41721ecc6c8",
+    "commandSha256": "6e77a87d9655371ce8c5867e76c8b7f62b8ed7f0d8e969857462c7b49c67b640",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Courier-New-off-words",
+    "inputSha256": "bf4abf8805fdd2040cb99c97b90679d7ad4dfcc5c21adeea75e8bd8f657164d5",
+    "referenceSha256": "112ffd9aed96be3e81d048ac70d97b691a6eafd7e3cce7ec811d8ce2d64bb9e6",
+    "syncGlyphSha256": "7d1cdf125099a145850a97d937c0f9d031bc9ba4f592f323634c4849fada4a3d",
+    "syncSha256": "8319930130eb8b8921aba437e7578792d2d8c31f6543fee9a6d2e2b649e1f621",
+    "commandSha256": "08f2f3a9be49d84779be9ac319083503df3ff8bfef1145dc099215d1bc99624b",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-Courier-New-on-words",
+    "inputSha256": "eb84dee69c11f60fc26ba0939ee5169faebc0422570bec458dbfa23b67a4041c",
+    "referenceSha256": "2799af2c0dceedbd38a23d7b3b85d8163f76246c26c3b8ae3bea641a595a940c",
+    "syncGlyphSha256": "5428d71e372a9aab4d5fdefbd8bfd95aae31554b2f564c0ba6236dc2ccc5ef3e",
+    "commandSha256": "85a445ad5a009b176f4ba0dae6d2696e5d32793fd4120aeb23147a41076ffb08",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-off-end-words",
+    "inputSha256": "a48b1bf39d3187f35a82a3253cf73d04552dd0817c07125baa743a6b60f4927e",
+    "referenceSha256": "c94a8fd2223e19618d362e77140e2200e35cfa7b1940d6a0d2893b1c53781550",
+    "syncGlyphSha256": "eb01ea91f3420be6046bcc4ae53165cc2264e701428c5c36fa88ac8e500afcd3",
+    "syncSha256": "f748b47f2657eca4fb3b56a6d3aaee990b536ca1851d6103e39b92b3a1d68a00",
+    "commandSha256": "79342c69734a16aece76a3209b2f808d4f034880b7c2a05bfdc7ea15081a8ef6",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 106.39999999999999,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 110.35,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 128.95,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          110.35,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-off-leading-words",
+    "inputSha256": "0c3ca3f4cafac2be6ef8684aab13322b3c962ea5c626e181ce882f37b69f5c2d",
+    "referenceSha256": "7950a7aba3132c4d040ccae39f4a575a89e3692117588f951d57d67a2a11fd9c",
+    "syncGlyphSha256": "65c34b5e641243a1514393e6b2eec2198a270342b1e8b75458eba1db41227fbe",
+    "syncSha256": "484635487e40af30dce5715dab2dfd3ce37774d15701d2f623c6a3e75ab5816f",
+    "commandSha256": "ab03ae6b9ee093464be4cdb2f6c11a873d07e3ed36c561f76332ec1a28b92b12",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 94,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 112.6,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          94,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 116.55,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 132.85,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          116.55,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-off-pair-words",
+    "inputSha256": "81101ae95e4383496502664b35f6aef3cf00d8cdbc46ae20f3c058879c3ae44b",
+    "referenceSha256": "4685067832e08fe42c104b736b74efc516a789e69f5e59b691bb731860b953c4",
+    "syncGlyphSha256": "100478112addfc8a77c3731444375aa128faaad30e59ea72f88d3aa55a2c59b3",
+    "syncSha256": "2e8eaf4deb3f9f881af9f1f37fdb330f2c9d726d2b5752961e9cdaa841bb8ace",
+    "commandSha256": "f8f5cce0f8efebde3f0fb1080564b99c395787bc06cdc1a91856878eb307c6c7",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 125.1,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-off-repeated-words",
+    "inputSha256": "e922b104484de6e30f54777140ba7bec4469caf79aabc78f1c74458538751d5c",
+    "referenceSha256": "69fe3dc7da017c5cd2c7654406dffa3947cbc6ac05963e4d173dd039443c56db",
+    "syncGlyphSha256": "457e11da3d9328c238fc1884e6b06239b0d5f2fba66ce513ccc5efa312fafaf7",
+    "syncSha256": "56bba01e469e14b5e243d1bca63cf48896597de77e58148fe9fd9c36179c1372",
+    "commandSha256": "f1e1d32d3fa81703fa6e504f14f160ba3f41873e3cd10d0a0e2e2922b6baaffc",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 108.69999999999999,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 116.55,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 132.85,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          116.55,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-off-words-words",
+    "inputSha256": "a227a25341dbd8345907e07cb658066e9e7acf007897d5f0ca6cae8d5e42aa31",
+    "referenceSha256": "08ba0e380d9ce32e03745aa0b7b4c9b4ce570dc80e4271d823ff7da12bfe516a",
+    "syncGlyphSha256": "914ba2b4d73cc61229e4545fd4bdf87a35429acf0f7ade0edef685e49e40e371",
+    "syncSha256": "23c599d66722bfc217a05edfc2f386a1cec3b24a3269be7d13c12469b9c071f3",
+    "commandSha256": "50fb8e3e41f8b359420ee8ccebd5c79b512f43248bad72578df566977bf251c2",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 108.69999999999999,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 112.65,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 128.95000000000002,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          112.65,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-on-end-words",
+    "inputSha256": "eb1f15ac604073ece4befc60526a2f5e24773db7ce835fbe5404d8e0ef93a58b",
+    "referenceSha256": "39a484eeafabfd1ddb819c2834707dbf1fe1a63d9e75ead02ba766b5543138c4",
+    "syncGlyphSha256": "c286c7dfd0460c79502b7afc3b466ab2ba11c35d08b4f7ca8c2e9d267de5dfe0",
+    "commandSha256": "c11bbf2c4dec75bc99c874a5a330d4e8644d15374830f92f81ff87070b4e41ba",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 104.8,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 108,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 125.6,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          108,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-on-leading-words",
+    "inputSha256": "ad4a8ef863f378cdd6fa745c4f58028dce5a366e9eb47ae64d507e55dea7c148",
+    "referenceSha256": "becf24dd5b69e560bbc8162c09697aeb0d59b99be09a5684643cae649206b869",
+    "syncGlyphSha256": "932f2039faf61a3e2316c805d649f0d349afb8cb7570d842ddce106036ff610e",
+    "commandSha256": "560d9b8bad44094541e2d8415e0004f80dd7c1c4179fe0a2835e0e958772cfab",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 93.2,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 110.80000000000001,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          93.2,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 114.5,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 129.2,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          114.5,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-on-pair-words",
+    "inputSha256": "2ca916e404f0bb1c3b9082a315654fa8b5b1a836262ba8636597b179c87b53c2",
+    "referenceSha256": "e15a5e70efed17d6d666a3a8ba95bc3c3e905062211c607f8f7ba04a7a26c1e6",
+    "syncGlyphSha256": "54a7e81dcf000053c12b242bd444e037c922c6d879515f55d266e60b9206beac",
+    "commandSha256": "f18a56fa90699967ba76d97e9777cbe211e4afd2a41ac20747da5f3f764dbf17",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 122.5,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-on-repeated-words",
+    "inputSha256": "bf5755363d11a11cda73c81eba515e1ca584d8c6d5b1698d19476125fcabaa5e",
+    "referenceSha256": "9d5d7b93039c35453b4f8e06858b521eb431cb2ffc35ecbe70b7ca0753fd8553",
+    "syncGlyphSha256": "4dee971e07281d72e543a6fbdb3ca069c348a3bdfe2ed4e5d9693c574870f40f",
+    "commandSha256": "8467c5f9463cdf2d7f3a36c0aa54df962e2634fcf93e9746e778ee4cd41eac12",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 107.69999999999999,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 115.25,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 129.95,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          115.25,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Arial-on-words-words",
+    "inputSha256": "2765a9ae49e02fd459512257efa3ca0ea3c0ea1b7a50ae99223521893aa8c8e6",
+    "referenceSha256": "a416122d5f1e98ce8007bfb1907180cae0b7c3cc078c025af21f016b23ae4d20",
+    "syncGlyphSha256": "4a5077aba107b4a27ce9c2f1ab89f5cf23ff84107af09d895993f267a78c51bb",
+    "commandSha256": "01ce3b6af3edc6e963ba8453bce23e7fdc8de02b5180b171ede23d609b999427",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 107.69999999999999,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          706.85
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 111.4,
+            "y": 705.25
+          },
+          {
+            "kind": "line",
+            "x": 126.10000000000001,
+            "y": 705.25
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 0.8,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          111.4,
+          706.85
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-off-end-words",
+    "inputSha256": "4b5994edd5358255987690d76fa8f5700dc3cbb0e784dfbb79827381f9ca52b3",
+    "referenceSha256": "b80991abd2c46ecb172274d74a6187e0cb9c0515386247dab73f8c8ce372655e",
+    "syncGlyphSha256": "105c88b15688c565ce0fc1e55eb1088bc2720bb19b6b16490f92fea65ba42f6b",
+    "syncSha256": "22cf873614f3477d58551f9de34c7eeaf779f64620dc2843f7dd1a35d9ee1045",
+    "commandSha256": "c404e18ae2a4c1f7c7efb49977862f0a201d8c35c7d2297fd41dd8994fad0709",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 115.3,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 132.1,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          115.3,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-off-leading-words",
+    "inputSha256": "872c96c4993ebdb6eba46456b6673fc348a55b5600517beeb2ed7e0c8863262a",
+    "referenceSha256": "e70ed1a3654c9b8c016b05d1bdf6514b7690aa5c1de818286e5c8cb659bf30ae",
+    "syncGlyphSha256": "1305ffd7810351d7e7132627968ff7794e538b45b9038fbf364828a896c758d3",
+    "syncSha256": "ead73faca63848aed5545af98816a0db4097aaf0a654f05b2b803442942f1fd8",
+    "commandSha256": "4855b7dee072c268d2e8e099d593a7cd8a0cb3a369b19843d91fde0e456d3795",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 98.5,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 115.3,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          98.5,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 123.7,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 140.5,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          123.7,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-off-pair-words",
+    "inputSha256": "0533865e6f48bb69c812f37630d116a5efbc5c16d15e3613ab54d9d8bda3434d",
+    "referenceSha256": "d26caa5e809ce19bad1534a9d4fcc2e43c9acbc45dd9625697b5529efe467b9e",
+    "syncGlyphSha256": "5bc5971303c0bba00455434e5392659adc9c20aec0761b2e89bf5a0cbb6b174e",
+    "syncSha256": "e494a9f3c15066b2fe8dc4e467522730c23940aa93b67d332401741467c1fcca",
+    "commandSha256": "b7ec46fb23b533cc1493ec0690d938c9cca9d651806ce0125a475fa6bc05c1c2",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 123.69999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-off-repeated-words",
+    "inputSha256": "de38e1ecdb7e776a39f0b9378149d0a4ece4e89b72e250d26096d7f0cc557ec6",
+    "referenceSha256": "281596a68c3beffdc2f1a51689473d006bfa5f3152a463cd9d3f552f2c9b9ac6",
+    "syncGlyphSha256": "67c4c5ade30741392eec69a82ecd52f28247162d2c5afcea70e16da509589419",
+    "syncSha256": "16bec6c84f03674d5306a9bb7c04c1d054582dbc364a2edd1cae8a32b2c6c70d",
+    "commandSha256": "316782a384ba42c71080410ef4ddd9b1a7cbaa67a0b64d685c5de9a852214648",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 123.7,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 140.5,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          123.7,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-off-words-words",
+    "inputSha256": "2430243f24e9543c97f73727256044848277159ccbad7310fb967916d8650c95",
+    "referenceSha256": "9d7b13050d12a8d10bc4c0faee4f1124d99c052aacfe7dde7fcbaa7c4e164541",
+    "syncGlyphSha256": "66b0922d8cb35cd3e0c63e9e141b88af4c70ef5495431a90b29036e3105cb553",
+    "syncSha256": "2d568b9806aafbd7309c53c9e3daf4c21512ea8f185c755bedab32ac0201bc77",
+    "commandSha256": "e7409091e6f87b1ffc55a3e8e093a57394f5b2a63cdc19cceb0b6cd76116a50c",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 115.3,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 132.1,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          115.3,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-on-end-words",
+    "inputSha256": "c9979511fab76e4f0a314d5a107534e0cacc2b7dbb37fe495f7d5d60a2b9a302",
+    "referenceSha256": "3e4c3409fe7353982d9afed2dbb0166103edeb81d8ebeddd9f441b832aa46c0c",
+    "syncGlyphSha256": "978f1341728f9d5bb1257413c2ba88a8cd5850ac16a27be1329b5e0438bb0bd9",
+    "commandSha256": "05c938393950258cb106489771cd05573d907b11d61613fd7e7929bb30025ae6",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 115.3,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 132.1,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          115.3,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-on-leading-words",
+    "inputSha256": "dcdade7bc9850c5bbf68edaf7f8c91993cae37aab0eae7e68e6df908fcd3c292",
+    "referenceSha256": "3f3b98ee018e71ee5b7651ed960b768c7e0e7b8b144ccc6629b2bde257ee0722",
+    "syncGlyphSha256": "9a44612c99d9037fd5e063713a63d72b61b9f104477c84d890bd46a5ef114f5c",
+    "commandSha256": "5177e315aed98b621002844695daf09c27d92d7519da8c3745638b698aaeeb9d",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 98.5,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 115.3,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          98.5,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 123.7,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 140.5,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          123.7,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-on-pair-words",
+    "inputSha256": "7e737f405077d66b5f6b6df97bf4af56b78cc459617d9fdd9b23c7377df06a67",
+    "referenceSha256": "57708b79874d68acd60d1fd9d5e6675f719b14a8a996b71f0d855e6e678be91c",
+    "syncGlyphSha256": "c0f0b96eea7e8f8422940e006c0ff101ea843322df786487ceba7706adc5b442",
+    "commandSha256": "17f831a2be2d950e7e18391e3a957968e8fe0a131152e3e4a988f70fd4822006",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 123.69999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-on-repeated-words",
+    "inputSha256": "295dec52e2d10b546118a0133d9fe04a07f600b1ae31792ce1f76c3cfedf4a7d",
+    "referenceSha256": "d631fbdffa0e6c3cf3275e7ec35de2e40d4a44892678b176fd06c10013ef8197",
+    "syncGlyphSha256": "2b6dc797766ba19f42a24e8973d9f86d4b4d88f312196950186f4a1f733f677a",
+    "commandSha256": "acaf000599b717685cfe5698d9b938795cf9d252ee276d2a38cbd8070563b3ba",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 123.7,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 140.5,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          123.7,
+          708.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "Courier-New-on-words-words",
+    "inputSha256": "19f1b2c415a60a4fd7521a3948e9b7c5c10b281c95521e25077fd1def28e7f64",
+    "referenceSha256": "34ff0da3b8446663247c8178cdeaea77bfaac889b3d398ee85133dca361434b2",
+    "syncGlyphSha256": "ecf6028da0990c2d1e56e6aacf21548d795212bbaf24fee76c65819838dc595f",
+    "commandSha256": "05bb584d0f5554bc64d3a48f65e0d0e24976b993801a31114d606a24e5549100",
+    "paths": [
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 90.1,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 106.89999999999999,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          90.1,
+          708.35
+        ]
+      },
+      {
+        "segments": [
+          {
+            "kind": "move",
+            "x": 115.3,
+            "y": 706.15
+          },
+          {
+            "kind": "line",
+            "x": 132.1,
+            "y": 706.15
+          }
+        ],
+        "strokeColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "strokeWidth": 1,
+        "strokeMatrix": [
+          1,
+          0,
+          0,
+          1,
+          115.3,
+          708.35
+        ]
+      }
+    ]
+  }
+]

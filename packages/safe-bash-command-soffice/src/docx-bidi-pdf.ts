@@ -167,17 +167,22 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     if (style && (style.underline || strikeStyle)) {
       if (isolatedUnderlines && index > underlineEnd) {
         // Complete the decoration's draw position in twips, leaving glyph paint untouched.
-        underlineEnd = index; underlineLeft = Math.round((left + paintOffset + glyphOffset) * 20) / 20; underlineWidth = glyph.advance;
-        isolatedUnderline = (style.underline === 1 || style.underline === 2) && !!style.autoKerning && style.underlineOffset === undefined
+        underlineEnd = index; underlineWidth = glyph.advance;
+        underlineLeft = style.underline === 3 ? Math.round(Math.round((left + paintOffset) * 120) / 6) / 20
+          : Math.round((left + paintOffset + glyphOffset) * 20) / 20;
+        isolatedUnderline = (style.underline === 1 || style.underline === 2 || style.underline === 3) && !!style.autoKerning && style.underlineOffset === undefined
           && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign && !style.baselineRise
           && !style.position && !style.math && !style.pageField && !style.smallCaps && !style.emphasis
           && !style.outline && !style.shadow && !style.emboss && !style.imprint && scale === 1
           && !glyph.rotation && !glyph.skew;
-        // Qualify the complete selection, including equivalent XML runs. A color
-        // or font boundary keeps the existing common-underline paint path.
-        while ((style.underline === 1 || style.underline === 2) && underlineEnd + 1 < glyphs.length) {
+        // Word lines complete the shaped 1/120pt position in twips, independently
+        // of PDF glyph rounding. Stop at spaces, leaving each gap unpainted.
+        // Equivalent XML runs share the word; color or font boundaries retain
+        // their existing paint path.
+        while ((style.underline === 1 || style.underline === 2 || style.underline === 3 && glyph.unicode !== " ") && underlineEnd + 1 < glyphs.length) {
           const previous = glyphs[underlineEnd]!, next = glyphs[underlineEnd + 1]!;
-          if (next.style?.underline !== style.underline || next.index !== previous.index + previous.unicode.length) break;
+          if (next.style?.underline !== style.underline || next.index !== previous.index + previous.unicode.length
+            || style.underline === 3 && next.unicode === " ") break;
           isolatedUnderline &&= sameDocxRunProperties(style, next.style) && next.font === glyph.font && next.size === glyph.size
             && next.y === glyph.y && next.baselineRise === glyph.baselineRise && !next.rotation && !next.skew
             && Math.abs(next.x - previous.x - previous.advance) < 0.001;

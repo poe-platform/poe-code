@@ -234,7 +234,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     start_time: unknownStart ? undefined : ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
     duration_ts: matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
     duration: matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
-    bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
+    bit_rate: containerFormat === "gif" || containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
     nb_frames: adts || matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
       ? undefined : String(track.declaredSampleCount ?? nbFrames),
     ...(!adts && !matroska && containerFormat !== "apng" && containerFormat !== "ico" && containerFormat !== "au" && containerFormat !== "webvtt" && track.declaredSampleCount === undefined ? {} : {

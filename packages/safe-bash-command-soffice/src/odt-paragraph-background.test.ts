@@ -41,10 +41,9 @@ function bounds(path: Awaited<ReturnType<typeof convert>>["paths"][number]) {
 }
 
 const recorded = JSON.parse(await readFile(new URL("./fixtures/odt-paragraph-fill-grid/reference.json", import.meta.url), "utf8")) as {
-  text: string;
-  cases: {name: string; bounds: number[]; fontSize: number; baseline: number; glyphX: number[]}[];
+  cases: {name: string; text: string; bounds: number[]; fontSize: number; glyphX: number[]; glyphY: number[]}[];
 };
-for (const sample of recorded.cases) it(`matches recorded single-line paragraph fill edges: ${sample.name}`, async () => {
+for (const sample of recorded.cases) it(`matches recorded continuous paragraph fill edges: ${sample.name}`, async () => {
   const pages = [];
   for (const enabled of [false, true]) pages.push(await convert(new Uint8Array(await readFile(new URL(
     `./fixtures/odt-paragraph-fill-grid/${sample.name}-${enabled ? "True" : "False"}.odt`, import.meta.url))), "command"));
@@ -58,12 +57,12 @@ for (const sample of recorded.cases) it(`matches recorded single-line paragraph 
   const actual = [left!, marked.height - top!, right!, marked.height - bottom!];
   actual.forEach((value, index) => assert.ok(Math.abs(value - sample.bounds[index]!) < 1e-6,
     `edge ${index}: ${value} != ${sample.bounds[index]}`));
-  assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), recorded.text);
+  assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), sample.text);
   assert.equal(marked.glyphs.length, sample.glyphX.length);
   marked.glyphs.forEach((glyph, index) => {
     assert.equal(glyph.fontSize, sample.fontSize);
     assert.ok(Math.abs(glyph.matrix[4] - sample.glyphX[index]!) < 0.0001);
-    assert.ok(Math.abs(marked.height - glyph.baselineY - sample.baseline) < 0.0001);
+    assert.ok(Math.abs(marked.height - glyph.baselineY - sample.glyphY[index]!) < 0.0001);
   });
 });
 
@@ -72,7 +71,7 @@ for (const sample of recorded.cases) it(`matches recorded single-line paragraph 
     const marked = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-paragraph-background.odt", import.meta.url))), "command");
     const plain = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-layout-plain.odt", import.meta.url))), "command");
     assert.deepEqual(marked.glyphs, plain.glyphs);
-    assert.equal(marked.paths.length, 2, "per-line painting remains; this does not assert seamless coverage");
+    assert.equal(marked.paths.length, 1, "one opaque fill has no internal anti-aliased edges");
     const rects = marked.paths.map(p => {
       assert.deepEqual(p.fillColor, {r: 1, g: 1, b: 0});
       return bounds(p);
@@ -104,7 +103,7 @@ for (const sample of recorded.cases) it(`matches recorded single-line paragraph 
       assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
       return bounds(path);
     });
-    assert.equal(rects.length, 2, "only Alpha and Beta receive paragraph shading");
+    assert.equal(rects.length, 1, "only Alpha and Beta receive continuous paragraph shading");
     for (const rect of rects) {
       assert.ok(Math.abs(rect[0]! - left) < 1e-6, `left edge ${rect[0]} != ${left}`);
       assert.ok(Math.abs(rect[2]! - right) < 1e-6, `right edge ${rect[2]} != ${right}`);
@@ -129,7 +128,7 @@ for (const sample of recorded.cases) it(`matches recorded single-line paragraph 
 
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves shaded paragraph source and destination on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<text:p text:style-name="Strike">Body</text:p>', style("Strike", "paragraph", 'fo:background-color="#000000"')), previous = encode("previous PDF");
+  const input = document('<text:p text:style-name="Strike">Body<text:line-break/>Second</text:p>', style("Strike", "paragraph", 'fo:background-color="#000000"')), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel shaded paragraph conversion");
@@ -149,7 +148,7 @@ it("uses default paragraph shading across wrapped lines with separate character 
   assert.deepEqual(marked.glyphs, plain.glyphs);
   const black = marked.paths.filter(p => p.fillColor?.r === 0 && p.fillColor.g === 0 && p.fillColor.b === 0);
   const red = marked.paths.filter(p => p.fillColor?.r === 1 && p.fillColor.g === 0 && p.fillColor.b === 0);
-  assert.ok(black.length > 2);
+  assert.equal(black.length, 2, "wrapped paragraph and separate inherited paragraph each own a fill");
   assert.deepEqual(red, plain.paths);
   const clear = marked.glyphs.at(-1)!;
   assert.ok(black.some(p => bounds(p)[1]! < clear.baselineY && bounds(p)[3]! > clear.baselineY));

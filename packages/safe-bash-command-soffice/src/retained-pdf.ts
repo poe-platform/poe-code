@@ -2204,6 +2204,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
+    let fillRegion: {page: number; column: number; left: number; right: number; upper: number; lower: number; extend: (bottom: number) => Promise<void>} | undefined;
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
@@ -2285,7 +2286,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const y1 = (height - upper!).toFixed(2), y2 = (height - lower!).toFixed(2);
           // Absolute vertices preserve the PDF paint edges without adding a
           // rounded rectangle width/height in the consumer's coordinate type.
-          await pdf.append(`q\n${color} rg\n${left} ${y1} m\n${end} ${y1} l\n${end} ${y2} l\n${left} ${y2} l\nh\nf\nQ\n`);
+          // Merge only adjoining boxes in this paragraph and page/column.
+          // Patching the first polygon keeps borders, images and glyphs above
+          // the whole fill without retaining any additional paragraph content.
+          if (fillRegion && fillRegion.page === page && fillRegion.column === column
+            && fillRegion.left === left && fillRegion.right === end
+            && upper! >= fillRegion.upper && upper! <= fillRegion.lower) {
+            fillRegion.lower = Math.max(fillRegion.lower, lower!);
+            await fillRegion.extend(height - fillRegion.lower);
+          } else if (following) {
+            fillRegion = {page, column, left: left!, right: end!, upper: upper!, lower: lower!,
+              extend: await pdf.paragraphBackground(left!, height - upper!, end!, height - lower!, color)};
+          } else {
+            await pdf.append(`q\n${color} rg\n${left} ${y1} m\n${end} ${y1} l\n${end} ${y2} l\n${left} ${y2} l\nh\nf\nQ\n`);
+          }
         } else {
           await pdf.append(`q\n${color} rg\n${x} ${bottom} ${right - x} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
         }

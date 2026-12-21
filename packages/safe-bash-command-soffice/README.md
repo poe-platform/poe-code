@@ -139,7 +139,8 @@ disable it. Applying a
 valid paragraph master-page style starts a new page, including inherited and repeated assignments, without a leading blank page.
 PAGE and NUMPAGES fields reflect the resulting pagination.
 Ordinary ODT PDF export aligns solid paragraph background edges to Writer’s PDF paint grid.
-Multiline backgrounds still paint each line separately and can retain an inter-line seam.
+Wrapped and multiline paragraphs use a continuous fill within each page and column,
+without internal seams; borders, padding, highlights, images, and text keep their layering.
 ODT-to-DOCX preserves solid paragraph background colors, including black, white, named styles,
 and paragraph defaults. Legacy transparent backgrounds inherit the parent color; explicit
 white overrides it, and uncolored styles remain unshaded.

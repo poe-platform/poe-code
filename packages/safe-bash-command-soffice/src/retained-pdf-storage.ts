@@ -123,6 +123,24 @@ export class RetainedPdf {
       await this.storage.write(position, this.encoder.encode(String(width).padEnd(32)));
     };
   }
+  async paragraphBackground(left: number, top: number, right: number, bottom: number, color: string): Promise<(bottom: number) => Promise<void>> {
+    await this.append(`q\n${color} rg\n${left} ${top.toFixed(2)} m\n${right} ${top.toFixed(2)} l\n${right} `);
+    // As with textBackground, fixed numeric slots extend the original paint
+    // below content already retained. Only two coordinates remain live.
+    await this.append(bottom.toFixed(2).padEnd(32));
+    const rightPosition = this.page.last + 16;
+    await this.append(` l\n${left} `);
+    await this.append(bottom.toFixed(2).padEnd(32));
+    const leftPosition = this.page.last + 16;
+    await this.append(" l\nh\nf\nQ\n");
+    return async bottom => {
+      this.signal.throwIfAborted();
+      const bytes = this.encoder.encode(bottom.toFixed(2).padEnd(32));
+      await this.storage.write(rightPosition, bytes);
+      this.signal.throwIfAborted();
+      await this.storage.write(leftPosition, bytes);
+    };
+  }
   /** Retain foreground commands until the whole relief or shadow portion is behind them. */
   async reliefText(paint: () => Promise<number>, color: string, offset: number, actualText?: string, shadow?: number): Promise<number> {
     const page = this.page, commands = new ByteChain(this.storage, this.signal);

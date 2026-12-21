@@ -1,0 +1,1014 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "recording": "DOCX exports and RTF-to-DOCX rereads; nonempty unique header/footer stories only. RTF whole-page geometry is not an expectation.",
+  "cases": [
+    {
+      "name": "odt-docx-story-breaks-footer-arial-leading",
+      "format": "docx",
+      "inputSha256": "ba51b982b9f1acc0e885e95ab6e52a4e45b77ba8be6e8a71217afb7013cd9c0f",
+      "referenceSha256": "50dab3e1586ea9884debbd1508c74ae592256070d3400351dba8f6bad1ee8de5",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-arial-one",
+      "format": "docx",
+      "inputSha256": "8774ee5e6effe022d03327d51f6a12afa22820c8121bf2aa2a5089ce2bf7232d",
+      "referenceSha256": "a9c11c5c9b9aa7906ef4ca79d3c9f664832ac38b738ad208d3fe6d91cf7d3c04",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-arial-paragraphs",
+      "format": "docx",
+      "inputSha256": "85f0136c36e207c7e87527c2f7d2242547edc6e998367e3703bd6cfb16252f15",
+      "referenceSha256": "b1a0b73f68206d8a0112dca024c1fb031e9f4a102d9242da5075f73dc01fa6d5",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-arial-plain",
+      "format": "docx",
+      "inputSha256": "b0134cf359a4cbc0806faf7038125479a140815bb4d4f2dd554572cd6bafbe37",
+      "referenceSha256": "05fc8a2953a1d2dfc1642c9fcba0bbda8182bf9ec110f8fc7fe4edf0d8b4c35b",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-arial-trailing",
+      "format": "docx",
+      "inputSha256": "40c55c5c456101101faffdd0df10a0bc0f08a2842116be6ab268afdade4bbea0",
+      "referenceSha256": "1413b00692f9675102974d9342a1e211cc7045020c292f89c7b99519d756cba0",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-arial-two",
+      "format": "docx",
+      "inputSha256": "284c93c35766feda9abba785fe6b0b0c93225c5fee6b2a1b018720149c63b011",
+      "referenceSha256": "a87c55a81fc673bbcc6b79f9910bc8bf46671165350c2c451f708ef44c12f654",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-leading",
+      "format": "docx",
+      "inputSha256": "e764e954211d3c6ce77f6b7831bd54ad83273a0f4197f83118d93974cee6c802",
+      "referenceSha256": "2da6dffaa8d64b8a1326b012c319678ad0fd15994c60d9e352cbcf62f2f03422",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-one",
+      "format": "docx",
+      "inputSha256": "19b3d8c9a49705faf099221de8c4e30edbcf8e6dda278ffdf10d792298f0df0e",
+      "referenceSha256": "2a6a16dae263e40ddd60d3d0b25a8ce8d05a4a076213ddd0042b41b4fc762c39",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-paragraphs",
+      "format": "docx",
+      "inputSha256": "b1bc4c6d5ef0b3e7549137b0c5451166ffda133d7055dfe4c3eec3eb664a359e",
+      "referenceSha256": "3904f1a0c65aab45776e50358dd398a42ad306ea3a1e552f678917c87629b1eb",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-plain",
+      "format": "docx",
+      "inputSha256": "c1017d19e9a57366542f8dada3048042535fed55c975ec68a2f226b8f50bb36c",
+      "referenceSha256": "15b22746e99f87fffe9b9ee3bb7950caf4ad3786b078d1982513454ddf032a29",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-trailing",
+      "format": "docx",
+      "inputSha256": "bd3326d017944840df67ae7256cc45ee883d845363e024ac88b0bba2519c0c4f",
+      "referenceSha256": "24ac920608a4673f69f6f063fad2418293049009a2f2df22779e822a1331b806",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-courier-two",
+      "format": "docx",
+      "inputSha256": "1575a48a30d54608611d4a46e7ecaa508414a61074a95bcb3adc6a48a3e9a8a2",
+      "referenceSha256": "e794e1eb42ae877b752a9fefddd72eec6d2183a729372687dda5b7e35fa877aa",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-leading",
+      "format": "docx",
+      "inputSha256": "1f9bfe64864b1dcdc49e752743989fa64260bc965fed090bf71ba70c1ac0f8b4",
+      "referenceSha256": "47fb0cdad69a6303d68091bf9471119ed6a50d4fa8102e6d14ca915a3adf0811",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-one",
+      "format": "docx",
+      "inputSha256": "25d9913922d55832348375b239d1d9be058d7ee43e460f0dcf51f595605468a7",
+      "referenceSha256": "1992fe4ff11584ef7a458090e9e5b7e29e2144eccba534b8f1434af22c03f35b",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-paragraphs",
+      "format": "docx",
+      "inputSha256": "b8682f5b2435ae4fef3e7ba587401290fe98e1994a4e6cb8918cdcca819dc121",
+      "referenceSha256": "98192dfc18821a563fe221bea44962a6a99e31771d30f0043c132a73480613a0",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-plain",
+      "format": "docx",
+      "inputSha256": "bc0e8431b3cb92d2d02eaf750655660a1108590c8362ed431c8695204ec02d4e",
+      "referenceSha256": "16723fd7f6614813f04d3dacc103945265d0a778e1e65abb547f8db2de2880cd",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-trailing",
+      "format": "docx",
+      "inputSha256": "2e5034cca8f9c1c4ecb811ec7447afce351197e202844d60665b9e84bf104a05",
+      "referenceSha256": "ce740b3e15c4824129068bb9257aa0f740bc5ffc94055802e979aa6090b8ea75",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-footer-times-two",
+      "format": "docx",
+      "inputSha256": "3191d04b5d1497c5a16aa09bed8f39fc2e1fa050e5b4ba1163b38fd34b947eb3",
+      "referenceSha256": "8ae1c49cc6734d7b10101550520f05ef16e4e3dac4bc600e7405187917263170",
+      "stories": [
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-leading",
+      "format": "docx",
+      "inputSha256": "0174ba744b7bcec1b16c0f4d921a295f41139a54ffb308fbf564316f3cb083a8",
+      "referenceSha256": "423ae929a3adf7e98abd9dd5f620dbd16b329bffa1d9c8cd7cd566119945022f",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-one",
+      "format": "docx",
+      "inputSha256": "e3c471692a0955f1d81accec68e616eb22fbe9fa7552cdb728d5a0669d125f40",
+      "referenceSha256": "6a44ebaada99ad170a40e77841ffcdc8ef30b50e5388a2898dd6401d95307963",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-paragraphs",
+      "format": "docx",
+      "inputSha256": "0f1025d615a722e42356eec7012136fde94ca9dabd23baa449cb93483fd073b9",
+      "referenceSha256": "5c92af5e0fb1500bcc215950f9436067e7826952746860e549f05514911ebf96",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-plain",
+      "format": "docx",
+      "inputSha256": "d99d903c0f66fe890952cce92b478dac7db13aea3a627dd1081ecf21c4c46a48",
+      "referenceSha256": "49faab4b7e7e09e2c1d39421b447b968a51dbcc8335fffb8afdd5e56491d85a8",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-trailing",
+      "format": "docx",
+      "inputSha256": "83e2d4ac680766eec66be6f3a8c27b5e7bee17afe4f03525c65ae03a3e7dfaca",
+      "referenceSha256": "889eb42c9180144c31929bd6c63fd6713e8f968bf649ae8a54d6e1e32ac7fb4f",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-arial-two",
+      "format": "docx",
+      "inputSha256": "a629ed7af14ab4b364fdd308977b057b983a3893e7f66c3618007789f7629ec5",
+      "referenceSha256": "89d9952bd193251ea0a0665cd8912f86bfa138cf92db66206f80e8a9e5681f16",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Arial",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-leading",
+      "format": "docx",
+      "inputSha256": "08b581a0518d316b6ecbb7ebe0aa71f4a3b980d36152823178a33845a6c09179",
+      "referenceSha256": "145c3f848fe63992bbbcba2f8e9b1fe7e61525b977aedd1a8a6e9ae16d8f73aa",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-one",
+      "format": "docx",
+      "inputSha256": "0a41677bf1f4a8d79486b91b9e2df36444cabb1eb68dca68b1e19cccded31d61",
+      "referenceSha256": "f08bfa30a792affcc03fb02080750597a465f98934105c77a445270351a07fbd",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-paragraphs",
+      "format": "docx",
+      "inputSha256": "047f023b9750c7e6e12becc4f462839f87b585625578cccb3083f0e71cf7b037",
+      "referenceSha256": "a3c2d720e23a675df442ae912e03d5d919e87fb028a06c6b50eb825109be3bd6",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-plain",
+      "format": "docx",
+      "inputSha256": "6c404a22770e636f9beaf96ff986f644cce97c6bace2d4f49038f58cdf384680",
+      "referenceSha256": "2063fafd48a447d88ff379d2c5253a1526eff3875728f7a7bedd182249a9954f",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-trailing",
+      "format": "docx",
+      "inputSha256": "65ddab1578aa405a9b792899fb9750986b0989e866db0995e6c90c30d31ace5b",
+      "referenceSha256": "3d987b855a16ece7edb578368eed42d5e13748704581533007c0577aa39a98a9",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-courier-two",
+      "format": "docx",
+      "inputSha256": "6a54de3a31af9de651bc3fbdf3b647cbcd8e233b90386af393bd69d302519cf8",
+      "referenceSha256": "616df5e169ab895dca2041fbdc099779958a2b052013d304cdd559258645ec88",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Courier New",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-leading",
+      "format": "docx",
+      "inputSha256": "89c2a00e5cdf0b6c5802a5cef68dece096c24933a1c456ac4eb75f444105ca20",
+      "referenceSha256": "cce4abfaf5cab1b4d492d2ba6401eb551ecfaa5c977f329e0edd2eaa9ff73331",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-one",
+      "format": "docx",
+      "inputSha256": "066f831bc91692db9db5a9dda9b24a7de07ca9d88b1fac6b3ebe9607d67f2092",
+      "referenceSha256": "9220190563aa84933a90f1489b1b969907081b50a4177afc0e736115b2c6527d",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-paragraphs",
+      "format": "docx",
+      "inputSha256": "534c2ce2c1b868d1140cd7e68442eb24c980e0652b090453d2aa8550ce856b3f",
+      "referenceSha256": "f0a91b797c117432e63909bd9640ed4a35a0bfda5f0fa1fabca4b80319bbd8cf",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            },
+            {
+              "text": "Beta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-plain",
+      "format": "docx",
+      "inputSha256": "f8fdbf9447fa30eafdfbf3a626f5994495c945c585c856339ca74059cfd2a8ff",
+      "referenceSha256": "fb249678ae885e1c3965efe9868af1419016b771f8c7a5d152e7e6d026f29d2d",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha Beta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-trailing",
+      "format": "docx",
+      "inputSha256": "a4b1393ff65dbf2485ede10e4ed042970f2817314cda9cbc421359d23426026d",
+      "referenceSha256": "4dfafeca09a380afd3fbe85f6baccf67118e9407d579f320c9f514f48b842755",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-docx-story-breaks-header-times-two",
+      "format": "docx",
+      "inputSha256": "5498950aeb65419cd22f5c876bac264d901c9ced7b13f8224f5cdc303083b349",
+      "referenceSha256": "f99f3df425301d3d144d1da8c2040878313155f768748e01a5774ee72e5d6851",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "Alpha\n\nBeta",
+              "family": "Times New Roman",
+              "color": "3466A3",
+              "size": 18.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "align-center",
+      "format": "rtf",
+      "inputSha256": "b974ff6ae0e769e3a2fa7ecc1fcd7cb41c69f4144473cda2d8dd94295d4dff53",
+      "referenceSha256": "1468509ef7a440d75981b28de735da9eec38bff0105cabe64628321fa07296ca",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "align-left",
+      "format": "rtf",
+      "inputSha256": "05076fe386075255c64d0d2b4b2070f5dbf30a93e5dd57fe1eb29764559a449f",
+      "referenceSha256": "3c768468b08a278ebe4e45f4bcbd44d267d0e28ae6ec0ed52f71b57279352ae7",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "align-right",
+      "format": "rtf",
+      "inputSha256": "e763ab5deb3c5f7f9805e33195897fcb4c3841ea8e7ccfcabab1b5937c828e41",
+      "referenceSha256": "1770908d8f6601f0871c7a3462821a8c5749040083a6d574c32a7cf7de570436",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR marker",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blank-paragraph",
+      "format": "rtf",
+      "inputSha256": "ae953fa5e13fe078193aa0e96a685fcfe2cdc7b91fe75875645ef86965babe58",
+      "referenceSha256": "6eebcb053cdb798e4a3a35fa0e08f960591a863215cb70b92ffa327d40d24bc8",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR One",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "HDR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR One",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "FTR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "double-linebreak",
+      "format": "rtf",
+      "inputSha256": "422001355191d1ab66f022ab9359ebfdcf337a511a267d1b83dd510ee7b5b60a",
+      "referenceSha256": "9c63089bc9047fa3bf383d17d4a89be134415351553ba441a106f487e5194341",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR One\n\nHDR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR One\n\nFTR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "linebreak",
+      "format": "rtf",
+      "inputSha256": "354ca8cc2da9c77d1caf7819695717f66adf52d60c2be6fee35ffd752a8b46ab",
+      "referenceSha256": "a04a2b2e259be87ab842347a0a5bcd56ea9bbd3bf230fbee09c9db829bd339eb",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR One\nHDR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR One\nFTR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed",
+      "format": "rtf",
+      "inputSha256": "d37979d019cc6cbabf8dd9973432e1d66d454ce03649fb991dd81910a5cbc1e0",
+      "referenceSha256": "dd26751eca960b7369677f67736d0deae7e2f335f1d63c05a25a1cf5b520b890",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR One\nHDR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "HDR Three",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR One\nFTR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "FTR Three",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "paragraphs",
+      "format": "rtf",
+      "inputSha256": "104441ef26b3ea0aaa1e0141b04b515718b0641f87741f0681bbbed7047a7d4c",
+      "referenceSha256": "4ccb24af4354ac096fc042c4d7ffecd74c2001dd8783e3390553f586de5fa30e",
+      "stories": [
+        {
+          "kind": "header",
+          "paragraphs": [
+            {
+              "text": "HDR One",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "HDR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        },
+        {
+          "kind": "footer",
+          "paragraphs": [
+            {
+              "text": "FTR One",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            },
+            {
+              "text": "FTR Two",
+              "family": "Arial",
+              "size": 11.0,
+              "color": "auto"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

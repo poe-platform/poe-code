@@ -55,7 +55,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const input = document('<text:p text:style-name="Child">Red<text:span text:style-name="Black">Black<text:span text:style-name="Inherited">é&amp;<text:span>Green</text:span></text:span>Black</text:span><text:span text:style-name="Black"/>Red<text:line-break/>End<text:page-number>99</text:page-number><text:page-count>99</text:page-count></text:p><text:p text:style-name="Black">Control</text:p><text:p>Default</text:p>', styles);
     const parts = await convert(input, "command");
     const footer = inspect(parts, "word/footer1.xml", [["Red", "FF0000"], ["Black", "000000"], ["é&Green", "12AB34"], ["Black", "000000"], ["RedEnd", "FF0000"], ["Control", "000000"], ["Default", undefined]]);
-    assert.equal(footer.filter(node => node.localName === "p").length, 4);
+    assert.equal(footer.filter(node => node.localName === "p").length, 3);
+    assert.equal(footer.filter(node => node.localName === "br").length, 1);
     assert.ok(footer.some(node => node.localName === "jc" && attribute(node, "val") === "center"));
     assert.deepEqual(footer.filter(node => node.localName === "fldSimple").map(node => attribute(node, "instr")?.trim()), ["PAGE", "NUMPAGES"]);
     inspect(parts, "word/header1.xml", [["HEADER", "000000"]]);

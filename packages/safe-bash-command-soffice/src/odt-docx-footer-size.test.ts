@@ -55,7 +55,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const parts = await convert(input, "command");
     const footer = inspect(parts, "word/footer1.xml", "ABé&CDEFGH", [24, 24, 10.5, 10.5, 10.5, 24, 10.5, 24, 24, 11]);
     assert.deepEqual(footer.filter(node => node.localName === "fldSimple").map(node => attribute(node, "instr")?.trim()), ["PAGE", "NUMPAGES"]);
-    assert.equal(footer.filter(node => node.localName === "p").length, 3);
+    assert.equal(footer.filter(node => node.localName === "p").length, 2);
+    assert.equal(footer.filter(node => node.localName === "br").length, 1);
     assert.ok(footer.some(node => node.localName === "jc" && attribute(node, "val") === "center"));
     inspect(parts, "word/document.xml", "BODY", [11, 11, 11, 11]);
   });

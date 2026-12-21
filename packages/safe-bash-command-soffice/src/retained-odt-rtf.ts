@@ -4,6 +4,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedTextBlocks, RetainedImage, RetainedTable } from "./retained-blocks.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
+import { odtFontFamily } from "./retained-odt-families.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -249,11 +250,14 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const story = document.stories?.[kind];
     if (!story?.length) continue;
     await append(`{\\${kind}\\pard\\plain\\f0\\fs22 `);
+    let paragraphFont = "", currentFont = "";
     for (const part of story) {
       await yieldTurn(signal);
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
+        const font = part.paragraphFont;
+        paragraphFont = font ? `\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font.sourceFontFamily ?? "Times New Roman")))} \\i${Number(!!font.italic)} \\b${Number(!!font.bold)} \\fs${Math.round((font.size ?? 12) * 2)} ` : "";
         await append("\\pard");
         const spacing = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
         if (spacing && spacing.rule !== "auto") await append(`\\sl${spacing.rule === "exact" ? -spacing.line : spacing.line}\\slmult0`);
@@ -263,18 +267,17 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         continue;
       }
       if (!("text" in part)) continue;
+      if (part.paragraphEnd) {
+        await append(`${currentFont === paragraphFont ? "" : paragraphFont}\\par`);
+        currentFont = paragraphFont;
+        continue;
+      }
       await append(`\\strike${Number(!!part.strike)} `);
-      await append(`\\f${Math.max(0, bodyFonts.findIndex(font => font.family === part.fontFamily))} `);
-      await append(`\\i${Number(!!part.italic)} `);
-      await append(`\\b${Number(Boolean(part.bold))} `);
-      await append(`\\fs${Math.round((part.size ?? 11) * 2)} `);
+      currentFont = `\\f${Math.max(0, bodyFonts.findIndex(font => font.family === part.fontFamily))} \\i${Number(!!part.italic)} \\b${Number(!!part.bold)} \\fs${Math.round((part.size ?? 11) * 2)} `;
+      await append(currentFont);
       await append(`\\cf${part.color ? await colors.get(BigInt(parseInt(part.color, 16))) : 0} `);
       await append(`\\ul${Number(Boolean(part.underline))} `);
-      const lines = part.text.split("\n");
-      for (let index = 0; index < lines.length; index++) {
-        if (index) await append("\\par\n");
-        await escaped(lines[index]!);
-      }
+      await escaped(part.text);
     }
     await append("}\n");
   }

@@ -135,7 +135,12 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           if ("alignment" in part) {
             const firstLine = Math.round((part.firstLineIndent ?? 0) * 20);
             const line = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
-            paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}</w:pPr>`;
+            const font = part.paragraphFont;
+            const family = escapeHtmlText(font?.sourceFontFamily ?? "Times New Roman");
+            const mark = font ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:b w:val="${Number(!!font.bold)}"/><w:i w:val="${Number(!!font.italic)}"/><w:sz w:val="${Math.max(1, Math.round((font.size ?? 12) * 2))}"/></w:rPr>` : "";
+            paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}${mark}</w:pPr>`;
+          } else if ("text" in part && part.paragraphEnd) {
+            body += `<w:p>${paragraph}</w:p>`; paragraph = "";
           } else if ("text" in part || "field" in part) {
             const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
             const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
@@ -152,7 +157,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             }
             const lines = part.text.split("\n");
             for (const [index, text] of lines.entries()) {
-              if (index) { body += `<w:p>${paragraph}</w:p>`; paragraph = ""; }
+              if (index) paragraph += `<w:r>${properties}<w:br/></w:r>`;
               if (text) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r>`;
             }
           }

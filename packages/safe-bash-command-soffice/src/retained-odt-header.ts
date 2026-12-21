@@ -187,7 +187,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const {lineSpacing} = await spacing(paragraph, styles);
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       const sourceFontFamily = resolved.face ? new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size)) : undefined;
-      story.parts.push({...(lineSpacing ? {lineSpacing} : {}), ...(lineSpacing?.rule === "leading" ? {paragraphFont: {size: resolved.size ?? 12, bold: !!resolved.bold, italic: !!resolved.italic, ...(sourceFontFamily ? {sourceFontFamily} : {})}} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
+      story.parts.push({...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {size: resolved.size ?? 12, bold: !!resolved.bold, italic: !!resolved.italic, ...(sourceFontFamily ? {sourceFontFamily} : {})}, alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;
       let odtPaintPortion: number | undefined;
@@ -226,7 +226,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
               smallCaps = Boolean(resolved.smallCaps); hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = resolved.underline ?? false; italic = Boolean(resolved.italic); strike = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
             }
           }
-          if (!hidden && name === "line-break") story.endLine();
+          if (!hidden && name === "line-break") story.add("\n", style);
           if (!hidden && (name === "tab" || name === "s")) story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

@@ -165,6 +165,7 @@ for (const mode of ["cancel publication", "output limit"] as const) it(`preserve
     const styles = '<style:default-style style:family="paragraph"><style:text-properties fo:font-weight="bold"/></style:default-style><style:style style:name="Normal" style:family="paragraph"><style:text-properties fo:font-weight="normal"/></style:style>';
     const parts = readZipArchiveEntries(await convert(document('<style:footer><text:p>Bold</text:p><text:p text:style-name="Normal">Regular</text:p></style:footer>', '<text:p text:style-name="Normal">BODY marker</text:p>', undefined, styles), "command"));
     const footer = parseXml(new TextDecoder().decode(parts.get("word/footer1.xml")));
-    assert.deepEqual([...elements(footer)].filter(node => node.localName === "b").map(node => attribute(node, "val") !== "0"), [true, false]);
+    assert.deepEqual(footer.children.filter(node => node.localName === "p").map(paragraph =>
+      [...elements(paragraph)].filter(node => node.localName === "b").map(node => attribute(node, "val") !== "0")), [[true, true], [false, false]]);
   });
 }

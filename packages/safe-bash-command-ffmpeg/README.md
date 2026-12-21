@@ -197,6 +197,8 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 `[0:v][1:v]midequalizer[out]` brings the first grayscale video halfway toward the second video’s cumulative histogram. Use `-map "[out]"` to select the result. Both inputs must be 8-bit `gray` with matching dimensions, frame counts, timestamps, and frame durations; output retains the first input’s timing.
 
+`[0:v][1:v]guided=guidance=on:radius=4:eps=0.001:planes=7[out]` filters an 8-bit `yuv444p` video using a separate reference. Both inputs must have matching dimensions, frame counts, timestamps, and frame durations. Use `-map "[out]"` to select the result; `mode=fast:sub=2` (or `sub=4`) computes coefficients on a smaller grid. Unselected planes and timing come from the first input.
+
 `[0:v][1:v]varblur=min_r=0:max_r=8[out]` blurs the first grayscale video using the second as its radius map. Use `-map "[out]"` to select the result. Both inputs must be 8-bit `gray` with matching dimensions (at least 2×2), frame counts, timestamps, and frame durations. The filter preserves timing and supports `min_r`, `max_r`, and `planes`; setting `planes=0` keeps the source pixels.
 
 Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including repeated split branches. Filters before concat apply to their branch; filters after concat apply to the joined frames.

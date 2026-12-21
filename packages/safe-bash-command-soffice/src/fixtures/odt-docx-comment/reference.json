@@ -1,0 +1,150 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "arial-comment",
+      "sha256": "181677a29ed4445fb1e1b7fdad7e6076d1bf40b92e0551897a3d348137684fde",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [
+        {
+          "kind": "commentRangeStart",
+          "paragraph": 1,
+          "offset": 12,
+          "id": "0"
+        },
+        {
+          "kind": "commentRangeEnd",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        },
+        {
+          "kind": "commentReference",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        }
+      ],
+      "comments": [
+        {
+          "id": "0",
+          "author": "Test Author",
+          "date": "2020-01-02T03:04:05Z",
+          "text": "Review detail."
+        }
+      ]
+    },
+    {
+      "id": "arial-none",
+      "sha256": "d45eec3aaf5fc325fd5d8818f35a7df5b8f710a5aaa901e76e87aba0c7af9929",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [],
+      "comments": []
+    },
+    {
+      "id": "times-comment",
+      "sha256": "9594c94e3da604f731cfb52c295b0a597ff37db19b041112c6e064f9b640ab45",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [
+        {
+          "kind": "commentRangeStart",
+          "paragraph": 1,
+          "offset": 12,
+          "id": "0"
+        },
+        {
+          "kind": "commentRangeEnd",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        },
+        {
+          "kind": "commentReference",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        }
+      ],
+      "comments": [
+        {
+          "id": "0",
+          "author": "Test Author",
+          "date": "2020-01-02T03:04:05Z",
+          "text": "Review detail."
+        }
+      ]
+    },
+    {
+      "id": "times-none",
+      "sha256": "981a597eefe25fddc0ab65933699291d5556bedc276bc74ccb76521c6ee3dace",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [],
+      "comments": []
+    },
+    {
+      "id": "courier-comment",
+      "sha256": "76796cf3bdb5d5328e5f14fea32e1ec372fed5aa4c90e2970d7cc45f9f610f7a",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [
+        {
+          "kind": "commentRangeStart",
+          "paragraph": 1,
+          "offset": 12,
+          "id": "0"
+        },
+        {
+          "kind": "commentRangeEnd",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        },
+        {
+          "kind": "commentReference",
+          "paragraph": 1,
+          "offset": 18,
+          "id": "0"
+        }
+      ],
+      "comments": [
+        {
+          "id": "0",
+          "author": "Test Author",
+          "date": "2020-01-02T03:04:05Z",
+          "text": "Review detail."
+        }
+      ]
+    },
+    {
+      "id": "courier-none",
+      "sha256": "00739df86add7422a50f7ecc43fde312f01f622b1fa602805c4e8b95c6cf087d",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "markers": [],
+      "comments": []
+    }
+  ]
+}

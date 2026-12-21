@@ -18,8 +18,10 @@ export class OdtDocxParts {
   private readonly numbering: IntegerTable;
   private readonly listIds: IntegerTable;
   private listCount = 0;
+  private readonly comments: IntegerTable;
+  private commentCount = 0;
   private readonly notes = new Map<"footnote" | "endnote", {records: IntegerTable; count: number}>();
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.comments = new IntegerTable(storage); this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
 
   async *hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): AsyncGenerator<SofficeSnapshot> {
     let href = false, position = 0, size = 0, internal = false;
@@ -65,6 +67,16 @@ export class OdtDocxParts {
         await append(decoder.decode());
       }
     }
+  }
+
+  async comment(body: SofficeSnapshot, author?: SofficeSnapshot, date?: SofficeSnapshot): Promise<number> {
+    const id = this.commentCount++;
+    for (const [index, span] of [body, author, date].entries()) {
+      await this.comments.set(BigInt(id * 6 + index * 2), BigInt(span?.position ?? 0));
+      await this.comments.set(BigInt(id * 6 + index * 2 + 1), BigInt(span?.size ?? 0));
+    }
+    if (!id) this.metadata["[Content_Types].xml"] = this.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>');
+    return id;
   }
 
   async note(kind: "footnote" | "endnote", body: SofficeSnapshot): Promise<number> {
@@ -145,10 +157,31 @@ export class OdtDocxParts {
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
     const settings = this.metadata["word/settings.xml"] !== undefined;
-    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size) return;
+    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size && !this.commentCount) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
+    const comments = this.comments, commentCount = this.commentCount;
+    if (commentCount) yield {name: "word/comments.xml", source: (async function* () {
+      yield encoder.encode('<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
+      for (let id = 0; id < commentCount; id++) {
+        signal.throwIfAborted();
+        yield encoder.encode(`<w:comment w:id="${id}"`);
+        // Author and date are already escaped attributes; body is rendered DOCX.
+        for (const index of [1, 2, 0]) {
+          const position = Number(await comments.get(BigInt(id * 6 + index * 2))), size = Number(await comments.get(BigInt(id * 6 + index * 2 + 1)));
+          if (index && !size) continue;
+          yield encoder.encode(index === 0 ? ">" : index === 1 ? ' w:author="' : ' w:date="');
+          for (let offset = 0; offset < size; offset += 16384) {
+            signal.throwIfAborted();
+            yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset)));
+          }
+          if (index) yield encoder.encode('"');
+        }
+        yield encoder.encode("</w:comment>");
+      }
+      yield encoder.encode("</w:comments>");
+    })()};
     const notes = this.notes;
     for (const [kind, {records, count}] of notes) yield {name: `word/${kind}s.xml`, source: (async function* () {
       yield encoder.encode(`<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}><w:${kind} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}>`);
@@ -207,6 +240,7 @@ export class OdtDocxParts {
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
         yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
       }
+      if (commentCount) yield encoder.encode('<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>');
       for (const kind of notes.keys()) yield encoder.encode(`<Relationship Id="${kind}s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`);
       if (settings) yield encoder.encode('<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>');
       if (listCount) yield encoder.encode('<Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');

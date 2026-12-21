@@ -360,10 +360,24 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let ordinaryParagraph = false;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
-  let bookmarkCount = 0, inNote = false;
+  const commentEnds = new SpanMap(storage, signal);
+  if (docx) {
+    // Record named ends before writing starts: a named point comment has no end.
+    let annotationEnd = false, attribute = "";
+    for await (const token of xml.tokens()) {
+      signal.throwIfAborted();
+      if (token.kind === "start-name") annotationEnd = await name(token) === "office:annotation-end";
+      if (token.kind === "attribute-name") attribute = await name(token);
+      if (annotationEnd && token.kind === "attribute-value" && attribute === "office:name") {
+        const key = await retainXmlText(storage, xml.read(token.range), signal, false);
+        await commentEnds.set(key, {position: 0, size: 0});
+      }
+    }
+  }
+  let bookmarkCount = 0, inNote = false, inComment = false;
   const docxRuns = async (end: string) => {
     wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false;
@@ -373,7 +387,67 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "text:note") {
+      if (token.kind === "start-name" && ["office:annotation", "office:annotation-end"].includes(await name(token))) {
+        const closing = await name(token) === "office:annotation-end";
+        let key: SofficeSnapshot | undefined, author: SofficeSnapshot | undefined, date: SofficeSnapshot | undefined;
+        let attribute = "", empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "office:name") key = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        if (closing) {
+          const span = key && await commentEnds.get(key);
+          if (span?.size) {
+            await add(span);
+            await commentEnds.set(key!, {position: 0, size: 0});
+          }
+          continue;
+        }
+        if (inComment) throw new Error("Unsupported nested ODT comment");
+        inComment = true;
+        const first = count, bodySize = size, bodyWordStart: boolean = wordStart, bodyOrdinaryParagraph: boolean = ordinaryParagraph;
+        let hasParagraph = false;
+        while (!empty) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value, tag = await name(part);
+          if (part.kind === "end-name" && tag === "office:annotation") break;
+          if (part.kind !== "start-name") continue;
+          if (tag === "dc:creator" || tag === "dc:date") {
+            if (!await opening()) continue;
+            const value = await retainXmlText(storage, textUntil(tag), signal);
+            if (tag === "dc:creator") author = await escaped(value, true);
+            else if (value.size && value.size <= 64) {
+              const stamp = decoder.decode(await storage.read(value.position, value.size));
+              const parsed = new Date(stamp.endsWith("Z") || stamp.slice(10).includes("+") || stamp.slice(10).includes("-") ? stamp : stamp + "Z");
+              if (Number.isFinite(parsed.getTime())) {
+                const bytes = encoder.encode(parsed.toISOString().replace(".000Z", "Z"));
+                date = {position: await storage.append(bytes), size: bytes.length};
+              }
+            }
+          } else if (tag === "text:p" || tag === "text:h") {
+            const opened = await opening(tag === "text:h");
+            await paragraphStart(tag, part);
+            if (opened) await docxRuns(tag);
+            await paragraphEnd(part); hasParagraph = true;
+          }
+        }
+        if (!hasParagraph) await markup("<w:p/>");
+        const id = await options.docx!.comment(await collect(first, size - bodySize), author, date);
+        count = first; size = bodySize; wordStart = bodyWordStart; ordinaryParagraph = bodyOrdinaryParagraph; inComment = false;
+        const reference = `<w:r><w:commentReference w:id="${id}"/></w:r>`;
+        if (key && await commentEnds.get(key)) {
+          await markup(`<w:commentRangeStart w:id="${id}"/>`);
+          const bytes = encoder.encode(`<w:commentRangeEnd w:id="${id}"/>${reference}`);
+          await commentEnds.set(key, {position: await storage.append(bytes), size: bytes.length});
+        } else await markup(reference);
+      } else if (token.kind === "start-name" && await name(token) === "text:note") {
         let attribute = "", kind = "", empty = false;
         for (;;) {
           signal.throwIfAborted();

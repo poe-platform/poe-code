@@ -170,7 +170,7 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
   };
   try {
     for (const {x: x0, y: y0, dx, dy, width: w, height: h} of passes) {
-      const rowBytes = Math.ceil(w * bits / 8), rawPosition = storage.allocate(rowBytes * h);
+      const rowBytes = Math.ceil(w * bits / 8), rawPosition = storage.allocate(rowBytes);
       for (let y = 0; y < h; y++) {
         const filter = (await take(1))[0]!;
         if (filter > 4) throw new Error(`Invalid PNG row filter: ${filter}`);
@@ -178,15 +178,16 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
         try {
           for (let offset = 0; offset < rowBytes; offset += 4096) {
             const count = Math.min(4096, rowBytes - offset), data = await take(count);
-            const previous = y ? await readStorage(rawPosition + (y - 1) * rowBytes + offset, count) : new Uint8Array(count);
+            const previous = y ? await readStorage(rawPosition + offset, count) : new Uint8Array(count);
+            // The decoder retains left/upper-left history before this row chunk is overwritten.
             decoder.push(data, previous);
-            await cooperate(count); await storage.write(rawPosition + y * rowBytes + offset, data, {signal});
+            await cooperate(count); await storage.write(rawPosition + offset, data, {signal});
           }
         } finally { decoder.close(); }
         const pixelWindow = storedData16 ? 64 : 128;
         for (let x = 0; x < w; x += pixelWindow) {
           const count = Math.min(pixelWindow, w - x);
-          const data = await readStorage(rawPosition + y * rowBytes + x * bits / 8, Math.ceil(count * bits / 8));
+          const data = await readStorage(rawPosition + x * bits / 8, Math.ceil(count * bits / 8));
           const target = position + ((y0 + y * dy) * width + x0 + x * dx) * 4;
           const output = dx === 1 ? new Uint8Array(count * 4) : await readStorage(target, ((count - 1) * dx + 1) * 4);
           const target16 = storedData16 ? storedData16.position + (target - position) * 2 : 0;

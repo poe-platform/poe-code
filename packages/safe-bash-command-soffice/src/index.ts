@@ -2138,6 +2138,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const manualBreaks = new Set<number>();
       const hardBreakStyles = new Map<number, typeof styles[number]>();
       const discretionaryBreaks = new Set<number>();
+      const forcedLineEnds = new Map<number, number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0);
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -2345,7 +2346,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               && active.start <= offset - word.length && offset + char.length === active.end;
             const wordFit = wordUnits + next + (transition + clearance) * unitScale;
             if ((columns || sized) && word && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > lineMaximum(lineIndex === 0 && !line)) {
-              yield* finishWord(); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
+              yield* finishWord();
+              // A forced cut retains the next character, including a joined blank,
+              // on the next line. Keep its source boundary separate from a wrap hole.
+              forcedLineEnds.set(lineIndex, offset);
+              lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
             if (!word) firstBorder = measuredBorder;
             if (!sameRunBorder(wordBorder, measuredBorder)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (measuredBorder ? measuredBorder.width + measuredBorder.space : 0)) * unitScale;
@@ -2408,6 +2413,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         if (line && !line.trim() && !line.includes("\t")) end = start + line.length;
+        end = forcedLineEnds.get(lineIndex) ?? end;
         // Final counted blanks retain source offsets even when earlier raw gaps collapse.
         if (odtFonts && lastLine && line.endsWith(" ") && styles.some(style => style.preserveSpace && style.end === text.length)) end = text.length;
         const equations = [];
@@ -3615,7 +3621,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
-          if (!lastLine && !manualBreaks.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
+          if (!lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
             let gapWidth = 0, gapStyleIndex = styleIndex;
             for (let position = offset; text[position] === " "; position++) {
               while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= position) gapStyleIndex++;

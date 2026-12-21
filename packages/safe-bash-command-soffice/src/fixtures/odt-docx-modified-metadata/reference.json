@@ -1,0 +1,168 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-timestamp-modified-arial-absent",
+      "sha256": "68757112fc9d75318d61c029fee72dac4cb6bd0af3e9a15148729dbd300bd0cd",
+      "kind": "absent",
+      "modified": null,
+      "attributes": {},
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-arial-metadata-only",
+      "sha256": "95e444eeee5777cb42a4eb5c55c2e12ad40972d6f715a02c5008347240dd91f4",
+      "kind": "metadata-only",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-arial-linked",
+      "sha256": "a5dba083459de7326277426d06a1d3fc51d08451675fc8264725a9c716f61fa1",
+      "kind": "linked",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 2021-02-03 04:05:06 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-arial-fixed",
+      "sha256": "67d58e944c8bb29b82c8892a7038a9347f06f23a5d6f974058c87a6f241a21a1",
+      "kind": "fixed",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-times-absent",
+      "sha256": "655c6e5ba8d11062deff80ff146df813b9d647f293a0f8e57d7cc4c31ed99d44",
+      "kind": "absent",
+      "modified": null,
+      "attributes": {},
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-times-metadata-only",
+      "sha256": "9e798a17a87202910d2a2a542667d1b9e7e1139a0f18c484b9625aa34c3b6cb9",
+      "kind": "metadata-only",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-times-linked",
+      "sha256": "7535dd0e87c221657fed4184ad26ff8ae4d830eb6918e5b58130606226f12064",
+      "kind": "linked",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 2021-02-03 04:05:06 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-times-fixed",
+      "sha256": "cb189944d3447ffe3edf85f05004ec9738e1b8da19b74631a3033f2e60b76c80",
+      "kind": "fixed",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-courier-absent",
+      "sha256": "b51aeaa4200b1c81e57aa82e88a0df0dd9a8e9e6f0ed9856198d8aefd12d24f7",
+      "kind": "absent",
+      "modified": null,
+      "attributes": {},
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-courier-metadata-only",
+      "sha256": "54e42e1a4df19e9c786ebfd001be171ad1b06fa59688461cb4de397f04ad15f5",
+      "kind": "metadata-only",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-courier-linked",
+      "sha256": "eb9557a77fad65159af5164fd61e5ed50287cc0c15e874e7e5103556ebd96ec7",
+      "kind": "linked",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 2021-02-03 04:05:06 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-timestamp-modified-courier-fixed",
+      "sha256": "0be989c5e1674c5170636a1691d40e4c43c257b2b99bfbd596bbde7696bb0f2f",
+      "kind": "fixed",
+      "modified": "2021-02-03T04:05:06Z",
+      "attributes": {
+        "type": "dcterms:W3CDTF"
+      },
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

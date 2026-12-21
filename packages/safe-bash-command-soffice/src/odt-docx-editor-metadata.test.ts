@@ -16,7 +16,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixture
 const reference = JSON.parse(readFileSync(new URL("./fixtures/odt-docx-editor-metadata/reference.json", import.meta.url), "utf8")) as {
   cases: {id: string; sha256: string; kind: string; editor: string | null; paragraphs: string[]}[];
 };
-function inspect(output: Uint8Array, expected: string | null, title?: string) {
+function inspect(output: Uint8Array, expected: string | null, title?: string, modified?: string) {
   const entries = readZipArchiveEntries(output);
   const relationships = parseXml(decode(entries.get("_rels/.rels")));
   const types = parseXml(decode(entries.get("[Content_Types].xml")));
@@ -33,7 +33,7 @@ function inspect(output: Uint8Array, expected: string | null, title?: string) {
     assert.equal(attr(properties, "xmlns:cp"), "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
     assert.equal(attr(properties, "xmlns:dc"), "http://purl.org/dc/elements/1.1/");
     assert.deepEqual(properties.children.map(node => [node.name, node.text]).sort(), [
-      ...(title ? [["dc:title", title]] : []), ...(expected === null ? [] : [["cp:lastModifiedBy", expected]])
+      ...(title ? [["dc:title", title]] : []), ...(modified ? [["dcterms:modified", modified]] : []), ...(expected === null ? [] : [["cp:lastModifiedBy", expected]])
     ].sort());
   } else {
     assert.equal(expected, null, "document editor requires a core properties part");
@@ -63,7 +63,7 @@ async function convert(input: Uint8Array) {
 for (const expected of reference.cases) it(`retains the recorded WASM document editor (${expected.id})`, async () => {
   const input = fixture(expected.id);
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
-  const actual = inspect(await convert(input), expected.editor);
+  const actual = inspect(await convert(input), expected.editor, undefined, expected.kind === "absent" ? undefined : "2020-02-03T04:05:06");
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), null);

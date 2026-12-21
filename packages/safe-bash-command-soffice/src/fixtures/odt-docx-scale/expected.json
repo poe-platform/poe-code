@@ -1,0 +1,650 @@
+[
+  {
+    "file": "odt-docx-scale-arial-normal-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-normal-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-normal-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-normal-nested.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale1-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale1-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale1-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale1-nested.odt",
+    "family": "Arial",
+    "widths": [
+      1,
+      100,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale50-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale50-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      50,
+      50,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale50-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale50-nested.odt",
+    "family": "Arial",
+    "widths": [
+      50,
+      100,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale150-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale150-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      150,
+      150,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale150-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale150-nested.odt",
+    "family": "Arial",
+    "widths": [
+      150,
+      100,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale600-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale600-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale600-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale600-nested.odt",
+    "family": "Arial",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale750-span.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale750-paragraph.odt",
+    "family": "Arial",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale750-inherited.odt",
+    "family": "Arial",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-arial-scale750-nested.odt",
+    "family": "Arial",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-normal-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-normal-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-normal-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-normal-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale1-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale1-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale1-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale1-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      1,
+      100,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale50-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale50-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      50,
+      50,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale50-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale50-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      50,
+      100,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale150-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale150-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      150,
+      150,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale150-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale150-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      150,
+      100,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale600-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale600-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale600-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale600-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale750-span.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale750-paragraph.odt",
+    "family": "Times New Roman",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale750-inherited.odt",
+    "family": "Times New Roman",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-times-scale750-nested.odt",
+    "family": "Times New Roman",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-normal-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-normal-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-normal-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-normal-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      100,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale1-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale1-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale1-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      1,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale1-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      1,
+      100,
+      1
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale50-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale50-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      50,
+      50,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale50-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      50,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale50-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      50,
+      100,
+      50
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale150-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale150-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      150,
+      150,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale150-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      150,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale150-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      150,
+      100,
+      150
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale600-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale600-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale600-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale600-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale750-span.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale750-paragraph.odt",
+    "family": "Courier New",
+    "widths": [
+      600,
+      600,
+      600
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale750-inherited.odt",
+    "family": "Courier New",
+    "widths": [
+      100,
+      600,
+      100
+    ]
+  },
+  {
+    "file": "odt-docx-scale-courier-scale750-nested.odt",
+    "family": "Courier New",
+    "widths": [
+      600,
+      100,
+      600
+    ]
+  }
+]

@@ -15,7 +15,7 @@ async function run(filter: string, fixture = fixtures[0]!, maxMemoryBytes?: numb
     args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", fixture.size,
       "-framerate", "4", "-i", "/in", "-vf", filter, "-fps_mode", "passthrough",
       "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "/out"],
-    cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
   }, volume);
@@ -51,7 +51,7 @@ function grayFrame() {
   const pixels = Buffer.from(fixtures[0]!.input, "hex").subarray(0, width * height);
   const data = new Uint8Array(width * height * 4);
   return { width, height, data, ptsSeconds: 0.25, durationSeconds: 0.25, keyframe: true,
-    native: { width, height, pixels, rgba: data, format: 8 } };
+    native: { width, height, pixels, rgba: data, format: 8, colorspace: 0, fullRange: 1 } };
 }
 
 it("does not reserve wavelet scratch for chroma-only grayscale filtering", async () => {

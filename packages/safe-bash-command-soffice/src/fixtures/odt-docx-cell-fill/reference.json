@@ -1,0 +1,182 @@
+{
+  "arial-absent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "arial-black": [
+    {
+      "fill": "000000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "000000",
+      "val": "clear"
+    }
+  ],
+  "arial-red": [
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    }
+  ],
+  "arial-transparent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "arial-white": [
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    }
+  ],
+  "arial-yellow": [
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    }
+  ],
+  "courier-absent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "courier-black": [
+    {
+      "fill": "000000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "000000",
+      "val": "clear"
+    }
+  ],
+  "courier-red": [
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    }
+  ],
+  "courier-transparent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "courier-white": [
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    }
+  ],
+  "courier-yellow": [
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    }
+  ],
+  "times-absent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "times-black": [
+    {
+      "fill": "000000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "000000",
+      "val": "clear"
+    }
+  ],
+  "times-red": [
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FF0000",
+      "val": "clear"
+    }
+  ],
+  "times-transparent": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "times-white": [
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFFFF",
+      "val": "clear"
+    }
+  ],
+  "times-yellow": [
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    },
+    null,
+    null,
+    {
+      "fill": "FFFF00",
+      "val": "clear"
+    }
+  ]
+}

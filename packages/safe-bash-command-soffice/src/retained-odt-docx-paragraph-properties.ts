@@ -1,3 +1,4 @@
+import { retainOdtCellFills } from "./retained-odt-cell-fills.js";
 import { odtDocxHeading } from "./retained-odt-docx-headings.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
@@ -12,6 +13,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const content = new OfficeXml(xml, storage, signal), definitions = styles ? new OfficeXml(styles, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
+  const cellFills = await retainOdtCellFills(content, definitions, storage, signal);
   const properties = await retainOdtParagraphProperties(content, definitions, storage, signal);
   const spacing = await retainOdtSpacing(content, definitions, storage, signal);
   const fonts = await retainOdtFonts(content, definitions, storage, signal);
@@ -69,5 +71,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {ordinary, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, borderPositions, borderSizes, defaultTabDistance: tabs.defaultDistance};
+  return {cellFills, ordinary, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, borderPositions, borderSizes, defaultTabDistance: tabs.defaultDistance};
 }

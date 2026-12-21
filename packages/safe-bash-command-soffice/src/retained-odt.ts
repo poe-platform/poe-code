@@ -592,8 +592,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
           rows++;
         } else if (!structured) await add(tab);
+        const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));
+        const shading = fill ? `<w:shd w:val="clear" w:fill="${(fill - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "";
         if (hasRuns) {
-          await markup("<w:tc><w:tcPr><w:tcMar>");
+          await markup(`<w:tc><w:tcPr>${shading}<w:tcMar>`);
           const marginSize = Number(await cellMargins?.sizes.get(BigInt(token.range.start)) ?? 0n);
           if (marginSize) await add({position: Number(await cellMargins!.positions.get(BigInt(token.range.start))), size: marginSize});
           else for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
@@ -601,7 +603,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await docxRuns(tag);
           await markup("</w:p></w:tc>");
         }
-        else if (structured) { await markup(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"); await add(await escaped(cell!)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
+        else if (structured) { await markup(html ? "<td>" : `<w:tc>${shading ? `<w:tcPr>${shading}</w:tcPr>` : ""}<w:p><w:r><w:t>`); await add(await escaped(cell!)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
         else await add(cell!);
         cells++;
       }

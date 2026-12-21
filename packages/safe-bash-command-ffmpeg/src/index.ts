@@ -56,6 +56,7 @@ import { surroundAudio } from "./audio-surround.js";
 import { virtualBassAudio } from "./audio-virtualbass.js";
 import { denoiseFft } from "./audio-afftdn.js";
 import { filterFft } from "./audio-afftfilt.js";
+import { firequalizerSteps } from "./audio-firequalizer.js";
 import { denoiseWavelets, parseWaveletFilter } from "./audio-afwtdn.js";
 import { parseTee, selectTeeTracks } from "./tee.js";
 import { measureAstats, parseAstatsMeasurements } from "./audio-astats.js";
@@ -2274,7 +2275,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -16500,7 +16501,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let audioTimestamps: AudioFilterFrame[] | undefined;
                   // Silence events and frame tags retain input PTS, including after seeking and reframing.
                   if (!sink && (index === undefined || hasFrameTags || t.samples.some(sample => "exactPts" in sample || "exactTimestamp" in sample) || outputCut || (index !== undefined && (audioSegment || checksumOutput)) || (filter && parseFilterChain(filter.expression)
-                    .some(item => ["areverse", "silencedetect", "adeclick", "adeclip", "afwtdn", "afftdn", "afftfilt", "mcompand"].includes(item.trim().split("=", 1)[0]!.split("@", 1)[0]!))))) {
+                    .some(item => ["areverse", "silencedetect", "adeclick", "adeclip", "afwtdn", "afftdn", "afftfilt", "firequalizer", "mcompand"].includes(item.trim().split("=", 1)[0]!.split("@", 1)[0]!))))) {
                     if (index !== undefined && audioSegment) segmentAudioPackets = [];
                     audioTimestamps = [];
                     const length = stretched[0]?.length ?? 0;
@@ -17352,6 +17353,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         filteredChannelMask = surround.channelMask;
                         filteredChannelNames = undefined;
+                        continue;
+                      }
+                      if (filterName === "firequalizer") {
+                        if (!autoConversionFilters && filteredSampleFormat !== "fltp") throw new Error(audioConversionDisabled);
+                        const steps = firequalizerSteps(stretched, origRate, trimmed,
+                          audioTimestamps ?? [{ start: 0, end: stretched[0]?.length ?? 0, pts: audioStartSample }], budget);
+                        try {
+                          let step = steps.next();
+                          while (!step.done) {
+                            await yieldTurn(context.signal);
+                            context.signal?.throwIfAborted(); budget.checkCpu();
+                            step = steps.next();
+                          }
+                          stretched = step.value.channels;
+                          audioTimestamps = step.value.frames;
+                        } finally { steps.return(undefined as never); }
+                        filteredSampleFormat = panSampleFormat = "fltp";
                         continue;
                       }
                       if (filterName === "afftfilt") {
@@ -24508,6 +24526,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg.startsWith("adeclick: invalid ") || msg.startsWith("adeclip: invalid ")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("deesser: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("deesser:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
+            if (msg.startsWith("firequalizer: unsupported option ")) return { exitCode: 8 };
+            if (msg.startsWith("firequalizer:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("afftfilt: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("afftfilt:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("afftdn: unsupported option ")) return { exitCode: 8 };

@@ -51,7 +51,7 @@ beforeAll(async () => {
       // Signal listeners must run in the request that owns the conversion.
       const watch=(async()=>{while(activeRequest===operation){await scheduler.wait(10);if(operation.cancel){controller.abort(reason);return;}}})();
       let length=0,largest=0,active=0,peak=0,cancelled=false;
-      const textBytes=docx||rtf||odt||xlsx?65536:${inputBytes};
+      const textBytes=mode==='command'?32:docx||rtf||odt||xlsx?65536:${inputBytes};
       const stdout={async write(bytes){active++;peak=Math.max(peak,active);try{await scheduler.wait(1);largest=Math.max(largest,bytes.length);for(const byte of bytes){const expected=docx&&length<3?[239,187,191][length]:length===textBytes+(docx?3:0)?10:97;if(byte!==expected)throw new Error('Unexpected output at '+length);length++;}if(mode==='cancel')controller.abort(reason);}finally{active--;}}};
       const stderr={async write(bytes){throw new Error(new TextDecoder().decode(bytes));}};
       let result;
@@ -85,13 +85,16 @@ afterAll(async () => { await runtime?.dispose(); });
 it.for(["sdk", "command", "cancel", "rtf-sdk", "rtf-command", "rtf-cancel", "odt-sdk", "odt-command", "odt-cancel", "xlsx-sdk", "xlsx-command", "xlsx-cancel", "docx-sdk", "docx-command", "docx-cancel"])("streams Soffice text through external Worker backing (%s)", { timeout: 15000 }, async (mode, context) => {
   const bucket = await runtime.getR2Bucket("PAGES");
   expect((await bucket.list({ limit: 1 })).objects).toEqual([]);
-  const payloadBytes = mode.includes("-") ? 65536 : inputBytes;
-  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 {\\*\\comment " + "a".repeat(inputBytes) + "}" + "a".repeat(payloadBytes) + "\\par }") : new Uint8Array(payloadBytes).fill(97);
-  await bucket.put("input", mode.startsWith("docx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p><w:r><w:t>" + "a".repeat(payloadBytes) + "</w:t></w:r></w:p>" + docxDocumentSuffix), "padding.bin": new Uint8Array(inputBytes) }) : mode.startsWith("odt-") ? createStoredZipArchive({
-    "padding.bin": new Uint8Array(inputBytes),
+  // The command delegates to the SDK; keep spill coverage in SDK/cancellation
+  // cases and exercise command output wiring with a small input.
+  const paddingBytes = mode.endsWith("command") ? 0 : inputBytes;
+  const payloadBytes = mode.endsWith("command") ? 32 : mode.includes("-") ? 65536 : inputBytes;
+  const source = mode.startsWith("rtf-") ? new TextEncoder().encode("{\\rtf1 {\\*\\comment " + "a".repeat(paddingBytes) + "}" + "a".repeat(payloadBytes) + "\\par }") : new Uint8Array(payloadBytes).fill(97);
+  await bucket.put("input", mode.startsWith("docx-") ? createStoredZipArchive({ ...Object.fromEntries(Object.entries(docxMetadata).map(([name, xml]) => [name, new TextEncoder().encode(xml)])), "word/document.xml": new TextEncoder().encode(docxDocumentPrefix + "<w:p><w:r><w:t>" + "a".repeat(payloadBytes) + "</w:t></w:r></w:p>" + docxDocumentSuffix), "padding.bin": new Uint8Array(paddingBytes) }) : mode.startsWith("odt-") ? createStoredZipArchive({
+    "padding.bin": new Uint8Array(paddingBytes),
     "content.xml": new TextEncoder().encode("<office><text:p>" + "a".repeat(payloadBytes) + "</text:p></office>")
   }) : mode.startsWith("xlsx-") ? createStoredZipArchive({
-    "padding.bin": new Uint8Array(inputBytes),
+    "padding.bin": new Uint8Array(paddingBytes),
     "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="s"><v>0</v></c></row></worksheet>'),
     "xl/sharedStrings.xml": new TextEncoder().encode("<sst><si><t>" + "a".repeat(payloadBytes) + "</t></si></sst>")
   }) : source);
@@ -104,10 +107,14 @@ it.for(["sdk", "command", "cancel", "rtf-sdk", "rtf-command", "rtf-cancel", "odt
   if (mode.endsWith("cancel")) expect(result.length).toBeLessThan(expectedLength);
   else { expect(result.result?.exitCode).toBe(0); expect(result.length).toBe(expectedLength); }
   expect(result.peak).toBe(1); expect(result.largest).toBeLessThanOrEqual(49152);
-  expect(result.inputClosed).toBe(1); expect(result.inputReads).toBeGreaterThan(defaultStorageCacheBytes / 16384);
+  expect(result.inputClosed).toBe(1); expect(result.inputReads).toBeGreaterThan(0);
   expect(result.largestInput).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(65536);
-  expect(result.events.opened).toBeGreaterThan(0); expect(result.events.closed).toBe(result.events.opened);
-  expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
+  expect(result.events.closed).toBe(result.events.opened);
+  if (!mode.endsWith("command")) {
+    expect(result.inputReads).toBeGreaterThan(defaultStorageCacheBytes / 16384);
+    expect(result.events.opened).toBeGreaterThan(0);
+    expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
+  }
   expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);
   expect(result.remaining).toBe(0); expect(result.namespace).toEqual([]); expect(result.hostGlobals).toEqual(["undefined", "undefined", "undefined"]);
 });

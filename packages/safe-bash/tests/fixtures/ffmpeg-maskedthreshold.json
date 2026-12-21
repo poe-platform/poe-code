@@ -1,0 +1,65 @@
+[
+  {
+    "name": "null/64x32/4frames/texture",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "0ff4c88006176c63fee3ef241f49e7fa74dfd4bbaa7a0b61087df84773bec8b5"
+  },
+  {
+    "name": "maskedthreshold/64x32/4frames/abs",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "493526a0997ce70c5dfe280a71502d7087d2f3fea365f8487c7de0e7a5dfe5bd"
+  },
+  {
+    "name": "maskedthreshold/64x32/4frames/diff",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "cca48d89e58f6421cf83e906d91652ee3c0d9890c7ad8152936d2163cc4fab27"
+  },
+  {
+    "name": "null/128x64/4frames/texture",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "23ec559a060d6f0f13635799d9e1805164891f0cd77ac500edda928a032216c2"
+  },
+  {
+    "name": "maskedthreshold/128x64/4frames/abs",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "d0b33c760ce48b71cb58dce4eb24d999219a0dacb08683b12796caf3b4264579"
+  },
+  {
+    "name": "maskedthreshold/128x64/4frames/diff",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "87dd00944f8124d43896740fc4bdb8bf8145dc5f87bb3041f8d1b4d29e3a6111"
+  },
+  {
+    "name": "null/128x64/12frames/texture",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "e4dd5bae308b2fecfc0b4007e8313431730972185a058b28281bb83f874f5f93"
+  },
+  {
+    "name": "maskedthreshold/128x64/12frames/abs",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "351f6c7160967dbf77acce6acd10489e9936eca9fd3ffe21f9686229c1781248"
+  },
+  {
+    "name": "maskedthreshold/128x64/12frames/diff",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "948e1f5ddfdb70c3eb7c393a41518f79a025bf3717fde346313fc0c3d8cdee4f"
+  }
+]

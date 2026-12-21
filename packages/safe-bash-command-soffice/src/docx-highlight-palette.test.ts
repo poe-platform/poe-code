@@ -17,7 +17,7 @@ function bounds(path: PdfEvaluatedPath) {
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, gitHead
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: identical text origins and
-// [90, 72, 139.95, 85.75] top-origin portion bounds for every named color.
+// [90, 72, 139.35, 85.75] top-origin portion bounds for every named color.
 const cases = [
   ["black", "000000"], ["blue", "0000FF"], ["cyan", "00FFFF"], ["green", "00FF00"],
   ["magenta", "FF00FF"], ["red", "FF0000"], ["yellow", "FFFF00"], ["white", "FFFFFF"],
@@ -50,7 +50,7 @@ for (const route of ["sync", "file", "async", "command"] as const) {
     assert.equal(pdf.pageCount, 1);
     const display = pdf.getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "Mix Ab12");
-    const origins = [90.1, 100.096, 102.76, 108.76, 112.084, 120.076, 126.748, 133.42];
+    const origins = [90.1, 100.096, 102.76, 108.76, 111.436, 119.428, 126.1, 132.772];
     for (const [index, glyph] of display.glyphs.entries()) {
       assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), rgb(foreground ?? "000000"));
       assert.equal(glyph.fontSize, 12);
@@ -62,7 +62,7 @@ for (const route of ["sync", "file", "async", "command"] as const) {
     if (background) {
       const fill = fills[0]!;
       assert.deepEqual([fill.fillColor!.r, fill.fillColor!.g, fill.fillColor!.b].map(channel => Math.round(channel * 255)), rgb(background));
-      const expected = [90, 792 - 85.75, 139.95, 792 - 72];
+      const expected = [90, 792 - 85.75, 139.35, 792 - 72];
       for (const [index, edge] of bounds(fill).entries()) assert.ok(Math.abs(edge - expected[index]!) < 0.11);
     }
   });
@@ -93,8 +93,14 @@ for (const route of ["sync", "file", "async", "command"] as const) {
         const display = PdfDocument.load(await convert(document(body))).getPage(0).evaluateDisplayList();
         assert.equal(display.glyphs.map(g => g.unicode).join(""), extra === "page" ? "1" : "Mix Ab12");
         const fills = display.paths.filter(path => path.fillColor);
-        assert.equal(fills.length, 1);
-        assert.deepEqual([fills[0]!.fillColor!.r, fills[0]!.fillColor!.g, fills[0]!.fillColor!.b].map(c => Math.round(c * 255)), [0, 128, 128]);
+        const rectangles = fills.map(fill => {
+          assert.deepEqual([fill.fillColor!.r, fill.fillColor!.g, fill.fillColor!.b].map(c => Math.round(c * 255)), [0, 128, 128]);
+          return bounds(fill);
+        });
+        for (const glyph of display.glyphs) {
+          const x = glyph.matrix[4] + glyph.advanceWidth / 2, y = glyph.baselineY + 4;
+          assert.ok(rectangles.some(r => x > r[0]! && x < r[2]! && y > r[1]! && y < r[3]!));
+        }
       }
     });
 

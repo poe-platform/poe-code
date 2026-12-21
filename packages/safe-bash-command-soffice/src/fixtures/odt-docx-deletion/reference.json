@@ -1,0 +1,186 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-tracked-arial-none",
+      "sha256": "c5eb19937bbcd3d6e58ad5f4de9c8910f7020f224944f4a81d0ac96d6f6cbe64",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-arial-deletion",
+      "sha256": "c8d968465e8fac3ca8d40ee470fccd44cdb168d3ffc5a54c1b18f196f0ec53fa",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "del",
+          "attrs": {
+            "id": "0",
+            "author": "Test Editor",
+            "date": "2020-01-02T03:04:05Z"
+          },
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "delText"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-tracked-times-none",
+      "sha256": "a99f9218df6f64a7e6f9e42a2f9e1a5ed00f899532db32671068c3a5f62c36f7",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-times-deletion",
+      "sha256": "965c8b6694cf58fa8c36e5be78ae45d1096e632617efd4bbf545783836a5cfab",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "del",
+          "attrs": {
+            "id": "0",
+            "author": "Test Editor",
+            "date": "2020-01-02T03:04:05Z"
+          },
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "delText"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-tracked-courier-none",
+      "sha256": "1dc2569434c0526eb474517f08b4bffc40cf068ae1c4c118f8762cb95c03ec12",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-courier-deletion",
+      "sha256": "aa6a5c3998f0f8f555fb33600a644ca4335ba504ad502e6bc4f4912a83412ec6",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKERafter.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "del",
+          "attrs": {
+            "id": "0",
+            "author": "Test Editor",
+            "date": "2020-01-02T03:04:05Z"
+          },
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "delText"
+          ]
+        }
+      ]
+    }
+  ]
+}

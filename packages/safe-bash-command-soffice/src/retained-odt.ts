@@ -240,7 +240,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
 }
 
 async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>): Promise<SofficeSnapshot> {
-  const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
+  const spans = new IntegerTable(storage), decoder = new TextDecoder();
+  let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellProperties = docx ? await retainOdtDocxCellProperties(xml, storage, signal) : undefined;
   let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
@@ -360,7 +361,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let ordinaryParagraph = false;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -377,17 +378,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
   }
+  const deletions = new SpanMap(storage, signal);
+  let revisionCount = 0;
   let bookmarkCount = 0, inNote = false, inComment = false;
-  const docxRuns = async (end: string) => {
+  const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
-    let hyperlink = false, pageField = false, conditionalField = false;
+    let hyperlink = false, pageField = false, conditionalField = false, collapseSpace = false;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && ["office:annotation", "office:annotation-end"].includes(await name(token))) {
+      if (token.kind === "start-name" && await name(token) === "text:change") {
+        if (deleted) throw new Error("Unsupported nested ODT deletion");
+        let attribute = "", key: SofficeSnapshot | undefined;
+        for (;;) {
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "start-end") break;
+          if (next.value.kind === "attribute-name") attribute = await name(next.value);
+          if (next.value.kind === "attribute-value" && attribute === "text:change-id") key = await retainXmlText(storage, xml.read(next.value.range), signal, false);
+        }
+        const deletion = key && await deletions.get(key);
+        if (deletion) {
+          await markup(`<w:del w:id="${revisionCount++}"`);
+          await add(deletion);
+          // The deleted payload does not separate whitespace in the live ODT text.
+          collapseSpace = wordStart;
+        }
+      } else if (token.kind === "start-name" && ["office:annotation", "office:annotation-end"].includes(await name(token))) {
         const closing = await name(token) === "office:annotation-end";
         let key: SofficeSnapshot | undefined, author: SofficeSnapshot | undefined, date: SofficeSnapshot | undefined;
         let attribute = "", empty = false;
@@ -610,13 +629,23 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup("<w:r>");
         await runProperties(token.range.start);
         await markup("<w:tab/></w:r>");
-        wordStart = true;
+        collapseSpace = false; wordStart = true;
       } else if (token.kind === "start-name" && await name(token) === "text:line-break") {
         await markup("<w:r><w:br/></w:r>");
-        wordStart = true;
+        collapseSpace = false; wordStart = true;
       } else if (token.kind === "text" || token.kind === "start-name" && await name(token) === "text:s") {
         let span: SofficeSnapshot;
-        if (token.kind === "text") span = await retainXmlText(storage, xml.read(token.range), signal, false);
+        if (token.kind === "text") {
+          let start = token.range.start, length = token.range.length;
+          if (collapseSpace) for await (const bytes of xml.read(token.range)) {
+            let skip = 0;
+            while (skip < bytes.length && [9, 10, 13, 32].includes(bytes[skip]!)) skip++;
+            start += skip; length -= skip;
+            if (skip < bytes.length) break;
+          }
+          if (!length) continue;
+          span = await retainXmlText(storage, xml.read({start, length}), signal, false);
+        }
         else {
           let count = 1, attribute = "";
           for (;;) {
@@ -643,11 +672,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           }
           span = {position, size: count};
         }
+        collapseSpace = false;
         await markup("<w:r>");
         await runProperties(token.range.start);
-        await markup('<w:t xml:space="preserve">');
+        await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
         await add(await escaped(span, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
-        await markup("</w:t></w:r>");
+        await markup(`</w:${deleted ? "delText" : "t"}></w:r>`);
       }
     }
   };
@@ -861,12 +891,62 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if (structured && rows) await markup(html ? "</table>\n" : "</w:tbl>");
   };
   try {
+    if (docx) {
+      // Compile definitions once into bounded storage, then replay only at anchors.
+      let tracked = false, key: SofficeSnapshot | undefined, attribute = "";
+      for (;;) {
+        const next = await tokens.next();
+        if (next.done) break;
+        const token = next.value, tag = await name(token);
+        if (tag === "text:tracked-changes") tracked = token.kind === "start-name";
+        if (!tracked) continue;
+        if (token.kind === "start-name" && tag === "text:changed-region") key = undefined;
+        if (token.kind === "attribute-name") attribute = tag;
+        if (token.kind === "attribute-value" && attribute === "text:id") key = await retainXmlText(storage, xml.read(token.range), signal, false);
+        if (token.kind !== "start-name" || tag !== "text:deletion" || !key) continue;
+        if (!await opening()) continue;
+        const first = count, bodySize = size;
+        let body = false;
+        for (;;) {
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value, tag = await name(part);
+          if (part.kind === "end-name" && tag === "text:deletion") break;
+          if (part.kind !== "start-name") continue;
+          if (tag === "dc:creator" || tag === "dc:date") {
+            if (!await opening()) continue;
+            const value = await retainXmlText(storage, textUntil(tag), signal);
+            if (tag === "dc:creator") {
+              await markup(' w:author="'); await add(await escaped(value, true)); await markup('"');
+            } else if (value.size && value.size <= 64) {
+              const stamp = decoder.decode(await storage.read(value.position, value.size));
+              const date = new Date(stamp.endsWith("Z") || stamp.slice(10).includes("+") || stamp.slice(10).includes("-") ? stamp : stamp + "Z");
+              if (Number.isFinite(date.getTime())) await markup(` w:date="${date.toISOString().replace(".000Z", "Z")}"`);
+            }
+          } else if (tag === "text:p" || tag === "text:h") {
+            if (body) throw new Error("Unsupported paragraph-spanning ODT deletion");
+            body = true;
+            await markup(">");
+            if (await opening()) await docxRuns(tag, true);
+          }
+        }
+        if (!body) await markup(">");
+        await markup("</w:del>");
+        await deletions.set(key, await collect(first, size - bodySize));
+        count = first; size = bodySize;
+      }
+      tokens = xml.tokens();
+    }
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) break;
       if (next.value.kind !== "start-name") continue;
       const tag = await name(next.value);
+      if (docx && tag === "text:tracked-changes") {
+        if (await opening()) for await (const ignoredBytes of textUntil(tag)) { /* Revision definitions are not body paragraphs. */ }
+        continue;
+      }
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
       if (tag !== "table:table") terminalTable = false;
       const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);

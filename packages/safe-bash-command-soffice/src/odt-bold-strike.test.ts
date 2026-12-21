@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -30,6 +30,60 @@ async function convert(input: Uint8Array) {
   } finally {await fs.destroy();}
 }
 
+// Recorded @matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0
+// Emscripten): A<Mark>BC</Mark>D. Positions below are top-origin PDF points.
+for (const [family, size, top, width] of [
+  ["Courier New", 18, 64.8, 2.5], ["Arial", 18, 66.2, 1.9], ["Times New Roman", 12, 62.1, 1.3]
+] as const) it(`uses the physical-font local baseline for retained bold strike in ${family}`, async () => {
+  const body = '<text:p>A<text:span text:style-name="Mark">BC</text:span>D</text:p>';
+  const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="${size}pt" fo:color="#3466A3"/></style:default-style>`;
+  const inputFor = (weight: string) => createStoredZipArchive({
+    "content.xml": encode(`<office:document-content ${namespaces}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${defaults}${style("Mark", "text", decoration(weight))}</office:styles><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
+  });
+  const input = inputFor("bold");
+  const marked = await convert(input);
+  const auto = await convert(inputFor("auto"));
+  assert.equal(marked.glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
+  assert.equal(marked.paths.length, 1);
+  assert.equal(auto.paths.length, 1);
+  const line = marked.paths[0]!, control = auto.paths[0]!;
+  const [start, end] = line.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.equal(line.strokeWidth, width);
+  assert.equal(start.y, end.y);
+  assert.ok(Math.abs(marked.height - start.y - top) < 0.00001,
+    `bold strike top ${marked.height - start.y}, expected ${top}`);
+  assert.deepEqual(line.segments.map(point => "y" in point ? point.y : undefined),
+    control.segments.map(point => "y" in point ? point.y : undefined), "bold and auto share the physical strike center");
+  assert.deepEqual(line.strokeColor, marked.glyphs[1]!.color);
+  if (family === "Courier New") {
+    assert.deepEqual(marked.glyphs, auto.glyphs);
+    assert.deepEqual(line.segments, control.segments);
+    assert.deepEqual([start.x, end.x].map(value => Math.round(value * 1e6) / 1e6), [64.9, 86.5]);
+    assert.deepEqual(marked.glyphs.map(glyph => Math.round(glyph.matrix[4] * 1e6) / 1e6), [54.1, 64.9, 75.7, 86.5]);
+    // The genuine synchronous export is an independently accepted control.
+    const files = new Map([["/input.odt", input]]);
+    const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.odt"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.odt"), input);
+    const sync = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+    const appearance = (page: typeof marked) => page.glyphs.map(glyph => ({
+      text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize,
+      matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6),
+      color: Object.values(glyph.color).map(value => Math.round(value * 1e6) / 1e6)
+    }));
+    assert.deepEqual(appearance(marked), appearance(sync));
+    const syncLine = sync.paths[0]!;
+    for (const [index, point] of line.segments.entries()) {
+      const expected = syncLine.segments[index]!;
+      assert.ok("x" in point && "x" in expected);
+      assert.ok(Math.abs(point.x - expected.x) < 0.00001 && Math.abs(point.y - expected.y) < 0.00001);
+    }
+    assert.equal(line.strokeWidth, syncLine.strokeWidth);
+  }
+});
+
 // Recorded LibreOffice WASM 2.7.2: bold solid/single strikethroughs at 18pt
 // are 1.9pt in Arial, 2pt in Times and 2.5pt in Courier; auto explicitly resets width.
 for (const [family, width] of [["Arial", 1.9], ["Times New Roman", 2], ["Courier New", 2.5]] as const)
@@ -54,8 +108,8 @@ it(`preserves bold strikethrough through direct, inherited, span and reset style
     else assert.deepEqual(path, plain.paths[index], "explicit auto resets to the original strikethrough");
     assert.deepEqual(path.segments.map(point => "x" in point ? point.x : undefined),
       plain.paths[index]!.segments.map(point => "x" in point ? point.x : undefined), "width preserves horizontal endpoints");
-    if (row > 0 && row < 4) assert.ok(Math.abs(start.y - baselines[row]! - (family === "Times New Roman" ? 3.7 : 4.65)) < 0.001,
-      "bold strike retains its original font-metric position");
+    if (row > 0 && row < 4) assert.ok(Math.abs(start.y - baselines[row]! - (family === "Courier New" ? 4.2 : 4.7)) < 0.001,
+      "bold strike uses the physical-font device position");
     assert.deepEqual(path.strokeColor, plain.paths[index]!.strokeColor);
     assert.deepEqual(path.dashArray ?? [], []);
   }

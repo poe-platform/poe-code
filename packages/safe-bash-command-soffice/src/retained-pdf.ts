@@ -2537,7 +2537,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const underlineSize = common && commonFontSize ? commonFontSize : paintSize;
         const underlineRise = common && commonFontSize ? 0 : rise;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        // Writer draws bold ODT body strikes from the local text baseline with
+        // GetBoldStrikeoutOffset/Size, integer half-thickness and HCONV. Reuse
+        // the physical device metrics rather than the raw OS/2 strike position.
+        const strike = active.fontStrike || active.strike === true ? (active.fontStrike && !(odtBodyPaint && active.strike === "bold") ? docxFontStrike : docxSingleStrike)(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = active.strike === "/" || active.strike === "X" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign

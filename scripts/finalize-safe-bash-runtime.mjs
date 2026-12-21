@@ -41,7 +41,8 @@ export function finalizeBundledRuntime(directory) {
       return files.every(filename => {
         const left = path.join(nested, filename), right = path.join(outer, filename);
         const original = fs.lstatSync(left), canonical = fs.lstatSync(right);
-        return original.mode === canonical.mode && (original.isDirectory() && canonical.isDirectory()
+        // Packing normalizes read/write permissions; executable bits remain significant.
+        return (original.mode & 0o111) === (canonical.mode & 0o111) && (original.isDirectory() && canonical.isDirectory()
           || original.isFile() && canonical.isFile() && fs.readFileSync(left).equals(fs.readFileSync(right)));
       });
     })) for (const { nested } of copies) fs.rmSync(nested, { recursive: true });

@@ -45,7 +45,7 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(vol.toJSON()).toEqual(expected);
   });
-  it.each(["matching", "missing outer", "different version", "different runtime", "missing license", "different mode", "linked runtime", "shadowed package", "other package"])("shares only identical bundled calendar packages (%s)", condition => {
+  it.each(["matching", "different write mode", "missing outer", "different version", "different runtime", "missing license", "different mode", "linked runtime", "shadowed package", "other package"])("shares only identical bundled calendar packages (%s)", condition => {
     const root = "/package", modules = root + "/dist/node_modules";
     const nested = modules + "/@poe-code/safe-js/dist/node_modules";
     vol.reset();
@@ -69,6 +69,10 @@ describe("standalone public npm artifacts", () => {
     if (condition === "different runtime") fs.writeFileSync(nested + "/moment/index.js", "different runtime");
     if (condition === "missing license") fs.unlinkSync(modules + "/moment/LICENSE");
     if (condition === "different mode") fs.chmodSync(nested + "/moment/index.js", 0o755);
+    if (condition === "different write mode") {
+      fs.chmodSync(modules + "/moment/index.js", 0o600);
+      fs.chmodSync(nested + "/moment/index.js", 0o664);
+    }
     if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/safe-js/node_modules/moment/package.json"]: JSON.stringify({ name: "moment", version: "2.30.0" }) });
     if (condition === "linked runtime") {
       fs.unlinkSync(nested + "/moment/index.js");
@@ -78,12 +82,12 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     removeDevelopmentArtifacts(root);
     const expected = { ...before };
-    if (condition === "matching") for (const filename of Object.keys(expected)) {
+    if (condition === "matching" || condition === "different write mode") for (const filename of Object.keys(expected)) {
       if (["moment", "moment-timezone"].some(name => filename.startsWith(nested + "/" + name + "/"))) delete expected[filename];
     }
     expect(vol.toJSON()).toEqual(expected);
-    expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
-    expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
+    expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching" && condition !== "different write mode");
+    expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching" && condition !== "different write mode");
   });
   for (const [name, version, publishedName = name] of [
     ["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],

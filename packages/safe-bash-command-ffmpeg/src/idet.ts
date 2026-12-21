@@ -19,6 +19,7 @@ export async function* idet(
     intl_thres: 1.04, prog_thres: 1.5, rep_thres: 3, half_life: 0, analyze_interlaced_flag: 0
   };
   let repeatThreshold = defaults.rep_thres!;
+  let analyzeRemaining = 0;
   let halfLife = 0;
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
@@ -27,7 +28,8 @@ export async function* idet(
     const key = equal < 0 ? Object.keys(defaults)[index] : part.slice(0, equal).trim();
     if (!key || !Object.hasOwn(defaults, key)) throw new Error(`idet: unsupported options: ${key}`);
     const value = parseFilterExpression(equal < 0 ? part : part.slice(equal + 1), "idet", {
-      default: defaults[key]!, min: -1, max: key === "half_life" ? 2147483647 : 3.4028234663852886e38
+      default: defaults[key]!, min: key === "analyze_interlaced_flag" ? 0 : -1,
+      max: key === "analyze_interlaced_flag" || key === "half_life" ? 2147483647 : 3.4028234663852886e38
     });
     if (key === "rep_thres") {
       if (!Number.isFinite(value) || value < -1 || value > 3.4028234663852886e38) {
@@ -39,6 +41,11 @@ export async function* idet(
         throw new RangeError("idet: half_life must be between -1 and INT_MAX");
       }
       halfLife = Math.fround(value);
+    } else if (key === "analyze_interlaced_flag") {
+      if (!Number.isFinite(value) || value < 0 || value > 2147483647) {
+        throw new RangeError("idet: analyze_interlaced_flag must be between 0 and INT_MAX");
+      }
+      analyzeRemaining = Math.round(value);
     } else if (value !== defaults[key]) throw new Error(`idet: unsupported options: ${key} must use its default`);
   }
   // Pixel buffers already belong to the input budget. Retain references only;
@@ -51,6 +58,7 @@ export async function* idet(
   const types = ["tff", "bff", "progressive", "undetermined"];
   const repeats = ["neither", "top", "bottom"];
   let lastType = 3;
+  let analysisDone = false, flagAccuracy = 0;
   let failed = false;
   let diagnosticBytes = 0;
   const write = (text: string): Promise<void> => {
@@ -63,6 +71,7 @@ export async function* idet(
 
   async function classify(next: NonNullable<typeof previous>): Promise<IdetFrame> {
     const { frame, pixels, stride } = current!;
+    if (analyzeRemaining && !frame.interlaced) return frame;
     const { width, height } = frame;
     const alpha = [0, 0], gamma = [0, 0];
     let delta = 0, work = 0;
@@ -114,8 +123,17 @@ export async function* idet(
     if (diagnostics.logLevel >= 48) {
       await write(`[idet] Repeated Field:${repeats[repeat]!.padStart(12)}, Single frame:${types[type]!.padStart(12)}, Multi frame:${types[lastType]!.padStart(12)}\n`);
     }
+    const analyzing = analyzeRemaining > 0;
+    if (analyzing) {
+      if (lastType !== 3) {
+        flagAccuracy += lastType === 2 ? -1 : 1;
+        analyzeRemaining--;
+      }
+      // FFmpeg completes at one remaining, after classifying the current frame.
+      analysisDone = analyzeRemaining === 1;
+    }
     return { ...frame, filterMetadata: metadata,
-      ...(lastType === 3 ? {} : { interlaced: lastType !== 2 }),
+      ...(lastType !== 3 || analyzing ? { interlaced: lastType < 2 } : {}),
       ...(lastType < 2 ? { topFieldFirst: lastType === 0 } : {}) };
   }
 
@@ -123,6 +141,12 @@ export async function* idet(
     for await (const frame of frames) {
       signal?.throwIfAborted();
       budget.checkCpu();
+      if (analysisDone || (analyzeRemaining && !current && !frame.interlaced)) {
+        await yieldTurn(signal);
+        signal?.throwIfAborted();
+        yield analysisDone && flagAccuracy < 0 && frame.interlaced ? { ...frame, interlaced: false } : frame;
+        continue;
+      }
       const source = frame.native;
       const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
         source.format === 8 ? source : undefined;
@@ -135,11 +159,22 @@ export async function* idet(
       const next = { frame, pixels: native?.pixels ?? frame.data, stride: native ? 1 : 4 };
       if (!current) { previous = current = next; continue; }
       yield await classify(next);
+      if (analysisDone) {
+        if (diagnostics.logLevel >= 32) await write(`[idet] Final flag accuracy ${flagAccuracy}\n`);
+        previous = current = undefined;
+        signal?.throwIfAborted();
+        budget.checkCpu();
+        yield flagAccuracy < 0 && frame.interlaced ? { ...frame, interlaced: false } : frame;
+        continue;
+      }
       previous = current;
       current = next;
     }
     // Native analysis duplicates the boundary frames, without emitting extras.
-    if (current) yield await classify(current);
+    if (current) {
+      yield await classify(current);
+      if (analysisDone && diagnostics.logLevel >= 32) await write(`[idet] Final flag accuracy ${flagAccuracy}\n`);
+    }
   } catch (error) {
     failed = true;
     throw error;

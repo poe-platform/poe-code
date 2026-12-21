@@ -1,0 +1,362 @@
+[
+  {
+    "file": "odt-docx-pattern-arial-normal-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-normal-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-normal-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-normal-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-dotted-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-dotted-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "dotted"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-dotted-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-arial-dotted-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "dotted"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "dotted"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-normal-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-normal-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-normal-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-normal-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-dotted-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-dotted-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "dotted"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-dotted-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-times-dotted-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "dotted"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "dotted"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-normal-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-normal-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-normal-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-normal-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-dotted-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-dotted-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "dotted"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-dotted-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "dotted"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-pattern-courier-dotted-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "dotted"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "dotted"
+      }
+    ]
+  }
+]

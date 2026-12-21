@@ -101,7 +101,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
             const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
             const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
-            const underline = part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
+            const underline = part.underline === 5 ? '<w:u w:val="dotted"/>' : part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
             const strike = part.strike === "double" ? '<w:dstrike/>' : part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
             const properties = font || size || bold || color || underline || strike ? `<w:rPr>${font}${bold}${color}${size}${underline}${strike}</w:rPr>` : "";
             if ("field" in part) {
@@ -404,15 +404,16 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const color = await runs?.colors.get(BigInt(offset));
     const underlineColor = await runs?.underlineColors.get(BigInt(offset));
     const underlinePaint = underlineColor ? ` w:color="${(underlineColor - 1n).toString(16).padStart(6, "0").toUpperCase()}"` : "";
+    const underline = Number((format >> 5n) & 31n) - 1;
     const numeric = await runs?.positions.get(BigInt(offset)) ?? 0n;
     const displacement = Number(numeric & 255n) - 101;
-    const size = Number(format >> 9n) || (numeric ? 24 : 0);
+    const size = Number(format >> 12n) || (numeric ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
-      ((format & 384n) === 384n ? '<w:dstrike/>' : format & 128n ? '<w:strike/>' : format & 256n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
-      ((format & 96n) === 96n ? `<w:u w:val="double"${underlinePaint}/>` : format & 32n ? `<w:u w:val="single"${underlinePaint}/>` : format & 64n ? '<w:u w:val="none"/>' : "") +
+      ((format & 3072n) === 3072n ? '<w:dstrike/>' : format & 1024n ? '<w:strike/>' : format & 2048n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
+      (underline === 5 ? `<w:u w:val="dotted"${underlinePaint}/>` : underline === 2 ? `<w:u w:val="double"${underlinePaint}/>` : underline === 1 ? `<w:u w:val="single"${underlinePaint}/>` : underline === 0 ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
     if (properties || familySize) {

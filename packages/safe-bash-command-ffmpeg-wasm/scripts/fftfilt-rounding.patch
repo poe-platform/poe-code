@@ -1,0 +1,367 @@
+--- a/libavfilter/vf_fftfilt.c
++++ b/libavfilter/vf_fftfilt.c
+@@ -31,7 +31,7 @@
+ #include "libavutil/mem.h"
+ #include "libavutil/opt.h"
+ #include "libavutil/pixdesc.h"
+-#include "libavutil/tx.h"
++#include "fftfilt_rdft.h"
+ #include "libavutil/eval.h"
+
+ #define MAX_THREADS 32
+@@ -53,16 +53,9 @@
+     int planewidth[MAX_PLANES];
+     int planeheight[MAX_PLANES];
+
+-    AVTXContext *hrdft[MAX_THREADS][MAX_PLANES];
+-    AVTXContext *vrdft[MAX_THREADS][MAX_PLANES];
+-    AVTXContext *ihrdft[MAX_THREADS][MAX_PLANES];
+-    AVTXContext *ivrdft[MAX_THREADS][MAX_PLANES];
+-
+-    av_tx_fn htx_fn, ihtx_fn;
+-    av_tx_fn vtx_fn, ivtx_fn;
+-
+-    int rdft_hbits[MAX_PLANES];
+-    int rdft_vbits[MAX_PLANES];
++    FFTFiltRDFT hrdft[MAX_THREADS][MAX_PLANES];
++    FFTFiltRDFT vrdft[MAX_THREADS][MAX_PLANES];
++
+     size_t rdft_hstride[MAX_PLANES];
+     size_t rdft_vstride[MAX_PLANES];
+     size_t rdft_hlen[MAX_PLANES];
+@@ -147,10 +140,10 @@
+         }
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->htx_fn(s->hrdft[jobnr][plane],
++            fftfilt_rdft(&s->hrdft[jobnr][plane],
+                       s->rdft_hdata_out[plane] + i * s->rdft_hstride[plane],
+                       s->rdft_hdata_in[plane] + i * s->rdft_hstride[plane],
+-                      sizeof(float));
++                      0);
+     }
+
+     return 0;
+@@ -178,10 +171,10 @@
+         }
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->htx_fn(s->hrdft[jobnr][plane],
++            fftfilt_rdft(&s->hrdft[jobnr][plane],
+                       s->rdft_hdata_out[plane] + i * s->rdft_hstride[plane],
+                       s->rdft_hdata_in[plane] + i * s->rdft_hstride[plane],
+-                      sizeof(float));
++                      0);
+     }
+
+     return 0;
+@@ -199,10 +192,10 @@
+         const int slice_end = (h * (jobnr+1)) / nb_jobs;
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->ihtx_fn(s->ihrdft[jobnr][plane],
++            fftfilt_rdft(&s->hrdft[jobnr][plane],
+                        s->rdft_hdata_out[plane] + i * s->rdft_hstride[plane],
+                        s->rdft_hdata_in[plane] + i * s->rdft_hstride[plane],
+-                       sizeof(AVComplexFloat));
++                       1);
+
+         for (int i = slice_start; i < slice_end; i++) {
+             const float scale = 1.f / (s->rdft_hlen[plane] * s->rdft_vlen[plane]);
+@@ -230,10 +223,10 @@
+         const int slice_end = (h * (jobnr+1)) / nb_jobs;
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->ihtx_fn(s->ihrdft[jobnr][plane],
++            fftfilt_rdft(&s->hrdft[jobnr][plane],
+                        s->rdft_hdata_out[plane] + i * s->rdft_hstride[plane],
+                        s->rdft_hdata_in[plane] + i * s->rdft_hstride[plane],
+-                       sizeof(AVComplexFloat));
++                       1);
+
+         for (int i = slice_start; i < slice_end; i++) {
+             const float scale = 1.f / (s->rdft_hlen[plane] * s->rdft_vlen[plane]);
+@@ -327,7 +320,6 @@
+         /* RDFT - Array initialization for Horizontal pass*/
+         s->rdft_hlen[i] = 1 << (32 - ff_clz(w));
+         s->rdft_hstride[i] = FFALIGN(s->rdft_hlen[i] + 2, av_cpu_max_align());
+-        s->rdft_hbits[i] = av_log2(s->rdft_hlen[i]);
+         if (!(s->rdft_hdata_in[i] = av_calloc(h, s->rdft_hstride[i] * sizeof(float))))
+             return AVERROR(ENOMEM);
+
+@@ -335,14 +327,7 @@
+             return AVERROR(ENOMEM);
+
+         for (int j = 0; j < s->nb_threads; j++) {
+-            float scale = 1.f, iscale = 1.f;
+-
+-            ret = av_tx_init(&s->hrdft[j][i], &s->htx_fn, AV_TX_FLOAT_RDFT,
+-                             0, 1 << s->rdft_hbits[i], &scale, 0);
+-            if (ret < 0)
+-                return ret;
+-            ret = av_tx_init(&s->ihrdft[j][i], &s->ihtx_fn, AV_TX_FLOAT_RDFT,
+-                             1, 1 << s->rdft_hbits[i], &iscale, 0);
++            ret = fftfilt_rdft_init(&s->hrdft[j][i], s->rdft_hlen[i]);
+             if (ret < 0)
+                 return ret;
+         }
+@@ -350,7 +335,6 @@
+         /* RDFT - Array initialization for Vertical pass*/
+         s->rdft_vlen[i] = 1 << (32 - ff_clz(h));
+         s->rdft_vstride[i] = FFALIGN(s->rdft_vlen[i] + 2, av_cpu_max_align());
+-        s->rdft_vbits[i] = av_log2(s->rdft_vlen[i]);
+         if (!(s->rdft_vdata_in[i] = av_calloc(s->rdft_hstride[i], s->rdft_vstride[i] * sizeof(float))))
+             return AVERROR(ENOMEM);
+
+@@ -358,14 +342,7 @@
+             return AVERROR(ENOMEM);
+
+         for (int j = 0; j < s->nb_threads; j++) {
+-            float scale = 1.f, iscale = 1.f;
+-
+-            ret = av_tx_init(&s->vrdft[j][i], &s->vtx_fn, AV_TX_FLOAT_RDFT,
+-                             0, 1 << s->rdft_vbits[i], &scale, 0);
+-            if (ret < 0)
+-                return ret;
+-            ret = av_tx_init(&s->ivrdft[j][i], &s->ivtx_fn, AV_TX_FLOAT_RDFT,
+-                             1, 1 << s->rdft_vbits[i], &iscale, 0);
++            ret = fftfilt_rdft_init(&s->vrdft[j][i], s->rdft_vlen[i]);
+             if (ret < 0)
+                 return ret;
+         }
+@@ -446,10 +423,10 @@
+         const int slice_end = (height * (jobnr+1)) / nb_jobs;
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->vtx_fn(s->vrdft[jobnr][plane],
++            fftfilt_rdft(&s->vrdft[jobnr][plane],
+                       s->rdft_vdata_out[plane] + i * s->rdft_vstride[plane],
+                       s->rdft_vdata_in[plane] + i * s->rdft_vstride[plane],
+-                      sizeof(float));
++                      0);
+     }
+
+     return 0;
+@@ -465,10 +442,10 @@
+         const int slice_end = (height * (jobnr+1)) / nb_jobs;
+
+         for (int i = slice_start; i < slice_end; i++)
+-            s->ivtx_fn(s->ivrdft[jobnr][plane],
++            fftfilt_rdft(&s->vrdft[jobnr][plane],
+                        s->rdft_vdata_in[plane] + i * s->rdft_vstride[plane],
+                        s->rdft_vdata_out[plane] + i * s->rdft_vstride[plane],
+-                       sizeof(AVComplexFloat));
++                       1);
+     }
+
+     return 0;
+@@ -556,10 +533,8 @@
+         av_expr_free(s->weight_expr[i]);
+         av_freep(&s->weight[i]);
+         for (int j = 0; j < s->nb_threads; j++) {
+-            av_tx_uninit(&s->hrdft[j][i]);
+-            av_tx_uninit(&s->ihrdft[j][i]);
+-            av_tx_uninit(&s->vrdft[j][i]);
+-            av_tx_uninit(&s->ivrdft[j][i]);
++            av_freep(&s->hrdft[j][i].real);
++            av_freep(&s->vrdft[j][i].real);
+         }
+     }
+ }
+--- /dev/null
++++ b/libavfilter/fftfilt_rdft.h
+@@ -0,0 +1,194 @@
++/* Scalar single-precision RDFT with the x86-64 butterfly rounding order.
++ * Keep the fftfilt result stable when a half-integer pixel meets lrintf.
++ * The caller owns two size-element double buffers and a cosine table.
++ */
++static double fftfilt_round(double value) { return (float)value; }
++static void fftfilt_split(const double *, double *, const float *, int, int, int, int, int);
++static void fftfilt_fft8(const double *, double *, int, int, int, int, int);
++
++static void fftfilt_spectrum(double *input, double *output, const float *cosine, int size) {
++  const int half = size / 2;
++  fftfilt_split(input, output, cosine, 0, 1, half, 0, size);
++  const double dc = output[0], nyquist = output[1];
++  output[0] = fftfilt_round(dc + nyquist); output[1] = fftfilt_round(dc - nyquist);
++  output[half + 1] = -output[half + 1];
++  for (int i = 1; i < size / 4; i++) {
++    const int a = 2 * i, b = size - a;
++    const double evenR = fftfilt_round(0.5 * fftfilt_round(output[a] + output[b]));
++    const double evenI = fftfilt_round(-0.5 * fftfilt_round(output[a + 1] - output[b + 1]));
++    const double oddR = fftfilt_round(0.5 * fftfilt_round(output[a + 1] + output[b + 1]));
++    const double oddI = fftfilt_round(-0.5 * fftfilt_round(output[a] - output[b]));
++    const double wr = cosine[i], wi = -cosine[size / 4 - i];
++    const double r = fftfilt_round(fftfilt_round(oddR * wr) - fftfilt_round(oddI * wi));
++    const double im = fftfilt_round(fftfilt_round(oddR * wi) + fftfilt_round(oddI * wr));
++    output[a] = fftfilt_round(evenR + r); output[a + 1] = fftfilt_round(im - evenI);
++    output[b] = fftfilt_round(evenR - r); output[b + 1] = fftfilt_round(im + evenI);
++  }
++  // Unpack into the caller's separate real/imaginary buffers. Forward copying
++  // is safe: each packed pair is read before either destination can overwrite it.
++  const double last = output[1];
++  input[0] = output[0]; output[0] = 0;
++  for (int i = 1; i < half; i++) {
++    input[i] = output[2 * i]; output[i] = output[2 * i + 1];
++  }
++  input[half] = last; output[half] = 0;
++}
++
++// Unnormalized inverse real transform. Pack into the imaginary workspace
++// backwards so each bin is read before it is overwritten.
++static void fftfilt_inverse(double *real, double *imaginary, const float *cosine, int size) {
++  const int half = size / 2;
++  for (int i = half - 1; i > 0; i--) {
++    imaginary[2 * i + 1] = imaginary[i];
++    imaginary[2 * i] = real[i];
++  }
++  imaginary[0] = fftfilt_round(real[0] + real[half]);
++  imaginary[1] = fftfilt_round(real[0] - real[half]);
++  imaginary[half] = fftfilt_round(2 * imaginary[half]);
++  imaginary[half + 1] = fftfilt_round(-2 * imaginary[half + 1]);
++  for (int i = 1; i < size / 4; i++) {
++    const int a = 2 * i, b = size - a;
++    const double evenR = fftfilt_round(imaginary[a] + imaginary[b]);
++    const double evenI = -fftfilt_round(imaginary[a + 1] - imaginary[b + 1]);
++    const double oddR = -fftfilt_round(imaginary[a + 1] + imaginary[b + 1]);
++    const double oddI = fftfilt_round(imaginary[a] - imaginary[b]);
++    const double wr = cosine[i], wi = cosine[size / 4 - i];
++    const double r = fftfilt_round(fftfilt_round(oddR * wr) - fftfilt_round(oddI * wi));
++    const double im = fftfilt_round(fftfilt_round(oddR * wi) + fftfilt_round(oddI * wr));
++    imaginary[a] = fftfilt_round(evenR + r); imaginary[a + 1] = fftfilt_round(im - evenI);
++    imaginary[b] = fftfilt_round(evenR - r); imaginary[b + 1] = fftfilt_round(im + evenI);
++  }
++  fftfilt_split(imaginary, real, cosine, 0, -1, half, 0, size);
++}
++
++static void fftfilt_split(const double *input, double *out, const float *cosine,
++  int start, int step, int n, int offset, int size) {
++  const int mask = size / 2 - 1;
++  if (n == 2) {
++    const int a = 2 * (start & mask), b = 2 * ((start + step) & mask);
++    out[offset] = fftfilt_round(input[a] + input[b]);
++    out[offset + 1] = fftfilt_round(input[a + 1] + input[b + 1]);
++    out[offset + 2] = fftfilt_round(input[a] - input[b]);
++    out[offset + 3] = fftfilt_round(input[a + 1] - input[b + 1]);
++    return;
++  }
++  if (n == 4) {
++    const int a = 2 * (start & mask), b = 2 * ((start + step) & mask);
++    const int c = 2 * ((start + 2 * step) & mask), d = 2 * ((start + 3 * step) & mask);
++    const double ar = fftfilt_round(input[a] + input[c]), ai = fftfilt_round(input[a + 1] + input[c + 1]);
++    const double br = fftfilt_round(input[b] + input[d]), bi = fftfilt_round(input[b + 1] + input[d + 1]);
++    const double cr = fftfilt_round(input[a] - input[c]), ci = fftfilt_round(input[a + 1] - input[c + 1]);
++    const double dr = fftfilt_round(input[b] - input[d]), di = fftfilt_round(input[b + 1] - input[d + 1]);
++    out[offset] = fftfilt_round(ar + br); out[offset + 1] = fftfilt_round(ai + bi);
++    out[offset + 2] = fftfilt_round(cr + di); out[offset + 3] = fftfilt_round(ci - dr);
++    out[offset + 4] = fftfilt_round(ar - br); out[offset + 5] = fftfilt_round(ai - bi);
++    out[offset + 6] = fftfilt_round(cr - di); out[offset + 7] = fftfilt_round(ci + dr);
++    return;
++  }
++  if (n == 8) {
++    fftfilt_fft8(input, out, start, step, offset, 0, size);
++    return;
++  }
++  if (n == 16) fftfilt_fft8(input, out, start, step * 2, offset, 1, size);
++  else fftfilt_split(input, out, cosine, start, step * 2, n / 2, offset, size);
++  fftfilt_split(input, out, cosine, start + step, step * 4, n / 4, offset + n, size);
++  fftfilt_split(input, out, cosine, start - step, step * 4, n / 4, offset + 3 * n / 2, size);
++  for (int k = 0; k < n / 4; k++) {
++    const int a = offset + 2 * k, b = a + n / 2, c = a + n, d = b + n;
++    const int index = k * (size / n);
++    const double wr = cosine[index], wi = cosine[size / 4 - index];
++    double cr, ci, dr, di;
++    // The 16-point base combines the diagonal terms before scaling; larger
++    // stages round the sine product before the fused cosine multiply-add.
++    if (n == 16 && k == 2) {
++      cr = fftfilt_round(fftfilt_round(out[c] + out[c + 1]) * wr); ci = fftfilt_round(fftfilt_round(out[c + 1] - out[c]) * wr);
++      dr = fftfilt_round(fftfilt_round(out[d] - out[d + 1]) * wr); di = fftfilt_round(fftfilt_round(out[d + 1] + out[d]) * wr);
++    } else if (n == 16) {
++      cr = fftfilt_round(fftfilt_round(out[c] * wr) + out[c + 1] * wi); ci = fftfilt_round(fftfilt_round(out[c + 1] * wr) - out[c] * wi);
++      dr = fftfilt_round(fftfilt_round(out[d] * wr) - out[d + 1] * wi); di = fftfilt_round(fftfilt_round(out[d + 1] * wr) + out[d] * wi);
++    } else {
++      cr = fftfilt_round(out[c] * wr + fftfilt_round(out[c + 1] * wi)); ci = fftfilt_round(out[c + 1] * wr - fftfilt_round(out[c] * wi));
++      dr = fftfilt_round(out[d] * wr - fftfilt_round(out[d + 1] * wi)); di = fftfilt_round(out[d + 1] * wr + fftfilt_round(out[d] * wi));
++    }
++    const double sumR = fftfilt_round(cr + dr), sumI = fftfilt_round(ci + di), diffR = fftfilt_round(dr - cr), diffI = fftfilt_round(ci - di);
++    const double ar = out[a], ai = out[a + 1], br = out[b], bi = out[b + 1];
++    out[a] = fftfilt_round(ar + sumR); out[a + 1] = fftfilt_round(ai + sumI);
++    out[b] = fftfilt_round(br + diffI); out[b + 1] = fftfilt_round(bi + diffR);
++    out[c] = fftfilt_round(ar - sumR); out[c + 1] = fftfilt_round(ai - sumI);
++    out[d] = fftfilt_round(br - diffI); out[d + 1] = fftfilt_round(bi - diffR);
++  }
++}
++
++static void fftfilt_fft8(const double *input, double *out, int start, int step, int offset, int sumBeforeMultiply, int size) {
++  const int mask = size / 2 - 1;
++  const int a = 2 * (start & mask), b = 2 * ((start + 2 * step) & mask);
++  const int c = 2 * ((start + step) & mask), d = 2 * ((start - step) & mask);
++  const int e = 2 * ((start + 4 * step) & mask), g = 2 * ((start + 6 * step) & mask);
++  const int h = 2 * ((start + 5 * step) & mask), j = 2 * ((start + 3 * step) & mask);
++  const double ar = fftfilt_round(input[a] + input[e]), ai = fftfilt_round(input[a + 1] + input[e + 1]);
++  const double br = fftfilt_round(input[b] + input[g]), bi = fftfilt_round(input[b + 1] + input[g + 1]);
++  const double cr = fftfilt_round(input[c] + input[h]), ci = fftfilt_round(input[c + 1] + input[h + 1]);
++  const double dr = fftfilt_round(input[d] + input[j]), di = fftfilt_round(input[d + 1] + input[j + 1]);
++  out[offset] = fftfilt_round(fftfilt_round(ar + br) + fftfilt_round(cr + dr)); out[offset + 1] = fftfilt_round(fftfilt_round(ai + bi) + fftfilt_round(ci + di));
++  out[offset + 4] = fftfilt_round(fftfilt_round(ar - br) + fftfilt_round(ci - di)); out[offset + 5] = fftfilt_round(fftfilt_round(ai - bi) + fftfilt_round(dr - cr));
++  out[offset + 8] = fftfilt_round(fftfilt_round(ar + br) - fftfilt_round(cr + dr)); out[offset + 9] = fftfilt_round(fftfilt_round(ai + bi) - fftfilt_round(ci + di));
++  out[offset + 12] = fftfilt_round(fftfilt_round(ar - br) - fftfilt_round(ci - di)); out[offset + 13] = fftfilt_round(fftfilt_round(ai - bi) - fftfilt_round(dr - cr));
++  const double er = fftfilt_round(input[a] - input[e]), ei = fftfilt_round(input[a + 1] - input[e + 1]);
++  const double fr = fftfilt_round(input[b] - input[g]), fi = fftfilt_round(input[b + 1] - input[g + 1]);
++  const double gr = fftfilt_round(input[c] - input[h]), gi = fftfilt_round(input[c + 1] - input[h + 1]);
++  const double hr = fftfilt_round(input[d] - input[j]), hi = fftfilt_round(input[d + 1] - input[j + 1]);
++  const double root = fftfilt_round(0.70710678118654752440);
++  const double p = sumBeforeMultiply ? fftfilt_round(fftfilt_round(gr + gi) * root) : fftfilt_round(fftfilt_round(gr * root) + fftfilt_round(gi * root));
++  const double q = sumBeforeMultiply ? fftfilt_round(fftfilt_round(gr - gi) * root) : fftfilt_round(fftfilt_round(gr * root) - fftfilt_round(gi * root));
++  const double r = sumBeforeMultiply ? fftfilt_round(fftfilt_round(hr - hi) * root) : fftfilt_round(fftfilt_round(hr * root) - fftfilt_round(hi * root));
++  const double s = sumBeforeMultiply ? fftfilt_round(fftfilt_round(hr + hi) * root) : fftfilt_round(fftfilt_round(hr * root) + fftfilt_round(hi * root));
++  out[offset + 2] = fftfilt_round(fftfilt_round(er + fi) + fftfilt_round(r + p)); out[offset + 3] = fftfilt_round(fftfilt_round(ei - fr) + fftfilt_round(s - q));
++  out[offset + 6] = fftfilt_round(fftfilt_round(er - fi) - fftfilt_round(s + q)); out[offset + 7] = fftfilt_round(fftfilt_round(ei + fr) + fftfilt_round(r - p));
++  out[offset + 10] = fftfilt_round(fftfilt_round(er + fi) - fftfilt_round(r + p)); out[offset + 11] = fftfilt_round(fftfilt_round(ei - fr) - fftfilt_round(s - q));
++  out[offset + 14] = fftfilt_round(fftfilt_round(er - fi) + fftfilt_round(s + q)); out[offset + 15] = fftfilt_round(fftfilt_round(ei + fr) - fftfilt_round(r - p));
++}
++
++typedef struct FFTFiltRDFT {
++    int size;
++    double *real, *imaginary;
++    float *cosine;
++} FFTFiltRDFT;
++
++static int fftfilt_rdft_init(FFTFiltRDFT *s, int size)
++{
++    if (size < 4)
++        return AVERROR(ENOSYS);
++    s->real = av_malloc_array(size, 2 * sizeof(double) + sizeof(float));
++    if (!s->real)
++        return AVERROR(ENOMEM);
++    s->size = size;
++    s->imaginary = s->real + size;
++    s->cosine = (float *)(s->imaginary + size);
++    for (int i = 0; i <= size / 4; i++)
++        s->cosine[i] = cos(2 * M_PI * i / size);
++    if (size >= 4)
++        s->cosine[size / 4] = 0;
++    return 0;
++}
++
++static void fftfilt_rdft(FFTFiltRDFT *s, float *output, const float *input, int inverse)
++{
++    const int size = s->size;
++    if (inverse) {
++        for (int i = 0; i <= size / 2; i++) {
++            s->real[i] = input[2 * i];
++            s->imaginary[i] = input[2 * i + 1];
++        }
++        fftfilt_inverse(s->real, s->imaginary, s->cosine, size);
++        for (int i = 0; i < size; i++)
++            output[i] = s->real[i];
++    } else {
++        for (int i = 0; i < size; i++)
++            s->real[i] = input[i];
++        fftfilt_spectrum(s->real, s->imaginary, s->cosine, size);
++        for (int i = 0; i <= size / 2; i++) {
++            output[2 * i] = s->real[i];
++            output[2 * i + 1] = s->imaginary[i];
++        }
++    }
++}

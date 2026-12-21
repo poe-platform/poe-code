@@ -35,7 +35,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "chorus", "compand", "compensationdelay", "crossfeed", "crystalizer", "dcshift",
     "deesser", "dialoguenhance", "drmeter", "dynaudnorm", "earwax",
     "equalizer", "extrastereo", "flanger", "haas", "highpass", "highshelf",
-    "loudnorm", "lowpass", "lowshelf", "mcompand", "pan", "replaygain",
+    "loudnorm", "lowpass", "lowshelf", "mcompand", "pan", "replaygain", "rubberband",
     "silencedetect", "silenceremove", "speechnorm", "stereotools", "stereowiden", "surround",
     "treble", "tremolo", "vibrato", "virtualbass", "volume", "volumedetect",
   ],

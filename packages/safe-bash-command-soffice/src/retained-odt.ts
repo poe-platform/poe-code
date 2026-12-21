@@ -1,5 +1,5 @@
 import { odtTableNames, retainOdtTableNames } from "./retained-odt-table-names.js";
-import { retainOdtDocxCellMargins } from "./retained-odt-docx-cell-margins.js";
+import { retainOdtDocxCellProperties } from "./retained-odt-docx-cell-properties.js";
 import { docxPageEdges } from "./docx-page-borders.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { odtCapitalize } from "./odt-capitalize.js";
@@ -239,7 +239,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
 async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
-  const cellMargins = docx ? await retainOdtDocxCellMargins(xml, storage, signal) : undefined;
+  const cellProperties = docx ? await retainOdtDocxCellProperties(xml, storage, signal) : undefined;
   let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
@@ -599,9 +599,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));
         const shading = fill ? `<w:shd w:val="clear" w:fill="${(fill - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "";
         if (docx) {
-          await markup(`<w:tc><w:tcPr>${shading}<w:tcMar>`);
-          const marginSize = Number(await cellMargins?.sizes.get(BigInt(token.range.start)) ?? 0n);
-          if (marginSize) await add({position: Number(await cellMargins!.positions.get(BigInt(token.range.start))), size: marginSize});
+          await markup("<w:tc><w:tcPr>");
+          const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
+          if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
+          await markup(`${shading}<w:tcMar>`);
+          const propertySize = Number(await cellProperties?.sizes.get(BigInt(token.range.start)) ?? 0n);
+          if (propertySize) await add({position: Number(await cellProperties!.positions.get(BigInt(token.range.start))), size: propertySize});
           else for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
           await markup("</w:tcMar></w:tcPr><w:p>");
           if (hasRuns) await docxRuns(tag);

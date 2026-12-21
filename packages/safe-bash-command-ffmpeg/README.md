@@ -42,6 +42,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`geq=lum=255-p(X\,Y)` evaluates a luminance expression for each grayscale pixel. It preserves 8-bit or 16-bit sample depth and frame timing. Pixel lookups use bilinear interpolation, with coordinates clamped to the penultimate row and column as in FFmpeg.
+
 `maskfun=low=30:high=200:sum=65535` sets grayscale samples at or below 30 to zero and above 200 to the plane maximum, retaining values in between. It preserves 8-bit or 16-bit samples, frame order, and timing. If the input average reaches `sum`, the frame uses `fill` (default zero); `planes=0` bypasses filtering.
 
 `tmedian=radius=1` takes each pixel's median over complete three-frame windows of grayscale video. Radius `r` uses `2*r+1` frames and preserves 8-bit or 16-bit samples and the oldest frame's timestamp. Incomplete windows produce no output.

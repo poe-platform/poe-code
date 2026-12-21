@@ -66,6 +66,9 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
         else if ((name === "real" || name === "imag") && args.length === 2 && spectrumValue) {
           value = evaluate ? spectrumValue(name, args[0]!, args[1]!) : 0;
         }
+        else if (filter === "geq" && pixelValue && (name === "p" || name === "lum") && args.length === 2) {
+          value = evaluate ? pixelValue(0, 0, args[0]!, args[1]!) : 0;
+        }
         else if (pixelValue && name.length === 2 && (name[0] === "a" || name[0] === "b") && name[1]! >= "0" && name[1]! <= "3" && args.length === 2) {
           value = evaluate ? pixelValue(name[0] === "a" ? 0 : 1, Number(name[1]), args[0]!, args[1]!) : 0;
         }

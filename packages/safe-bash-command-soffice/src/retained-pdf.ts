@@ -1411,7 +1411,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
       } else if (selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1 && selectionStyle.fontFamily === "Helvetica"
-        && selectionStyle.sourceFontFamily?.toLowerCase() === "arial"
+        && ["arial", "helvetica"].includes(selectionStyle.sourceFontFamily?.toLowerCase() ?? "")
         && !selectionStyle.verticalAlign && !selectionStyle.revision && (selectionStyle.horizontalScale ?? 100) === 100)
         && (selectionStyle.underline === 1 || selectionStyle.underline === 2) && (selectionStyle.underline === 1 && selectionPaintOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
         && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
@@ -1675,12 +1675,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
-        // ODT Arial and Times keep standard metrics for fitting, but Writer allocates
+        // ODT Arial, Helvetica and Times keep standard metrics for fitting, but Writer allocates
         // justified glue and alignment from physical layout advances. A
         // font-metric difference can cross a twip boundary before alignment.
         const odtPhysicalAlignment = odtBodyPaint && (alignment === "both" || alignment === "center" || alignment === "right")
           && (active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
-            || active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial")
+            || active?.fontFamily === "Helvetica" && ["arial", "helvetica"].includes(active.sourceFontFamily?.toLowerCase() ?? ""))
           && !active.characterSpacing && !active.autoKerning
           && !active.smallCaps && !active.rotation && !active.pageField && (active.horizontalScale ?? 100) === 100;
         // Keep established expansion metrics independent of integer body PDF widths.
@@ -2570,7 +2570,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
         if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
           && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1 && active.fontFamily === "Helvetica"
-            && active.sourceFontFamily?.toLowerCase() === "arial"
+            && ["arial", "helvetica"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
             && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
@@ -2855,7 +2855,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             // ODT keeps standard layout metrics and the authored face separately.
             // Select the existing embedded/integer font only for ordinary body paint.
-            const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
+            const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && ["arial", "helvetica"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
               ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
               ? "Times New Roman" : active?.fontFamily;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
@@ -2929,7 +2929,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
               const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"
-                && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && paintFamily === "Arial"
+                && ["arial", "helvetica"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") && paintFamily === "Arial"
                 && !wordSpacing && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math
                 && !paintedStyle.revision && !active?.revision
@@ -2947,15 +2947,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // equivalent declarations keep the current portion's glyph advances.
               const odtPortionBoundary = paintedStyle && (odtHintBoundary || paintedStyle.color !== active?.color
                 || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary || odtStrikeBoundary);
-              const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
+              const continuousOdtPaint = paintFamily !== active?.fontFamily && ["arial", "helvetica"].includes(paintedStyle?.sourceFontFamily?.toLowerCase() ?? "")
                 && !odtPortionBoundary;
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Body page fields complete a
               // portion too; equivalent XML runs share one without rounding glyphs.
-              // ODT's authored Arial uses Helvetica layout metrics and real Arial
-              // glyph paint; complete that layout portion before moving the cursor.
+              // ODT's authored Arial and Helvetica use standard layout metrics and
+              // qualified Sans glyphs; complete the portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && (!wordSpacing || endnoteLayout) && paintedStyle
-                && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
+                && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && ["arial", "helvetica"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedPortionBoundary) && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
@@ -3568,13 +3568,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
         const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
-        let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
+        let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && ["arial", "helvetica"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
         while (offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) {
             precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
           }
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-          const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
+          const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && ["arial", "helvetica"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
             ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
             ? "Times New Roman" : active?.fontFamily;
           const next = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);

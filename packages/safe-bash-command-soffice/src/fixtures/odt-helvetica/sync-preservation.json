@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Helvetica-regular",
+    "displaySha256": "c981a550afecaa44059ccc507179c1c5ca886cb040cb822db92c70ecfef2588c"
+  },
+  {
+    "name": "Helvetica-bold",
+    "displaySha256": "48d399eb790491d9875abf047c481e00c2abc489728950839c78201fa1f25716"
+  },
+  {
+    "name": "Helvetica-italic",
+    "displaySha256": "6d41822ba6e3e1e9b606ea4d473e6cc30124bb6d0ac004ba232d4bf12c263338"
+  },
+  {
+    "name": "Helvetica-bolditalic",
+    "displaySha256": "155ce2c68e851e9d6e4db7e50efe690e1577b06fb23051e44bf49736caf354ad"
+  }
+]

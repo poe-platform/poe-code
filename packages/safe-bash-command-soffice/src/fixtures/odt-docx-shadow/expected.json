@@ -1,0 +1,290 @@
+[
+  {
+    "file": "odt-docx-text-effect-arial-normal-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-normal-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-shadow-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-shadow-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-shadow-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-arial-shadow-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-normal-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-shadow-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-shadow-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-shadow-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-times-shadow-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-normal-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-shadow-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-shadow-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-shadow-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      false,
+      true,
+      false
+    ]
+  },
+  {
+    "file": "odt-docx-text-effect-courier-shadow-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shadow": [
+      true,
+      false,
+      true
+    ]
+  }
+]

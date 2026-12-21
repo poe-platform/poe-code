@@ -9,6 +9,23 @@ const STANDARD_RATES = [
   ...[24, 30, 60, 12, 15, 48].map(rate => rate * 1000 * 12)
 ];
 
+/** FFmpeg rounds a guessed average to the nearest standard rate within 1%. */
+export function standardAverageFrameRate(numerator: number, denominator: number): string | undefined {
+  if (numerator <= 0 || denominator <= 0) return;
+  const average = numerator / denominator;
+  let bestError = 0.01, bestRate = 0;
+  for (const rate of STANDARD_RATES) {
+    const error = Math.abs(average / (rate / (12 * 1001)) - 1);
+    if (error < bestError) {
+      bestError = error;
+      bestRate = rate;
+    }
+  }
+  if (!bestRate) return;
+  const divisor = gcd(bestRate, 12 * 1001);
+  return `${bestRate / divisor}/${12 * 1001 / divisor}`;
+}
+
 /** Constant-size DTS statistics shared by resident and source MP4 probing. */
 export class Mp4FrameRate {
   static readonly memoryBytes = STANDARD_RATES.length * 4 * Float64Array.BYTES_PER_ELEMENT;

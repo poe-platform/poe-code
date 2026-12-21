@@ -1,4 +1,5 @@
 import { gcd, IDENTITY_MATRIX } from './binary.js';
+import { standardAverageFrameRate } from './mp4-frame-rate.js';
 import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import type { MediaTrack, MediaProbeStream, MediaProbeText } from './types.js';
 
@@ -225,7 +226,8 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
         : undefined,
     bits_per_sample: track.type === "audio" ? (["aac", "mp3", "flac", "vorbis", "opus"].includes(codecName) ? 0 : desc?.bitsPerSample ?? 16) : undefined,
     r_frame_rate: containerFormat === "ico" ? "90000/1" : stats.frameRate ?? avgFrameRate,
-    avg_frame_rate: containerFormat === "ico" ? "0/0" : timecodeFrameRate ?? avgFrameRate,
+    avg_frame_rate: containerFormat === "ico" ? "0/0" : timecodeFrameRate
+      ?? (containerFormat === "apng" ? standardAverageFrameRate(fpsNum, sampleTicks) : undefined) ?? avgFrameRate,
     time_base: containerFormat === "ico" ? "1/90000" : aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
     start_pts: unknownStart ? undefined : aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
     start_time: unknownStart ? undefined : ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),

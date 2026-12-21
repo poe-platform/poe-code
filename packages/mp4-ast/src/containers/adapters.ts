@@ -1403,10 +1403,12 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
     chunk("levl", peakSize);
     for (const value of [1, peakFormat, peakPpv, peakBlockSize, channels, peakFrames, 0xffffffff, 128]) writer.writeU32LE(value);
     const timestamp = new Uint8Array(28);
-    const now = new Date();
-    timestamp.set(new TextEncoder().encode([
-      now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()
-    ].map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join(":") + ":" + String(now.getMilliseconds()).padStart(3, "0")));
+    if (!options.bitexact) {
+      const now = new Date();
+      timestamp.set(new TextEncoder().encode([
+        now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()
+      ].map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join(":") + ":" + String(now.getMilliseconds()).padStart(3, "0")));
+    }
     writer.writeBytes(timestamp);
     writer.writeBytes(new Uint8Array(60));
     const pcm = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);

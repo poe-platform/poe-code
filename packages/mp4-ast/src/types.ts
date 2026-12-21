@@ -797,6 +797,8 @@ export interface SerializeMediaOptions {
   readonly writeBext?: boolean | undefined;
   /** WAV RF64 mode (default: never); auto reserves space for the ds64 chunk. */
   readonly rf64?: "always" | "auto" | "never" | undefined;
+  /** Suppress wall-clock timestamps in WAV peak envelopes (default: false). */
+  readonly bitexact?: boolean | undefined;
   /** Write a WAV peak envelope from 16-bit PCM (default: off). */
   readonly writePeak?: "off" | "on" | "only" | undefined;
   /** WAV peak block size in frames (0 through 65536, default: 256; 0 omits the envelope). */

@@ -17,7 +17,7 @@ for (const { size, filters, hex } of reference.cases) {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "yuva444p",
           "-video_size", size, "-framerate", "4", "-i", "/in", "-vf", filter,
           "-pix_fmt", "yuva444p", "-bitexact", "-f", "rawvideo", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
       }, volume);

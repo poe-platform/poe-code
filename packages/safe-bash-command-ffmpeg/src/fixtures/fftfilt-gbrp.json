@@ -1,0 +1,398 @@
+[
+  {
+    "width": 16,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=1:dc_Y=7:weight_U=1:dc_U=13:weight_V=1:dc_V=21",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          30,
+          97,
+          123
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          49,
+          117,
+          142
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          69,
+          137,
+          162
+        ]
+      }
+    ],
+    "changed": 2304
+  },
+  {
+    "width": 16,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=0:dc_Y=3:weight_U=0.5:dc_U=7:weight_V=1:dc_V=11",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      }
+    ],
+    "changed": 2304
+  },
+  {
+    "width": 16,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=N/2:dc_Y=2:weight_U=1:dc_U=3:weight_V=1-N/2:dc_V=4",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          14
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          71,
+          44,
+          0
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          197,
+          111,
+          0
+        ]
+      }
+    ],
+    "changed": 2304
+  },
+  {
+    "width": 32,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=1:dc_Y=7:weight_U=1:dc_U=13:weight_V=1:dc_V=21",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          30,
+          97,
+          123
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          49,
+          117,
+          142
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          69,
+          137,
+          162
+        ]
+      }
+    ],
+    "changed": 4608
+  },
+  {
+    "width": 32,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=0:dc_Y=3:weight_U=0.5:dc_U=7:weight_V=1:dc_V=11",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      }
+    ],
+    "changed": 4608
+  },
+  {
+    "width": 32,
+    "height": 16,
+    "filter": "fftfilt=eval=frame:weight_Y=N/2:dc_Y=2:weight_U=1:dc_U=3:weight_V=1-N/2:dc_V=4",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          14
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          71,
+          44,
+          0
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          197,
+          111,
+          0
+        ]
+      }
+    ],
+    "changed": 4608
+  },
+  {
+    "width": 32,
+    "height": 32,
+    "filter": "fftfilt=eval=frame:weight_Y=1:dc_Y=7:weight_U=1:dc_U=13:weight_V=1:dc_V=21",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          30,
+          97,
+          123
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          49,
+          117,
+          142
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          69,
+          137,
+          162
+        ]
+      }
+    ],
+    "changed": 9216
+  },
+  {
+    "width": 32,
+    "height": 32,
+    "filter": "fftfilt=eval=frame:weight_Y=0:dc_Y=3:weight_U=0.5:dc_U=7:weight_V=1:dc_V=11",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          0,
+          0,
+          26
+        ]
+      }
+    ],
+    "changed": 9216
+  },
+  {
+    "width": 32,
+    "height": 32,
+    "filter": "fftfilt=eval=frame:weight_Y=N/2:dc_Y=2:weight_U=1:dc_U=3:weight_V=1-N/2:dc_V=4",
+    "frames": [
+      {
+        "input": [
+          44,
+          62,
+          80
+        ],
+        "output": [
+          0,
+          0,
+          14
+        ]
+      },
+      {
+        "input": [
+          64,
+          82,
+          100
+        ],
+        "output": [
+          71,
+          44,
+          0
+        ]
+      },
+      {
+        "input": [
+          84,
+          102,
+          120
+        ],
+        "output": [
+          197,
+          111,
+          0
+        ]
+      }
+    ],
+    "changed": 9216
+  }
+]

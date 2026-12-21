@@ -7683,7 +7683,8 @@ async function applyVideoFilterChain(
       current = await bilateral(current, argStr, pixelFormat, budget, signal);
       if (pixelFormat === "rgba" || pixelFormat === "bgra") pixelFormat = diagnostics.pixelFormat = "gbrap";
     } else if (name === "fftfilt") {
-      current = await fftfilt(current, argStr, budget, signal);
+      current = await fftfilt(current, argStr, pixelFormat, budget, signal);
+      if (pixelFormat === "gbrp") pixelFormat = diagnostics.pixelFormat = "yuv444p";
     } else if (name === "fftdnoiz") {
       current = await fftdnoiz(current, argStr, budget, signal);
     } else if (name === "vaguedenoiser") {

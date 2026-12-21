@@ -71,7 +71,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
         || previous?.style?.underline && style?.underline
         && (previous?.style?.underlineColor ?? previous?.style?.color ?? "000000") !== (style?.underlineColor ?? style?.color ?? "000000"))
         && previous?.font === glyph.font && previous.size === glyph.size
-        || previous && (previous.size !== glyph.size || previous.font !== glyph.font))
+        || previous && (previous.size !== glyph.size || previous.font !== glyph.font || previous.style?.sourceFontFamily !== style?.sourceFontFamily))
       && Math.abs(previous.x + previous.advance - glyph.x) <= 0.000001;
     if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
       || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;

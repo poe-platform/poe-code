@@ -69,12 +69,12 @@ for (const route of ["command", "file", "async", "sync"] as const) {
 it("selects ASCII fonts for buffered runs and paragraph metrics", () => {
   for (const hAnsi of ['w:hAnsi="Courier New"', 'w:hAnsi="Unused Missing Font"', 'w:hAnsiTheme="unresolved"']) {
     const p = parseXml(paragraph("Plain ASCII 123", "Arial", hAnsi));
-    assert.equal(new DocxRunFonts().resolve(p, p.children[0]!), "Arial");
+    assert.equal(new DocxRunFonts().resolve(p, p.children[0]!).fontFamily, "Arial");
     const styles = parseXml(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" ${hAnsi}/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`);
-    assert.equal(new DocxRunFonts(styles).resolve(p, p), "Arial");
+    assert.equal(new DocxRunFonts(styles).resolve(p, p).fontFamily, "Arial");
   }
   const p = parseXml(paragraph("caf&#233;"));
-  assert.throws(() => new DocxRunFonts().resolve(p, p.children[0]!), {message: "Unsupported DOCX run font family"});
+  assert.throws(() => new DocxRunFonts().resolve(p, p.children[0]!).fontFamily, {message: "Unsupported DOCX run font family"});
 });
 it("ignores unresolved hAnsi themes only when unused", async () => {
   await convert(document(paragraph("ASCII", "Arial", 'w:hAnsiTheme="unresolved"')), "command");

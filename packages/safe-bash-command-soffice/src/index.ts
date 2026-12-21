@@ -369,7 +369,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
     const defaultNoteFont = styleFonts(root, root);
-    noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
+    noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root).fontFamily), undefined);
     remainingNotes += references.length;
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
     if (kind === "footnote" && sections.length > 1)
@@ -480,7 +480,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const inheritedMark = styleFonts(paragraph, mark);
           const directMark = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
           paragraphFont = {size: directMark ? docxRunSize(attribute(directMark, "val") ?? "") : inheritedMark.size,
-            bold: inheritedMark.bold, italic: inheritedMark.italic, fontFamily: fonts?.resolve(paragraph, mark)};
+            bold: inheritedMark.bold, italic: inheritedMark.italic, fontFamily: fonts?.resolve(paragraph, mark).fontFamily};
           noteTabStops = tabStops;
           if (lines) lines.tabStops = tabStops;
           noteIndent = indentation ? docxIndent(indentation[0], indentation[1], indentation[2], indentation[3]) : undefined;
@@ -494,7 +494,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.noteLabelFonts[kind].size ?? inherited.size;
-              lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, highlight: inherited.highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind), ...(size === undefined ? {} : {size})});
+              lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, highlight: inherited.highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -505,7 +505,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const first = destination.length;
           for (const {run, ruby} of docxRubyNoteRuns(paragraph)) {
             if (run.localName === "bookmarkStart" || run.localName === "bookmarkEnd") {lines?.endParagraphPortion(); if (kind === "endnote") portionBoundaries.push(text.length); continue;}
-            const fontFamily = fonts?.resolve(paragraph, run);
+            const fontFamily = fonts?.resolve(paragraph, run).fontFamily;
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
             const size = ruby?.size ?? (direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size);
@@ -517,7 +517,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind), size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics});
+                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: customMark || inherited.strike === "double" ? inherited.strike : inherited.noteLabelFonts[kind].strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind).fontFamily, size: direct ? size : inherited.noteLabelFonts[kind].size ?? size, ...runMetrics});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }
@@ -690,7 +690,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                 ({highlight: inheritedHighlight, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = inherited);
                 highlight = inheritedHighlight || highlight;
                 if (border?.style === "thick" || border?.style === "dotDotDash" || border?.style === "dotDash") border = undefined;
-                fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]?.[column]);
+                fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily;
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
                   if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val")) || highlight;
@@ -753,9 +753,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const markSizeProperty = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const markSize = markSizeProperty ? attribute(markSizeProperty, "val") : undefined;
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
-              const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
+              const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily;
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end, comment.offset))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end, comment.offset))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(0, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first, end: span.end - first}))});
             }
@@ -930,7 +930,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const markFont = styleFonts(element, mark);
       const markSize = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
       const paragraphFont = {size: markSize ? docxRunSize(attribute(markSize, "val") ?? "") : markFont.size,
-        bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
+        bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark).fontFamily};
       let word97Endnotes: NonNullable<DocBlock["word97Endnotes"]> = [];
       let word97Footnotes: NonNullable<DocBlock["word97Footnotes"]> = [];
       let word97Comment: DocBlock["word97Comment"];
@@ -977,7 +977,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let fieldId = 0;
-      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -1044,7 +1044,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             } else if (marker === "end") word97Complex.pop();
           }
         }
-        let {documentField, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
+        let {documentField, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const fieldEnd = pdf && run.localName === "fldChar" && attribute(run, "fldCharType") === "end" ? fields.document : undefined;
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType"), ++fieldId));
@@ -1093,7 +1093,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           }
         }
         if (run.localName === "r") {
-          fontFamily = fonts?.resolve(element, run);
+          const selectedFont = fonts?.resolve(element, run);
+          fontFamily = selectedFont?.fontFamily;
+          sourceFontFamily = selectedFont?.sourceFontFamily;
           const inherited = styleFonts(element, run);
           if (inherited.hidden) continue;
           ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, baselineRise, verticalAlign, underline, underlineColor, strike} = inherited);
@@ -1140,14 +1142,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           baselineRise: docxPosition(position, size ?? (kind === "heading" ? 18 : 11), bold, italic, fontFamily).baselineRise
         };
         if (pageField) {
-          styles.push({start: text.length, end: text.length + 1, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, pageField, ...offset});
+          styles.push({start: text.length, end: text.length + 1, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, pageField, ...offset});
           text += "1";
           continue;
         }
         if (pdf && (run.localName === "oMath" || run.localName === "oMathPara")) {
           const math = docxMathBox(run);
           if (math.display) flush();
-          styles.push({start: text.length, end: text.length + 1, ...styleFonts(element, run), fontFamily: fonts?.resolve(element, run), math});
+          styles.push({start: text.length, end: text.length + 1, ...styleFonts(element, run), fontFamily: fonts?.resolve(element, run).fontFamily, math});
           text += "\ufffc";
           if (math.display) flush();
         }
@@ -1162,7 +1164,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const value = conditionalText !== undefined ? caps ? docxDisplayUppercase(conditionalText) : conditionalText : run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) {
-            const style = {documentField: conditionalText !== undefined || activeField?.name === "table-formula" ? activeField : undefined, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset};
+            const style = {documentField: conditionalText !== undefined || activeField?.name === "table-formula" ? activeField : undefined, preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset};
             // A cached arithmetic field is one completed portion. Its final run
             // supplies formatting, including the complex field's closing marker.
             if (activeField?.name === "table-formula" && fixedStyle?.documentField === activeField) Object.assign(fixedStyle, style, {start: fixedStyle.start});
@@ -1295,7 +1297,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf && paragraphFont.size !== undefined ? {paragraphFont} : {})});

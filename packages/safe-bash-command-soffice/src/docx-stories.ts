@@ -1195,13 +1195,13 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const resolvedIndent = indent ? docxIndent(...indent) : undefined;
           content.parts.push({leftIndent: resolvedIndent?.left ?? 0, rightIndent: resolvedIndent?.right ?? 0, firstLineIndent: resolvedIndent?.firstLine ?? 0, direction, alignment: alignment === "center" || alignment === "right" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
-            sourceFontFamily: fonts.resolve(element, element)
+            sourceFontFamily: fonts.resolve(element, element).fontFamily
           }});
         }
         if (element.localName === "pPr" || element.localName === "rPr") return;
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);
-          const fontFamily = fonts.resolve(paragraph, element);
+          const fontFamily = fonts.resolve(paragraph, element).fontFamily;
           style = {combineBrackets: inherited.combineBrackets, combine: inherited.combine, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, turkishCase: inherited.turkishCase, caps: inherited.caps, smallCaps: inherited.smallCaps, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, underline: inherited.underline, underlineColor: inherited.underlineColor, strike: inherited.strike, emphasis: inherited.emphasis, highlight: inherited.highlight || inherited.shading, emboss: inherited.emboss, imprint: inherited.imprint, shadow: inherited.shadow, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
             if (property.localName === "position") style.position = docxRunPosition(attribute(property, "val") ?? "");

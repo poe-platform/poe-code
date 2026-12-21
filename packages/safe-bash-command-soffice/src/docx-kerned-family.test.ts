@@ -80,9 +80,8 @@ it(`preserves declared-name controls and continuous equivalent runs (${route})`,
   const expected = await convert(document(sample), route);
   const alias = await convert(document({...sample, family: "arial"}), route);
   assert.deepEqual(alias.glyphs.slice(0, sample.text.length), expected.glyphs.slice(0, sample.text.length));
-  // The command completes the authored-name portion. The synchronous route
-  // retains its separate source-name import behavior.
-  const origin = route === "command" ? 129.300003 : 129.272;
+  // Authored-name portions complete even when the physical family stays the same.
+  const origin = 129.300003;
   for (const [index, glyph] of alias.glyphs.slice(sample.text.length).entries()) {
     const original = expected.glyphs[sample.text.length + index]!;
     assert.equal(glyph.fontName, original.fontName);

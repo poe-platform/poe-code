@@ -51,7 +51,7 @@ export function docxWord97Story(sections: readonly XmlElement[], entries: Readon
         else throw new Error(`Unsupported DOCX ${kind} text: ${part.localName}`);
       }
       block.styles!.push({start, end: block.text!.length, bold: inherited.bold, italic: inherited.italic,
-        fontFamily: fonts.resolve(paragraph, run), size: inherited.size, color: inherited.color,
+        fontFamily: fonts.resolve(paragraph, run).fontFamily, size: inherited.size, color: inherited.color,
         underline: inherited.underline, strike: inherited.strike});
     }
     blocks.push(block);

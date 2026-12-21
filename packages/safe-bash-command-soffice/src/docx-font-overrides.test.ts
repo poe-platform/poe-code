@@ -23,7 +23,7 @@ for (const [name, definitions, direct] of [
 ]) it(`selects ${name} before validating the font`, () => {
   const fonts = new DocxRunFonts(parseXml(`<w:styles ${namespace}>${definitions}</w:styles>`));
   const p = parseXml(paragraph(direct));
-  assert.equal(fonts.resolve(p, p.children[0]!), "Arial");
+  assert.equal(fonts.resolve(p, p.children[0]!).fontFamily, "Arial");
 });
 
 it("resolves numbering overrides before validating document defaults", () => {
@@ -33,8 +33,8 @@ it("resolves numbering overrides before validating document defaults", () => {
 
 it("rejects an unsupported effective default and cyclic style inheritance", () => {
   const p = parseXml(paragraph());
-  assert.throws(() => new DocxRunFonts(parseXml(`<w:styles ${namespace}>${defaults("QAUnsupportedBase")}</w:styles>`)).resolve(p, p.children[0]!), {message: "Unsupported DOCX run font family"});
-  assert.throws(() => new DocxRunFonts(parseXml(`<w:styles ${namespace}>${style("Normal", "Arial", "paragraph", "Normal")}</w:styles>`)).resolve(p, p.children[0]!), {message: "Invalid DOCX style inheritance cycle"});
+  assert.throws(() => new DocxRunFonts(parseXml(`<w:styles ${namespace}>${defaults("QAUnsupportedBase")}</w:styles>`)).resolve(p, p.children[0]!).fontFamily, {message: "Unsupported DOCX run font family"});
+  assert.throws(() => new DocxRunFonts(parseXml(`<w:styles ${namespace}>${style("Normal", "Arial", "paragraph", "Normal")}</w:styles>`)).resolve(p, p.children[0]!).fontFamily, {message: "Invalid DOCX style inheritance cycle"});
 });
 
 type Route = "command" | "file" | "sync" | "async";

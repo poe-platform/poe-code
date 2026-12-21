@@ -67,7 +67,7 @@ export function docxWord97Footnotes(references: readonly XmlElement[], sections:
         else throw new Error(`Unsupported DOCX footnote text: ${child.localName}`);
       }
       block.styles!.push({start, end: block.text!.length, bold: inherited.bold, italic: inherited.italic,
-        fontFamily: fonts.resolve(paragraph, run), size: inherited.size, color: inherited.color,
+        fontFamily: fonts.resolve(paragraph, run).fontFamily, size: inherited.size, color: inherited.color,
         underline: inherited.underline, strike: inherited.strike});
     }
     if (markers !== 1) throw new Error("DOC footnote export requires an automatic note marker");

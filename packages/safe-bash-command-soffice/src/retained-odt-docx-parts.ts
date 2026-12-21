@@ -14,6 +14,7 @@ export class OdtDocxParts {
   documentTitle?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentDescription?: SofficeSnapshot | undefined;
+  documentKeywords?: SofficeSnapshot | undefined;
   private readonly records: IntegerTable;
   private count = 0;
   private readonly links: IntegerTable;
@@ -158,12 +159,12 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
-    const properties = [["title", this.documentTitle], ["subject", this.documentSubject], ["description", this.documentDescription]] as const;
+    const properties = [["dc:title", this.documentTitle], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;
     if (properties.some(([, value]) => value?.size)) yield {name: "docProps/core.xml", source: (async function* () {
       yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">');
       for (const [name, value] of properties) {
         if (!value?.size) continue;
-        yield encoder.encode(`<dc:${name}>`);
+        yield encoder.encode(`<${name}>`);
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         // Leave room for XML escaping while keeping every emitted chunk below 16 KiB.
         for (let offset = 0; offset < value.size; offset += 2048) {
@@ -171,7 +172,7 @@ export class OdtDocxParts {
           const bytes = await storage.read(value.position + offset, Math.min(2048, value.size - offset));
           yield encoder.encode(escapeHtmlText(decoder.decode(bytes, {stream: true})));
         }
-        yield encoder.encode(escapeHtmlText(decoder.decode()) + `</dc:${name}>`);
+        yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${name}>`);
       }
       yield encoder.encode("</cp:coreProperties>");
     })()};

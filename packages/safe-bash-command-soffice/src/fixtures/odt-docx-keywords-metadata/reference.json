@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-docinfo-keywords-arial-absent",
+      "sha256": "d5b80f1548b46ea45c76c907651e9a2ba486af70d18482f933c8f17d178730b1",
+      "kind": "absent",
+      "keywords": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-arial-metadata-only",
+      "sha256": "6f156fd85883af97bb15f857c816de0058c6c7394d1a818dc5b78f6423a2e809",
+      "kind": "metadata-only",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-arial-linked",
+      "sha256": "a4cf4a12008c3f9db39e27438c1a050976b975844e8d0ae47236e1f06bd03eab",
+      "kind": "linked",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: alpha, beta end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-arial-fixed",
+      "sha256": "e082955d7b6eed363cba95e8a310ba995ecc2541c2135624b3f2f13a9a9aa526",
+      "kind": "fixed",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old keywords end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-times-absent",
+      "sha256": "88eec4512658d17b5af3aaec556fcf81b42b1de1820157b8594eec46706a38ad",
+      "kind": "absent",
+      "keywords": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-times-metadata-only",
+      "sha256": "4c3082d6b7407e7b82b14256d0726f20cc8180fff958f2058d7eab77417cac96",
+      "kind": "metadata-only",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-times-linked",
+      "sha256": "ee8473f95981bbef6fcf7d6550185fc3347030c501bae3b681204cdd40cd1535",
+      "kind": "linked",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: alpha, beta end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-times-fixed",
+      "sha256": "d2051e92a98f71dd547bd96889ce97950bc283ba732269b6fd51551d025e5584",
+      "kind": "fixed",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old keywords end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-courier-absent",
+      "sha256": "53a22d825b0d8438729fe1ad4963a5a361beff049af6c97420a23744fe84ff25",
+      "kind": "absent",
+      "keywords": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-courier-metadata-only",
+      "sha256": "85b3e708d4fa1bac41f9400e61dc60df4aaf40e4d397dd5ad623be59a8e37d62",
+      "kind": "metadata-only",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-courier-linked",
+      "sha256": "30a13fa28ead3d5079c817122ac4d74b13fb5565dccc13aafc1dd8cd9f0a54f3",
+      "kind": "linked",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: alpha, beta end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-keywords-courier-fixed",
+      "sha256": "084de9582f8d7ca7942933d7b237595bda70aaaba68123598276fa7486cf79c4",
+      "kind": "fixed",
+      "keywords": "alpha beta",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old keywords end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

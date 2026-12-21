@@ -1,0 +1,2991 @@
+{
+  "content": [
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"472pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"472pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"464pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"464pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"472pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"472pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"2\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\">Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Arial\" fo:font-family=\"Arial\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Courier New\" fo:font-family=\"Courier New\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"468pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"460pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"1\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"Active\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"432pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Reset\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:margin-left=\"0pt\" fo:text-indent=\"0pt\" fo:margin-right=\"0pt\"><style:tab-stops><style:tab-stop style:position=\"120pt\" style:type=\"left\"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name=\"Big\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"Plain\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\" style:font-name=\"Times New Roman\" fo:font-family=\"Times New Roman\"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p><text:p text:style-name=\"Base\">Reset</text:p><text:p text:style-name=\"Active\"><text:s text:c=\"3\"/>Keep Alpha Beta</text:p></office:text></office:body></office:document-content>"
+  ],
+  "styles": [
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12pt\" fo:color=\"#3466A3\" style:font-name=\"Arial\"/><style:paragraph-properties fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\" fo:margin-left=\"0pt\" fo:margin-right=\"0pt\" fo:text-indent=\"0pt\" fo:line-height=\"normal\" fo:text-align=\"left\" fo:border=\"none\" fo:padding=\"0pt\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"48pt\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"54pt\" fo:margin-right=\"54pt\" fo:margin-top=\"54pt\" fo:margin-bottom=\"54pt\" fo:border=\"none\" fo:padding=\"0pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12pt\" fo:color=\"#3466A3\" style:font-name=\"Courier New\"/><style:paragraph-properties fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\" fo:margin-left=\"0pt\" fo:margin-right=\"0pt\" fo:text-indent=\"0pt\" fo:line-height=\"normal\" fo:text-align=\"left\" fo:border=\"none\" fo:padding=\"0pt\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"48pt\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"54pt\" fo:margin-right=\"54pt\" fo:margin-top=\"54pt\" fo:margin-bottom=\"54pt\" fo:border=\"none\" fo:padding=\"0pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>",
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.2\"><office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12pt\" fo:color=\"#3466A3\" style:font-name=\"Times New Roman\"/><style:paragraph-properties fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\" fo:margin-left=\"0pt\" fo:margin-right=\"0pt\" fo:text-indent=\"0pt\" fo:line-height=\"normal\" fo:text-align=\"left\" fo:border=\"none\" fo:padding=\"0pt\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"48pt\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"54pt\" fo:margin-right=\"54pt\" fo:margin-top=\"54pt\" fo:margin-bottom=\"54pt\" fo:border=\"none\" fo:padding=\"0pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>"
+  ],
+  "samples": [
+    {
+      "name": "Arial-32-leading-counted",
+      "content": 0,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "  ",
+          "x": [
+            54.1,
+            57.424
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "  ",
+          "x": [
+            54.1,
+            57.424
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1
+          ],
+          "y": 161.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 175.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-32-leading-plain",
+      "content": 1,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-72-leading-counted",
+      "content": 2,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "  Keep Alpha",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            68.74,
+            75.412,
+            82.084,
+            88.756,
+            92.08,
+            100.072,
+            102.736,
+            109.408,
+            116.08
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "  Keep Alpha",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            68.74,
+            75.412,
+            82.084,
+            88.756,
+            92.08,
+            100.072,
+            102.736,
+            109.408,
+            116.08
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-72-leading-plain",
+      "content": 3,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Keep Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108,
+            85.432,
+            93.424,
+            96.088,
+            102.76,
+            109.432,
+            116.104
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108,
+            85.432,
+            93.424,
+            96.088,
+            102.76,
+            109.432,
+            116.104
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-40-leading-counted",
+      "content": 4,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "  ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "  ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 159.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 172.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-40-leading-plain",
+      "content": 5,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-72-leading-counted",
+      "content": 6,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "  Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "  Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-72-leading-plain",
+      "content": 7,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-32-leading-counted",
+      "content": 8,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "  Keep",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            68.764,
+            74.08,
+            79.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "  Keep",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            68.764,
+            74.08,
+            79.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-32-leading-plain",
+      "content": 9,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.764,
+            68.08,
+            73.396,
+            79.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.764,
+            68.08,
+            73.396,
+            79.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-72-leading-counted",
+      "content": 10,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "  Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            68.764,
+            74.08,
+            79.396,
+            85.396,
+            88.396,
+            97.06,
+            100.384,
+            106.384,
+            112.384,
+            117.7
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "  Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            68.764,
+            74.08,
+            79.396,
+            85.396,
+            88.396,
+            97.06,
+            100.384,
+            106.384,
+            112.384,
+            117.7
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-72-leading-plain",
+      "content": 11,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Keep Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            68.08,
+            73.396,
+            79.396,
+            82.396,
+            91.06,
+            94.384,
+            100.384,
+            106.384,
+            111.7
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Keep Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            68.08,
+            73.396,
+            79.396,
+            82.396,
+            91.06,
+            94.384,
+            100.384,
+            106.384,
+            111.7
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-36-count1",
+      "content": 12,
+      "styles": 0,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-36-count3",
+      "content": 13,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            57.424,
+            60.748
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            57.424,
+            60.748
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            75.436,
+            82.108
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 161.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 175.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-44-count1",
+      "content": 14,
+      "styles": 0,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-44-count3",
+      "content": 15,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            64.072,
+            72.064,
+            78.736,
+            85.408,
+            92.08
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            64.072,
+            72.064,
+            78.736,
+            85.408,
+            92.08
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772
+          ],
+          "y": 134.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 148.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-72-count1",
+      "content": 16,
+      "styles": 0,
+      "lines": [
+        {
+          "text": " Keep Alpha ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432,
+            88.756,
+            96.748,
+            99.412,
+            106.084,
+            112.756,
+            119.428
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": " Keep Alpha ",
+          "x": [
+            54.1,
+            57.424,
+            65.416,
+            72.088,
+            78.76,
+            85.432,
+            88.756,
+            96.748,
+            99.412,
+            106.084,
+            112.756,
+            119.428
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            68.764,
+            72.088
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Arial-72-count3",
+      "content": 17,
+      "styles": 0,
+      "lines": [
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            64.072,
+            72.064,
+            78.736,
+            85.408,
+            92.08
+          ],
+          "y": 65.25,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772,
+            88.096,
+            96.088,
+            102.76,
+            106.084
+          ],
+          "y": 79.05,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.764,
+            69.436,
+            75.436,
+            82.108
+          ],
+          "y": 92.85,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.424,
+            60.748,
+            64.072,
+            72.064,
+            78.736,
+            85.408,
+            92.08
+          ],
+          "y": 106.65,
+          "font": "LiberationSans",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            62.092,
+            64.756,
+            71.428,
+            78.1,
+            84.772,
+            88.096,
+            96.088,
+            102.76,
+            106.084
+          ],
+          "y": 120.45,
+          "font": "LiberationSans",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-36-count1",
+      "content": 18,
+      "styles": 1,
+      "lines": [
+        {
+          "text": " ",
+          "x": [
+            54.1
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alph",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "a ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": " ",
+          "x": [
+            54.1
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 159.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alph",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 172.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "a ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 186.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 200.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-36-count3",
+      "content": 19,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            61.3,
+            68.5
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alph",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "a ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            61.3,
+            68.5
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 159.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alph",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 172.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "a ",
+          "x": [
+            54.1,
+            61.3
+          ],
+          "y": 186.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 200.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-44-count1",
+      "content": 20,
+      "styles": 1,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-44-count3",
+      "content": 21,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            61.3,
+            68.5
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "   ",
+          "x": [
+            54.1,
+            61.3,
+            68.5
+          ],
+          "y": 132.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 145.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 159.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7
+          ],
+          "y": 172.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-72-count1",
+      "content": 22,
+      "styles": 1,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Courier-New-72-count3",
+      "content": 23,
+      "styles": 1,
+      "lines": [
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5
+          ],
+          "y": 64.0,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 77.6,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9
+          ],
+          "y": 91.2,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5
+          ],
+          "y": 104.8,
+          "font": "LiberationMono",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha Beta",
+          "x": [
+            54.1,
+            61.3,
+            68.5,
+            75.7,
+            82.9,
+            90.1,
+            97.3,
+            104.5,
+            111.7,
+            118.9
+          ],
+          "y": 118.4,
+          "font": "LiberationMono",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-36-count1",
+      "content": 24,
+      "styles": 2,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-36-count3",
+      "content": 25,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "   Keep",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-44-count1",
+      "content": 26,
+      "styles": 2,
+      "lines": [
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": " Keep ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-44-count3",
+      "content": 27,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396,
+            88.396
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396,
+            88.396
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Alpha ",
+          "x": [
+            54.1,
+            62.764,
+            66.088,
+            72.088,
+            78.088,
+            83.404
+          ],
+          "y": 134.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 148.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-72-count1",
+      "content": 28,
+      "styles": 2,
+      "lines": [
+        {
+          "text": " Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396,
+            85.396,
+            94.06,
+            97.384,
+            103.384,
+            109.384,
+            114.7
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": " Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            65.764,
+            71.08,
+            76.396,
+            82.396,
+            85.396,
+            94.06,
+            97.384,
+            103.384,
+            109.384,
+            114.7
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "Times-New-Roman-72-count3",
+      "content": 29,
+      "styles": 2,
+      "lines": [
+        {
+          "text": "   Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396,
+            88.396,
+            91.396,
+            100.06,
+            103.384,
+            109.384,
+            115.384,
+            120.7
+          ],
+          "y": 65.2,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 79.0,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Reset",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            72.076,
+            77.392
+          ],
+          "y": 92.8,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "   Keep Alpha ",
+          "x": [
+            54.1,
+            57.1,
+            60.1,
+            63.1,
+            71.764,
+            77.08,
+            82.396,
+            88.396,
+            91.396,
+            100.06,
+            103.384,
+            109.384,
+            115.384,
+            120.7
+          ],
+          "y": 106.6,
+          "font": "LiberationSerif",
+          "size": 12.0
+        },
+        {
+          "text": "Beta",
+          "x": [
+            54.1,
+            62.092,
+            67.408,
+            70.732
+          ],
+          "y": 120.4,
+          "font": "LiberationSerif",
+          "size": 12.0
+        }
+      ]
+    }
+  ]
+}

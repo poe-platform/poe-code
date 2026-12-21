@@ -1577,6 +1577,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let forcedSpaceUnits: number | undefined;
     let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
+    let leadingBlanks = odtBodyPaint && blankSuffix > 0;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     let tabNumber = false, markerUnderlineEnd = 0;
     const finishTab = async () => {
@@ -1682,6 +1683,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
+        if (leadingBlanks && (character !== " " || !active?.preserveSpace)) {
+          // Writer keeps the consumed leading blank portion when the first word
+          // moves to the next line. Give that portion its own source and metrics.
+          await finishWord();
+          leadingBlanks = false; gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
+        }
         const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
         const measuredBorder = bidi ? undefined : active?.border;
         hasPageFields ||= !!active?.pageField;
@@ -1735,7 +1742,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" || character === "\u00ad") shrinkLines = false;
-        const breakableSpace = !active?.preserveSpace || odtBodyPaint && character === " " && position < blankSuffix;
+        const breakableSpace = !leadingBlanks && (!active?.preserveSpace || odtBodyPaint && character === " " && position < blankSuffix);
         // BreakCut consumes only an oversized first glyph. Its following spaces
         // form a real text portion on the next line; discard only its overflow.
         if (character !== " ") forcedSpaceUnits = undefined;
@@ -1848,7 +1855,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             joinedWordUnits = 0; joinedWordMaximum = undefined;
             await joinedGaps.set(BigInt(count), 0n);
           }
-          if ((columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
+          if (!leadingBlanks && (columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }

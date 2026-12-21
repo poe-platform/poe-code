@@ -2160,6 +2160,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let discretionary: {length: number; units: number; paintAdjustment: number; width: number} | undefined;
         const finishWord = function* () {
           if (!word) return;
+          if (odtFonts && bodyPaint && start === 0 && lineIndex === 0 && !line && text.startsWith(" ")
+            && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace)) {
+            // The authored blank portion already occupies the line. Fit the
+            // first word after it, retaining a real blank-only line on overflow.
+            line = gap; units = space; paintAdjustment = gapPaintAdjustment;
+            gap = ""; space = 0; gapPaintAdjustment = 0;
+          }
           wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
           const join = firstBorder && sameRunBorder(firstBorder, lastBorder) && sameRunBorder(firstBorder, gapBorder)
             ? 2 * (firstBorder.width + firstBorder.space) * unitScale : 0;

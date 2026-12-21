@@ -15,6 +15,11 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Use `-af rubberband=tempo=1.5:pitch=2` to change tempo and pitch independently
+with Rubber Band 3.3. Tempo and pitch factors range from 0.01 to 100; the filter
+also supports upstream transient, detector, phase, window, smoothing, formant,
+pitch-quality and channel modes.
+
 Use `-c:v libx264 -profile:v baseline` (or `-c:v h264`) for Constrained
 Baseline video without B frames, or `-profile:v high` for High profile. Profiles
 apply to the next output; invalid encoder settings preserve existing output files.

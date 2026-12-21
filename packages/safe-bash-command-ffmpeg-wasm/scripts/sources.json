@@ -86,5 +86,10 @@
     "directory": "zimg-release-3.0.6",
     "url": "https://codeload.github.com/sekrit-twc/zimg/tar.gz/refs/tags/release-3.0.6",
     "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577"
+  },
+  {
+    "directory": "rubberband-3.3.0",
+    "url": "https://breakfastquay.com/files/releases/rubberband-3.3.0.tar.bz2",
+    "sha256": "d9ef89e2b8ef9f85b13ac3c2faec30e20acf2c9f3a9c8c45ce637f2bc95e576c"
   }
 ]

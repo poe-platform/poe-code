@@ -23,7 +23,6 @@ flowchart LR
 | Tilt the audio spectrum | `ffmpeg -i /input.wav -af tiltshelf=f=1000:t=q:w=0.5:g=6 /output.wav` (boost lows and cut highs around the center frequency) |
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
 | Select or delete audio frame side data | `ffmpeg -i /input.wav -af asidedata=mode=delete:type=REPLAYGAIN /output.wav` (PCM has no frame side data: deletion preserves samples and metadata; `mode=select` produces empty audio; supports frame `enable` expressions) |
-| Stretch audio and shift pitch independently | `ffmpeg -i /input.wav -af rubberband=tempo=1.5:pitch=2 /output.wav` (Rubber Band 3.3 R2; tempo/pitch 0.01–100; 8–192 kHz, up to 32 channels; supports transients, detector, phase, window, smoothing, formant, pitchq and channels modes; static options, no timeline enable or runtime commands) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |

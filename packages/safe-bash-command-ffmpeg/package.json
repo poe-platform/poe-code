@@ -20,7 +20,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:#ffmpeg-morphology-wasm --external:safe-bash-byte-codec-engine --external:safe-bash-command-ffprobe --external:@poe-code/mp4-ast --external:#ffmpeg-rubberband-wasm",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:#ffmpeg-morphology-wasm --external:safe-bash-byte-codec-engine --external:safe-bash-command-ffprobe --external:@poe-code/mp4-ast",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts tests && npm run typecheck",
     "test": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 --experimental-test-isolation=none src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/",
@@ -33,7 +33,7 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.40",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
-    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.204",
+    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.202",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
     "@noble/hashes": "2.4.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
@@ -41,18 +41,13 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
     "sharp": "0.34.5",
     "esbuild": "0.28.1",
-    "miniflare": "4.20260708.1",
-    "rubberband-wasm": "https://registry.npmjs.org/rubberband-wasm/-/rubberband-wasm-3.3.0.tgz"
+    "miniflare": "4.20260708.1"
   },
   "sideEffects": false,
   "imports": {
     "#ffmpeg-morphology-wasm": {
       "workerd": "./dist/morphology-module.workerd.js",
       "default": "./dist/morphology-module.js"
-    },
-    "#ffmpeg-rubberband-wasm": {
-      "workerd": "./dist/rubberband-module.workerd.js",
-      "default": "./dist/rubberband-module.js"
     }
   },
   "poeCode": {

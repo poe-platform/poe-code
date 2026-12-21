@@ -17,7 +17,14 @@ function paragraphs(xml: Uint8Array) {
   return [...elements(parseXml(new TextDecoder().decode(xml)))].filter(n => n.localName === "p");
 }
 function indents(xml: Uint8Array) {
-  return paragraphs(xml).map(p => p.children.find(n => n.localName === "pPr")?.children.find(n => n.localName === "ind")?.attributes.find(a => a.localName === "firstLine")?.value ?? "0");
+  return paragraphs(xml).map(p => {
+    const attributes = p.children.find(n => n.localName === "pPr")?.children.find(n => n.localName === "ind")?.attributes;
+    const first = attributes?.find(a => a.localName === "firstLine")?.value;
+    const hanging = attributes?.find(a => a.localName === "hanging")?.value;
+    assert.ok(first === undefined || hanging === undefined, "firstLine and hanging are mutually exclusive");
+    assert.ok(Number(first ?? hanging ?? 0) >= 0, "DOCX uses a positive hanging magnitude");
+    return hanging === undefined ? first ?? "0" : String(-Number(hanging));
+  });
 }
 async function rtfIndents(bytes: Uint8Array) {
   const indents: number[] = [];
@@ -46,7 +53,7 @@ async function convert(input: Uint8Array, format: string, source = "odt") {
 // Recorded WASM inputs cover three fonts, direct/named/default inheritance,
 // and an explicit zero reset between indented paragraphs.
 for (const {file, first} of recorded.body) for (const format of ["docx", "rtf"]) {
-  it(`exports body first-line indents: ${file} -> ${format}`, async () => {
+  it(`exports body first-line and hanging indents: ${file} -> ${format}`, async () => {
     const input = new Uint8Array(readFileSync(new URL(`./fixtures/odt-export-first-indent/${file}`, import.meta.url)));
     const output = await convert(input, format);
     const expected = [first * 20, 0, first * 20];
@@ -73,7 +80,7 @@ for (const {file, first} of recorded.body) for (const format of ["docx", "rtf"])
 }
 
 for (const {file, first, lines: expected} of recorded.stories) {
-  for (const format of ["pdf", "docx", "rtf"]) it(`retains header/footer first-line indents: ${file} -> ${format}`, async () => {
+  for (const format of ["pdf", "docx", "rtf"]) it(`retains header/footer first-line and hanging indents: ${file} -> ${format}`, async () => {
     const input = new Uint8Array(readFileSync(new URL(`./fixtures/odt-export-first-indent/${file}`, import.meta.url)));
     const output = await convert(input, format);
     if (format === "docx") {

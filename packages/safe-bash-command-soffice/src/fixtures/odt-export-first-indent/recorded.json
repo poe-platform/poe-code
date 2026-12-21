@@ -72,6 +72,42 @@
     {
       "file": "times-normal-inherited.odt",
       "first": 0
+    },
+    {
+      "file": "arial-hanging18-default.odt",
+      "first": -18
+    },
+    {
+      "file": "arial-hanging18-direct.odt",
+      "first": -18
+    },
+    {
+      "file": "arial-hanging18-inherited.odt",
+      "first": -18
+    },
+    {
+      "file": "courier-hanging18-default.odt",
+      "first": -18
+    },
+    {
+      "file": "courier-hanging18-direct.odt",
+      "first": -18
+    },
+    {
+      "file": "courier-hanging18-inherited.odt",
+      "first": -18
+    },
+    {
+      "file": "times-hanging18-default.odt",
+      "first": -18
+    },
+    {
+      "file": "times-hanging18-direct.odt",
+      "first": -18
+    },
+    {
+      "file": "times-hanging18-inherited.odt",
+      "first": -18
     }
   ],
   "stories": [
@@ -267,6 +303,158 @@
     },
     {
       "file": "first-reset.odt",
+      "first": 0,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "hanging-24.odt",
+      "first": -24,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 30.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 30.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "hanging-48.odt",
+      "first": -48,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 6.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 6.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "hanging-inherited.odt",
+      "first": -24,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 30.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa",
+          "x": 30.1
+        },
+        {
+          "text": "Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie Delta",
+          "x": 54.1
+        },
+        {
+          "text": "Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "hanging-reset.odt",
       "first": 0,
       "lines": [
         {

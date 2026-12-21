@@ -2058,7 +2058,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style))
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
-      const controlUnderline = !odtFonts && (text.includes("\u2060") || text.includes("\u200b"));
+      const controlUnderline = !odtFonts && (text.includes("\u2060") || text.includes("\u200b") || text.includes("\ufeff"));
       const uniformUnderline = uniformUnderlineFont && styles.every(style => sameDocxRunProperties(underlineStyle, style));
       const isolatedUnderlines = new Set<typeof styles[number]>();
       const commonUnderlines = new Map<typeof styles[number], number>();
@@ -2085,7 +2085,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Zero-width controls remain Writer portions even with uniform formatting.
             if (controlUnderline && selection.underline === 1) {
               const value = text.slice(selection.start, styles[end - 1]!.end);
-              if (value.includes("\u2060") || value.includes("\u200b")) uniform = false;
+              if (value.includes("\u2060") || value.includes("\u200b") || value.includes("\ufeff")) uniform = false;
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
@@ -2791,7 +2791,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           // CheckSpecialUnderline clips its selection to the current line.
           const localUnderline = uniformUnderline && !(controlUnderline && underlineStyle?.underline === 1
-            && (line.includes("\u2060") || line.includes("\u200b")));
+            && (line.includes("\u2060") || line.includes("\u200b") || line.includes("\ufeff")));
           // Color changes keep the common font, but each NBSP owns its paint portion.
           const hardBlankUnderline = uniformUnderlineFont && !odtFonts && hasHardBlank
             && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
@@ -2823,7 +2823,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // shrink their common font span below one blank.
             // Round the cumulative layout on the 8640dpi grid before truncating
             // to 720dpi. Isolated scripts use their unrounded layout-size span.
-            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonUnderlines.get(style) ? docxFitWidth(" ", size, style.bold, !!style.italic, style.fontFamily) * 10 : 0)) / 10
+            // A zero-width FEFF text portion still draws the two un-stretched
+            // blanks used by SwSubFont::DrawText_ for its common underline.
+            const span = common && controlUnderline && width === 0 ? Math.trunc((underlineFont
+              ? 2 * underlineFont.getAdvanceWidthUnits(underlineFont.getGlyphId(32)) * size / underlineFont.unitsPerEm
+              : docxFitWidth("  ", size, style.bold, !!style.italic, style.fontFamily)) * 10) / 10
+              : style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonUnderlines.get(style) ? docxFitWidth(" ", size, style.bold, !!style.italic, style.fontFamily) * 10 : 0)) / 10
               : local && (deviceUnderline || !localUnderline && !style.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             const double = style.underline === 2 ? docxDoubleUnderline(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             for (const shift of double ? [0, double.offsets[1]! - double.offsets[0]!] : [0]) {
@@ -3388,6 +3393,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x = portionLeft + Math.round(width * 20) / 20;
                 portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
+                if (text[offset] === "\ufeff" && (offset === start || text[offset - 1] !== "\ufeff")
+                  && active?.underline === 1 && commonUnderlines.has(active)) {
+                  const script = docxScript(active.size ?? size, active.verticalAlign, active.bold, !!active.italic, active.fontFamily, active.emphasis);
+                  const paintSize = script.size, rise = active.baselineRise ?? script.baselineRise;
+                  const metrics = docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
+                  const paint = active.underlineColor ?? active.color;
+                  const stroke = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
+                  drawUnderline({x1: x, x2: x, y1: y + rise - metrics.offset, y2: y + rise - metrics.offset,
+                    stroke, strokeWidth: metrics.width}, y + rise, active, paintSize, false, 0);
+                  finishJoinedUnderline();
+                }
                 if (!paintHyphen) {
                   offset++;
                   invisibleControl = Math.min(...[text.indexOf("\u200b", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)] : [])].filter(position => position >= 0), limit);

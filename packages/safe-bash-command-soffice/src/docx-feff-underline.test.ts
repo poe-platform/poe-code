@@ -48,18 +48,18 @@ function check(display: Awaited<ReturnType<typeof convert>>, sample: Sample) {
     assert.ok(Math.abs(glyph.baselineY - (expected[4] as number)) < 0.001);
     assert.deepEqual(Object.values(glyph.color).map(value => Math.round(value * 255)), expected[5]);
   }
-  // Multiple reference strokes can share one vertical metric. Horizontal
-  // portion geometry is independently covered; compare each line's Y/weight.
-  const vertical = [...new Set(display.paths.map(path => {
-    const start = path.segments[0];
-    assert.ok(start?.kind === "move");
-    assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), sample.glyphs[0]![5]);
-    return JSON.stringify([start.y, path.strokeWidth].map(value => Math.round(value * 1000) / 1000));
-  }))];
-  assert.deepEqual(vertical, [...new Set(sample.underlines.map(line => JSON.stringify(line.map(value => Math.round(value * 1000) / 1000))))]);
+  const strokes = display.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(end.y, start.y);
+    return [...[start.x, end.x, start.y, path.strokeWidth].map(value => Math.round(value * 1000) / 1000),
+      ...Object.values(path.strokeColor!).map(value => Math.round(value * 255))];
+  });
+  assert.deepEqual(strokes, sample.strokes, "complete ordered stroke geometry, including overlapping FEFF portions");
 }
 
-// All 15 original inputs: six leading FEFF, six plain, three middle FEFF.
+// Original leading/plain/middle inputs plus split, colored, off-origin, suffix,
+// repeated and manual-break portions recorded from the same Matbee WASM.
 // Actual Matbee WASM recordings only; no live/native oracle in maintained tests.
 for (const route of ["command", "sync"] as const)
 for (const sample of recorded.samples)
@@ -72,8 +72,9 @@ it(`retains fallback underline metrics through ${route}`, async () => {
   check(await convert(document(sample), route), sample);
 });
 for (const route of ["command", "sync"] as const)
-it(`retains the starting FEFF across split runs and UTF-8 chunks (${route})`, async t => {
-  const sample = recorded.samples[3]!;
+for (const name of ["leading-control-underline-Times-New-Roman-feff", "Arial-repeated", "Arial-colored", "Arial-offset"])
+it(`retains FEFF portions across split runs and UTF-8 chunks: ${name} (${route})`, async t => {
+  const sample = recorded.samples.find(sample => sample.name === name)!;
   const stream = RetainedOfficeBlocks.prototype.streamBlock;
   t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function*(this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
     for await (const bytes of stream.call(this, ...args)) for (const byte of bytes) yield Uint8Array.of(byte);

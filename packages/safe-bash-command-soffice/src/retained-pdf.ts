@@ -1463,7 +1463,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for await (const bytes of text.streamBlock(snapshot, block, style)) {
           await yieldTurn(signal);
           const value = decoder.decode(bytes, {stream: true});
-          if (value.includes("\u2060") || value.includes("\u200b")) { retainedUnderlinePortion = hasControlUnderline = true; break; }
+          if (value.includes("\u2060") || value.includes("\u200b") || value.includes("\ufeff")) { retainedUnderlinePortion = hasControlUnderline = true; break; }
         }
       }
       if (odtBodyPaint && retainedUnderlinePortion) uniformUnderline = false;
@@ -2606,7 +2606,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
       let controlUnderline = false;
-      if (hasControlUnderline && uniformUnderlineLayout && uniformUnderline && end > first) {
+      if (hasControlUnderline && bodyPaint && !!decorationOriginOffset && !hasTab
+        && !hasInlineImages && !hasEscapement && !hasRunBorders && end > first) {
         // CheckSpecialUnderline clips the selection at GetEnd(): a control on
         // the next line must not change this line's ordinary text underline.
         const start = Number(await words.get(BigInt(first * 9)));
@@ -2615,7 +2616,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start})) {
           await yieldTurn(signal);
           const value = decoder.decode(bytes, {stream: true});
-          if (value.includes("\u2060") || value.includes("\u200b")) { controlUnderline = true; break; }
+          if (value.includes("\u2060") || value.includes("\u200b") || value.includes("\ufeff")) { controlUnderline = true; break; }
         }
       }
       const localUnderline = uniformUnderlineLayout && uniformUnderline && !controlUnderline;
@@ -2633,6 +2634,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const deviceUnderline = hardBlankUnderline || localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+      let feffUnderline = false;
       let underlineFontStart = -1;
       let underlineFont: ReturnType<typeof docxEmbeddedFont> | undefined;
       let joinedUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
@@ -2663,7 +2665,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // shrink their common font span below one blank.
           // Round the cumulative layout on the 8640dpi grid before truncating
           // to 720dpi. Isolated scripts use their unrounded layout-size span.
-          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
+          // Zero-width FEFF text portions retain DrawText_'s two blanks;
+          // this decoration has no corresponding glyph or layout advance.
+          const span = common && controlUnderline && width === 0 ? Math.trunc((underlineFont
+            ? 2 * underlineFont.getAdvanceWidthUnits(underlineFont.getGlyphId(32)) * size / underlineFont.unitsPerEm
+            : docxFitWidth("  ", size, active.bold ?? heading, !!active.italic, active.fontFamily)) * 10) / 10
+            : active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
             : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           const double = active.underline === 2 ? docxDoubleUnderline(size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
           for (const lineOffset of double?.offsets ?? [offset])
@@ -2834,7 +2841,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             offsets: doubleStrike?.offsets ?? [strike ? Math.round(strike.offset * 20) / 20 : paintSize * 0.3],
             thickness: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? paintSize * 0.05};
         }
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && (!(hardBlankUnderline || controlUnderline) || space) && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && (!(hardBlankUnderline || controlUnderline && common) || space) && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline || isolated
             : active.noteLabel && active.strike === true || bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
@@ -3036,6 +3043,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
             }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            while (controlUnderline && active && active.start >= commonEnd && commonIndex < commonCount) {
+              commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
+              commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 1)));
+              commonFontSize = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 2))) / 20;
+              commonIndex++;
+            }
+            const controlPortion = controlUnderline && active?.underline === 1
+              && active.start >= commonStart && active.start + active.length <= commonEnd;
             // ODT keeps standard layout metrics and the authored face separately.
             // Select the existing embedded/integer font only for ordinary body paint.
             const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
@@ -3250,6 +3265,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const previousPaintedStyle = paintedStyle;
             paintedStyle = active;
             if (range.space) {
+              feffUnderline = false;
               const {size: paintSize, baselineRise, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
               if (physicalStrikeWidth !== undefined)
@@ -3485,13 +3501,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   for (const [index, part] of parts.entries()) {
                     if (part === "\u200b" || discretionaryHyphens && (part === "\u00ad" || part === "\u2060" || part === "\ufeff")) {
                       // The common font survives a control, but each text portion paints separately.
-                      if (controlUnderline) await finishJoinedUnderline();
+                      if (controlPortion) await finishJoinedUnderline();
                       // An invisible control ends a Writer layout portion.
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;
                       x = portionLeft + Math.round(width * 20) / 20;
                       portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                       paintedCharacter = ""; kernEnabled = false;
+                      if (part === "\ufeff" && controlPortion && !feffUnderline) {
+                        await decorate({...active, overline: false, strike: false}, x, x, rise, paint, true);
+                        await finishJoinedUnderline();
+                      }
+                      feffUnderline = part === "\ufeff";
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       if (part === "\u00ad" && hyphen && lastWord && index === parts.length - 2 && drawEnd === limit)
                         await draw("-");
@@ -3499,6 +3520,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   return;
                 }
+                feffUnderline = false;
                 const boundary = bodyPaint && value.includes("\u00a0") ? "\u00a0"
                   : discretionaryHyphens && value.includes("\u2011") ? "\u2011" : undefined;
                 if (boundary && value !== boundary) {
@@ -3625,20 +3647,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
-                  if ((hardBlankUnderline || controlUnderline) && active) {
+                  if ((hardBlankUnderline || controlPortion) && active) {
                     if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
                     // Accumulate the physical font width across streamed chunks,
                     // never truncated glyph advances. Ordinary spaces can extend
                     // this same text portion through decorate().
-                    const width = controlUnderline || active.autoKerning ? x + layoutLoss - underlineLeft
+                    const width = controlPortion || active.autoKerning ? x + layoutLoss - underlineLeft
                       : docxFitWidth(part.text, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     if (joinedUnderline) { joinedUnderline.right = x; joinedUnderline.width += width; }
                     else {
-                      const single = active.underline === 1 ? docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+                      const single = active.underline === 1 ? docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, controlPortion ? underlineFont : undefined) : undefined;
                       const double = active.underline === 2 ? docxDoubleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
                       joinedUnderline = {active, left: active.autoKerning ? underlineLeft : patternLeft, right: x, width, rise, size: part.size,
                         offset: single ? -single.offset : double!.offsets[0]!, thickness: single?.width ?? double!.width,
-                        paint: active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint, local: !controlUnderline};
+                        paint: active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint, local: !controlPortion};
                     }
                   }
                   // Positive tracking advances the next glyph, but stays outside the border.

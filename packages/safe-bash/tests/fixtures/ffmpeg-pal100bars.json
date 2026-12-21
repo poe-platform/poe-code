@@ -1,0 +1,74 @@
+[
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal100bars=size=32x24:rate=4",
+      "-frames:v",
+      "2",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 32,
+    "height": 24,
+    "frames": 2,
+    "x86RowHex": "fffffffffffffffffffffffffdfd00fdfd00fdfd00fdfd0000ffff00ffff00ffff00ffff00fe0000fe0000fe0000fe00fe00fdfe00fdfe00fdfe00fdfd0000fd0000fd0000fd00000000fe0000fe0000fe0000fe000000000000000000000000",
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfe00fdfe00fdfe00fdfe0000fefe00fefe00fefe00fefe00fe0000fe0000fe0000fe00fd00fcfd00fcfd00fcfd00fcfc0000fc0000fc0000fc00000000fd0000fd0000fd0000fd000000000000000000000000",
+    "yuv420pSha256": "a0557dd09abd672830cb58f9cabf275d19df08ddbde21652c272782e1b886e4f"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal100bars=size=64x48:rate=4",
+      "-frames:v",
+      "2",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 64,
+    "height": 48,
+    "frames": 2,
+    "x86RowHex": "fffffffffffffffffffffffffffffffffffffffffffffffffdfd00fdfd00fdfd00fdfd00fdfd00fdfd00fdfd00fdfd0000ffff00ffff00ffff00ffff00ffff00ffff00ffff00ffff00fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe00fe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfd0000fd0000fd0000fd0000fd0000fd0000fd0000fd00000000fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe000000000000000000000000000000000000000000000000",
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe0000fefe00fefe00fefe00fefe00fefe00fefe00fefe00fefe00fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe00fd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfc0000fc0000fc0000fc0000fc0000fc0000fc0000fc00000000fd0000fd0000fd0000fd0000fd0000fd0000fd0000fd000000000000000000000000000000000000000000000000",
+    "yuv420pSha256": "fb674103f67d4102054916815893e1675e296a436b4c0efc5a698400a88219e9"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal100bars=size=64x48:rate=4",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "x86RowHex": "fffffffffffffffffffffffffffffffffffffffffffffffffdfd00fdfd00fdfd00fdfd00fdfd00fdfd00fdfd00fdfd0000ffff00ffff00ffff00ffff00ffff00ffff00ffff00ffff00fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe00fe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfd0000fd0000fd0000fd0000fd0000fd0000fd0000fd00000000fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe000000000000000000000000000000000000000000000000",
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe00fdfe0000fefe00fefe00fefe00fefe00fefe00fefe00fefe00fefe00fe0000fe0000fe0000fe0000fe0000fe0000fe0000fe00fd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfd00fcfc0000fc0000fc0000fc0000fc0000fc0000fc0000fc00000000fd0000fd0000fd0000fd0000fd0000fd0000fd0000fd000000000000000000000000000000000000000000000000",
+    "yuv420pSha256": "68a204a17fcadb6d8c0ee5db166053d8452b8af4a4a5b27db6673c1751646c7c"
+  }
+]

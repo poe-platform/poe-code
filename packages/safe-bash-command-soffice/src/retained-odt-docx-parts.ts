@@ -18,7 +18,9 @@ export class OdtDocxParts {
   private readonly numbering: IntegerTable;
   private readonly listIds: IntegerTable;
   private listCount = 0;
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
+  private readonly footnotes: IntegerTable;
+  private footnoteCount = 0;
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.footnotes = new IntegerTable(storage); this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
 
   async *hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): AsyncGenerator<SofficeSnapshot> {
     let href = false, position = 0, size = 0, internal = false;
@@ -64,6 +66,14 @@ export class OdtDocxParts {
         await append(decoder.decode());
       }
     }
+  }
+
+  async footnote(body: SofficeSnapshot): Promise<number> {
+    const id = ++this.footnoteCount;
+    await this.footnotes.set(BigInt(id * 2), BigInt(body.position));
+    await this.footnotes.set(BigInt(id * 2 + 1), BigInt(body.size));
+    if (id === 1) this.metadata["[Content_Types].xml"] = this.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>');
+    return id;
   }
 
   async list(list: NonNullable<OdtListElement["list"]>): Promise<number> {
@@ -131,10 +141,25 @@ export class OdtDocxParts {
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
     const settings = this.metadata["word/settings.xml"] !== undefined;
-    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount) return;
+    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.footnoteCount) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
+    const footnotes = this.footnotes, footnoteCount = this.footnoteCount;
+    if (footnoteCount) yield {name: "word/footnotes.xml", source: (async function* () {
+      yield encoder.encode(`<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>`);
+      for (let id = 1; id <= footnoteCount; id++) {
+        signal.throwIfAborted();
+        const position = Number(await footnotes.get(BigInt(id * 2))), size = Number(await footnotes.get(BigInt(id * 2 + 1)));
+        yield encoder.encode(`<w:footnote w:id="${id}">`);
+        for (let offset = 0; offset < size; offset += 16384) {
+          signal.throwIfAborted();
+          yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset)));
+        }
+        yield encoder.encode(`</w:footnote>`);
+      }
+      yield encoder.encode(`</w:footnotes>`);
+    })()};
     if (listCount) yield {name: "word/numbering.xml", source: (async function* () {
       yield encoder.encode('<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
       for (let id = 1; id <= listCount; id++) {
@@ -178,6 +203,7 @@ export class OdtDocxParts {
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
         yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
       }
+      if (footnoteCount) yield encoder.encode('<Relationship Id="footnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>');
       if (settings) yield encoder.encode('<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>');
       if (listCount) yield encoder.encode('<Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');
       if (header) yield encoder.encode('<Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');

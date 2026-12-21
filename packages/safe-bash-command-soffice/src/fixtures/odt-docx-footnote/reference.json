@@ -1,0 +1,83 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "arial-footnote",
+      "sha256": "5738e2f354bc6c22cab760d3df400e61aecdab3954b59f8029564e45431df13a",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": [
+        {
+          "paragraph": 1,
+          "offset": 18,
+          "text": "Note detail."
+        }
+      ]
+    },
+    {
+      "id": "arial-none",
+      "sha256": "d45eec3aaf5fc325fd5d8818f35a7df5b8f710a5aaa901e76e87aba0c7af9929",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": []
+    },
+    {
+      "id": "times-footnote",
+      "sha256": "91fb98455cb9fd9d73c3c97c2c2de0da22dc5842a5e180fa5e00e5ab904d6949",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": [
+        {
+          "paragraph": 1,
+          "offset": 18,
+          "text": "Note detail."
+        }
+      ]
+    },
+    {
+      "id": "times-none",
+      "sha256": "981a597eefe25fddc0ab65933699291d5556bedc276bc74ccb76521c6ee3dace",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": []
+    },
+    {
+      "id": "courier-footnote",
+      "sha256": "666f3dab6dd7e3bfa3d73e8543406966782e095cd4da57fc93ea0f31f2e773d4",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": [
+        {
+          "paragraph": 1,
+          "offset": 18,
+          "text": "Note detail."
+        }
+      ]
+    },
+    {
+      "id": "courier-none",
+      "sha256": "00739df86add7422a50f7ecc43fde312f01f622b1fa602805c4e8b95c6cf087d",
+      "paragraphs": [
+        "DocStart",
+        "Body before Anchor body after.",
+        "DocEnd"
+      ],
+      "references": []
+    }
+  ]
+}

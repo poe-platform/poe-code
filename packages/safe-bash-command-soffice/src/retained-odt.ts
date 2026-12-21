@@ -253,6 +253,20 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await spans.set(BigInt(count * 2 + 1), BigInt(span.size));
     count++; size += span.size;
   };
+  const collect = async (first: number, length: number): Promise<SofficeSnapshot> => {
+    // Span metadata shares this store. Reserve the complete output before reading it.
+    const position = storage.allocate(length);
+    let written = 0;
+    for (let index = first; index < count; index++) {
+      const start = Number(await spans.get(BigInt(index * 2))), length = Number(await spans.get(BigInt(index * 2 + 1)));
+      for (let offset = 0; offset < length; offset += 16384) {
+        signal.throwIfAborted();
+        const bytes = new Uint8Array(await storage.read(start + offset, Math.min(16384, length - offset)));
+        await storage.write(position + written, bytes); written += bytes.length;
+      }
+    }
+    return { position, size: length };
+  };
   const markup = async (text: string) => {
     const bytes = encoder.encode(text);
     await add({ position: await storage.append(bytes), size: bytes.length });
@@ -346,10 +360,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let ordinaryParagraph = false;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
-  let bookmarkCount = 0;
+  let bookmarkCount = 0, inFootnote = false;
   const docxRuns = async (end: string) => {
     wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false;
@@ -359,7 +373,48 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && ["text:bookmark", "text:bookmark-start", "text:bookmark-end"].includes(await name(token))) {
+      if (token.kind === "start-name" && await name(token) === "text:note") {
+        let attribute = "", footnote = false, empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:note-class" && part.range.length <= 32) {
+            let value = "";
+            for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+            footnote = value === "footnote";
+          }
+        }
+        if (!footnote || empty) continue;
+        if (inFootnote) throw new Error("Unsupported nested ODT footnote");
+        inFootnote = true;
+        const first = count, bodySize = size;
+        const bodyWordStart: boolean = wordStart, bodyOrdinaryParagraph: boolean = ordinaryParagraph;
+        let marker = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value, tag = await name(part);
+          if (part.kind === "end-name" && tag === "text:note") break;
+          if (part.kind !== "start-name" || tag !== "text:p" && tag !== "text:h") continue;
+          const opened = await opening(tag === "text:h");
+          await paragraphStart(tag, part);
+          if (!marker) {
+            await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>`);
+            marker = true;
+          }
+          if (opened) await docxRuns(tag);
+          await paragraphEnd(part);
+        }
+        if (!marker) await markup(`<w:p><w:r><w:footnoteRef/></w:r></w:p>`);
+        const id = await options.docx!.footnote(await collect(first, size - bodySize));
+        count = first; size = bodySize; wordStart = bodyWordStart; ordinaryParagraph = bodyOrdinaryParagraph; inFootnote = false;
+        await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`);
+      } else if (token.kind === "start-name" && ["text:bookmark", "text:bookmark-start", "text:bookmark-end"].includes(await name(token))) {
         const kind = await name(token);
         let attribute = "", bookmark: SofficeSnapshot | undefined;
         for (;;) {
@@ -785,16 +840,5 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   if (html) await markup("</body></html>\n");
   if (docx) await markup(section + docxDocumentSuffix);
-  // Span metadata shares this store. Reserve the complete output before reading it.
-  const position = storage.allocate(size);
-  let written = 0;
-  for (let index = 0; index < count; index++) {
-    const start = Number(await spans.get(BigInt(index * 2))), length = Number(await spans.get(BigInt(index * 2 + 1)));
-    for (let offset = 0; offset < length; offset += 16384) {
-      signal.throwIfAborted();
-      const bytes = new Uint8Array(await storage.read(start + offset, Math.min(16384, length - offset)));
-      await storage.write(position + written, bytes); written += bytes.length;
-    }
-  }
-  return { position, size };
+  return collect(0, size);
 }

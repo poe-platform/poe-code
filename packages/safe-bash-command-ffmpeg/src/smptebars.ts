@@ -9,7 +9,7 @@ export function* renderSmptebars(width: number, height: number, budget: MediaBud
   const lumaSize = width * height;
   const chromaWidth = Math.ceil(width / 2);
   const chromaSize = chromaWidth * Math.ceil(height / 2);
-  budget.allocateMemory(lumaSize + chromaSize * 2);
+  budget.allocateMemory(lumaSize * 5 + chromaSize * 2);
   const pixels = new Uint8Array(lumaSize + chromaSize * 2);
   // Native bars align their dimensions to the source's 2x2 chroma grid.
   const barWidth = (Math.floor((width + 6) / 7) + 1) & ~1;

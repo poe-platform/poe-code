@@ -911,7 +911,7 @@ function* lavfiSteps(
       continue;
     }
     const lumaSize = width * height;
-    if (filterName === "color") budget.allocateMemory(lumaSize * (nativeColor ? 5.5 : 4));
+    budget.allocateMemory(lumaSize * (nativeColor ? 5.5 : 4));
     const pixels = nativeColor ? new Uint8Array(lumaSize * 1.5) : undefined;
     const rgba = new Uint8Array(lumaSize * 4);
     if (filterName === "testsrc") {
@@ -24528,7 +24528,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       } finally {
         budget.releaseMemory(imageSequenceBytes);
         try { readSource.dispose(); }
-        finally { while (reservations.length) reservations.pop()!(); }
+        finally {
+          budget.releaseMemory(budget.getStats().currentMemoryBytes);
+          while (reservations.length) reservations.pop()!();
+        }
       }
     }
   };

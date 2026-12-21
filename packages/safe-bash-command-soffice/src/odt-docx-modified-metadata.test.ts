@@ -74,7 +74,7 @@ for (const expected of reference.cases) it(`retains the recorded WASM document m
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), null);
-  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml") assert.deepEqual(actual.get(path), bytes, path);
+  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml" && !(expected.kind === "linked" && path === "word/document.xml")) assert.deepEqual(actual.get(path), bytes, path);
   if (expected.kind === "absent" || expected.kind === "metadata-only") {
     const body = [...elements(parseXml(decode(actual.get("word/document.xml"))))];
     assert.deepEqual(body.filter(node => node.localName === "p").map(node => [...elements(node)].filter(n => n.localName === "t").map(n => n.text).join("")), expected.paragraphs);

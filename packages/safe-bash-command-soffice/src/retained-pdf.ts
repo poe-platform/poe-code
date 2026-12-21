@@ -1413,7 +1413,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
-    let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
+    let hasInlineImages = false, hasEscapement = false, hasRunBorders = false, hasPreservedSpaces = false;
     let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     const commonUnderlines = new IntegerTable(storage);
@@ -1474,12 +1474,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         advance += docxRotationAdvance(decoder.decode(), style);
         await rotations.set(BigInt(style.start), BigInt(Math.round(advance * 1_000_000)));
       }
+      hasPreservedSpaces ||= !!style.preserveSpace;
       hasRunBorders ||= !!style.border;
       hasInlineImages ||= !!style.image;
       hasEscapement ||= style.escapementSize !== undefined;
       if (style.rotation || style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
     await finishUnderlineSelection();
+    // text:s imports ordinary U+0020. Internal counted blanks are breakable;
+    // keep the final suffix on the existing ExtraBlankWidth fitting path.
+    let blankSuffix = 0;
+    if (odtBodyPaint && hasPreservedSpaces) {
+      let offset = 0;
+      for await (const bytes of text.streamBlock(snapshot, block)) {
+        for (const byte of bytes) { if (byte !== 32) blankSuffix = offset + 1; offset++; }
+        await yieldTurn(signal);
+      }
+    }
     if (!sized && text.defaultTabStop !== undefined) for await (const bytes of text.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
       if (bytes.includes(9)) { sized = true; break; }
@@ -1703,10 +1714,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" || character === "\u00ad") shrinkLines = false;
+        const breakableSpace = !active?.preserveSpace || odtBodyPaint && character === " " && position < blankSuffix;
         // BreakCut consumes only an oversized first glyph. Its following spaces
         // form a real text portion on the next line; discard only its overflow.
         if (character !== " ") forcedSpaceUnits = undefined;
-        else if (bodyPaint && retainGaps && !rotation && !active?.combine && !active?.ruby && !active?.preserveSpace
+        else if (bodyPaint && retainGaps && !rotation && !active?.combine && !active?.ruby && breakableSpace
           && wordBytes && wordUnits > lineMaximum(count === 0)) {
           await finishWord();
           gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
@@ -1728,7 +1740,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
           lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
         }
-        if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && breakableSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -2027,13 +2039,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const last = Number(await words.get(BigInt(end * 9))) + Number(await words.get(BigInt(end * 9 + 1)));
           // Only a complete selected portion takes the GetTextSize shortcut.
           // A word boundary inside a longer portion keeps GetTextBreak precision.
+          let selected: typeof paragraphStyle, portionEnd = 0;
           for await (const portion of text.styles?.(snapshot, block) ?? []) {
             signal.throwIfAborted();
+            if (odtBodyPaint) {
+              // Counted blanks and equivalent XML spans do not end a font portion.
+              if (portion.start <= start) selected = portion;
+              else if (!selected || portion.start !== portionEnd || !sameDocxRunProperties(selected, portion)) break;
+              portionEnd = portion.start + portion.length;
+              if (portionEnd > last) break;
+              continue;
+            }
             if (portion.start > start) break;
             if (portion.fontFamily === "Courier" && portion.start + portion.length === last) {
               wholeCourierPortionFits = true; break;
             }
           }
+          if (odtBodyPaint) wholeCourierPortionFits = selected?.fontFamily === "Courier" && portionEnd === last;
         }
         if (end > first && units + space + next > lineMaximum(firstLine) && !wholeCourierPortionFits) {
           if (shrinkAllowance === undefined) {

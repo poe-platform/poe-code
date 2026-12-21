@@ -1,0 +1,2279 @@
+{
+  "automatic": [
+    "<style:style style:name=\"P1\" style:family=\"paragraph\" style:parent-style-name=\"Base\" style:master-page-name=\"Standard\"><style:paragraph-properties fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\"/><style:text-properties/></style:style><style:style style:name=\"T1\" style:family=\"text\"><style:text-properties/></style:style><style:style style:name=\"T0\" style:family=\"text\"><style:text-properties/></style:style>",
+    "<style:style style:name=\"P1\" style:family=\"paragraph\" style:parent-style-name=\"Base\" style:master-page-name=\"Standard\"><style:paragraph-properties fo:margin-top=\"0pt\" fo:margin-bottom=\"0pt\"/><style:text-properties/></style:style><style:style style:name=\"T1\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"T0\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"none\"/></style:style>"
+  ],
+  "styles": [
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Arial\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Times New Roman\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"2.75in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>",
+    "<office:styles><style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Courier New\" fo:font-size=\"12.5pt\" fo:font-weight=\"normal\" fo:font-style=\"normal\" fo:color=\"#3466A3\" style:text-line-through-style=\"solid\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"3in\" fo:page-height=\"11in\" fo:margin-left=\"0.75in\" fo:margin-top=\"0.75in\" fo:margin-right=\"0.75in\" fo:margin-bottom=\"0.75in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles>"
+  ],
+  "samples": [
+    {
+      "name": "Arial-wrap-3-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            99.925,
+            106.875,
+            111.0375,
+            117.9875,
+            121.45,
+            133.2375,
+            140.1875,
+            144.35,
+            151.3
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-3-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            99.925,
+            106.875,
+            111.0375,
+            117.9875,
+            121.45,
+            133.2375,
+            140.1875,
+            144.35,
+            151.3
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-8.5-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 1,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35,
+            147.8125,
+            156.1375,
+            163.0875,
+            170.0375,
+            172.8125,
+            179.7625,
+            183.225,
+            193.6375,
+            200.5875,
+            204.75,
+            211.7,
+            215.1625,
+            226.95,
+            233.9,
+            238.0625,
+            245.0125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-8.5-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 1,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35,
+            147.8125,
+            156.1375,
+            163.0875,
+            170.0375,
+            172.8125,
+            179.7625,
+            183.225,
+            193.6375,
+            200.5875,
+            204.75,
+            211.7,
+            215.1625,
+            226.95,
+            233.9,
+            238.0625,
+            245.0125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125,
+            117.9375,
+            129.725,
+            135.975,
+            140.1375,
+            146.3875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125,
+            117.9375,
+            129.725,
+            135.975,
+            140.1375,
+            146.3875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-8.5-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 3,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375,
+            141.1625,
+            150.1875,
+            156.4375,
+            161.975,
+            165.4375,
+            171.6875,
+            174.8125,
+            185.925,
+            192.175,
+            196.3375,
+            201.875,
+            205.0,
+            216.7875,
+            223.0375,
+            227.2,
+            233.45
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-8.5-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 3,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375,
+            141.1625,
+            150.1875,
+            156.4375,
+            161.975,
+            165.4375,
+            171.6875,
+            174.8125,
+            185.925,
+            192.175,
+            196.3375,
+            201.875,
+            205.0,
+            216.7875,
+            223.0375,
+            227.2,
+            233.45
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-3-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 4,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-3-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 4,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-8.5-literal-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test Middle End Again More Words</text:p></office:text>",
+      "styles": 5,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6,
+            159.1,
+            166.6,
+            174.1,
+            181.6,
+            189.1,
+            196.6,
+            204.1,
+            211.6,
+            219.1,
+            226.6,
+            234.1,
+            241.6,
+            249.1,
+            256.6,
+            264.1,
+            271.6,
+            279.1,
+            286.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-8.5-counted-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 5,
+      "lines": [
+        {
+          "text": "Test Middle End Again More Words",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6,
+            159.1,
+            166.6,
+            174.1,
+            181.6,
+            189.1,
+            196.6,
+            204.1,
+            211.6,
+            219.1,
+            226.6,
+            234.1,
+            241.6,
+            249.1,
+            256.6,
+            264.1,
+            271.6,
+            279.1,
+            286.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-2.75-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 6,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.7875,
+            88.1125,
+            95.0625,
+            102.0125,
+            104.7875,
+            111.7375,
+            115.2,
+            125.6125,
+            132.5625,
+            136.725
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            65.8875,
+            72.8375,
+            77.0,
+            83.95
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-2.75-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 7,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.7875,
+            88.1125,
+            95.0625,
+            102.0125,
+            104.7875,
+            111.7375,
+            115.2,
+            125.6125,
+            132.5625,
+            136.725
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            65.8875,
+            72.8375,
+            77.0,
+            83.95
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Arial-wrap-2.75-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 6,
+      "lines": [
+        {
+          "text": "Test   Middle   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            85.3125,
+            88.775,
+            99.1875,
+            101.9625,
+            108.9125,
+            115.8625,
+            118.6375,
+            125.5875,
+            129.05,
+            132.5125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.7875,
+            83.25,
+            86.7125,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            125.5875
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            64.5125,
+            71.4625,
+            75.625,
+            82.575,
+            86.0375,
+            89.5,
+            92.9625,
+            104.75,
+            111.7,
+            115.8625,
+            122.8125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-2.75-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 7,
+      "lines": [
+        {
+          "text": "Test   Middle   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            85.3125,
+            88.775,
+            99.1875,
+            101.9625,
+            108.9125,
+            115.8625,
+            118.6375,
+            125.5875,
+            129.05,
+            132.5125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.7875,
+            83.25,
+            86.7125,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            125.5875
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            64.5125,
+            71.4625,
+            75.625,
+            82.575,
+            86.0375,
+            89.5,
+            92.9625,
+            104.75,
+            111.7,
+            115.8625,
+            122.8125
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Arial-wrap-3-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            99.925,
+            106.875,
+            111.0375,
+            117.9875,
+            121.45,
+            133.2375,
+            140.1875,
+            144.35,
+            151.3
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-3-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 8,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            92.2625,
+            95.0375,
+            101.9875,
+            108.9375,
+            111.7125,
+            118.6625,
+            122.125,
+            130.45,
+            137.4,
+            144.35
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            99.925,
+            106.875,
+            111.0375,
+            117.9875,
+            121.45,
+            133.2375,
+            140.1875,
+            144.35,
+            151.3
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Arial-wrap-3-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 0,
+      "lines": [
+        {
+          "text": "Test   Middle   End",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            85.3125,
+            88.775,
+            99.1875,
+            101.9625,
+            108.9125,
+            115.8625,
+            118.6375,
+            125.5875,
+            129.05,
+            132.5125,
+            135.975,
+            144.3,
+            151.25
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again   More   ",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            92.975,
+            96.4375,
+            106.85,
+            113.8,
+            117.9625,
+            124.9125,
+            128.375,
+            131.8375
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            65.8875,
+            72.8375,
+            77.0,
+            83.95
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Arial-wrap-3-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 8,
+      "lines": [
+        {
+          "text": "Test   Middle   End",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            68.675,
+            74.925,
+            78.3875,
+            81.85,
+            85.3125,
+            88.775,
+            99.1875,
+            101.9625,
+            108.9125,
+            115.8625,
+            118.6375,
+            125.5875,
+            129.05,
+            132.5125,
+            135.975,
+            144.3,
+            151.25
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Again   More   ",
+          "y": 80.05,
+          "x": [
+            54.1,
+            62.425,
+            69.375,
+            76.325,
+            79.1,
+            86.05,
+            89.5125,
+            92.975,
+            96.4375,
+            106.85,
+            113.8,
+            117.9625,
+            124.9125,
+            128.375,
+            131.8375
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.4,
+          "x": [
+            54.1,
+            65.8875,
+            72.8375,
+            77.0,
+            83.95
+          ],
+          "font": "LiberationSans",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Times-New-Roman-wrap-2.75-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 9,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.8875,
+            72.1375,
+            76.3,
+            82.55
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-2.75-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 10,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.8875,
+            72.1375,
+            76.3,
+            82.55
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Times-New-Roman-wrap-2.75-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 9,
+      "lines": [
+        {
+          "text": "Test   Middle   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            81.8375,
+            84.9625,
+            96.075,
+            99.5375,
+            105.7875,
+            112.0375,
+            115.5,
+            121.0375,
+            124.1625,
+            127.2875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            61.725,
+            67.975,
+            74.225,
+            77.35,
+            80.475,
+            83.6,
+            92.625,
+            98.875,
+            104.4125,
+            107.875,
+            114.125,
+            117.25,
+            120.375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.2125,
+            71.4625,
+            75.625,
+            81.1625,
+            84.2875,
+            87.4125,
+            90.5375,
+            102.325,
+            108.575,
+            112.7375,
+            118.9875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-2.75-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 10,
+      "lines": [
+        {
+          "text": "Test   Middle   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            81.8375,
+            84.9625,
+            96.075,
+            99.5375,
+            105.7875,
+            112.0375,
+            115.5,
+            121.0375,
+            124.1625,
+            127.2875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            61.725,
+            67.975,
+            74.225,
+            77.35,
+            80.475,
+            83.6,
+            92.625,
+            98.875,
+            104.4125,
+            107.875,
+            114.125,
+            117.25,
+            120.375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.2125,
+            71.4625,
+            75.625,
+            81.1625,
+            84.2875,
+            87.4125,
+            90.5375,
+            102.325,
+            108.575,
+            112.7375,
+            118.9875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125,
+            117.9375,
+            129.725,
+            135.975,
+            140.1375,
+            146.3875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 11,
+      "lines": [
+        {
+          "text": "Test Middle End ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            89.825,
+            93.2875,
+            99.5375,
+            105.7875,
+            109.25,
+            114.7875,
+            117.9125,
+            125.5375,
+            131.7875,
+            138.0375
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again More Words",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            98.8625,
+            105.1125,
+            109.275,
+            114.8125,
+            117.9375,
+            129.725,
+            135.975,
+            140.1375,
+            146.3875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 2,
+      "lines": [
+        {
+          "text": "Test   Middle   End   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            81.8375,
+            84.9625,
+            96.075,
+            99.5375,
+            105.7875,
+            112.0375,
+            115.5,
+            121.0375,
+            124.1625,
+            127.2875,
+            130.4125,
+            138.0375,
+            144.2875,
+            150.5375,
+            153.6625,
+            156.7875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again   More   ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            90.875,
+            94.0,
+            105.1125,
+            111.3625,
+            115.525,
+            121.0625,
+            124.1875,
+            127.3125
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.8875,
+            72.1375,
+            76.3,
+            82.55
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Times-New-Roman-wrap-3-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 11,
+      "lines": [
+        {
+          "text": "Test   Middle   End   ",
+          "y": 65.7,
+          "x": [
+            54.1,
+            61.725,
+            67.2625,
+            72.125,
+            75.5875,
+            78.7125,
+            81.8375,
+            84.9625,
+            96.075,
+            99.5375,
+            105.7875,
+            112.0375,
+            115.5,
+            121.0375,
+            124.1625,
+            127.2875,
+            130.4125,
+            138.0375,
+            144.2875,
+            150.5375,
+            153.6625,
+            156.7875
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Again   More   ",
+          "y": 80.1,
+          "x": [
+            54.1,
+            63.125,
+            69.375,
+            74.9125,
+            78.375,
+            84.625,
+            87.75,
+            90.875,
+            94.0,
+            105.1125,
+            111.3625,
+            115.525,
+            121.0625,
+            124.1875,
+            127.3125
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 94.5,
+          "x": [
+            54.1,
+            65.8875,
+            72.1375,
+            76.3,
+            82.55
+          ],
+          "font": "LiberationSerif",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Courier-New-wrap-2.75-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 12,
+      "lines": [
+        {
+          "text": "Test Middle",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-2.75-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 13,
+      "lines": [
+        {
+          "text": "Test Middle",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Courier-New-wrap-2.75-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 12,
+      "lines": [
+        {
+          "text": "Test   ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Middle   ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 106.85,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-2.75-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 13,
+      "lines": [
+        {
+          "text": "Test   ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Middle   ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 106.85,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Courier-New-wrap-3-gap1-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 4,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-3-gap1-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"1\"/>Middle<text:s text:c=\"1\"/>End<text:s text:c=\"1\"/>Again<text:s text:c=\"1\"/>More<text:s text:c=\"1\"/>Words</text:p></office:text>",
+      "styles": 14,
+      "lines": [
+        {
+          "text": "Test Middle ",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End Again More",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    },
+    {
+      "name": "Courier-New-wrap-3-gap3-False",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 4,
+      "lines": [
+        {
+          "text": "Test   Middle",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 0
+    },
+    {
+      "name": "Courier-New-wrap-3-gap3-True",
+      "content": "<office:text><text:p text:style-name=\"P1\">Test<text:s text:c=\"3\"/>Middle<text:s text:c=\"3\"/>End<text:s text:c=\"3\"/>Again<text:s text:c=\"3\"/>More<text:s text:c=\"3\"/>Words</text:p></office:text>",
+      "styles": 14,
+      "lines": [
+        {
+          "text": "Test   Middle",
+          "y": 64.4,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "End   Again   ",
+          "y": 78.55,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6,
+            144.1,
+            151.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        },
+        {
+          "text": "More   Words",
+          "y": 92.7,
+          "x": [
+            54.1,
+            61.6,
+            69.1,
+            76.6,
+            84.1,
+            91.6,
+            99.1,
+            106.6,
+            114.1,
+            121.6,
+            129.1,
+            136.6
+          ],
+          "font": "LiberationMono",
+          "size": 12.5
+        }
+      ],
+      "automatic": 1
+    }
+  ]
+}

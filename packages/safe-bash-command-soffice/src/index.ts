@@ -2174,10 +2174,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           discretionary = undefined;
           // A complete Courier font portion uses GetTextSize's integer twips;
           // an internal word boundary still uses raw GetTextBreak advances.
-          const wholeCourierPortionFits = bodyFit && !bidi && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)
-            && Math.round((units + gapUnits + wordUnits) / unitScale * 20) <= Math.round(lineWidth(lineIndex === 0) * 20)
-            && styles.some(style => style.fontFamily === "Courier" && style.end === offset
-              && style.start <= offset - word.length - (line ? line.length + gap.length : 0));
+          let wholeCourierPortionFits = false;
+          if (bodyFit && !bidi && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)
+            && Math.round((units + gapUnits + wordUnits) / unitScale * 20) <= Math.round(lineWidth(lineIndex === 0) * 20)) {
+            const start = offset - word.length - (line ? line.length + gap.length : 0);
+            if (odtFonts && bodyPaint) {
+              let selected: typeof styles[number] | undefined, portionEnd = 0;
+              for (const style of styles) {
+                if (style.start <= start) selected = style;
+                else if (!selected || style.start !== portionEnd || !sameDocxRunProperties(selected, style)) break;
+                portionEnd = style.end;
+                if (portionEnd > offset) break;
+              }
+              wholeCourierPortionFits = selected?.fontFamily === "Courier" && portionEnd === offset;
+            } else wholeCourierPortionFits = styles.some(style => style.fontFamily === "Courier" && style.end === offset && style.start <= start);
+          }
           if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) && !wholeCourierPortionFits) {
             if (shrinkLine !== lineIndex) { shrinkAllowance = undefined; shrinkLine = lineIndex; }
             if (shrinkAllowance === undefined) {

@@ -2936,9 +2936,11 @@ export function buildProbeResultFromDoc(
     ? String(streams.reduce((rate, stream) => rate + Number(stream.bit_rate ?? 0), 0))
     : unknownDuration || options.seekable === false && doc.containerFormat === "nistsphere"
       ? undefined
-      : duration > 0
-        ? String((['mp4', 'mov', 'aiff', 'au', 'ircam', 'nistsphere', 'amr'].includes(doc.containerFormat) ? Math.trunc : Math.round)((byteLength * 8) / duration))
-        : "0";
+      : doc.containerFormat === "gif" && doc.duration > 0
+        ? String(Math.trunc(byteLength * 8 * doc.timescale / doc.duration))
+        : duration > 0
+          ? String((['mp4', 'mov', 'aiff', 'au', 'ircam', 'nistsphere', 'amr'].includes(doc.containerFormat) ? Math.trunc : Math.round)((byteLength * 8) / duration))
+          : "0";
 
   return {
     streams,

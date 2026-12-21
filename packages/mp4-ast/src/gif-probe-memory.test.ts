@@ -22,7 +22,7 @@ for (const count of [3, 6, 12]) {
       } finally { globalThis.Uint8Array = Native; }
       assert.equal(expected.streams[0]!.nb_frames, String(count));
       assert.equal(expected.streams[0]!.bit_rate, undefined);
-      assert.equal(expected.format.bit_rate, count === 3 ? "916" : count === 6 ? "775" : "704");
+      assert.equal(expected.format.bit_rate, count === 3 ? "916" : count === 6 ? "774" : "703");
       if (showFrames) assert.deepEqual(expected.frames!.map(frame => [frame.pts, frame.duration, frame.width, frame.height]),
         Array.from({ length: count }, (_, index) => [Math.floor(index / 3) * 110 + [0, 10, 100][index % 3]!, [10, 90, 10][index % 3], 4, 4]));
     });

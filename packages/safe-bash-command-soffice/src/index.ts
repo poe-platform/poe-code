@@ -224,6 +224,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       comments.set(attribute(comment, "id") ?? "", {contents: paragraphs.join("\n"), author: attribute(comment, "author") ?? "", date});
     }
   }
+  // Retain XML ownership before cell merging moves paragraphs. Any ancestor can
+  // set xml:space, including nested tables and inline containers such as hyperlinks.
+  const preservedText = new WeakSet<XmlElement>();
+  if (pdf) {
+    const pending = [{node: root, preserve: false}];
+    while (pending.length) {
+      const current = pending.pop()!, node = current.node;
+      const space = node.attributes.find(attribute => attribute.name === "xml:space")?.value;
+      const preserve = space === "preserve" || space !== "default" && current.preserve;
+      if (node.localName === "t" && preserve) preservedText.add(node);
+      for (const child of node.children) pending.push({node: child, preserve});
+    }
+  }
   // Normalize legacy horizontal groups only in the PDF view, never in package bytes.
   if (pdf) for (const row of pptxElements(root, "tr")) {
     let first: XmlElement | undefined, span = 0;
@@ -709,7 +722,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
                   evaluatedFormula = activeFormula;
                   result = activeFormula.result;
                 }
-                const value = result ?? (lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text, turkishCase) : part.text);
+                let start = 0, end = part.text.length;
+                if (pdf && part.localName === "t" && !preservedText.has(part)) {
+                  while (start < end && " \t\r\n".includes(part.text[start]!)) start++;
+                  while (end > start && " \t\r\n".includes(part.text[end - 1]!)) end--;
+                }
+                const value = result ?? (lineBreak ? "\n" : pageField ? "1" : part.localName === "noBreakHyphen" ? "\u2011" : part.localName === "tab" ? "\t" : pdf && caps ? docxDisplayUppercase(part.text.slice(start, end), turkishCase) : part.text.slice(start, end));
                 if (pdf && (underline || fontFamilyCs || boldCs || italicCs || sizeCs || smallCaps || border || strike || imprint || emboss || shadow || emphasis || outline || color || horizontalScale || characterSpacing || fontFamily || bold || italic || pageField || highlight || verticalAlign || position !== undefined || size !== undefined)) spans.push({documentField: result !== undefined ? activeFormula : undefined, start: text.length, end: text.length + value.length, autoKerning, underline, underlineColor, fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, turkishCase, outline, color, emphasis, shadow, emboss, imprint, strike, border, pageField, size, characterSpacing, horizontalScale, fontFamily, highlight, ...(position !== undefined ? {position, size: size ?? 10, baselineRise: docxPosition(position, size ?? 10, bold, italic, fontFamily).baselineRise}
                   : verticalAlign === "superscript" || verticalAlign === "subscript" ? {escapementSize: size ?? 10, ...docxScript(size ?? 10, verticalAlign, bold, italic, fontFamily, emphasis)} : {})});
                 if (outputFormat === "html" && (highlight || color || fontFamily || size !== undefined || bold || italic || underline || strike || verticalAlign))
@@ -723,11 +741,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first);
-              let trim = 0, end = value.length;
+              let end = value.length;
               if (!value.includes("\t")) {
-                // NBSP is authored text, not XML whitespace. Keep line breaks as layout boundaries.
-                while (trim < end && (value[trim] === " " || value[trim] === "\r")) trim++;
-                while (end > trim && value[end - 1] !== "\n" && !value[end - 1]!.trim()) end--;
+                // XML text boundaries are already resolved. Keep line breaks as layout boundaries.
+                while (end > 0 && value[end - 1] !== "\n" && !value[end - 1]!.trim()) end--;
               }
               const {alignment, spacing, direction, indent, tabStops, context} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column], resolvedTable?.paragraphTabStops[rowIndex]?.[column]);
               const paragraphIndent = docxIndent(indent?.[0], indent?.[1], indent?.[2], indent?.[3]);
@@ -738,9 +755,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end - trim, comment.offset - trim))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
-                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(trim, end),
-                styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
+              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end, comment.offset))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(0, end),
+                styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first, end: span.end - first}))});
             }
           }
           emptyRows[rowIndex] &&= paragraphCount <= 1 && text.length === 0;

@@ -75,7 +75,8 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
   const durationSec = aviTiming ? aviTiming.length * aviTiming.scale / aviTiming.rate
     : track.duration / Math.max(1, track.timescale);
   const totalBytes = stats.totalBytes;
-  const bitRate =
+  // APNG packet sizes and delays do not declare a stream bitrate.
+  const bitRate = containerFormat === "apng" ? undefined :
     containerFormat === "aiff" && codecName.startsWith("pcm_") && desc?.sampleRate && desc.channels && desc.bitsPerSample
       ? String(desc.sampleRate * desc.channels * desc.bitsPerSample)
       : (rawTag === 'tmcd' || rawTag === 'samr' || rawTag === 'sawb') && (containerFormat === 'mp4' || containerFormat === 'mov') && stats.ticks > 0

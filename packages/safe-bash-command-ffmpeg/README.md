@@ -13,6 +13,7 @@ flowchart LR
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
 | Blend pseudocolor lookups | `-vf "pseudocolor=i=0:c0=255-val:c1=val:c2=42:c3=255-val:opacity=0.25"` (8-bit YUV444P or YUVA444P; `i` / `index` selects the lookup input plane, `c0`–`c3` map its values into each component, and `opacity` blends with each original component, including alpha) |
+| Colorize alpha with a preset | `-vf "pseudocolor=preset=viridis:i=3"` (8-bit YUVA444P; `viridis`, `magma`, or `turbo`; `p` aliases `preset`; maps alpha to YUV colors with opaque output, and `opacity` blends with the original planes) |
 | Smooth video with a smaller coefficient grid | `-vf "guided=radius=4:eps=0.001:mode=fast:sub=2:guidance=off:planes=1"` (8-bit YUV444P; `sub=2` or `sub=4` reduces the coefficient grid and radius, then applies its coefficients to full-resolution samples; disabled planes stay unchanged) |
 | Shape-adaptive luma/chroma blur | `-vf "sab=lr=1:lpfr=1:ls=8:cr=2:cpfr=1:cs=16"` (8-bit YUV444P; independent radius, prefilter radius, and strength per luma/chroma; long option names supported, omitted chroma settings inherit luma) |
 | Regularize selected color planes | `-vf "guided=radius=4:eps=0.2:mode=basic:guidance=off:planes=6"` (8-bit YUV444P; `planes=1` selects luma, `6` selects chroma, `7` selects all three; unselected planes and frame timing stay unchanged) |

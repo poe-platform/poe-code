@@ -1,22 +1,30 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
+import { pseudocolorPresets } from "./pseudocolor-presets.js";
 
 export async function pseudocolor(
   frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
   const expressions = ["val", "val", "val", "val"];
-  const keys = ["c0", "c1", "c2", "c3", "index", "opacity"];
+  const keys = ["c0", "c1", "c2", "c3", "index", "preset", "opacity"];
   let index = 0, opacity = 1, position = 0;
+  let preset: readonly string[] | undefined;
   for (const part of argument ? argument.split(":") : []) {
     const separator = part.indexOf("=");
     let key = separator < 0 ? keys[position++] : part.slice(0, separator).trim();
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
     if (key === "i") key = "index";
+    if (key === "p") key = "preset";
     const component = keys.indexOf(key ?? "");
     if (component < 0 || !text) throw new Error("pseudocolor: invalid option");
     if (separator >= 0) position = component + 1;
     if (component < 4) { expressions[component] = text; continue; }
+    if (key === "preset") {
+      if (text !== "none" && !Object.hasOwn(pseudocolorPresets, text)) throw new Error("pseudocolor: unsupported preset");
+      preset = text === "none" ? undefined : pseudocolorPresets[text];
+      continue;
+    }
     const value = parseFilterExpression(text, "pseudocolor", {});
     if (!Number.isFinite(value) || value < 0 || value > (key === "index" ? 3 : 1) ||
         key === "index" && !Number.isInteger(value)) throw new Error(`pseudocolor: invalid ${key}`);
@@ -30,7 +38,9 @@ export async function pseudocolor(
     for (let plane = 0; plane < 4; plane++) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       for (let val = 0; val < 256; val++) {
-        const value = parseFilterExpression(expressions[plane]!, "pseudocolor", { val });
+        const value = preset
+          ? plane === 3 ? 255 : Number.parseInt(preset[plane]!.slice(val * 2, val * 2 + 2), 16)
+          : parseFilterExpression(expressions[plane]!, "pseudocolor", { val });
         tables[plane * 256 + val] = Math.max(0, Math.min(255, Math.trunc(value)));
       }
     }

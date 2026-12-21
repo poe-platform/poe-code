@@ -16,7 +16,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixture
 const reference = JSON.parse(readFileSync(new URL("./fixtures/odt-docx-subject-metadata/reference.json", import.meta.url), "utf8")) as {
   cases: {id: string; sha256: string; kind: string; subject: string | null; paragraphs: string[]}[];
 };
-function inspect(output: Uint8Array, expected: string | null, title: string | null = null) {
+function inspect(output: Uint8Array, expected: string | null, title: string | null = null, description: string | null = null) {
   const entries = readZipArchiveEntries(output);
   const relationships = parseXml(decode(entries.get("_rels/.rels")));
   const types = parseXml(decode(entries.get("[Content_Types].xml")));
@@ -33,11 +33,13 @@ function inspect(output: Uint8Array, expected: string | null, title: string | nu
     assert.equal(attr(properties, "xmlns:cp"), "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
     assert.equal(attr(properties, "xmlns:dc"), "http://purl.org/dc/elements/1.1/");
     assert.deepEqual(properties.children.map(node => [node.name, node.text]), [
-      ...(title === null ? [] : [["dc:title", title]]), ...(expected === null ? [] : [["dc:subject", expected]])
+      ...(title === null ? [] : [["dc:title", title]]), ...(expected === null ? [] : [["dc:subject", expected]]),
+      ...(description === null ? [] : [["dc:description", description]])
     ]);
   } else {
     assert.equal(expected, null, "a document subject requires a core properties part");
     assert.equal(title, null, "a document title requires a core properties part");
+    assert.equal(description, null, "a document description requires a core properties part");
     assert.equal(coreRelationships.length, 0);
     assert.equal(coreTypes.length, 0);
   }
@@ -83,7 +85,7 @@ it("keeps subjects distinct from titles, resolves namespaces, and omits empty me
   for (const subject of [null, "", "  R&D <Q4> 🚀  "]) {
     const escaped = subject?.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     entries.set("meta.xml", encode(`<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wrong="urn:wrong"><office:meta><wrong:subject>Wrong namespace</wrong:subject><dc:title>Independent title</dc:title><dc:description>Not the subject</dc:description>${subject === null ? "" : `<alias:subject xmlns:alias="http://purl.org/dc/elements/1.1/">${escaped}</alias:subject>`}</office:meta></office:document-meta>`));
-    inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), subject || null, "Independent title");
+    inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), subject || null, "Independent title", "Not the subject");
   }
 });
 

@@ -13,6 +13,7 @@ export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
   documentTitle?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
+  documentDescription?: SofficeSnapshot | undefined;
   private readonly records: IntegerTable;
   private count = 0;
   private readonly links: IntegerTable;
@@ -157,7 +158,7 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
-    const properties = [["title", this.documentTitle], ["subject", this.documentSubject]] as const;
+    const properties = [["title", this.documentTitle], ["subject", this.documentSubject], ["description", this.documentDescription]] as const;
     if (properties.some(([, value]) => value?.size)) yield {name: "docProps/core.xml", source: (async function* () {
       yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">');
       for (const [name, value] of properties) {

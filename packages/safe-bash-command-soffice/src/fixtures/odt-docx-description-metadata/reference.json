@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-docinfo-description-arial-absent",
+      "sha256": "d5b80f1548b46ea45c76c907651e9a2ba486af70d18482f933c8f17d178730b1",
+      "kind": "absent",
+      "description": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-arial-metadata-only",
+      "sha256": "3e62a840b251472f1c2fc0e440eeab63e7f712bafcea43cb155988b26af357a0",
+      "kind": "metadata-only",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-arial-linked",
+      "sha256": "f4789c0c2b5d54e558eb0a0054ecbfb6e9d3bca5bc76c7f822abf6439d3c5363",
+      "kind": "linked",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Review draft end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-arial-fixed",
+      "sha256": "4d5db156851feb38bc964cb5c67f0a31ce78a3963bb90959e221c7cb1c934b58",
+      "kind": "fixed",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old description end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-times-absent",
+      "sha256": "88eec4512658d17b5af3aaec556fcf81b42b1de1820157b8594eec46706a38ad",
+      "kind": "absent",
+      "description": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-times-metadata-only",
+      "sha256": "76d927e2e7492dcd721a51cb143623b8cf0b78551e2225df42a396a057ae4854",
+      "kind": "metadata-only",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-times-linked",
+      "sha256": "3fb99a4b71be261f90972be3d016d3f81596df5210c24aa872188f74b033986c",
+      "kind": "linked",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Review draft end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-times-fixed",
+      "sha256": "a728fac15d57eea62cc5c53afe514a6d1ac4571e148f37251d6ab8deda529ada",
+      "kind": "fixed",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old description end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-courier-absent",
+      "sha256": "53a22d825b0d8438729fe1ad4963a5a361beff049af6c97420a23744fe84ff25",
+      "kind": "absent",
+      "description": null,
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-courier-metadata-only",
+      "sha256": "3c2a4820de8b2e3043232382b841dc0b540a486d9a1e8921832f7d59cc706bab",
+      "kind": "metadata-only",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-courier-linked",
+      "sha256": "8ce2719479bf20dd2aeb543e9f38fcc820c1cfb6e3fe193fc7af70200a6297ba",
+      "kind": "linked",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Review draft end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-description-courier-fixed",
+      "sha256": "6f84399d0819a4a4b3e102511d3fc42b52cc6c8a2014caab0d143ed27b2cc0c8",
+      "kind": "fixed",
+      "description": "Review draft",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old description end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

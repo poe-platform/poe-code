@@ -37,12 +37,12 @@ async function convert(input: Uint8Array, format = "pdf", file = false, extensio
   } finally {await fs.destroy();}
 }
 
-for (const [family, physical] of [["Arial", "LiberationSans"], ["Times New Roman", "LiberationSerif"]] as const)
+for (const [family, physical] of [["Arial", "LiberationSans"], ["Helvetica", "LiberationSans"], ["lIBeration Sans", "LiberationSans"], ["Times New Roman", "LiberationSerif"]] as const)
 it(`selects all physical ${family} faces through inherited font aliases and scoped runs`, async () => {
   const pdf = PdfDocument.load(await convert(document(family))), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(pdf.pageCount, 1);
   assert.equal(glyphs.map(g => g.unicode).join(""), "RBXBIRHTR");
-  assert.deepEqual(glyphs.map(g => g.fontName), [physical, `${physical}-Bold`, `${physical}-BoldItalic`, `${physical}-Bold`, `${physical}-Italic`, physical, "Helvetica", "Times-Roman", physical]);
+  assert.deepEqual(glyphs.map(g => g.fontName), [physical, `${physical}-Bold`, `${physical}-BoldItalic`, `${physical}-Bold`, `${physical}-Italic`, physical, "LiberationSans", "Times-Roman", physical]);
   assert.ok(glyphs.every(g => g.fontSize === 12 && g.baselineY === glyphs[0]!.baselineY));
 });
 
@@ -60,11 +60,11 @@ it("preserves authored table families in editable exports and keeps file SDK par
 });
 
 for (const [family, fonts] of [
-  ["Helvetica", ["Helvetica", "Helvetica-Bold", "Helvetica-BoldOblique", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica"]],
+  ...["sans-serif", "Unavailable", "Helvetica Neue", "Liberation Sans Unknown"].map(family => [family, ["Helvetica", "Helvetica-Bold", "Helvetica-BoldOblique", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica"]] as const),
   ["Times-Roman", ["Times-Roman", "Times-Bold", "Times-BoldItalic", "Times-Bold", "Times-Italic", "Times-Roman"]],
   ["", ["Helvetica", "Helvetica-Bold", "Helvetica-BoldOblique", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica"]]
 ] as const) it(`keeps generic/default table font selection: ${family || "default"}`, async () => {
   const glyphs = PdfDocument.load(await convert(document(family))).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "RBXBIRHTR");
-  assert.deepEqual(glyphs.map(g => g.fontName), [...fonts, "Helvetica", "Times-Roman", fonts[0]]);
+  assert.deepEqual(glyphs.map(g => g.fontName), [...fonts, "LiberationSans", "Times-Roman", fonts[0]]);
 });

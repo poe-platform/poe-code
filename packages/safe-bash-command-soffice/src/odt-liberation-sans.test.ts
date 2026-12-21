@@ -72,13 +72,13 @@ it("inherits Liberation Sans defaults and restores explicit family and posture o
   assert.ok(glyphs.every(g => g.fontSize === 14));
 });
 
-it("resolves local Liberation Sans faces without changing unset, generic, missing or table families", async () => {
+it("resolves local Liberation Sans faces without changing unset, generic or missing families", async () => {
   const automatic = style("Local", "paragraph", 'style:font-name="Face"') + style("Missing", "paragraph", 'style:font-name="Missing"') +
     style("Generic", "paragraph", 'fo:font-family="sans-serif"') + style("Unknown", "paragraph", 'fo:font-family="Liberation Sans Unknown"');
   const body = '<text:p>Unset</text:p>' + ["Local", "Missing", "Generic", "Unknown"].map(name => `<text:p text:style-name="${name}">${name}</text:p>`).join("") +
     '<table:table><table:table-row><table:table-cell><text:p text:style-name="Local">Cell</text:p></table:table-cell></table:table-row></table:table>';
   const glyphs = (await convert(document(body, automatic, "", '<style:font-face style:name="Face" svg:font-family="&quot;lIBeration Sans&quot;"/>'))).getPage(0).evaluateDisplayList().glyphs;
-  const expected = [["Unset", "Helvetica"], ["Local", "LiberationSans"], ["MissingGenericUnknownCell", "Helvetica"]];
+  const expected = [["Unset", "Helvetica"], ["Local", "LiberationSans"], ["MissingGenericUnknown", "Helvetica"], ["Cell", "LiberationSans"]];
   assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
 });
 

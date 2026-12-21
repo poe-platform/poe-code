@@ -106,7 +106,7 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
   });
 }
 
-it("selects inherited Arial only for body paint and keeps layout and table families", async () => {
+it("selects inherited Arial for body and table paint and keeps layout metrics", async () => {
   const body = '<text:p text:style-name="Child">Body<text:span>Nested</text:span><text:span text:style-name="Reset">Reset</text:span>After</text:p>' +
     '<table:table xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><table:table-column/><table:table-row><table:table-cell><text:p text:style-name="Child">Cell</text:p></table:table-cell></table:table-row></table:table>';
   const childStyles = style("Child", "paragraph", "", "Parent") + style("Reset", "text", 'fo:font-family="Unavailable"');
@@ -119,7 +119,7 @@ it("selects inherited Arial only for body paint and keeps layout and table famil
     const {result, diagnostic, output} = await convert(source, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["BodyNested", selected], ["Reset", "Helvetica"], ["After", selected], ["Cell", "Helvetica"]];
+    const expected = [["BodyNested", selected], ["Reset", "Helvetica"], ["After", selected], ["Cell", selected]];
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
   }
   const lines: number[][] = [], decorations: unknown[] = [];

@@ -79,7 +79,7 @@ it("resolves local Helvetica font-face declarations without changing unset, gene
   const body = '<text:p>Unset</text:p>' + ["Local", "Inherited", "Missing", "Generic", "Unknown", "Separate"].map(name => `<text:p text:style-name="${name}">${name}</text:p>`).join("") +
     '<table:table><table:table-row><table:table-cell><text:p text:style-name="Local">Cell</text:p></table:table-cell></table:table-row></table:table>';
   const glyphs = (await convert(document(body, automatic, style("Parent", "paragraph", 'style:font-name="Face"'), '<style:font-face style:name="Face" svg:font-family="&quot;hELVeTICA&quot;"/>'))).getPage(0).evaluateDisplayList().glyphs;
-  const expected = [["Unset", "Helvetica"], ["Local", "LiberationSans"], ["InheritedMissingGenericUnknown", "Helvetica"], ["Separate", "LiberationSans"], ["Cell", "Helvetica"]];
+  const expected = [["Unset", "Helvetica"], ["Local", "LiberationSans"], ["InheritedMissingGenericUnknown", "Helvetica"], ["Separate", "LiberationSans"], ["Cell", "LiberationSans"]];
   assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
 });
 

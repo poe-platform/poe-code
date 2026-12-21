@@ -943,7 +943,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // ODT retains the authored family separately from its layout font.
             // Reuse the physical faces only for these authored table selections.
             if (text.bodyGlyphOriginOffset !== undefined) {
-              family = family === "Helvetica" && previousStyle?.sourceFontFamily?.toLowerCase() === "arial" ? "Arial"
+              family = family === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(previousStyle?.sourceFontFamily?.toLowerCase() ?? "") ? "Arial"
                 : family === "Times-Roman" && previousStyle?.sourceFontFamily?.toLowerCase() === "times new roman" ? "Times New Roman" : family;
               integerPaintWidths = family === "Arial" || family === "Times New Roman";
             }

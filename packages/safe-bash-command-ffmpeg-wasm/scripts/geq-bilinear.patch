@@ -1,0 +1,14 @@
+--- a/libavfilter/vf_geq.c
++++ b/libavfilter/vf_geq.c
+@@ -115,8 +115,9 @@
+     if (geq->interpolation == INTERP_BILINEAR) {
+         int xn, yn;
+ 
+-        xi = x = av_clipd(x, 0, w - 1);
+-        yi = y = av_clipd(y, 0, h - 1);
++        /* Retain FFmpeg 7 bilinear edges, including single-pixel planes. */
++        xi = x = av_clipd(x, 0, FFMAX(w - 2, 0));
++        yi = y = av_clipd(y, 0, FFMAX(h - 2, 0));
+         xn = FFMIN(xi + 1, w - 1);
+         yn = FFMIN(yi + 1, h - 1);
+ 

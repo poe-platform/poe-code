@@ -18,6 +18,11 @@ shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Use `-vf showpalette=s=2 -pix_fmt gray` with gray raw video to render a 32×32
 palette for every input frame. RGB-to-gray8 conversion preserves FFmpeg 7 rounding.
 
+Use `geq=g=p(X\\,Y):b=p(X\\,Y):r=p(X\\,Y):a=p(X\\,Y):i=nearest`
+to evaluate each GBRAP plane independently. Bilinear sampling retains FFmpeg 7
+edge clamping to the penultimate row and column; nearest sampling includes the
+last row and column. Alpha is evaluated separately from the color planes.
+
 Use `-vf vidstabdetect=result=/moves.trf` to analyze camera motion while retaining
 the original video pixels. Then use `-vf vidstabtransform=input=/moves.trf`
 to stabilize the video. The motion file stays in the virtual filesystem. Native

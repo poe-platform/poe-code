@@ -2719,11 +2719,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
               const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
-              for (const glyph of gap.glyphs) if (glyph.style?.uri) {
-                const x = lineLeft + shaped.width + glyph.x + textOriginOffset;
-                const rise = glyph.baselineRise ?? glyph.style.baselineRise ?? docxScript(glyph.size, glyph.style.verticalAlign, glyph.style.bold, glyph.style.italic, glyph.style.fontFamily, glyph.style.emphasis).baselineRise;
-                page.addLinkAnnotation({uri: glyph.style.uri, rect: [x, y + rise - descent, x + glyph.advance, y + rise + ascent]});
-              }
               shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
               shaped.borders.push(...gap.borders.map(border => ({...border, left: border.left + shaped.width, right: border.right + shaped.width})));
             }

@@ -94,6 +94,13 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       }
       glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern, expansion) - glyph.x;
     }
+    // Fitting trailing gaps are appended beyond the shaped line width. Their
+    // links must follow the final painted origin, including kerning rounding.
+    if (style?.uri && glyph.x >= line.width && glyph.advance > 0) {
+      const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const start = left + paintOffset + glyphOffset;
+      page.addLinkAnnotation({uri: style.uri, rect: [start, bottom - descent, start + glyph.advance, bottom + ascent]});
+    }
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);

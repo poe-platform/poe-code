@@ -39,6 +39,34 @@ function baseOptions(fs: FuseFileSystem) {
 }
 
 describe("listTraces index modes", () => {
+  it("preserves workspace-independent spawn logs when using the index", async () => {
+    const fs = await createFs({
+      [`${HOME}/.poe-code/spawn-logs/20261208-022729-023-codex-spawn-one.jsonl`]:
+        JSON.stringify({ event: "agent_message", text: "Checking the build" }),
+      [`${HOME}/.claude/projects/-repo/session-a.jsonl`]: JSON.stringify({
+        type: "user",
+        sessionId: "claude-a",
+        cwd: "/repo",
+        message: { role: "user", content: "Fix the parser" }
+      }),
+      [`${HOME}/.claude/projects/-other/session-b.jsonl`]: JSON.stringify({
+        type: "user",
+        sessionId: "claude-b",
+        cwd: "/other",
+        message: { role: "user", content: "Another workspace" }
+      })
+    });
+    const options = {
+      ...baseOptions(fs),
+      allWorkspaces: false
+    };
+    const direct = await listTraces({ ...options, index: "off" });
+    const indexed = await listTraces({ ...options, index: "sync" });
+
+    expect(direct.map((reference) => reference.id).sort()).toEqual(["claude-a", "spawn-one"]);
+    expect(indexed).toEqual(direct);
+  });
+
   it("sync mode builds the index and answers from it without full-file reads", async () => {
     const fs = await makeFs();
     const first = await listTraces({ ...baseOptions(fs), index: "sync" });

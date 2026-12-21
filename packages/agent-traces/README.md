@@ -73,6 +73,9 @@ newest-first and stops at `limit`. `rebuild()` drops everything and re-syncs; de
 directory is always safe. Readers without `scan()`/`readHeadMetadata()` (codex, which is already
 indexed by Codex's own SQLite) are unaffected.
 
+Workspace queries retain traces with no recorded working directory, such as poe-code spawn logs,
+matching direct discovery. Traces with a recorded directory are filtered to the requested workspace.
+
 Known tradeoff: a trace dormant for more than 7 days that is appended to again is outside the hot
 window, so its list ordering stays stale until `rebuild()` (`poe-code traces --rebuild-index`).
 Reading the trace always shows current content — only discovery ordering is affected.

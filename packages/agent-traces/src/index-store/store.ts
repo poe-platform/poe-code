@@ -334,6 +334,7 @@ export async function openTraceIndex(options: {
         if (
           queryOptions.allWorkspaces !== true &&
           queryOptions.cwd !== undefined &&
+          record.cwd !== undefined &&
           record.cwd !== queryOptions.cwd
         ) {
           continue;

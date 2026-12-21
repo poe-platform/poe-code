@@ -1,0 +1,69 @@
+[
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal75bars=size=32x24:rate=4",
+      "-frames:v",
+      "2",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 32,
+    "height": 24,
+    "frames": 2,
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd0000bd0000bd0000bd00000000be0000be0000be0000be000000000000000000000000"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal75bars=size=64x48:rate=4",
+      "-frames:v",
+      "2",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 64,
+    "height": 48,
+    "frames": 2,
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe00bebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00000000be0000be0000be0000be0000be0000be0000be0000be000000000000000000000000000000000000000000000000"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "pal75bars=size=64x48:rate=4",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe00bebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00000000be0000be0000be0000be0000be0000be0000be0000be000000000000000000000000000000000000000000000000",
+    "yuv420pSha256": "43511255abfce0e22fd8137a7486b454ff871583c06aad950590c24853e5aed6"
+  }
+]

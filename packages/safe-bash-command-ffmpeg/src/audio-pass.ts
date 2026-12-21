@@ -13,6 +13,7 @@ export function parsePassOptions(filter: string) {
   const bandreject = name === "bandreject";
   const lowShelf = name === "bass" || name === "lowshelf";
   const shelf = lowShelf || name === "treble" || name === "highshelf";
+  const coefficients = name === "biquad" ? { a0: 1, a1: 0, a2: 0, b0: 0, b1: 0, b2: 0 } : undefined;
   let csg = false;
   let enable: string | undefined;
   let precision = -1;
@@ -20,7 +21,9 @@ export function parsePassOptions(filter: string) {
   let normalize = false;
   let selected: string[] | undefined;
   const options = { frequency: equalizer ? 0 : lowShelf ? 100 : lowpass ? 500 : 3000, poles: 2, mix: 1, width: equalizer ? 1 : shelf || bandpass || bandreject ? 0.5 : 0.707, width_type: 3, blocksize: 0, gain: 0 };
-  const aliases: Record<string, keyof typeof options> = {
+  const aliases: Record<string, keyof typeof options> = coefficients ? {
+    mix: "mix", m: "mix", blocksize: "blocksize", b: "blocksize"
+  } : {
     frequency: "frequency", f: "frequency", poles: "poles", p: "poles", mix: "mix", m: "mix",
     width: "width", w: "width", width_type: "width_type", t: "width_type",
     blocksize: "blocksize", b: "blocksize"
@@ -31,9 +34,9 @@ export function parsePassOptions(filter: string) {
     delete aliases.blocksize; delete aliases.b;
   }
   if (shelf || equalizer) { aliases.gain = "gain"; aliases.g = "gain"; }
-  const positional = ["frequency", "width_type", "width",
+  const positional = [...(coefficients ? Object.keys(coefficients) : ["frequency", "width_type", "width",
     ...(shelf ? ["gain", "poles"] : name === "equalizer" ? ["gain"] : bandpass ? ["csg"]
-      : lowpass || name === "highpass" ? ["poles"] : []),
+      : lowpass || name === "highpass" ? ["poles"] : [])]),
     "mix", "channels", "normalize", ...(allpass ? ["order"] : []),
     "transform", "precision", ...(allpass ? [] : ["blocksize"])];
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
@@ -48,6 +51,16 @@ export function parsePassOptions(filter: string) {
     position = separator < 0 ? position + 1 : position === 0 ? 1 : 0;
     if (!optionName) throw new Error(`${name}: too many positional options`);
     const value = (separator < 0 ? option : option.slice(separator + 1)).trim();
+    if (coefficients && Object.hasOwn(coefficients, optionName)) {
+      const number = parseFilterExpression(value, name, {
+        PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2,
+        min: -2147483648, max: 2147483647, default: optionName === "a0" ? 1 : 0
+      });
+      if (!value || !Number.isFinite(number)) throw new Error(`${name}: invalid ${optionName}`);
+      if (number < -2147483648 || number > 2147483647) throw new RangeError(`${name}: invalid ${optionName}`);
+      coefficients[optionName as keyof typeof coefficients] = number;
+      continue;
+    }
     if (bandpass && optionName === "csg") {
       csg = parseFilterBoolean(value, "bandpass: invalid csg");
       continue;
@@ -117,7 +130,7 @@ export function parsePassOptions(filter: string) {
     options[key] = key === "blocksize" || key === "poles" || key === "width_type"
       ? (number % 1 === 0.5 ? 2 * Math.round(number / 2) : Math.round(number)) : number;
   }
-  return { ...options, precision, transform, selected, enable, normalize, csg };
+  return { ...options, precision, transform, selected, enable, normalize, csg, coefficients };
 }
 
 export async function passAudio(
@@ -134,7 +147,7 @@ export async function passAudio(
   const bandreject = name === "bandreject";
   const lowShelf = name === "bass" || name === "lowshelf";
   const shelf = lowShelf || name === "treble" || name === "highshelf";
-  const { precision, transform, selected, enable, normalize, csg, ...options } = parsePassOptions(filter);
+  const { precision, transform, selected, enable, normalize, csg, coefficients, ...options } = parsePassOptions(filter);
   const inputFormat = sampleFormat;
   if (precision !== -1) sampleFormat = ["s16p", "s32p", "fltp", "dblp"][precision]!;
   else if (!sampleFormat.endsWith("p")) sampleFormat += "p";
@@ -168,7 +181,7 @@ export async function passAudio(
   let a0 = 1, a1 = 0, a2 = 0, b0 = 0, b1 = 0, b2 = 0;
   let bypass = false;
   const configure = () => {
-    bypass = (options.mix === 0 || options.width === 0 || options.frequency === 0 || options.frequency > sampleRate / 2);
+    bypass = options.mix === 0 || !coefficients && (options.width === 0 || options.frequency === 0 || options.frequency > sampleRate / 2);
     if (bypass) return;
     const angle = 2 * Math.PI * options.frequency / sampleRate;
     const sine = Math.sin(angle);
@@ -181,7 +194,13 @@ export async function passAudio(
         ? (amplitude + 1 / amplitude) * (1 / options.width - 1) + 2 : 2 / options.width); break;
       case 5: alpha = sine * options.width * 1000 / (2 * options.frequency); break;
     }
-    if (equalizer) {
+    if (coefficients) {
+      a1 = coefficients.a1 / coefficients.a0;
+      a2 = coefficients.a2 / coefficients.a0;
+      b0 = coefficients.b0 / coefficients.a0;
+      b1 = coefficients.b1 / coefficients.a0;
+      b2 = coefficients.b2 / coefficients.a0;
+    } else if (equalizer) {
       const denominator = 1 + alpha / amplitude;
       a1 = -2 * Math.cos(angle) / denominator;
       a2 = (1 - alpha / amplitude) / denominator;
@@ -256,6 +275,9 @@ export async function passAudio(
       b1 = b2 - a2 * directB0;
       b2 = directB0;
       a1 = -a1; a2 = -a2;
+    } else if (transform === 6 && coefficients) {
+      // Native biquad ZDF interprets the supplied coefficients directly.
+      ({ a0, a1, a2, b0, b1, b2 } = coefficients);
     } else if (transform === 6) {
       let q = options.width;
       switch (options.width_type) {

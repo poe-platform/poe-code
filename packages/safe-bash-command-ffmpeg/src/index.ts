@@ -79,6 +79,7 @@ import { parseRawVideo, serializeRawVideo, synchronizeRawVideoFrames } from "./r
 import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
 import { mergePlanes, parseMergePlanesMapping } from "./mergeplanes.js";
+import { convolve } from "./convolve.js";
 import { swapRect } from "./swaprect.js";
 import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
@@ -15278,6 +15279,28 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const medianOptions = parseXmedianOptions(equal < 0 ? "" : spec.slice(equal + 1));
                 const { inputs: frames, inputTracks } = await resolveVideoInputs(filterComplex, "xmedian", medianOptions.inputs);
                 const output = await xmedian(frames, medianOptions, budget, context.signal);
+                if (filters.length) vfFilters.push(serializeFilterChain(filters));
+                graphDoc = { ...loadedDocs[0]!, tracks: [{ ...inputTracks[0]!, samples: [], decodedVideoFrames: output }] };
+              } else if (filterComplex.includes("convolve")) {
+                if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                if (vfFilters.length) throw new Error("convolve: cannot combine simple and complex video filters");
+                let expression = filterComplex.slice(filterComplex.indexOf("convolve")).trim();
+                if (expression.endsWith("]")) {
+                  const start = expression.lastIndexOf("[");
+                  const label = expression.slice(start);
+                  if (label === "[]" || maps.length !== 1 || maps[0] !== label) {
+                    throw new Error("convolve: output label must be mapped exactly once");
+                  }
+                  expression = expression.slice(0, start).trim();
+                } else if (maps.length) throw new Error("convolve: unsupported output map");
+                if (expression.includes(";") || expression.includes("[") || expression.includes("]")) {
+                  throw new Error("convolve: unsupported output graph");
+                }
+                const filters = parseFilterChain(expression);
+                const spec = filters.shift()!;
+                const equal = spec.indexOf("=");
+                const { inputs: frames, inputTracks } = await resolveVideoInputs(filterComplex, "convolve", 2);
+                const output = await convolve(frames, equal < 0 ? "" : spec.slice(equal + 1), budget, context.signal);
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...loadedDocs[0]!, tracks: [{ ...inputTracks[0]!, samples: [], decodedVideoFrames: output }] };
               } else if (filterComplex.includes("mergeplanes")) {

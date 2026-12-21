@@ -376,7 +376,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -398,7 +398,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let bookmarkCount = 0, inNote = false, inComment = false;
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
-    let hyperlink = false, pageField = false, authorField = false, conditionalField = false, collapseSpace = false;
+    let hyperlink = false, pageField = false, authorshipField = false, conditionalField = false, collapseSpace = false;
     let insertion: SofficeSnapshot | undefined;
     for (;;) {
       signal.throwIfAborted();
@@ -627,7 +627,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "text:conditional-text") {
         if (conditionalField) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         conditionalField = false;
-      } else if (token.kind === "start-name" && ["text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator"].includes(await name(token))) {
+      } else if (token.kind === "start-name" && ["text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator"].includes(await name(token))) {
         const tag = await name(token);
         let attribute = "", fixed = false, empty = false;
         for (;;) {
@@ -643,26 +643,26 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             fixed = value === "true" || value === "1";
           }
         }
-        // Fixed AUTHOR fields remain editable with their original cache. Other
+        // Fixed AUTHOR and LASTSAVEDBY fields retain editable caches. Other
         // fixed document-info fields retain their literal text.
-        if (fixed && tag !== "text:initial-creator") continue;
+        if (fixed && tag !== "text:initial-creator" && tag !== "text:creator") continue;
         if (!fixed && !empty) for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
           if (next.done || next.value.kind === "end-name" && await name(next.value) === tag) break;
         }
-        await markup(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${tag === "text:title" ? "TITLE" : tag === "text:subject" ? "SUBJECT" : tag === "text:keywords" ? "KEYWORDS" : tag === "text:initial-creator" ? "AUTHOR" : "COMMENTS"} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
-        if (fixed && !empty) { authorField = true; continue; }
+        await markup(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${tag === "text:title" ? "TITLE" : tag === "text:subject" ? "SUBJECT" : tag === "text:keywords" ? "KEYWORDS" : tag === "text:initial-creator" ? "AUTHOR" : tag === "text:creator" ? "LASTSAVEDBY" : "COMMENTS"} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
+        if (fixed && !empty) { authorshipField = true; continue; }
         await markup("<w:r>");
         await runProperties(token.range.start);
         await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
-        const value = fixed ? undefined : tag === "text:initial-creator" ? options.docx!.documentAuthor : tag === "text:title" ? options.docx!.documentTitle : tag === "text:subject" ? options.docx!.documentSubject : tag === "text:keywords" ? options.docx!.documentKeywordField : options.docx!.documentDescription;
+        const value = fixed ? undefined : tag === "text:creator" ? options.docx!.documentLastEditor : tag === "text:initial-creator" ? options.docx!.documentAuthor : tag === "text:title" ? options.docx!.documentTitle : tag === "text:subject" ? options.docx!.documentSubject : tag === "text:keywords" ? options.docx!.documentKeywordField : options.docx!.documentDescription;
         if (value) await add(await escaped(value, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
         await markup(`</w:${deleted ? "delText" : "t"}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`);
         collapseSpace = false;
-      } else if (token.kind === "end-name" && await name(token) === "text:initial-creator" && authorField) {
+      } else if (token.kind === "end-name" && ["text:initial-creator", "text:creator"].includes(await name(token)) && authorshipField) {
         await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
-        authorField = false;
+        authorshipField = false;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;

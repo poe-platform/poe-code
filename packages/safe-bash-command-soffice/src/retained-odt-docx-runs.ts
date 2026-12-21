@@ -34,7 +34,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
     // Structural spaces, tabs and refreshed document-info fields inherit the surrounding run.
-    if (token.kind === "text" || token.kind === "start-name" && (name === "s" || name === "tab" || name === "title" || name === "description" || name === "subject" || name === "keywords" || name === "initial-creator")) {
+    if (token.kind === "text" || token.kind === "start-name" && (name === "s" || name === "tab" || name === "title" || name === "description" || name === "subject" || name === "keywords" || name === "initial-creator" || name === "creator")) {
       if (face) {
         await families.set(BigInt(token.range.start * 2), BigInt(face.position));
         await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));

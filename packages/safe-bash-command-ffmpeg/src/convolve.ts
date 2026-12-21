@@ -3,7 +3,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function convolve(
-  inputs: MediaVideoFrame[][], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  inputs: MediaVideoFrame[][], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
+  filter: "convolve" | "deconvolve" = "convolve"
 ): Promise<MediaVideoFrame[]> {
   const options = { planes: 7, impulse: 1, noise: 1e-7, shortest: 0, eof_action: 0, repeatlast: 1, ts_sync_mode: 0 };
   const keys = ["planes", "impulse", "noise", "eof_action", "shortest", "repeatlast", "ts_sync_mode"] as const;
@@ -11,17 +12,18 @@ export async function convolve(
   for (const part of argument ? argument.split(":") : []) {
     const equal = part.indexOf("=");
     const key = equal < 0 ? keys[position++] : part.slice(0, equal).trim();
-    if (key !== "planes" && key !== "impulse" && key !== "noise" && key !== "shortest" && key !== "eof_action" && key !== "repeatlast" && key !== "ts_sync_mode") throw new Error(`convolve: unsupported option ${key}`);
+    if (key !== "planes" && key !== "impulse" && key !== "noise" && key !== "shortest" && key !== "eof_action" && key !== "repeatlast" && key !== "ts_sync_mode") throw new Error(`${filter}: unsupported option ${key}`);
     if (equal >= 0) position = keys.indexOf(key) + 1;
     const text = (equal < 0 ? part : part.slice(equal + 1)).trim();
-    const value = parseFilterExpression(text, "convolve", key === "impulse" ? { first: 0, all: 1 } :
+    const value = parseFilterExpression(text, filter, key === "impulse" ? { first: 0, all: 1 } :
       key === "eof_action" ? { repeat: 0, endall: 1, pass: 2 } : key === "ts_sync_mode" ? { default: 0, nearest: 1 } : {});
     if (!text || !Number.isFinite(value) || value < 0 || value > (key === "planes" ? 15 : key === "eof_action" ? 2 : 1) ||
-        key !== "noise" && !Number.isInteger(value)) throw new Error(`convolve: invalid ${key}`);
+        key !== "noise" && !Number.isInteger(value)) throw new Error(`${filter}: invalid ${key}`);
     options[key] = value;
   }
+  const inverse = filter === "deconvolve";
   const [main, impulses] = inputs;
-  if (inputs.length !== 2 || !main || !impulses?.length) throw new Error("convolve: requires two video inputs");
+  if (inputs.length !== 2 || !main || !impulses?.length) throw new Error(`${filter}: requires two video inputs`);
   const pass = !options.repeatlast || options.eof_action === 2;
   const stop = options.shortest || !pass && options.eof_action === 1;
   const lastImpulsePts = impulses.at(-1)!.ptsSeconds;
@@ -50,13 +52,13 @@ export async function convolve(
       const impulse = impulses[options.impulse ? impulseIndex : 0]!;
       const { width, height } = frame, size = width * height;
       if (width % 2 || height % 2 || impulse.width !== width || impulse.height !== height) {
-        throw new Error("convolve: requires matching even dimensions");
+        throw new Error(`${filter}: requires matching even dimensions`);
       }
       for (const input of [frame, impulse]) {
         const native = input.native;
         if (!native || native.rgba !== input.data || native.width !== width || native.height !== height ||
             native.format !== 5 || native.pixels.length !== size * 3) {
-          throw new Error("convolve: requires retained 8-bit YUV444P input");
+          throw new Error(`${filter}: requires retained 8-bit YUV444P input`);
         }
       }
       if (!(options.planes & 7)) {
@@ -82,15 +84,17 @@ export async function convolve(
             await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
             for (let i = start; i < Math.min(start + 4096, size); i++) {
               if (!impulse.native!.pixels[offset + i]) continue;
-              if (point !== -1) throw new Error("convolve: requires a single nonzero impulse sample per selected plane");
+              if (point !== -1) throw new Error(`${filter}: requires a single nonzero impulse sample per selected plane`);
               point = i;
             }
           }
-          if (point === -1) throw new Error("convolve: selected impulse plane has zero mass");
+          if (point === -1) throw new Error(`${filter}: selected impulse plane has zero mass`);
         }
         // A normalized point kernel is exactly a circular translation. Evaluate
-        // it directly, without allocating spectra or introducing FFT roundoff.
-        const dx = point % width - width / 2, dy = Math.floor(point / width) - height / 2;
+        // it directly, reversing the shift for deconvolution, without allocating
+        // spectra or introducing FFT roundoff.
+        const direction = inverse ? -1 : 1;
+        const dx = direction * (point % width - width / 2), dy = direction * (Math.floor(point / width) - height / 2);
         for (let start = 0; start < size; start += 4096) {
           await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
           for (let i = start; i < Math.min(start + 4096, size); i++) {
@@ -98,7 +102,9 @@ export async function convolve(
             const x = i % width, y = Math.floor(i / width);
             const shifted = ((y - dy + height) % height) * width + (x - dx + width) % width;
             const noise = ((y + height / 2) % height) * width + (x + width / 2) % width;
-            const value = frame.native!.pixels[offset + shifted]! + Math.fround(options.noise) * frame.native!.pixels[offset + noise]!;
+            const value = inverse
+              ? frame.native!.pixels[offset + shifted]! / (1 + Math.fround(options.noise))
+              : frame.native!.pixels[offset + shifted]! + Math.fround(options.noise) * frame.native!.pixels[offset + noise]!;
             pixels[offset + i] = Math.max(0, Math.min(255, Math.trunc(value)));
           }
         }

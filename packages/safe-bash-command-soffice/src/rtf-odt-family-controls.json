@@ -1,0 +1,272 @@
+{
+  "baselineParts": {
+    "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+    "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+    "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+    "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+  },
+  "recordedContentSHA256": "c08667bd085af77d7ef8975b0bfb5fc83896abd2fb1cc37c75384efd1df7ae52",
+  "controls": [
+    {
+      "name": "nested-emphasis",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 REPEAT {\\f1\\b REPEAT {\\i\\f2 REPEAT}\\plain\\f1 REPEAT} REPEAT\\par\\plain\\f0 SECOND}",
+      "contentSHA256": "a2a6fea88ee447327323851bd05bcd0b60c5fe0d242bf1cd542d3dce1eaee232",
+      "paragraphs": [
+        [
+          [
+            "REPEAT ",
+            "Calibri"
+          ],
+          [
+            "REPEAT ",
+            "Arial"
+          ],
+          [
+            "REPEAT",
+            "Courier New"
+          ],
+          [
+            "REPEAT",
+            "Arial"
+          ],
+          [
+            " REPEAT",
+            "Calibri"
+          ]
+        ],
+        [
+          [
+            "SECOND",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "unicode-escaping",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\u233? & <same>{\\f2 A\\u233? & <same>}{\\f4 A\\u233? & <same>}\\par\\plain\\f0 SECOND}",
+      "contentSHA256": "03a72cbc0fb3fffc11e1a81b7f8068dde0277b0be51621f7db4bcfadeba8bdf8",
+      "paragraphs": [
+        [
+          [
+            "Aé & <same>",
+            "Arial"
+          ],
+          [
+            "Aé & <same>",
+            "Courier New"
+          ],
+          [
+            "Aé & <same>",
+            "ACME & \"Sans\" <One>"
+          ]
+        ],
+        [
+          [
+            "SECOND",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "whitespace",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1  BEFORE   {\\f2\\b  SAMPLE\\tab X} {\\f0\\i AFTER } .\\par\\par\\pard\\plain\\f0 SECOND\\par}",
+      "contentSHA256": "ae4be5347baea3c6b193daee1eaae3ae1d94996373f40ada2c60b1aa790ea026",
+      "paragraphs": [
+        [
+          [
+            "BEFORE ",
+            "Arial"
+          ],
+          [
+            " SAMPLE X",
+            "Courier New"
+          ],
+          [
+            " ",
+            "Arial"
+          ],
+          [
+            "AFTER ",
+            "Calibri"
+          ],
+          [
+            " .",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "SECOND",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "nbsp",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\~{\\f2 B}\\~C\\par\\plain\\f0 D}",
+      "contentSHA256": "332a3c8c28268221d3a739e35dcdc8a30bb9dac6bb4fe913723193a16503bbab",
+      "paragraphs": [
+        [
+          [
+            "A ",
+            "Arial"
+          ],
+          [
+            "B",
+            "Courier New"
+          ],
+          [
+            " C",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "D",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "tabs-lines",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\tab B\\line {\\f2 C}\\par\\plain\\f0 D}",
+      "contentSHA256": "cb773a032853941de5a7ebf8258514e37379f53bd108b6676a3138ad9d014d29",
+      "paragraphs": [
+        [
+          [
+            "A B",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "C",
+            "Courier New"
+          ]
+        ],
+        [
+          [
+            "D",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "blank-paragraphs",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\par\\par \\par\\f1 A\\par\\par}",
+      "contentSHA256": "a3afd49c8967c4a04dc7463f2d5d6ce3e7dc5cfbbc143064f1f464b11c684f2b",
+      "paragraphs": [
+        [
+          [
+            "A",
+            "Arial"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "blank-cell",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\cellx2000\\intbl\\f1 A\\cell\\cell\\row\\pard\\plain\\f0 Z}",
+      "contentSHA256": "15464622274c1b64009ce22cf9c87db2c1b2b5e31fb479a58591ffd51c9dd17c",
+      "paragraphs": [
+        [
+          [
+            "A",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "Z",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "nested-table",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\intbl\\f1 A{\\trowd\\cellx1000\\intbl\\itap2\\f2 B\\nestcell{\\*\\nesttableprops\\trowd\\cellx1000\\nestrow}}\\cell\\row\\pard\\f0 Z}",
+      "contentSHA256": "deb0c6c53ed165e7aecbbde5c969dca3bb2384d1d4a271229f2482e3f9c4240c",
+      "paragraphs": [
+        [
+          [
+            "B",
+            "Courier New"
+          ]
+        ],
+        [
+          [
+            "A",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "Z",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "object-marker",
+      "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\u-4?{\\f2 B}\\par\\plain\\f0 Z}",
+      "contentSHA256": "cc4eb6d00f04ea8b2e5198dde0884ca695c4eed5c12b6e562e436832a49f111e",
+      "paragraphs": [
+        [
+          [
+            "A￼",
+            "Arial"
+          ],
+          [
+            "B",
+            "Courier New"
+          ]
+        ],
+        [
+          [
+            "Z",
+            "Calibri"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "no-font-table",
+      "rtf": "{\\rtf1 A{\\b B}\\par}",
+      "contentSHA256": "0248d2bc3b4fd414a3edf55b529eca86f3732b66ee4e9507dc8d44c96615b61b",
+      "paragraphs": [
+        [
+          [
+            "AB",
+            null
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "picture",
+      "rtf": "{\\rtf1{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}}\\f1 BEFORE{\\pict\\pngblip\\picw1\\pich1 89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082}\\f0 AFTER\\par}",
+      "contentSHA256": "dd75a0326ff42ef37663c2d8b8966c38c6b5bd4ea68353968f7ee6ba9b2fc7f6",
+      "paragraphs": [
+        [
+          [
+            "BEFORE",
+            "Arial"
+          ]
+        ],
+        [
+          [
+            "AFTER",
+            "Calibri"
+          ]
+        ]
+      ]
+    }
+  ]
+}

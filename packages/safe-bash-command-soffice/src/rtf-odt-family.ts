@@ -1,0 +1,108 @@
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
+import {yieldTurn} from "safe-bash-contracts/yield";
+import {escapeHtmlText as escape} from "./html-escape.js";
+import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
+
+/** The HTML ODT writer flattens font spans. Retain their authored family only,
+ * leaving its paragraph markup, other text properties and package parts intact. */
+export async function rtfOdtFamilies(html: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+  const document = await readDocument({bytes: html}, {from: "html"}, {signal});
+  const result = await writeDocument(document, {to: "odt"}, {signal});
+  if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
+  const bytes = result.bytes, parts = readZipArchiveEntries(bytes);
+  const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
+  const paragraphs: (readonly Inline[])[] = [];
+  const collect = (blocks: readonly Block[]) => {
+    for (const block of blocks) {
+      if (block.t === "Para" || block.t === "Plain") paragraphs.push(block.c);
+      else if (block.t === "Header") paragraphs.push(block.c[2]);
+      else if (block.t === "Div") collect(block.c[1]);
+      else if (block.t === "Table") {
+        collect(block.c[1][1]);
+        for (const row of [...block.c[3][1], ...block.c[4].flatMap(body => [...body[2], ...body[3]]), ...block.c[5][1]])
+          for (const cell of row[1]) collect(cell[4]);
+      }
+    }
+  };
+  collect(document.blocks);
+  const replacements = new Map<XmlElement, string>(), families = new Map<string, string>();
+  const elements: XmlElement[] = [], pending = [root];
+  while (pending.length) {
+    const node = pending.pop()!;
+    elements.push(node); pending.push(...[...node.children].reverse());
+  }
+  const names = new Set(elements.flatMap(node => node.attributes.filter(attribute => attribute.name === "style:name").map(attribute => attribute.value)));
+  const automatic = elements.find(node => node.name === "office:automatic-styles")!;
+  const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${content ? `>${content}</${node.name}>` : "/>"}`;
+  const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
+  let paragraph = 0;
+  for (const node of elements) {
+    if (node.name !== "text:p" && node.name !== "text:h") continue;
+    await yieldTurn(signal);
+    const source = paragraphs[paragraph++];
+    if (!source) throw new Error("RTF ODT paragraph mismatch");
+    // Use the reader's actual whitespace and paragraph normalization. Source
+    // emphasis and links may split a family across any number of output spans.
+    let text = "", offset = 0, index = 0;
+    const runs: {end: number; family: string | undefined}[] = [];
+    const append = (value: string, family: string | undefined) => {
+      if (!value) return;
+      text += value;
+      const previous = runs.at(-1);
+      if (previous && previous.family === family) previous.end = text.length;
+      else runs.push({end: text.length, family});
+    };
+    const read = (inlines: readonly Inline[], family?: string) => {
+      for (const inline of inlines) {
+        if (inline.t === "Str") append(inline.c, family);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family);
+        else if (inline.t === "LineBreak") append("\n", family);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family);
+        else if (inline.t === "Link" || inline.t === "Cite") read(inline.c[1], family);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family);
+        else if (inline.t === "Code") append(inline.c[1], family);
+        else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
+      }
+    };
+    read(source);
+    const styled = (value: string, markup?: string) => {
+      if (text.slice(offset, offset + value.length) !== value) throw new Error("RTF ODT text mismatch");
+      let result = "";
+      for (let first = 0; first < value.length;) {
+        while (runs[index] && runs[index]!.end <= offset) index++;
+        const run = runs[index]!, length = Math.min(value.length - first, run.end - offset);
+        let part = markup ?? escape(value.slice(first, first + length));
+        if (run.family) {
+          let name = families.get(run.family);
+          if (!name) {
+            let serial = families.size;
+            do {name = `RtfFont${++serial}`;} while (names.has(name));
+            names.add(name); families.set(run.family, name);
+          }
+          part = `<text:span text:style-name="${name}">${part}</text:span>`;
+        }
+        result += part; first += length; offset += length;
+      }
+      return result;
+    };
+    const render = (element: XmlElement): string => {
+      if (element.name === "draw:frame") return serialize(element);
+      if (element.name === "text:s") {
+        const count = Number(element.attributes.find(attribute => attribute.name === "text:c")?.value ?? 1);
+        return Array.from({length: count}, () => styled(" ", "<text:s/>")).join("");
+      }
+      if (element.name === "text:line-break") return styled("\n", serialize(element));
+      if (element.name === "text:tab") return styled("\t", serialize(element));
+      return tag(element, element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join(""));
+    };
+    replacements.set(node, render(node));
+    if (offset !== text.length) throw new Error("RTF ODT text mismatch");
+  }
+  if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
+  if (!families.size) return bytes;
+  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("")));
+  parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
+  signal.throwIfAborted();
+  return createStoredZipArchive(Object.fromEntries(parts));
+}

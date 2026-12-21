@@ -1,0 +1,224 @@
+[
+  {
+    "name": "plain",
+    "referenceSHA256": "8f51d6b233a22d69b7a31c05a2bd9e21dd31f54e9c73c635c5256cde57841a39",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "family-arial",
+    "referenceSHA256": "ec72410b5c1768aa48382dcca2b2ff04045e2880ff05901f6d258ba88bc90c7f",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Arial"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "family-times",
+    "referenceSHA256": "fb3406b6b95347e3037675ab652cfa26865d5cc43240f0f943492c799d357b6f",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Times New Roman"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "family-courier",
+    "referenceSHA256": "24831e716e690f28bbb5edcf4a604346356a890188da5dda483c03b6de516188",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Courier New"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "family-mixed",
+    "referenceSHA256": "4c34b00d39b4ca2a00e1d5d67bdd360d81cd05acc31540067891fd8fcb413250",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "family": "Calibri"
+        },
+        {
+          "text": "SAMPLE",
+          "family": "Arial"
+        },
+        {
+          "text": " AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size-small",
+    "referenceSHA256": "8b230307195c352a70b82abde2bcaba27393640578caa3fca6de4c17913e5f18",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size-large",
+    "referenceSHA256": "b8ac055581354d9d6fd459d4c4e75a584aebcb6ce8f6551b23e83705ad3788f6",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "size-mixed",
+    "referenceSHA256": "c4ca75cba34a7647813b2be83b6f214f2525ceddd804a94906a3764cd5b3c740",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "family": "Calibri"
+        },
+        {
+          "text": "SAMPLE",
+          "family": "Calibri"
+        },
+        {
+          "text": " AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "color-red",
+    "referenceSHA256": "1f8d852f2f47633a39b3e2baa35c4c1fa2a5154c71ea4dc4773cde5806c51b76",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "color-blue",
+    "referenceSHA256": "a357bd38c16a77bce3842a2dbeb1f41aee0423522f2ba45b051c6b7546cde8f7",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "color-mixed",
+    "referenceSHA256": "835bd5c53e0c2e99c6662acdd859442a0ebf6b96735288c31a5a352864c5e6b3",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "family": "Calibri"
+        },
+        {
+          "text": "SAMPLE",
+          "family": "Calibri"
+        },
+        {
+          "text": " AFTER.",
+          "family": "Calibri"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "family": "Calibri"
+        }
+      ]
+    ]
+  }
+]

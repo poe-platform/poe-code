@@ -130,15 +130,6 @@ it(`bounds ${property} DOCX IO and preserves atomic output on ${mode}`, async t 
   assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
 });
 
-// Keep the existing ODT output unchanged.
-for (const [name, digest] of [["plain", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["family-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["size-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["color-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"]]) it(`leaves RTF ODT ${name} unchanged`, async () => {
-  const input = encode(cases.find(sample => sample.name === name)!.rtf), fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/input.rtf", input);
-  assert.equal((await runSofficeFileCli(["--convert-to", "odt", "/input.rtf"], {filesystem: fs, ...sinks})).exitCode, 0);
-  assert.equal(createHash("sha256").update(await readFuseFile(fs, "/input.odt")).digest("hex"), digest);
-  assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
-});
-
 it("keeps retained font names isolated across inputs sharing font indexes", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/one.rtf", encode(String.raw`{\rtf1{\fonttbl{\f0 Arial;}}\f0 ONE}`));

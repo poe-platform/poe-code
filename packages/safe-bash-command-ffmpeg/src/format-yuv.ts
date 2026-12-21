@@ -3,7 +3,7 @@ import { scaleWeights } from "./scale.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 // swscale's ordered dither for 15-bit filtered samples reduced to 8 bits.
-const filteredDither = [
+export const filteredDither = [
   [36, 68, 60, 92, 34, 66, 58, 90], [100, 4, 124, 28, 98, 2, 122, 26],
   [52, 84, 44, 76, 50, 82, 42, 74], [116, 20, 108, 12, 114, 18, 106, 10],
   [32, 64, 56, 88, 38, 70, 62, 94], [96, 0, 120, 24, 102, 6, 126, 30],

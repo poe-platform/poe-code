@@ -25,6 +25,7 @@ import { bilateral } from "./bilateral.js";
 import { gblur } from "./gblur.js";
 import { roberts } from "./roberts.js";
 import { median } from "./median.js";
+import { removegrain } from "./removegrain.js";
 import { parseAlphamergeGraph, alphamerge } from "./alphamerge.js";
 import { interpolateFrameRate } from "./framerate.js";
 import { zoompan } from "./zoompan.js";
@@ -3244,6 +3245,9 @@ async function applyVideoFilterChain(
       current = await inflate(current, argStr, pixelFormat, budget, signal);
     } else if (name === "kirsch") {
       current = await kirsch(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "removegrain") {
+      current = await removegrain(current, argStr, pixelFormat, budget, signal);
+      pixelFormat = "gray";
     } else if (name === "median") {
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       const commands = videoCommands.filter(command => command.target === name || command.target === instance);

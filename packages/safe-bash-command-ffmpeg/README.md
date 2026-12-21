@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`removegrain=m0=1` clamps grayscale pixels to the range of their eight neighbors; `m0=4` clamps to the middle two ranked neighbors. Both preserve the outer border, frame count, and timing. Gray16 input converts to gray8 before filtering; gray16 output expands those filtered samples. Other active modes and color input are unsupported.
+
 For animated GIF or APNG input, `-ignore_loop 0` honors the authored play count. Bound infinite animations with `-frames:v` or `-t`. The default and `-ignore_loop 1` read one play.
 
 `stereo3d=in=sbsl:out=sbsl` forwards every frame unchanged when input and output layouts match, including an odd final alternating-eye frame. The `tbl`, `tbr`, `tb2l`, and `tb2r` aliases match `abl`, `abr`, `ab2l`, and `ab2r`. Native samples, frame dimensions, and timing are preserved.

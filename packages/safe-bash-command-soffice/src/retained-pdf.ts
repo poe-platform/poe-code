@@ -31,6 +31,8 @@ import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxPortionTracking, docxTextTracking, docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
 import { patternUnderlineRanges, wordUnderlineRanges, docxScriptUnderlineWidth } from "./docx-underline.js";
 import { docxBidiParagraph } from "./docx-bidi.js";
+import {docxLigatureParagraph} from "./docx-ligatures.js";
+import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxImagePdfCrop } from "./docx-image-crop.js";
 import { docxStoryLayout, type DocxStoryStyle, type StoryBidiStyle } from "./docx-stories.js";
@@ -1423,7 +1425,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
-    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset);
+    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
+      ?? (bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
+        ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
     const odtBodyPaint = bodyPaint && text.bodyGlyphOriginOffset !== undefined;
@@ -1724,7 +1728,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const measuredBorder = bidi ? undefined : active?.border;
         hasPageFields ||= !!active?.pageField;
         // Writer TXT fallback glyphs keep the authored Courier line metrics.
-        const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : bidi?.fontAt(position);
+        const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : await bidi?.fontAt(position);
         // Writer line bands use the resolved primary face, independently of glyph fallback.
         const metricFont = (!frame ? bidiFont?.primaryFont : undefined) ?? bidiFont?.font;
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
@@ -2173,7 +2177,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const gapStart = Number(await words.get(BigInt(end * 9 + 6)));
           const wordStart = Number(await words.get(BigInt(end * 9)));
           for (let byte = gapStart; byte < wordStart; byte++) {
-            const selected = bidi.fontAt(byte);
+            const selected = await bidi.fontAt(byte);
             if (!selected?.font) continue;
             const {size, font, style} = selected;
             const height = docxFontHeight(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font, addExternalLeading);
@@ -2209,7 +2213,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(word * 9 + 7)) === 1n)
           shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
       }
-      const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
+      const shaped = bidi && end > first ? await bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
       for (const glyph of shaped?.glyphs ?? []) if (glyph.style?.noteLabel && glyph.combineMetrics) {
         ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
@@ -2919,8 +2923,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };
-      if (shaped) {
-        await pdf.shapedLine(shaped, lineLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset);
+      if (shaped) for await (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0,
+        end: Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))}]) {
+        const shaped = segment.line, shapedLeft = lineLeft + segment.left;
+        await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset);
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {
@@ -2928,7 +2934,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
             if (!retained) throw new Error("Invalid referenced DOCX image");
             if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
-            const left = lineLeft + x + (image.margins?.left ?? 0), bottom = y + (image.margins?.bottom ?? 0);
+            const left = shapedLeft + x + (image.margins?.left ?? 0), bottom = y + (image.margins?.bottom ?? 0);
             if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
             await pdf.image(retained, {
               x: left + (image.flipHorizontal ? image.width : 0), y: bottom + (image.flipVertical ? image.height : 0),
@@ -2942,17 +2948,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (shaped.equations.length) {
           await pdf.append("ET\n");
           for (const {math, x} of shaped.equations) {
-            await paintMath(math, lineLeft + x, y + docxMathRise(math, mathAscent, mathDescent), defaultPaint);
+            await paintMath(math, shapedLeft + x, y + docxMathRise(math, mathAscent, mathDescent), defaultPaint);
           }
           await pdf.append("BT\n");
         }
-        const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
+        const last = segment.end;
         while (bookmark && !bookmark.done && bookmark.value.offset <= last) {
-          x = lineLeft + shaped.anchor(bookmark.value.offset);
+          x = shapedLeft + shaped.anchor(bookmark.value.offset);
           await emitBookmarks(bookmark.value.offset);
         }
         while (comment && !comment.done && comment.value.offset <= last) {
-          x = lineLeft + shaped.anchor(comment.value.offset);
+          x = shapedLeft + shaped.anchor(comment.value.offset);
           await emitComments(comment.value.offset);
         }
       }

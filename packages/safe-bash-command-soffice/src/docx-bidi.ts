@@ -73,10 +73,11 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false) {
+export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false, shapeLigatures = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
-  let needed = direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
+  // Retained Latin windows admit GSUB separately; they do not enable pair kerning.
+  let needed = shapeLigatures || direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
   for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
@@ -290,7 +291,10 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
       // Composition cannot consume a mark owned by a different paint color.
       const separatePaint = selected.slice(start, stop).some(item => item.style?.color !== style?.color);
-      const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      // Retained Latin admission follows Writer's fixed-spacing rule per run:
+      // suppress only optional liga/clig, independently of pair kerning. Required
+      // shaping remains enabled; existing callers keep their feature selection.
+      const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false; liga?: false; clig?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {}), ...(shapeLigatures && style?.characterSpacing ? {liga: false as const, clig: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       // Writer's frame/run direction XOR (fntcache.cxx) and right-aligned
       // DrawOffset (vcl text.cxx) change the origin by one 720dpi device pixel.

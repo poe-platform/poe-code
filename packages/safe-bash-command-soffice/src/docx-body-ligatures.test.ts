@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import reference from "./fixtures/docx-body-ligatures.json" with {type: "json"};
+
+const literal = "staff often left office fluff";
+const encode = (text: string) => new TextEncoder().encode(text);
+function document(text: string | [string, string][] = literal, family = "Calibri", size = 12, kern?: number, split = false, width = 12240) {
+  const properties = `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>${kern === undefined ? "" : `<w:kern w:val="${kern}"/>`}`;
+  return createStoredZipArchive({
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'),
+    "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>'
+      + (typeof text === "string" ? (split ? [...text] : [text]).map(value => [value, ""]) : text).map(([value, extra]) => `<w:r><w:rPr>${properties}${extra}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")
+      + `</w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`)
+  });
+}
+async function convert(input: Uint8Array, sync = false) {
+  const fs = createMemoryFuseFileSystem(), original = input.slice(), files = new Map([["/input.docx", input]]);
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+    let diagnostic = "";
+    const result = sync ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += new TextDecoder().decode(bytes);}}
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : diagnostic);
+    assert.deepEqual(input, original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), sync ? ["input.docx"] : ["input.docx", "input.pdf"]);
+    return PdfDocument.load(sync ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+  } finally {await fs.destroy();}
+}
+
+// Compact actual LibreOffice WASM 24.8.8 evidence, Matbee converter 2.7.2,
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Font subset IDs are not stable;
+// compare source clusters and retain the separate pre-existing metric residual.
+for (const expected of reference) it(`retained Latin ligatures: ${expected.id}`, async () => {
+  const pdf = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined));
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), literal);
+  assert.deepEqual(glyphs.map(g => g.unicode), expected.clusters);
+  assert.ok(glyphs.every(g => g.fontName === (expected.family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === expected.size));
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected.x[0]!) < 0.0001);
+  assert.ok(Math.abs(glyphs[0]!.baselineY - (792 - expected.y)) < 0.0001);
+  if (expected.family === "Arial") for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001);
+  else if (expected.mode !== "kern-off") {
+    const control = await convert(document(literal, expected.family, expected.size), true);
+    const wanted = control.getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(g => g.unicode), wanted.map(g => g.unicode));
+    for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - wanted[i]!.matrix[4]) < 0.000001);
+  }
+});
+
+// Recorded WASM controls suppress optional ligatures for either tracking sign,
+// independently of pair kerning. Zero tracking still admits the original clusters.
+for (const kern of [undefined, 0]) for (const spacing of [-20, 0, 20])
+it(`retained ligatures respect tracking ${spacing}, kern ${kern ?? "default"}`, async () => {
+  const pdf = await convert(document([[literal, `<w:spacing w:val="${spacing}"/>`]], "Calibri", 24, kern));
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), literal);
+  assert.deepEqual(glyphs.map(g => g.unicode), spacing ? [...literal] : reference.find(row => row.id === "Calibri-24-default")!.clusters);
+  assert.ok(glyphs.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 24));
+});
+
+for (const spacing of [-20, 20]) it(`keeps unspaced ligatures in mixed tracking ${spacing}`, async () => {
+  const input = document([["office ", `<w:spacing w:val="${spacing}"/>`], ["office ", '<w:spacing w:val="0"/>'],
+    ["office ", `<w:spacing w:val="${-spacing}"/>`], ["office", ""]], "Calibri", 24, 0);
+  const glyphs = (await convert(input)).getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.map(g => g.unicode), [..."office ", "o", "ffi", "c", "e", " ", ..."office ", "o", "ffi", "c", "e"]);
+  assert.ok(glyphs.every(g => g.baselineY === glyphs[0]!.baselineY));
+});
+
+it("keeps ligatures across equivalent run splits and wraps by shaped width", async () => {
+  const whole = await convert(document(literal.repeat(3), "Calibri", 12, 0, false, 4500));
+  const split = await convert(document(literal.repeat(3), "Calibri", 12, 0, true, 4500));
+  const metrics = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: g.baselineY, font: g.fontName, size: g.fontSize}));
+  assert.deepEqual(metrics(split), metrics(whole));
+  const glyphs = whole.getPage(0).evaluateDisplayList().glyphs;
+  assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
+  assert.equal(glyphs.filter(g => g.unicode === "ffi").length, 3);
+});
+
+it("streams a retained Latin paragraph beyond the synchronous shaper ceiling", async t => {
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
+  PagedStorage.prototype.read = async function(this: PagedStorage, position: number, length: number) {
+    assert.ok(length <= 16384); return read.call(this, position, length);
+  };
+  PagedStorage.prototype.write = async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384); return write.call(this, position, bytes);
+  };
+  t.after(() => {PagedStorage.prototype.read = read; PagedStorage.prototype.write = write;});
+  const text = (literal + " ").repeat(2300).trimEnd();
+  assert.ok(text.length > 65536);
+  const pdf = await convert(document(text, "Calibri", 12, 0));
+  let actual = "", ligatures = 0;
+  for (let page = 0; page < pdf.pageCount; page++) {
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    actual += glyphs.map(g => g.unicode).join("");
+    ligatures += glyphs.filter(g => g.unicode === "ffi").length;
+  }
+  assert.equal(actual.replaceAll(" ", ""), text.replaceAll(" ", ""));
+  assert.equal(ligatures, 2300);
+});
+
+it("keeps genuine paint boundaries inside a potential ligature", async () => {
+  const pdf = await convert(document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']], "Calibri", 12, 0));
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.map(g => g.unicode), ["o", "f", "fi", "c", "e"]);
+  assert.notDeepEqual(glyphs[1]!.color, glyphs[2]!.color);
+});
+
+it("preserves rotated ligature text and the following baseline", async () => {
+  const input = document([["office", '<w:eastAsianLayout w:vert="1"/>'], [" after", ""]]);
+  const command = await convert(input), sync = await convert(input, true);
+  const actual = command.getPage(0).evaluateDisplayList().glyphs, expected = sync.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(actual.map(g => g.unicode), expected.map(g => g.unicode));
+  assert.ok(actual.some(g => g.unicode === "ffi"));
+  for (const [index, glyph] of actual.entries()) {
+    assert.equal(glyph.fontName, expected[index]!.fontName);
+    for (const [i, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - expected[index]!.matrix[i]!) < 0.000001);
+  }
+});
+
+for (const failure of ["limit", "cancel"] as const) it(`keeps ligature output atomic on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = document(), previous = encode("previous PDF"), controller = new AbortController();
+  const reason = new Error("cancel ligature publication");
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    const publish = fs.publish!.bind(fs);
+    if (failure === "cancel") fs.publish = async (parent, name, chunks, options) => publish(parent, name,
+      (async function* () {for await (const bytes of chunks) {controller.abort(reason); yield bytes;}})(), options);
+    await assert.rejects(async () => createSofficeCommand(failure === "limit" ? {limits: {maxOutputBytes: 1000}} : {}).execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]),
+      signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    }), failure === "limit" ? /limit/i : (error: unknown) => error === reason);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
+});

@@ -22,7 +22,7 @@ function convert(input: Uint8Array) {
 }
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8.0.0 geometry; glyph and
-// command hashes protect the pre-change source, including distinct glyph gaps.
+// kerning-off command hashes protect the pre-change source, including distinct glyph gaps.
 for (const sample of recorded) it(`completes synchronous isolated double ${sample.id}`, async () => {
   const input = gunzipSync(readFileSync(new URL(`./fixtures/docx-sync-kerned-double/${sample.id}.docx.gz`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSha256);
@@ -46,7 +46,11 @@ for (const sample of recorded) it(`completes synchronous isolated double ${sampl
     });
     assert.equal(result.exitCode, 0);
     fs.read = read; fs.write = write;
-    assert.equal(createHash("sha256").update(await readFuseFile(fs, "/input.pdf")).digest("hex"), sample.commandSha256, "command bytes unchanged");
+    const bytes = await readFuseFile(fs, "/input.pdf");
+    if (sample.id.includes("-off-")) assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.commandSha256, "kerning-off command bytes unchanged");
+    const commandPaths = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().paths
+      .map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));
+    assert.deepEqual(geometry(commandPaths), geometry(sample.paths), "command strokes match recorded WASM too");
     assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}

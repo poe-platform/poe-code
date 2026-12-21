@@ -2527,7 +2527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && active.underline === 1
+          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && (active.underline === 1 || active.underline === 2)
             && !active.verticalAlign && !active.baselineRise && (active.horizontalScale ?? 100) === 100)
           && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
@@ -2975,7 +2975,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? Math.round(runSize * 10) / 10 : undefined;
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-            const isolatedKernedUnderline = !!active?.autoKerning && active.underline === 1 && await isolatedUnderline(active);
+            const isolatedKernedUnderline = !!active?.autoKerning && (active.underline === 1 || active.underline === 2) && await isolatedUnderline(active);
             let runLeft = x, underlineLeadingKern = 0, hardBlank = false, endnoteDecorationLoss = 0;
             // ODT keeps its fit font separate from the physical face. Measure only
             // ordinary strikes from complete resolved portions inside this word.

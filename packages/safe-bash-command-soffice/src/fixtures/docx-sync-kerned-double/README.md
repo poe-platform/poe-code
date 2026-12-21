@@ -9,9 +9,11 @@ The twelve literal/list cases were revalidated after the common-NBSP change;
 the twenty expanded cases cover AV/To pairs, multiple words, and leading,
 repeated and trailing ordinary spaces. `wasm.json` retains exact input and
 reference-PDF SHA-256 values plus stroke geometry extracted from those PDFs.
-The synchronous glyph-array and command-PDF hashes protect source revision
-`541369aa4e` before this paint fix; they are preservation checks, not claims of
-reference glyph equality. Small prior glyph offsets remain outside this scope.
+The synchronous glyph-array hashes and kerning-off command-PDF hashes protect
+source revision `541369aa4e` before the paint fixes; they are preservation checks,
+not claims of reference glyph equality. Both routes assert the recorded stroke
+geometry. The kerned command glyphs are preserved separately by the command
+regressions. Small prior glyph offsets remain outside this scope.
 
 Three expanded synchronous pages retain prior offsets in the plain following
 Body: Arial pair (+0.0125pt), Arial leading space (-0.02324pt), and Courier

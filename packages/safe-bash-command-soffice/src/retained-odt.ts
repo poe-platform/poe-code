@@ -467,9 +467,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (pageField) await markup("</w:fldSimple>");
         pageField = false;
       } else if (token.kind === "start-name" && await name(token) === "text:a") {
-        const opening = await options.docx!.hyperlink(xml, tokens);
-        hyperlink = Boolean(opening);
-        if (hyperlink) await markup(opening);
+        hyperlink = false;
+        for await (const span of options.docx!.hyperlink(xml, tokens)) {
+          await add(span);
+          hyperlink = true;
+        }
       } else if (token.kind === "end-name" && await name(token) === "text:a") {
         if (hyperlink) await markup("</w:hyperlink>");
         hyperlink = false;

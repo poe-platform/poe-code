@@ -6,6 +6,7 @@ import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { SpanMap } from "./retained-office-xml.js";
+import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
@@ -19,20 +20,30 @@ export class OdtDocxParts {
   private listCount = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
 
-  async hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): Promise<string> {
+  async *hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): AsyncGenerator<SofficeSnapshot> {
     let href = false, position = 0, size = 0, internal = false;
     const decoder = new TextDecoder(), encoder = new TextEncoder();
     for (;;) {
       this.signal.throwIfAborted();
       const next = await tokens.next();
-      if (next.done) return "";
+      if (next.done) return;
       const token = next.value;
       if (token.kind === "start-end") {
-        if (token.empty || !size || internal) return "";
-        const id = ++this.linkCount;
-        await this.links.set(BigInt(id * 2), BigInt(position));
-        await this.links.set(BigInt(id * 2 + 1), BigInt(size));
-        return `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${id}">`;
+        if (token.empty || !size) return;
+        if (internal) {
+          const opening = encoder.encode('<w:hyperlink w:anchor="');
+          yield {position: await this.storage.append(opening), size: opening.length};
+          // Reuse the escaped target in bounded storage, omitting only the leading #.
+          yield {position: position + 1, size: size - 1};
+          yield {position: await this.storage.append(encoder.encode('">')), size: 2};
+        } else {
+          const id = ++this.linkCount;
+          await this.links.set(BigInt(id * 2), BigInt(position));
+          await this.links.set(BigInt(id * 2 + 1), BigInt(size));
+          const opening = encoder.encode(`<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${id}">`);
+          yield {position: await this.storage.append(opening), size: opening.length};
+        }
+        return;
       }
       if (token.kind === "attribute-name") {
         let name = "";

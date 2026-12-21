@@ -1,0 +1,109 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "paragraphs": [
+    "DocStart",
+    "See Jump now",
+    "Destination",
+    "DocEnd"
+  ],
+  "bookmark": {
+    "name": "TargetMark",
+    "paragraph": 2,
+    "offset": 0
+  },
+  "cases": [
+    {
+      "id": "arial-none",
+      "sha256": "12952271a0dd2eb5509aa494430a96fe5a8bed20136ecbf762dd36df272fd679",
+      "links": []
+    },
+    {
+      "id": "arial-internal",
+      "sha256": "ff4097d2f0f12e40b99736051ccd80a68a693eacd83868e74de4f03017764b11",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": "TargetMark",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "arial-external",
+      "sha256": "4049fe50fc54606904a1d692b444ce72680bd962b6f12f2579d47982de68f3b8",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": null,
+          "target": "https://example.com/document"
+        }
+      ]
+    },
+    {
+      "id": "times-none",
+      "sha256": "6706db2a02dc23683d29a323fac0148525b3f17dde8afec6929331928c833e4c",
+      "links": []
+    },
+    {
+      "id": "times-internal",
+      "sha256": "14177dbdfc761ee89c310094a846d47a85cadde3e1782b696402df5e625c9cd4",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": "TargetMark",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "times-external",
+      "sha256": "d7035847ca3c76c1df585ca3dce6e147ee5ac252ce0b4d6bd7d861cf18fb9c29",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": null,
+          "target": "https://example.com/document"
+        }
+      ]
+    },
+    {
+      "id": "courier-none",
+      "sha256": "d99b34f493675cb407a9e25b2cb600fceb7853dc4edac0a675f0bd3086b39554",
+      "links": []
+    },
+    {
+      "id": "courier-internal",
+      "sha256": "362bc86bc3f48c358135c205f3f001e9d24dc37b1f6eede53ecfd402ea2c7c44",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": "TargetMark",
+          "target": null
+        }
+      ]
+    },
+    {
+      "id": "courier-external",
+      "sha256": "15df16e224f9759ebcf907f1b9632cb2c6f1a4ed7cab58957c336566e41ee365",
+      "links": [
+        {
+          "paragraph": 1,
+          "offset": 4,
+          "text": "Jump",
+          "anchor": null,
+          "target": "https://example.com/document"
+        }
+      ]
+    }
+  ]
+}

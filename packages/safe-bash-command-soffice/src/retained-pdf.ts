@@ -1714,7 +1714,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
         const softHyphen = discretionaryHyphens && character === "\u00ad";
-        const zeroWidthBreak = discretionaryHyphens && character === "\u200b";
+        const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && (character === "\u2060" || character === "\ufeff");
         let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
@@ -1968,7 +1968,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             hasDiscretionaryBreaks = true;
             pendingBreak = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
           }
-          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (zeroWidthBreak || character === "-" || character === "\u2010" || docxTypographicSpaces.has(character) && character !== "\u202f")) {
+          if (!bidi && (zeroWidthBreak || discretionaryHyphens && (character === "-" || character === "\u2010" || docxTypographicSpaces.has(character) && character !== "\u202f"))) {
             // These boundaries need no extra glyph when a line wraps here.
             pendingBreak = 0;
           }
@@ -3457,10 +3457,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true, drawnOffset = offset, drawEnd = offset;
               const draw = async (value: string) => {
                 if (!value) return;
-                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b"))) {
+                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b")) || endnotePaint && value.includes("\u200b")) {
                   const parts = value.split(/([\u00ad\u2060\ufeff\u200b])/u);
                   for (const [index, part] of parts.entries()) {
-                    if (part === "\u00ad" || part === "\u2060" || part === "\ufeff" || part === "\u200b") {
+                    if (part === "\u200b" || discretionaryHyphens && (part === "\u00ad" || part === "\u2060" || part === "\ufeff")) {
                       // An invisible control ends a Writer layout portion.
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;

@@ -26,7 +26,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     const bytes = new TextEncoder().encode(value);
     return {position: await storage.append(bytes), size: bytes.length};
   };
-  type Style = {width?: number; relative?: number; height?: number; minimumHeight?: number; keepTogether?: string; parent?: string};
+  type Style = {width?: number; relative?: number; height?: number; minimumHeight?: number; keepTogether?: string; alignment?: string; parent?: string};
   for (const source of [definitions, content]) if (source) {
     for await (const style of source.elements(0, source.count, ["style"], true)) {
       const family = await attribute(source, style, "family");
@@ -37,6 +37,8 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       for await (const property of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
         const width = await attribute(source, property, family === "table" ? "width" : "column-width");
         if (width !== undefined) properties.width = odtLength(width);
+        const alignment = await attribute(source, property, "align");
+        if (family === "table" && alignment !== undefined) properties.alignment = alignment;
         const height = await attribute(source, property, "row-height");
         if (family === "table-row" && height !== undefined) {
           properties.height = Math.round(odtLength(height) * 20);
@@ -75,6 +77,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       if (style.minimumHeight !== undefined) result.minimumHeight ??= style.minimumHeight;
       if (style.keepTogether !== undefined) result.keepTogether ??= style.keepTogether;
       if (style.relative !== undefined) result.relative ??= style.relative;
+      if (style.alignment !== undefined) result.alignment ??= style.alignment;
       name = style.parent;
     }
     return result;
@@ -135,7 +138,14 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
         throw new Error("Unsupported ODT table grid: missing covered cell");
     }
     if (active.some(owner => owner && owner.end > rowNumber)) throw new Error("Invalid ODT row span");
-    const total = (await resolve(table, tableStyles)).width;
+    const {width: total, alignment} = await resolve(table, tableStyles);
+    const justification = alignment === "left" || alignment === "center" || alignment === "right" ? `<w:jc w:val="${alignment}"/>` : "";
+    // Alignment does not require an authored width or a fixed grid.
+    if (justification) {
+      const properties = await retain(`<w:tblPr>${justification}</w:tblPr>`);
+      await positions.set(BigInt(table.name.start), BigInt(properties.position));
+      await sizes.set(BigInt(table.name.start), BigInt(properties.size));
+    }
     // Keep implicit tables on the existing automatic layout path.
     if (total === undefined) continue;
     const grid: Style[] = [];
@@ -171,7 +181,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       return width;
     });
     if (widths.some(width => width <= 0)) throw new Error("Invalid ODT table width");
-    const properties = await retain(`<w:tblPr><w:tblW w:w="${twips}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>`);
+    const properties = await retain(`<w:tblPr><w:tblW w:w="${twips}" w:type="dxa"/>${justification}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>`);
     await positions.set(BigInt(table.name.start), BigInt(properties.position));
     await sizes.set(BigInt(table.name.start), BigInt(properties.size));
     for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {

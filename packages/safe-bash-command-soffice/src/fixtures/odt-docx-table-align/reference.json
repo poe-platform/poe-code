@@ -1,0 +1,132 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-table-align-arial-w252-left",
+      "sha256": "21309853917f04059be75f99682e6a1d1ff864cc38ef63042b674c69f3f6ebe7",
+      "font": "Arial",
+      "width": 252,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-arial-w252-center",
+      "sha256": "64030c122c18e33a20c41f9b17ce930486ad52bc915b18dbfb21040be768cb33",
+      "font": "Arial",
+      "width": 252,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-arial-w252-right",
+      "sha256": "bdbae1b1b9015e1ade9262a87c59d6301ff57a9a995278434aa916ff38d859aa",
+      "font": "Arial",
+      "width": 252,
+      "alignment": "right"
+    },
+    {
+      "id": "odt-docx-table-align-arial-w504-left",
+      "sha256": "bdebd0334b269a67611f066dfd9045416ca214030eab0a135f909fe2c3b14760",
+      "font": "Arial",
+      "width": 504,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-arial-w504-center",
+      "sha256": "9f1c743d40a18ebfb80441264c15feff6c8b1fd6872dc657c8c6c4ee5212d33c",
+      "font": "Arial",
+      "width": 504,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-arial-w504-right",
+      "sha256": "8038585d8c713f6e3cc97e24fe48636ea2da51dadfbeee70b872f4d81b1706a3",
+      "font": "Arial",
+      "width": 504,
+      "alignment": "right"
+    },
+    {
+      "id": "odt-docx-table-align-times-w252-left",
+      "sha256": "05f6dd1b286c0fe5d4de24c49e854a3bf971665aced35ad0d1bf99a9bb3ba357",
+      "font": "Times New Roman",
+      "width": 252,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-times-w252-center",
+      "sha256": "fd5c9c847ad592821f9c6bf8d63bbc0f0aeab713eff120c037fe50acf946d112",
+      "font": "Times New Roman",
+      "width": 252,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-times-w252-right",
+      "sha256": "d9ff0d1a44e23deddcbd9ae5037eeb56a3101b10988bda4a7ee4f99dccdfb7f6",
+      "font": "Times New Roman",
+      "width": 252,
+      "alignment": "right"
+    },
+    {
+      "id": "odt-docx-table-align-times-w504-left",
+      "sha256": "51dca00f9f5637c1824067fcf20e2e535a832fcc96061eeba93bfa29bfbdb4a2",
+      "font": "Times New Roman",
+      "width": 504,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-times-w504-center",
+      "sha256": "5c5a8a3ee40a97701eaf59335288db509dea585533559d87bc51ae64166fe7c2",
+      "font": "Times New Roman",
+      "width": 504,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-times-w504-right",
+      "sha256": "64ff938ed24e045b33eb0121148cbca1d632b0531044681be93148eebd7c8e66",
+      "font": "Times New Roman",
+      "width": 504,
+      "alignment": "right"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w252-left",
+      "sha256": "fb5b15d74bcf6bace532ec559cf377762ba057ff08b780064301305ebeeeabc9",
+      "font": "Courier New",
+      "width": 252,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w252-center",
+      "sha256": "e11670c7c6bb069ba4e3d4f3b2397720d2375a7a060cef36978e560771c77315",
+      "font": "Courier New",
+      "width": 252,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w252-right",
+      "sha256": "ce1414a9d53328c6bc3271ad7dab954b7f15171c0b0cf361df7ad3d4878945f3",
+      "font": "Courier New",
+      "width": 252,
+      "alignment": "right"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w504-left",
+      "sha256": "cf60a52e312d3a3356138f3d674dd27a481c2311e11b020075426189ae966d0f",
+      "font": "Courier New",
+      "width": 504,
+      "alignment": "left"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w504-center",
+      "sha256": "6afcbd35277ee9804a7dfd4f723592e36affd7e425272726b327f80b1e4bb138",
+      "font": "Courier New",
+      "width": 504,
+      "alignment": "center"
+    },
+    {
+      "id": "odt-docx-table-align-courier-w504-right",
+      "sha256": "1e2e3a29f7dec47df4a081ee6ff4390a3479bdb85275c6912d88495ef2078d44",
+      "font": "Courier New",
+      "width": 504,
+      "alignment": "right"
+    }
+  ]
+}

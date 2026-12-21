@@ -20,9 +20,18 @@ function inspect(output: Uint8Array, context: "header" | "footer" | "cell") {
   const nodes = ["content.xml", "styles.xml"].flatMap(path => [...elements(parseXml(decode(parts.get(path)), {retainContent: true}))]);
   const root = nodes.find(node => node.localName === (context === "cell" ? "table-cell" : context))!;
   assert.ok(root);
-  const hidden = [...elements(root)].filter(node => node.localName === "span" && nodes.some(style =>
-    style.localName === "style" && attr(style, "name") === attr(node, "style-name") &&
-    style.children.some(properties => properties.localName === "text-properties" && attr(properties, "display") === "none")));
+  const styles = nodes.filter(node => node.localName === "style");
+  const hidden = [...elements(root)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).filter(span => {
+    let display: string | undefined;
+    for (let owner: XmlElement | undefined = span; owner && display === undefined; owner = nodes.find(node => node.children.includes(owner!))) {
+      for (let style = styles.find(style => attr(style, "name") === attr(owner!, "style-name")); style && display === undefined;
+        style = styles.find(parent => attr(parent, "name") === attr(style!, "parent-style-name"))) {
+        const properties = style.children.find(node => node.localName === "text-properties");
+        display = properties && attr(properties, "display");
+      }
+    }
+    return display === "none";
+  });
   return {text: text(root), hidden: hidden.map(text).join("")};
 }
 function document(context: "header" | "footer" | "cell", mode: string): Uint8Array {

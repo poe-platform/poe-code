@@ -17,11 +17,21 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const styles = [...nodes, ...elements(parseXml(decode(parts.get("styles.xml"))))].filter(node => node.localName === "style");
   const body = nodes.find(node => node.localName === "body")!;
-  const hidden = nodes.filter(node => node.localName === "span" && nodes.some(style =>
-    style.localName === "style" && attr(style, "name") === attr(node, "style-name") &&
-    style.children.some(properties => properties.localName === "text-properties" && attr(properties, "display") === "none")));
+  const hidden = nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).filter(span => {
+    let display: string | undefined;
+    for (let owner: XmlElement | undefined = span; owner && display === undefined; owner = nodes.find(node => node.children.includes(owner!))) {
+      for (let style = styles.find(style => attr(style, "name") === attr(owner!, "style-name")); style && display === undefined;
+        style = styles.find(parent => attr(parent, "name") === attr(style!, "parent-style-name"))) {
+        const properties = style.children.find(node => node.localName === "text-properties");
+        display = properties && attr(properties, "display");
+      }
+    }
+    return display === "none";
+  });
   return {text: text(body), hidden: hidden.map(text).join("")};
 }
 function document(properties: string, styles = "", paragraph = ""): Uint8Array {

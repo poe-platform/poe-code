@@ -364,7 +364,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
           properties = (active.characterStyleItalic ? "" : `fo:font-style="${active.italic ? "italic" : "normal"}" style:font-style-asian="${active.italic ? "italic" : "normal"}"`) +
             (active.characterStyleBold ? "" : ` fo:font-weight="${active.bold ? "bold" : "normal"}" style:font-weight-asian="${active.bold ? "bold" : "normal"}"`) +
-            (active.hidden === undefined ? "" : ` text:display="${active.hidden ? "none" : "true"}"`) +
+            (active.characterStyleHidden || active.hidden === undefined ? "" : ` text:display="${active.hidden ? "none" : "true"}"`) +
             (active.fontFamily && !active.characterStyleFont ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
             ` style:font-style-complex="${active.italicCs ? "italic" : "normal"}"` +
@@ -1089,9 +1089,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 95) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 96) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 95), view = new DataView(bytes.buffer, bytes.byteOffset, 95);
+      const bytes = await storage.read(definitions.position + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, 96);
+      const hidden = bytes[95]!;
       const scale = view.getUint16(93);
       const spacing = bytes[92] ? view.getInt32(88) : undefined;
       const underlineColor = view.getUint32(67);
@@ -1102,7 +1103,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
       const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
       const asianFont = view.getFloat64(79) ? new TextDecoder().decode(await storage.read(view.getFloat64(71), view.getFloat64(79))) : "";
-      const properties = (scale ? ` style:text-scale="${scale}%"` : "") + (spacing !== undefined ? ` fo:letter-spacing="${spacing ? `${spacing / 20}pt` : "normal"}"` : "") + (kerning ? ` style:letter-kerning="${kerning === 2 ? "true" : "false"}"` : "") + (asianFont ? ` style:font-family-asian="${escape(asianFont)}"` : "") + (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+      const properties = (hidden ? ` text:display="${hidden === 2 ? "none" : "true"}"` : "") + (scale ? ` style:text-scale="${scale}%"` : "") + (spacing !== undefined ? ` fo:letter-spacing="${spacing ? `${spacing / 20}pt` : "normal"}"` : "") + (kerning ? ` style:letter-kerning="${kerning === 2 ? "true" : "false"}"` : "") + (asianFont ? ` style:font-family-asian="${escape(asianFont)}"` : "") + (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
         (underline === 3 ? ' style:text-underline-mode="skip-white-space" style:text-overline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : "") +
         (underlineColor ? ` style:text-underline-color="#${(underlineColor - 1).toString(16).padStart(6, "0")}"` : "") +

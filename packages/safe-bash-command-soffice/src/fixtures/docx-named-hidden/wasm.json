@@ -1,0 +1,38 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "edit": "Change only common Effect text:display to true; 24 actual WASM exports/rereads, initial pixels exact at 144/288 DPI.",
+  "cases": [
+    {
+      "name": "child",
+      "sha256": "36a830ed58d576ee21c308a711552820f6742098bfed443080f784f68e101b03",
+      "commonDisplay": "none",
+      "initialPixelsExact144And288Dpi": true,
+      "originalText": "Header Normal",
+      "editedText": "HeaderMixed Case Normal"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "6bfe7d298787ba5d91628485aad9d88b2280573f043fa9a5161e38c4d1ea73ba",
+      "commonDisplay": "none",
+      "initialPixelsExact144And288Dpi": true,
+      "originalText": "HeaderMixed Case Normal",
+      "editedText": "HeaderMixed Case Normal"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "85d116b87bd6d081e4a4ee4ad3369de6b09585f6eb2a2d2cb36864ffe70d3b14",
+      "commonDisplay": "none",
+      "initialPixelsExact144And288Dpi": true,
+      "originalText": "Header Normal",
+      "editedText": "Header Normal"
+    },
+    {
+      "name": "inherited",
+      "sha256": "7043641c6fe359c5c6d9a690e500e3eaca3d4592c706dbfdb44753f643cf7634",
+      "commonDisplay": "none",
+      "initialPixelsExact144And288Dpi": true,
+      "originalText": "Header Normal",
+      "editedText": "HeaderMixed Case Normal"
+    }
+  ]
+}

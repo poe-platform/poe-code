@@ -996,8 +996,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         // Inherited baseline styles remain equivalent to the default baseline.
         const baselineReset = (documentBlocks?.preserveTextCase ? verticalAlign === "baseline"
           : pdf && !table && position === undefined && directBaselineReset) || undefined;
-        // Explicit visible resets must stay distinct from absent visibility in editable output.
-        const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : directHidden : undefined;
         const namedFontPosition = characterStyle ? Number(await runProperties?.characterStyleFonts.get(BigInt(run.name.start)) ?? 0n) : 0;
         // Keep automatic formatting when mixed Latin slots resolve to a different
         // family than the named style; only remove genuinely inherited paint.
@@ -1008,6 +1006,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           ? new TextDecoder().decode(await storage.read(namedAsianFontPosition, (await storage.read(namedAsianFontPosition - 1, 1))[0]!)) === fontFamilyAsian : undefined;
         const spacingOwner = characterStyle ? await runProperties?.characterStyleSpacings.get(BigInt(run.name.start)) : undefined;
         const characterStyleSpacing = spacingOwner === undefined ? undefined : spacingOwner === 1n;
+        const hiddenOwner = characterStyle ? await runProperties?.characterStyleHidden.get(BigInt(run.name.start)) : undefined;
+        const characterStyleHidden = hiddenOwner === undefined ? undefined : hiddenOwner === 1n;
+        // Keep direct visible resets and resolved paragraph toggles explicit.
+        const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : characterStyleHidden === false ? false : directHidden : undefined;
         const characterStyleScale = characterStyle && !!await runProperties?.characterStyleScales.get(BigInt(run.name.start)) || undefined;
         const characterStyleKerning = characterStyle && !!await runProperties?.characterStyleKernings.get(BigInt(run.name.start)) || undefined;
         const characterStyleItalic = characterStyle && !!await runProperties?.characterStyleItalics.get(BigInt(run.name.start)) || undefined;
@@ -1044,7 +1046,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
           if (!image && !math && (automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

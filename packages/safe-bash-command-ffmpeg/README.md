@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Smooth chroma independently | `-vf "smartblur=lr=1:ls=0:lt=0:cr=1.5:cs=1:ct=12"` (8-bit YUV444P; keeps Y unchanged, applies the signed chroma threshold to U/V; `ct=-12` filters larger differences) |
 | Plot frame metadata | `-vf "drawgraph=m1=key:fg1=0xff0000ff:min=0:max=16:mode=dot:slide=scroll:s=320x128:r=100"` (up to four keys; `mode=dot` or `mode=bar`; `frame`, `replace`, `scroll`, `rscroll`; use `adrawgraph` after audio metadata filters in `-filter_complex`) |
 | Adjust bright RGB colors | `-vf "selectivecolor=correction_method=relative:whites=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; all three components above 128; `absolute` or `relative` CMYK adjustments; preserves alpha and frame timing) |
 | Adjust cyan, magenta, or yellow colors | `-vf "selectivecolor=correction_method=relative:cyans=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; CMYK adjustments from -1 to 1; use `absolute` or `relative`, with `cyans`, `magentas`, and `yellows`; alpha and frame timing are preserved) |

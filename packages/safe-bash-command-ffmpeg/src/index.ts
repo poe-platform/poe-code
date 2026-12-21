@@ -49,6 +49,7 @@ import { updateAudioMetadata } from "./audio-metadata.js";
 import { measureReplayGain } from "./audio-replaygain.js";
 import { colorcontrast } from "./colorcontrast.js";
 import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
+import { compileFilterExpressionSteps, type FilterExpression } from "./filter-expression-syntax.js";
 import { parseWavMaxSize } from "./wav-max-size.js";
 import { parseFilterFloat } from "./filter-float.js";
 import { autoConvertConcatTrack } from "./concat-auto-convert.js";
@@ -5412,13 +5413,26 @@ async function applyVideoFilterChain(
             width = frame.width; height = frame.height;
             for (let channel = 0; channel < channels; channel++) {
               await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+              let expression: FilterExpression | undefined;
+              if (expressions[channel] !== "val") {
+                const compile = compileFilterExpressionSteps(expressions[channel]!, name);
+                let step = compile.next();
+                while (!step.done) {
+                  await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+                  step = compile.next();
+                }
+                expression = step.value;
+              }
+              const componentRegisters = new Float64Array(10);
+              const randomStates: BigUint64Array[] = [];
+              const variables = { val: 0, negval: 0, minval: 0, maxval: maximum, clipval: 0, w: width, h: height };
               for (let value = 0; value < size; value++) {
                 if (value % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-                const result = expressions[channel] === "val" ? value : parseFilterExpression(expressions[channel]!, name, {
-                  val: value, negval: Math.max(0, maximum - value),
-                  minval: 0, maxval: maximum, clipval: Math.min(value, maximum),
-                  w: width, h: height
-                });
+                variables.val = value;
+                variables.negval = Math.max(0, maximum - value);
+                variables.clipval = Math.min(value, maximum);
+                const result = expression === undefined ? value
+                  : parseFilterExpression(expression, name, variables, undefined, componentRegisters, randomStates);
                 tables[channel * size + value] = Math.max(0, Math.min(maximum, Math.trunc(result)));
               }
             }

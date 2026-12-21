@@ -3045,8 +3045,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
                   && previous.strike !== active.strike
-                  && [false, true, "double"].includes(previous.strike ?? false)
-                  && [false, true, "double"].includes(active.strike ?? false);
+                  && [false, true, "double", "bold"].includes(previous.strike ?? false)
+                  && [false, true, "double", "bold"].includes(active.strike ?? false);
                 const odtPhysicalBoundary = odtFonts && bodyPaint && (portionBoundary || odtStrikeBoundary)
                   && paintFamily !== active?.fontFamily;
                 // Round the completed layout portion, preserving identical XML run splits.
@@ -3222,8 +3222,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
                   && previous.strike !== active.strike
-                  && [false, true, "double"].includes(previous.strike ?? false)
-                  && [false, true, "double"].includes(active.strike ?? false);
+                  && [false, true, "double", "bold"].includes(previous.strike ?? false)
+                  && [false, true, "double", "bold"].includes(active.strike ?? false);
                 const odtPhysicalBoundary = odtFonts && bodyPaint && (portionBoundary || odtStrikeBoundary)
                   && paintFamily !== active?.fontFamily;
                 // Round the completed layout portion, preserving identical XML run splits.

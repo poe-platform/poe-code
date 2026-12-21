@@ -379,7 +379,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               // Named strike/reset hints complete portions even when the
               // inherited effective properties match the surrounding text.
               const strikeHint = word && body && spanStyle && namedStyles.has(spanStyle)
-                && [false, true, "double"].includes(resolved.strike ?? "");
+                && [false, true, "double", "bold"].includes(resolved.strike ?? "");
               if (strikeHint && portionBoundaries.at(-1) !== start) portionBoundaries.push(start);
               inline(part, resolved);
               // Empty styled spans retain their existing hint boundary too.

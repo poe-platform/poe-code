@@ -59,11 +59,11 @@ it(`matches recorded ODT strike portion origins: ${sample.name} ${strike} (${rou
   }
 });
 
-for (const strike of ["single", "double", "none"]) for (const named of [false, true])
+for (const strike of ["single", "double", "bold", "none"]) for (const named of [false, true])
 it(`sync ODT preserves ${named ? "named hints" : "equivalent automatic styles"} for ${strike} strike/reset`, async () => {
   const fixture = new Uint8Array(await readFile(new URL("./fixtures/odt-strike-origins/Times-New-Roman-12-regular-single.odt", import.meta.url)));
   const entries = readZipArchiveEntries(fixture), decode = new TextDecoder(), encode = new TextEncoder();
-  const properties = `style:text-line-through-style="${strike === "none" ? "none" : "solid"}" style:text-line-through-type="${strike}"`;
+  const properties = `style:text-line-through-style="${strike === "none" ? "none" : "solid"}" style:text-line-through-type="${strike === "bold" ? "single" : strike}" style:text-line-through-width="${strike === "bold" ? "bold" : "auto"}"`;
   const mark = `<style:style style:name="Mark" style:family="text"><style:text-properties ${properties}/></style:style>`;
   const inherited = '<style:style style:name="Inherited" style:family="text" style:parent-style-name="Mark"/>';
   let content = decode.decode(entries.get("content.xml"));

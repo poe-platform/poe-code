@@ -4,7 +4,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const decoration = (width: string, type = "single") => `style:text-line-through-style="solid" style:text-line-through-type="${type}" style:text-line-through-width="${width}"`;
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
 function convert(body: string, styles: string, automatic = "") {
@@ -66,4 +66,15 @@ it("inherits default bold strike and restores nested spans around auto, double a
   const actual = convert(body, styles), plain = convert(body, styles.replaceAll('width="bold"', 'width="auto"'));
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABCDEFGHIJKL");
   compare(actual, plain, "ACDFHJKL", "BE", "I");
+});
+
+// Blank-start/end boundaries exercise both synchronous physical portion loops.
+// Equivalent inherited spans must keep the same glyphs as auto-width strike.
+for (const [family, size] of [["Times New Roman", 12], ["Arial", 18], ["Courier New", 18]] as const)
+it(`preserves synchronous nested span glyphs and space origins in ${family}`, () => {
+  const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="${size}pt" ${decoration("auto")} style:text-underline-style="solid" style:text-underline-color="#D02030"/></style:default-style>`;
+  const styles = defaults + style("Mark", "text", decoration("bold")) + style("Child", "text", "", "Mark");
+  const body = '<text:p>A<text:span text:style-name="Mark"> B<text:span text:style-name="Child">C</text:span> </text:span>D<text:tab/>E</text:p>';
+  const actual = convert(body, styles), control = convert(body, styles.replaceAll('width="bold"', 'width="auto"'));
+  assert.deepEqual(actual.glyphs, control.glyphs);
 });

@@ -56,11 +56,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
     let spacing: Pick<DocBlock, "spaceBefore" | "spaceAfter"> | undefined;
+    let lineSpacing: DocBlock["lineSpacing"];
     let alignment: "left" | "center" | "right" | "justify" | undefined;
     let defaultTabStop: number | undefined, tabStops: DocBlock["tabStops"], left: number | undefined, right: number | undefined, firstLine: number | undefined;
     while (true) {
@@ -78,6 +79,18 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (spaceBefore < 0 || spaceBefore > 14400) throw new Error("Invalid ODT paragraph top margin");
         if (spaceAfter < 0 || spaceAfter > 14400) throw new Error("Invalid ODT paragraph bottom margin");
         spacing = {spaceBefore, spaceAfter};
+      }
+      const height = properties && attribute(properties, "line-height");
+      if (lineSpacing === undefined && height !== undefined) {
+        if (height.length > 64) throw new Error("Invalid ODT line height");
+        const proportional = height === "normal" || height.endsWith("%");
+        // Match retained ODT import: Writer's PROP percent uses 240ths in
+        // shared layout; round up to preserve integer percentages like 101%.
+        const line = height === "normal" ? 240 : proportional
+          ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
+          : Math.round(odtLength(height) * 20);
+        if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
+        lineSpacing = {line, rule: proportional ? "auto" : "exact"};
       }
       const marginLeft = properties && attribute(properties, "margin-left");
       if (left === undefined && marginLeft !== undefined) left = odtLength(marginLeft);
@@ -101,7 +114,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
         }
       }
-      if (!name) return {...spacing, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, lineSpacing, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

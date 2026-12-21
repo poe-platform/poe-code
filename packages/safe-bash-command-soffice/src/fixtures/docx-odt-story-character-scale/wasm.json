@@ -1,0 +1,69 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "text": "ABCDEF",
+  "font": "Arial",
+  "size": "18pt",
+  "color": "#3466a3",
+  "cases": [
+    {
+      "name": "body-w100",
+      "sha256": "ea22a4936451813e1ad4ad69c995592bf3098f6f5c0a621dcedaf1e18b2ded6d",
+      "story": "body",
+      "scale": "100%"
+    },
+    {
+      "name": "body-w130",
+      "sha256": "5a2febad639d7af0401d19fc3e380a6becd026c95c21d2131d7b4091986ff7bc",
+      "story": "body",
+      "scale": "130%"
+    },
+    {
+      "name": "body-w70",
+      "sha256": "d76497c8ac3af435c877b1764fa60821af562f2c74ddebaf5e4110bba22d2411",
+      "story": "body",
+      "scale": "70%"
+    },
+    {
+      "name": "footer-w100",
+      "sha256": "eab93c6effe6735f06f88863aeadfdda4946b47b7647d197563b1684d0e56541",
+      "story": "footer",
+      "scale": "100%"
+    },
+    {
+      "name": "footer-w130",
+      "sha256": "573d47393b7ea217921f982ee43fa7a9685bfa3ba0ef285839dee0a89af1999e",
+      "story": "footer",
+      "scale": "130%"
+    },
+    {
+      "name": "footer-w70",
+      "sha256": "3ff500b4a6481b14acc54ec9eb175f1dec5065b29ce3975f26327be337ccdd1b",
+      "story": "footer",
+      "scale": "70%"
+    },
+    {
+      "name": "header-w100",
+      "sha256": "0fbc0c6a1a95f013d9b1c248ede18a2084932ba2b1dbaa46c1c09802ba28a420",
+      "story": "header",
+      "scale": "100%"
+    },
+    {
+      "name": "header-w130",
+      "sha256": "959aabfb86243c9386320a2ee331c998365f5f378fcfa7f6920e6842e700412d",
+      "story": "header",
+      "scale": "130%"
+    },
+    {
+      "name": "header-w70",
+      "sha256": "a90fdc3c7201cef25e63715083cf5b40aec0fbdeb421d41cb10c898cbc822840",
+      "story": "header",
+      "scale": "70%"
+    }
+  ]
+}

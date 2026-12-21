@@ -2504,7 +2504,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await paintOverline(active, left, right, size, rise, paint);
         joinedOverline = undefined;
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number, strikeLeft = runLeft) => {
         if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
           commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
@@ -2586,8 +2586,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("\n");
           }
           else {
-            // Strikes share the glyph paint origin, including ODT's separate offset.
-            if (local) await pdf.append(`1 0 0 1 ${lineLeft + (offset > 0 ? textOriginOffset : decorationOriginOffset)} ${y + rise} cm\n`);
+            // drawLayout/GetDrawPosition feeds the physical text origin to
+            // drawTextLine. Underline rounding must not move ordinary strikes.
+            if (local) await pdf.append(`1 0 0 1 ${offset > 0 ? strikeLeft + textOriginOffset : lineLeft + decorationOriginOffset} ${y + rise} cm\n`);
             await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset > 0 && physicalStrikeWidth !== undefined ? Math.trunc(physicalStrikeWidth * 10 + 1e-9) / 10 : deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -3313,7 +3314,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth, odtBodyPaint ? runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0) : undefined);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;

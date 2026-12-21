@@ -12,6 +12,7 @@ for (const { size, input, negated } of fixtures) {
       const volume = Volume.fromJSON({ "/in": Buffer.from(input, "hex") });
       const errors: Uint8Array[] = [];
       const result = await executeWithVolume(createFfmpegCommand(), {
+        command: "ffmpeg",
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "ya8", "-video_size", size,
           "-framerate", "4", "-i", "/in", "-vf", filter, "-fps_mode", "passthrough",
           "-pix_fmt", "ya8", "-bitexact", "-f", "rawvideo", "/out"],

@@ -14,6 +14,7 @@ for (const { size, expected } of fixtures) {
       const volume = Volume.fromJSON({ "/in": input });
       let stderr = "";
       const result = await executeWithVolume(createFfmpegCommand(), {
+        command: "ffmpeg",
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgba64le",
           "-video_size", size, "-framerate", "4", "-i", "/in", "-vf", filter,
           "-fps_mode", "passthrough", "-pix_fmt", "rgba64le", "-bitexact", "-f", "rawvideo", "/out"],

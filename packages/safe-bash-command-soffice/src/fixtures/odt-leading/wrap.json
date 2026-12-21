@@ -1,0 +1,56 @@
+[
+  {
+    "name": "size-12-height-0pt",
+    "baselines": [
+      65.25
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 12.0
+  },
+  {
+    "name": "size-12-height-6pt",
+    "baselines": [
+      65.25
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 12.0
+  },
+  {
+    "name": "size-12-height-12pt",
+    "baselines": [
+      65.25
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 12.0
+  },
+  {
+    "name": "size-36-height-0pt",
+    "baselines": [
+      87.8,
+      129.2,
+      170.6
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 36.0
+  },
+  {
+    "name": "size-36-height-6pt",
+    "baselines": [
+      87.8,
+      135.2,
+      182.6
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 36.0
+  },
+  {
+    "name": "size-36-height-12pt",
+    "baselines": [
+      87.8,
+      141.2,
+      194.6
+    ],
+    "text": "One two three four five six seven eight nine ten.",
+    "size": 36.0
+  }
+]

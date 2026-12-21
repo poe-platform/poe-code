@@ -1,0 +1,371 @@
+[
+  {
+    "name": "body-arial-18-leading6-direct",
+    "kind": "body",
+    "size": 18,
+    "line": 522,
+    "reset": 402,
+    "baselines": [
+      70.9,
+      97.6,
+      124.3,
+      145.0,
+      171.7,
+      198.4
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-arial-18-leading6-inherited",
+    "kind": "body",
+    "size": 18,
+    "line": 522,
+    "reset": 402,
+    "baselines": [
+      70.9,
+      97.6,
+      124.3,
+      145.0,
+      171.7,
+      198.4
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-arial-18-leading6-default",
+    "kind": "body",
+    "size": 18,
+    "line": 522,
+    "reset": 402,
+    "baselines": [
+      70.9,
+      97.6,
+      124.3,
+      145.0,
+      171.7,
+      198.4
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-arial-36-leading6-direct",
+    "kind": "body",
+    "size": 36,
+    "line": 925,
+    "reset": 805,
+    "baselines": [
+      87.8,
+      135.2,
+      182.6,
+      224.0,
+      271.4,
+      318.8
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-arial-36-leading6-inherited",
+    "kind": "body",
+    "size": 36,
+    "line": 925,
+    "reset": 805,
+    "baselines": [
+      87.8,
+      135.2,
+      182.6,
+      224.0,
+      271.4,
+      318.8
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-arial-36-leading6-default",
+    "kind": "body",
+    "size": 36,
+    "line": 925,
+    "reset": 805,
+    "baselines": [
+      87.8,
+      135.2,
+      182.6,
+      224.0,
+      271.4,
+      318.8
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-18-leading6-direct",
+    "kind": "body",
+    "size": 18,
+    "line": 519,
+    "reset": 399,
+    "baselines": [
+      70.8,
+      97.5,
+      124.2,
+      144.9,
+      171.6,
+      198.3
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-18-leading6-inherited",
+    "kind": "body",
+    "size": 18,
+    "line": 519,
+    "reset": 399,
+    "baselines": [
+      70.8,
+      97.5,
+      124.2,
+      144.9,
+      171.6,
+      198.3
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-18-leading6-default",
+    "kind": "body",
+    "size": 18,
+    "line": 519,
+    "reset": 399,
+    "baselines": [
+      70.8,
+      97.5,
+      124.2,
+      144.9,
+      171.6,
+      198.3
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-36-leading6-direct",
+    "kind": "body",
+    "size": 36,
+    "line": 918,
+    "reset": 798,
+    "baselines": [
+      87.65,
+      135.05,
+      182.45,
+      223.85,
+      271.25,
+      318.65
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-36-leading6-inherited",
+    "kind": "body",
+    "size": 36,
+    "line": 918,
+    "reset": 798,
+    "baselines": [
+      87.65,
+      135.05,
+      182.45,
+      223.85,
+      271.25,
+      318.65
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-times-36-leading6-default",
+    "kind": "body",
+    "size": 36,
+    "line": 918,
+    "reset": 798,
+    "baselines": [
+      87.65,
+      135.05,
+      182.45,
+      223.85,
+      271.25,
+      318.65
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-18-leading6-direct",
+    "kind": "body",
+    "size": 18,
+    "line": 528,
+    "reset": 408,
+    "baselines": [
+      69.0,
+      95.4,
+      121.8,
+      142.2,
+      168.6,
+      195.0
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-18-leading6-inherited",
+    "kind": "body",
+    "size": 18,
+    "line": 528,
+    "reset": 408,
+    "baselines": [
+      69.0,
+      95.4,
+      121.8,
+      142.2,
+      168.6,
+      195.0
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-18-leading6-default",
+    "kind": "body",
+    "size": 18,
+    "line": 528,
+    "reset": 408,
+    "baselines": [
+      69.0,
+      95.4,
+      121.8,
+      142.2,
+      168.6,
+      195.0
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-36-leading6-direct",
+    "kind": "body",
+    "size": 36,
+    "line": 935,
+    "reset": 815,
+    "baselines": [
+      83.95,
+      130.75,
+      177.55,
+      218.35,
+      265.15,
+      311.95
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-36-leading6-inherited",
+    "kind": "body",
+    "size": 36,
+    "line": 935,
+    "reset": 815,
+    "baselines": [
+      83.95,
+      130.75,
+      177.55,
+      218.35,
+      265.15,
+      311.95
+    ],
+    "pitch": null
+  },
+  {
+    "name": "body-courier-36-leading6-default",
+    "kind": "body",
+    "size": 36,
+    "line": 935,
+    "reset": 815,
+    "baselines": [
+      83.95,
+      130.75,
+      177.55,
+      218.35,
+      265.15,
+      311.95
+    ],
+    "pitch": null
+  },
+  {
+    "name": "story-arial-leading-6",
+    "kind": "story",
+    "size": 11,
+    "line": 366,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 18.65
+  },
+  {
+    "name": "story-arial-leading-12",
+    "kind": "story",
+    "size": 11,
+    "line": 486,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 24.65
+  },
+  {
+    "name": "story-arial-leading-inherited",
+    "kind": "story",
+    "size": 11,
+    "line": 366,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 18.65
+  },
+  {
+    "name": "story-arial-leading-reset",
+    "kind": "story",
+    "size": 11,
+    "line": 246,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 12.65
+  },
+  {
+    "name": "story-courier-leading-0",
+    "kind": "story",
+    "size": 11,
+    "line": 249,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 12.45
+  },
+  {
+    "name": "story-courier-leading-6",
+    "kind": "story",
+    "size": 11,
+    "line": 369,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 18.45
+  },
+  {
+    "name": "story-courier-leading-12",
+    "kind": "story",
+    "size": 11,
+    "line": 489,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 24.45
+  },
+  {
+    "name": "story-courier-leading-inherited",
+    "kind": "story",
+    "size": 11,
+    "line": 369,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 18.45
+  },
+  {
+    "name": "story-courier-leading-reset",
+    "kind": "story",
+    "size": 11,
+    "line": 249,
+    "reset": 0,
+    "baselines": [],
+    "pitch": 12.45
+  }
+]

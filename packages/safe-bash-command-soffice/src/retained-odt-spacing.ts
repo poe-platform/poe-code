@@ -2,6 +2,8 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { odtExportFontHeight } from "./docx-font-height.js";
+import { odtFontFamily } from "./retained-odt-families.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 
 interface OdtSpacing { before?: number; after?: number; lineSpacing?: DocxLineSpacing }
@@ -54,6 +56,13 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
           const line = Math.round(odtLength(minimum) * 20);
           if (!Number.isSafeInteger(line) || line < 0 || line > 2147483647) throw new Error("Invalid ODT minimum line height");
           value.lineSpacing = {line, rule: "atLeast"};
+        } else {
+          const leading = await small(owner, properties, "line-spacing");
+          if (leading !== undefined) {
+            const line = Math.round(odtLength(leading) * 20);
+            if (!Number.isSafeInteger(line) || line < 0 || line > 2147483647) throw new Error("Invalid ODT added leading");
+            value.lineSpacing = {line, rule: "leading"};
+          }
         }
       }
     }
@@ -88,7 +97,7 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       if (before !== undefined && after !== undefined && line !== undefined) {
         if (before) value.before ??= Number(before - 1n) / 20;
         if (after) value.after ??= Number(after - 1n) / 20;
-        if (line) value.lineSpacing ??= {line: Number(line / 4n), rule: line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"};
+        if (line) value.lineSpacing ??= {line: Number(line / 4n), rule: line % 4n === 3n ? "leading" : line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"};
         break;
       }
       const owner = span.position >= offset ? content : styles!;
@@ -113,7 +122,7 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     if (first !== undefined) {
       await resolved.set(BigInt(first * 3), result.before === undefined ? 0n : BigInt(Math.round(result.before * 20)) + 1n);
       await resolved.set(BigInt(first * 3 + 1), result.after === undefined ? 0n : BigInt(Math.round(result.after * 20)) + 1n);
-      await resolved.set(BigInt(first * 3 + 2), result.lineSpacing ? BigInt(result.lineSpacing.line) * 4n + (result.lineSpacing.rule === "atLeast" ? 2n : result.lineSpacing.rule === "exact" ? 1n : 0n) : 0n);
+      await resolved.set(BigInt(first * 3 + 2), result.lineSpacing ? BigInt(result.lineSpacing.line) * 4n + (result.lineSpacing.rule === "leading" ? 3n : result.lineSpacing.rule === "atLeast" ? 2n : result.lineSpacing.rule === "exact" ? 1n : 0n) : 0n);
     }
     return result;
   };
@@ -122,4 +131,11 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
 /** Word exporters truncate the ODT integer percent in 240ths; PDF retains it. */
 export function odtExportProportionalSpacing(line: number): number {
   return Math.floor(Math.trunc(line * 100 / 240) * 240 / 100);
+}
+
+/** Word has no added-leading rule; use the paragraph font's minimum height. */
+export function odtExportLineSpacing(spacing: DocxLineSpacing | undefined, font?: {size?: number | undefined; bold?: boolean | undefined; italic?: boolean | undefined; sourceFontFamily?: string | undefined}): DocxLineSpacing | undefined {
+  if (spacing?.rule === "leading") return {rule: "atLeast", line: spacing.line + odtExportFontHeight(font?.size ?? 12, font?.bold, font?.italic, odtFontFamily(font?.sourceFontFamily) ?? "Times-Roman")};
+  if (spacing?.rule === "auto") return {rule: "auto", line: odtExportProportionalSpacing(spacing.line)};
+  return spacing;
 }

@@ -1,5 +1,5 @@
 /** Word uses 240ths of natural height for auto spacing and twips for exact/minimum spacing. */
-export interface DocxLineSpacing { line: number; rule: "auto" | "exact" | "atLeast" }
+export interface DocxLineSpacing { line: number; rule: "auto" | "exact" | "atLeast" | "leading" }
 export function docxLineSpacing(line: string | undefined, rule: string | undefined): DocxLineSpacing | undefined {
   if (line === undefined) return undefined;
   if (rule !== undefined && rule !== "auto" && rule !== "exact" && rule !== "atLeast") throw new Error("Unsupported DOCX line spacing rule");
@@ -17,6 +17,7 @@ export function docxLineSpacing(line: string | undefined, rule: string | undefin
 export function docxLineAdvance(natural: number, spacing: DocxLineSpacing | undefined): number {
   if (spacing?.rule === "exact") return spacing.line / 20;
   const twips = Math.round(natural * 20);
+  if (spacing?.rule === "leading") return (twips + spacing.line) / 20;
   if (spacing?.rule === "atLeast") return Math.max(twips / 20, spacing.line / 20);
   // Writer imports auto spacing as an integer percent, then truncates the
   // additional height in twips (including negative leading) before adding it.

@@ -1347,6 +1347,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         // shared ODT spacing importer unchanged for editable exports.
         await blocks.setLineSpacing(firstParagraph, lastParagraph + 1,
           lineSpacing?.rule === "auto" && lineSpacing.line < 120 ? {...lineSpacing, line: 120} : lineSpacing);
+        if (lineSpacing?.rule === "leading") {
+          const resolved = await font(element, "paragraph");
+          const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n);
+          await blocks.setParagraphFont(firstParagraph, lastParagraph + 1, bits, resolved.face ?? {position: 0, size: 0});
+        }
       }
     }
   }

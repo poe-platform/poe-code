@@ -185,8 +185,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       const {alignment, indent} = await paragraphProperties(paragraph, styles);
       const {lineSpacing} = await spacing(paragraph, styles);
-      story.parts.push({...(lineSpacing ? {lineSpacing} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       const resolved = await font(paragraph, "paragraph", undefined, styles);
+      const sourceFontFamily = resolved.face ? new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size)) : undefined;
+      story.parts.push({...(lineSpacing ? {lineSpacing} : {}), ...(lineSpacing?.rule === "leading" ? {paragraphFont: {size: resolved.size ?? 12, bold: !!resolved.bold, italic: !!resolved.italic, ...(sourceFontFamily ? {sourceFontFamily} : {})}} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;
       let odtPaintPortion: number | undefined;

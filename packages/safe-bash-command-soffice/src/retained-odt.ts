@@ -1,4 +1,4 @@
-import { odtExportProportionalSpacing } from "./retained-odt-spacing.js";
+import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { odtCapitalize } from "./odt-capitalize.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import { retainTextPdf } from "./retained-pdf.js";
@@ -134,7 +134,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           signal.throwIfAborted();
           if ("alignment" in part) {
             const firstLine = Math.round((part.firstLineIndent ?? 0) * 20);
-            paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${part.lineSpacing ? `<w:spacing w:line="${part.lineSpacing.rule === "auto" ? odtExportProportionalSpacing(part.lineSpacing.line) : part.lineSpacing.line}" w:lineRule="${part.lineSpacing.rule}"/>` : ""}</w:pPr>`;
+            const line = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
+            paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}</w:pPr>`;
           } else if ("text" in part || "field" in part) {
             const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
             const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";

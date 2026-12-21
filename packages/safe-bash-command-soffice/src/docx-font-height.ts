@@ -33,6 +33,13 @@ export function docxFontHeight(size: number, bold = false, italic = false, famil
   const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
   return (Math.round((ascent + descent) / 6) + (addExternalLeading ? Math.round(Math.round(font.lineGap * scale) / 6) : 0)) / 20;
 }
+/** Writer's editable ODT export uses the default device's ascent and descent
+ * rounded separately to twips, without external leading (AttrSetToLineHeight). */
+export function odtExportFontHeight(size: number, bold = false, italic = false, family: DocxFontFamily = "Times-Roman"): number {
+  const {font} = metrics(bold, italic, family);
+  const scale = Math.round(size * 20) / font.unitsPerEm;
+  return Math.round(font.ascent * scale) + Math.round(-font.descent * scale);
+}
 /** Full font bounds used to keep neighboring chart labels from touching. */
 export function docxFontBoundingHeight(size: number, bold: boolean, italic: boolean, family: DocxFontFamily): number {
   const {font} = metrics(bold, italic, family);

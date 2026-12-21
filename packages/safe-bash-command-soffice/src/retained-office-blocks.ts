@@ -515,7 +515,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     for (let index = first; index < end; index++) {
       this.signal.throwIfAborted();
       // The low two bits preserve the rule in the unsigned scalar storage record.
-      await this.lineSpacings.set(BigInt(index), BigInt(value.line) * 4n + (value.rule === "atLeast" ? 2n : value.rule === "exact" ? 1n : 0n));
+      await this.lineSpacings.set(BigInt(index), BigInt(value.line) * 4n + (value.rule === "leading" ? 3n : value.rule === "atLeast" ? 2n : value.rule === "exact" ? 1n : 0n));
       if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
     }
   }
@@ -531,7 +531,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
     const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)));
-    return value ? {line: Math.floor(value / 4), rule: value % 4 === 2 ? "atLeast" : value % 4 === 1 ? "exact" : "auto"} : undefined;
+    return value ? {line: Math.floor(value / 4), rule: value % 4 === 3 ? "leading" : value % 4 === 2 ? "atLeast" : value % 4 === 1 ? "exact" : "auto"} : undefined;
   }
   async *styles(snapshot: RetainedTextSnapshot, index: number): ReturnType<NonNullable<RetainedTextBlocks["styles"]>> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

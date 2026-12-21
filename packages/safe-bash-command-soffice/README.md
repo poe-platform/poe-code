@@ -119,6 +119,9 @@ Exact spacing stays fixed even when it is smaller than the text's natural height
 Minimum paragraph heights survive body, header and footer PDF, DOCX and RTF export,
 including inherited and default styles; zero resets restore natural line height,
 and taller fonts expand beyond the minimum.
+Added paragraph leading survives body, header and footer conversion: PDF adds it
+to the natural line advance, while DOCX/RTF use the paragraph font’s derived minimum
+plus the leading. Explicit zero resets retain that editable minimum.
 DOCX/RTF use Writer's integer conversion: 101% saves 242 units and can reopen
 as ordinary spacing, while 150% and 200% retain their larger advances. Positive percentages from 1% to below 50% use 50% leading.
 Numeric zero percentages, including `0.0%` and `00%`, keep ordinary single spacing.

@@ -527,6 +527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       previousAfter = 0;
     }
     const paragraphPaintTop = y + (layout.baselineInset || docxParagraphAscent(11)) + previousAfter + previousLeading;
+    const precedingLeading = previousLeading, followsParagraph = y < layout.top;
     previousLeading = 0;
     const spacing = await paragraphSpacing(block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
@@ -2173,7 +2174,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         descent = natural - ascent;
       }
       const extraAbove = ascent - baselineInset;
-      const leading = !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+      const leading = spacingRule?.rule === "leading" ? spacingRule.line / 20 : !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
       // Writer's inter-line leading uses the tallest portion, while spacing to
       // the next paragraph still uses the final line's combined font box.
       const advance = compressed ? compressed.height : spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
@@ -2209,8 +2210,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const {end, terminalLength, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = currentLine.leading;
+      // Added leading between paragraphs uses the larger adjoining value.
       // Subsequent lines take proportional leading from their own font height.
-      const leadingChange = firstLine ? 0 : leading - previousLeading;
+      const leadingChange = firstLine
+        ? spacingRule?.rule === "leading" && followsParagraph ? Math.max(0, spacingRule.line / 20 - precedingLeading) : 0
+        : leading - previousLeading;
       let protectedNeed = lineNeeded;
       if (widowControl && following && (firstLine || following.end === count)) {
         protectedNeed = Math.max(lineNeeded, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
@@ -3647,7 +3651,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const borderY = y - descent - border.space - border.width / 2;
         await pdf.append(`q\n${[0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ")} RG\n${border.width} w\n${columnLeft() + (indent?.left ?? 0)} ${borderY} m\n${columnLeft() + contentWidth} ${borderY} l\nS\nQ\n`);
       }
-      previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
+      previousLeading = spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
       currentLine = following;
       firstLine = false;

@@ -4,7 +4,8 @@ import type { RetainedXml } from "@poe-code/office-xml";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
-import { retainOdtSpacing, odtExportProportionalSpacing } from "./retained-odt-spacing.js";
+import { retainOdtSpacing, odtExportLineSpacing } from "./retained-odt-spacing.js";
+import { retainOdtFonts } from "./retained-odt-fonts.js";
 
 /** Keep resolved paragraph properties indexed by token offset in caller storage. */
 export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -13,6 +14,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   if (definitions) await definitions.retain();
   const properties = await retainOdtParagraphProperties(content, definitions, storage, signal);
   const spacing = await retainOdtSpacing(content, definitions, storage, signal);
+  const fonts = await retainOdtFonts(content, definitions, storage, signal);
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
@@ -37,10 +39,12 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (heading) await keepNext.set(BigInt(paragraph.name.start), 1n);
     const resolvedSpacing = await spacing(paragraph);
     const margins = heading ?? resolvedSpacing;
-    const lineSpacing = resolvedSpacing.lineSpacing;
+    const font = resolvedSpacing.lineSpacing?.rule === "leading" ? await fonts(paragraph, "paragraph") : undefined;
+    const sourceFontFamily = font?.face ? new TextDecoder().decode(await storage.read(font.face.position, font.face.size)) : undefined;
+    const lineSpacing = odtExportLineSpacing(resolvedSpacing.lineSpacing, font ? {...font, sourceFontFamily} : undefined);
     if (lineSpacing) {
       // Keep the spacing rule in the low two bits of the unsigned table value.
-      const value = lineSpacing.rule === "auto" ? odtExportProportionalSpacing(lineSpacing.line) : lineSpacing.line;
+      const value = lineSpacing.line;
       await line.set(BigInt(paragraph.name.start), BigInt(value) * 4n + (lineSpacing.rule === "atLeast" ? 2n : lineSpacing.rule === "exact" ? 1n : 0n));
     }
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));

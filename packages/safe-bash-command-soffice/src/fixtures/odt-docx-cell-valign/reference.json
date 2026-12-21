@@ -1,0 +1,137 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "arial-absent",
+      "sha256": "9669b1e83b2318e3ba0561e11fab46ced4612a9d6c0ea5d8dd3928423ecb99e8",
+      "font": "Arial",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "arial-top",
+      "sha256": "b2a6cce0dc80d39e199976345aade25ee79e366ffb0d86ba6839808d9a464a57",
+      "font": "Arial",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "arial-middle",
+      "sha256": "a959744e863f69a67b3dda05456eed098f88bca12f50a87d33ad9ecd994b1a44",
+      "font": "Arial",
+      "alignments": [
+        "center",
+        null,
+        null,
+        "center"
+      ]
+    },
+    {
+      "id": "arial-bottom",
+      "sha256": "5c8fac42bf1e6a9f0908ca475b85b7f34ae3f983a6f12cf1e1a33b5b8f25bfd9",
+      "font": "Arial",
+      "alignments": [
+        "bottom",
+        null,
+        null,
+        "bottom"
+      ]
+    },
+    {
+      "id": "times-absent",
+      "sha256": "f179a92746c7da16bf489388de62af46210cf37740142947d85fc06ac1a7712a",
+      "font": "Times New Roman",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "times-top",
+      "sha256": "6a9337569a5ad5e63ba227d925f5fa19a44b795a56a02c81b936d3048a30e948",
+      "font": "Times New Roman",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "times-middle",
+      "sha256": "fed24047f6bbc9393be9f4d562b9b10853206a14af0baacc00ba5f74331762de",
+      "font": "Times New Roman",
+      "alignments": [
+        "center",
+        null,
+        null,
+        "center"
+      ]
+    },
+    {
+      "id": "times-bottom",
+      "sha256": "143a17d559beeda116d3e4cb80e3fcdca50d32908701774282af9bfa7143f865",
+      "font": "Times New Roman",
+      "alignments": [
+        "bottom",
+        null,
+        null,
+        "bottom"
+      ]
+    },
+    {
+      "id": "courier-absent",
+      "sha256": "280dabd1053c3b54f01fa4c6aa19acf929baad81475325f19df320fcf8533516",
+      "font": "Courier New",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "courier-top",
+      "sha256": "d490dc8ac9cc24f90adb930df72d46b4525d632052069c378497a465dc2ce995",
+      "font": "Courier New",
+      "alignments": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "courier-middle",
+      "sha256": "ab59c27a68c2244b142143ae07d5a40d3991ec82579cbbc695511191539c1d4c",
+      "font": "Courier New",
+      "alignments": [
+        "center",
+        null,
+        null,
+        "center"
+      ]
+    },
+    {
+      "id": "courier-bottom",
+      "sha256": "5f255d2eabb7d6b97b382153ec961f6bac0e8226022316bc2c431709847d2e18",
+      "font": "Courier New",
+      "alignments": [
+        "bottom",
+        null,
+        null,
+        "bottom"
+      ]
+    }
+  ]
+}

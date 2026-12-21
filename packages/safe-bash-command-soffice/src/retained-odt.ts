@@ -608,11 +608,15 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
           const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
           if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
-          await markup(`${shading}<w:tcMar>`);
+          await markup(shading);
           const propertySize = Number(await cellProperties?.sizes.get(BigInt(token.range.start)) ?? 0n);
           if (propertySize) await add({position: Number(await cellProperties!.positions.get(BigInt(token.range.start))), size: propertySize});
-          else for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
-          await markup("</w:tcMar></w:tcPr><w:p>");
+          else {
+            await markup("<w:tcMar>");
+            for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
+            await markup("</w:tcMar>");
+          }
+          await markup("</w:tcPr><w:p>");
           if (hasRuns) await docxRuns(tag);
           else { await markup("<w:r><w:t>"); await add(await escaped(cell!)); await markup("</w:t></w:r>"); }
           await markup("</w:p></w:tc>");

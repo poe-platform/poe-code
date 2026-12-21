@@ -4,7 +4,7 @@ import { odfBorders } from "./odp-cell-borders.js";
 import { odtLength } from "./odt-length.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 
-/** Retain direct cell borders and padding; Writer ignores named common parents on export. */
+/** Retain direct cell borders, padding and vertical alignment; Writer ignores named common parents on export. */
 export async function retainOdtDocxCellProperties(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal) {
   const content = new OfficeXml(xml, storage, signal);
   await content.retain();
@@ -29,11 +29,13 @@ export async function retainOdtDocxCellProperties(xml: RetainedXml, storage: Pag
       const name = await attribute(style, "name", 4096);
       if (name === undefined) continue;
       const padding = new Map<string, number>(), attributes = new Map<string, string>();
+      let alignment: string | undefined;
       for await (const properties of content.elements(style.open + 1, style.end, ["table-cell-properties"], true)) {
         for (const name of ["border", "border-top", "border-left", "border-bottom", "border-right"]) {
           const value = await attribute(properties, name);
           if (value !== undefined) attributes.set(name, value);
         }
+        alignment = await attribute(properties, "vertical-align");
         const shorthand = await attribute(properties, "padding");
         for (const side of ["top", "left", "bottom", "right"]) {
           const value = await attribute(properties, `padding-${side}`) ?? shorthand;
@@ -52,7 +54,9 @@ export async function retainOdtDocxCellProperties(xml: RetainedXml, storage: Pag
         const bytes = new TextEncoder().encode(`<w:tcBorders>${markup}</w:tcBorders>`);
         await borderStyles.set(await key(name), {position: await storage.append(bytes), size: bytes.length});
       }
-      const bytes = new TextEncoder().encode([...padding].map(([side, twips]) => `<w:${side} w:w="${twips}" w:type="dxa"/>`).join(""));
+      const margins = [...padding].map(([side, twips]) => `<w:${side} w:w="${twips}" w:type="dxa"/>`).join("");
+      const vertical = alignment === "middle" ? '<w:vAlign w:val="center"/>' : alignment === "bottom" ? '<w:vAlign w:val="bottom"/>' : "";
+      const bytes = new TextEncoder().encode((margins ? `<w:tcMar>${margins}</w:tcMar>` : "") + vertical);
       await styles.set(await key(name), {position: await storage.append(bytes), size: bytes.length});
     }
   }

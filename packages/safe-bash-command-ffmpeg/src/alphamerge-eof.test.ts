@@ -15,7 +15,7 @@ for (const fixture of fixtures) {
     for (const [path, hex] of Object.entries(fixture.files)) volume.writeFileSync(`/${path}`, Buffer.from(hex, "hex"));
     const errors: Uint8Array[] = [];
     const result = await executeWithVolume(createFfmpegCommand(), {
-      args: ["-y", ...fixture.args], cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "ffmpeg", args: ["-y", ...fixture.args], cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
     }, volume);
@@ -31,7 +31,7 @@ for (const option of ["eof_action=0", "eof_action=2", "repeatlast=false", "eof_a
     const volume = Volume.fromJSON(files);
     let stderr = "";
     const result = await executeWithVolume(createFfmpegCommand(), {
-      args: fixture.args.map(arg => arg.startsWith("[0:v]") ? `[0:v][1:v]alphamerge=${option}[v]` : arg),
+      command: "ffmpeg", args: fixture.args.map(arg => arg.startsWith("[0:v]") ? `[0:v][1:v]alphamerge=${option}[v]` : arg),
       cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

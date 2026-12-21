@@ -11,6 +11,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
+  documentTitle?: SofficeSnapshot | undefined;
   private readonly records: IntegerTable;
   private count = 0;
   private readonly links: IntegerTable;
@@ -154,11 +155,23 @@ export class OdtDocxParts {
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
+    const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
+    const title = this.documentTitle;
+    if (title?.size) yield {name: "docProps/core.xml", source: (async function* () {
+      yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>');
+      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+      // Leave room for XML escaping while keeping every emitted chunk below 16 KiB.
+      for (let offset = 0; offset < title.size; offset += 2048) {
+        signal.throwIfAborted();
+        const bytes = await storage.read(title.position + offset, Math.min(2048, title.size - offset));
+        yield encoder.encode(escapeHtmlText(decoder.decode(bytes, {stream: true})));
+      }
+      yield encoder.encode(escapeHtmlText(decoder.decode()) + "</dc:title></cp:coreProperties>");
+    })()};
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
     const settings = this.metadata["word/settings.xml"] !== undefined;
     if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size && !this.commentCount) return;
-    const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
     const comments = this.comments, commentCount = this.commentCount;

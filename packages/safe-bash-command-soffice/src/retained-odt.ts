@@ -43,7 +43,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (entry.name === "content.xml" || options.plainText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
       if (options.blocks && entry.name === "settings.xml") settings = {position, size};
-      if (options.blocks && entry.name === "meta.xml") metadata = { position, size };
+      if ((options.blocks || options.docx) && entry.name === "meta.xml") metadata = { position, size };
       if (entry.name === "content.xml") content = { position, size };
       if ((options.plainText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
       if (options.blocks || options.docx) {
@@ -122,6 +122,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let runs: OdtDocxRuns | undefined;
     let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
+      if (metadata) options.docx.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
+      if (options.docx.documentTitle?.size) {
+        options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="core" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
+        options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+      }
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders" | "pageBackground"> = {pageSize: {width: 612, height: 792}};
       try {

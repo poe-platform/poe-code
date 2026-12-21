@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-title-arial-absent",
+      "sha256": "1116437376506f78bd0018db216ac74073fccccdb2407a28fe6d07dd46415684",
+      "title": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-arial-metadata-only",
+      "sha256": "1aeebdddf4250cf498d98bb7224da958c5888339988d76ac3cc0f14ebe7cff16",
+      "title": "Quarterly Plan",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-arial-linked",
+      "sha256": "e170569ce98b681b5b7d9aa1be013a6858383493de58290fa19c2428aebce1bf",
+      "title": "Quarterly Plan",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Quarterly Plan end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-arial-fixed",
+      "sha256": "8ce306c06e1d7d08ff65ecc80d1e1927a22bca099ef1779c7fccc8ba6f249749",
+      "title": "Quarterly Plan",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached title end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-times-absent",
+      "sha256": "356eb317e340b519510462883cbece71b0db41542b9c78f7f7a1599737eacbc7",
+      "title": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-times-metadata-only",
+      "sha256": "7ffd1f162299a9d2ba12b9201c8c60fd17785652780716ad572c1ace72ab021d",
+      "title": "Quarterly Plan",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-times-linked",
+      "sha256": "d7a2b96a82ecaf3f87bdcc339329282f02ca6c0db15fb1bd44bfe449ce554202",
+      "title": "Quarterly Plan",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Quarterly Plan end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-times-fixed",
+      "sha256": "c6fa8fd6eec0569f7ca39079781ca1d7b9bc26fc9197ead1d4d791dc36fdcb73",
+      "title": "Quarterly Plan",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached title end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-courier-absent",
+      "sha256": "112749e53a0967adc27cba4be5e9226763e58ddd52d538cdc34f92e22036d349",
+      "title": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-courier-metadata-only",
+      "sha256": "8f09b1def217ad1359e1feb11eb7be14f6dc6f120039e83f682bc0e0b351d49a",
+      "title": "Quarterly Plan",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-courier-linked",
+      "sha256": "b85edbf5dd9448cc46d458948664aed3f8f77546055afd4b674c98956fe2e4a2",
+      "title": "Quarterly Plan",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Quarterly Plan end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-title-courier-fixed",
+      "sha256": "e447c45ed2ed8e06d1824195c7b08d34d5c9898296942b979a80e8126991d82c",
+      "title": "Quarterly Plan",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached title end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

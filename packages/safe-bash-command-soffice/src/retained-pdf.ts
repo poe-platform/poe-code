@@ -1561,6 +1561,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let wordPaintAdjustment = 0, gapPaintAdjustment = 0, terminalKern = 0;
     let terminalWord: {index: number; length: number; units: number; adjustment: number; kern: number} | undefined;
     let hasDiscretionaryBreaks = false;
+    const joinedGaps = new IntegerTable(storage);
+    let hasJoinedGaps = false, joinedWordUnits = 0;
+    let joinedWordMaximum: number | undefined;
     let pendingBreak: number | undefined;
     let forcedSpaceUnits: number | undefined;
     let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
@@ -1622,6 +1625,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (decimalUnits === undefined && wordDecimal !== undefined) decimalUnits = spanUnits + wordDecimal;
         spanUnits += wordUnits;
       }
+      joinedWordUnits = 0; joinedWordMaximum = undefined;
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = 0; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size, previousFitSize = size;
@@ -1748,9 +1752,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
           lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
         }
-        if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && breakableSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && breakableSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
+          const joinedPrefix = joinedSpace ? joinedWordUnits + wordUnits : 0;
+          const joinedMaximum = joinedWordMaximum ?? lineMaximum(count === 0);
           await finishWord();
+          if (joinedSpace) {
+            hasJoinedGaps = true;
+            await joinedGaps.set(BigInt(count), 1n);
+            joinedWordUnits = joinedPrefix; joinedWordMaximum = joinedMaximum;
+          }
           if (character === "\t" && tabLayout) {
             // A generated label owns its suffix tab; authored tabs have their own style.
             if (active?.start === 0 && !active.underlineTab && active.length === position + 1) markerUnderlineEnd = active.length;
@@ -1794,7 +1805,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         else {
           const afterSpace = whitespace;
-          if (afterSpace) { gapUnits += kernUnits; gapPaintAdjustment += trackingAdjustment; }
+          if (afterSpace) {
+            gapUnits += kernUnits; gapPaintAdjustment += trackingAdjustment;
+            if (joinedWordUnits) joinedWordUnits += gapUnits;
+          }
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
@@ -1808,7 +1822,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
           // The initial fragment occupies the first line. Later words must be
           // able to wrap to a continuation line, as in the buffered renderer.
-          const wordMaximum = lineMaximum(count === 0);
+          const wordMaximum = joinedWordMaximum ?? lineMaximum(count === 0);
           if (odtBodyPaint && !bidi && startsBlankSuffix && active?.preserveSpace
             && !rotation && !active.combine && !active.ruby && wordBytes && !terminalWord) {
             terminalWord = {index: count, length: wordBytes, units: wordUnits + (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale,
@@ -1818,7 +1832,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // compares raw advances when cutting a longer word; do not round prefixes.
           const wholeCourierPortion = bodyFit && !bidi && active?.fontFamily === "Courier"
             && active.start <= start && position + bytes === active.start + active.length;
-          const wordFit = wordUnits + units + (transition + clearance) * unitScale;
+          const wordFit = joinedWordUnits + wordUnits + units + (transition + clearance) * unitScale;
+          // The original joined word may force a character cut immediately
+          // after its blank. Start the following token with a fresh full width.
+          if (joinedWordUnits && !wordBytes && wordFit > wordMaximum) {
+            joinedWordUnits = 0; joinedWordMaximum = undefined;
+            await joinedGaps.set(BigInt(count), 0n);
+          }
           if ((columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
@@ -1999,11 +2019,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let boundary: {end: number; units: number; ascent: number; descent: number; natural: number; blankHeight: number; gaps: number; hasTab: boolean; hasImage: boolean; paintAdjustment: number; hyphen: boolean} | undefined;
       let hyphen = false;
       while (end < count) {
-        if (hasDiscretionaryBreaks && end > first) {
+        if ((hasDiscretionaryBreaks || hasJoinedGaps) && end > first) {
           const previousKind = Number(await words.get(BigInt((end - 1) * 9 + 7)));
           const separated = Number(await words.get(BigInt(end * 9))) > Number(await words.get(BigInt(end * 9 + 6)));
           const width = previousKind > 2 && !separated ? previousKind - 3 : 0;
-          if (!width || units + width <= lineMaximum(firstLine))
+          const joined = await joinedGaps.get(BigInt(end));
+          const gap = Number(await words.get(BigInt(end * 9 + 5)));
+          // AdjustCutPos accepts an overflowing blank without consulting WJ.
+          // If the blank fits, retain the preceding ordinary legal boundary.
+          if ((!joined || units + (gap % 2 ? -(gap + 1) / 2 : gap / 2) > lineMaximum(firstLine))
+            && (!width || units + width <= lineMaximum(firstLine)))
             boundary = {end, units: units + width, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen: width > 0};
         }
         const kind = await words.get(BigInt(end * 9 + 7));

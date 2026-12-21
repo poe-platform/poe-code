@@ -2294,9 +2294,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
             lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
           }
-          // Writer keeps one ordinary space after WJ inside the word, with its
-          // normal painted advance. A second space restores the usual boundary.
-          const joinedSpace = bodyPaint && !bidi && char === " " && text[offset - 1] === "\u2060" && text[offset + 1] !== " ";
+          // Writer bypasses the break iterator when the cut falls in a blank.
+          // A fitting single blank after WJ still joins the adjacent words.
+          const beforeBlank = units + (line ? space : 0) + wordUnits;
+          const joinedSpace = bodyPaint && !bidi && char === " " && text[offset - 1] === "\u2060" && text[offset + 1] !== " "
+            && (beforeBlank > lineMaximum(lineIndex === 0) || beforeBlank
+              + (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance) * unitScale <= lineMaximum(lineIndex === 0));
           if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {

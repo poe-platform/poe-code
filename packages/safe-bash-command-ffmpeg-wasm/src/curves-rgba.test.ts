@@ -30,8 +30,13 @@ for (const recording of recordings) {
     assert.deepEqual(output, expected);
     const changed = [["red", "r"], ["green", "g"], ["blue", "b"]]
       .map(keys => keys.some(key => recording.filter.includes(`:${key}=`)));
+    const master = ["master", "m"].some(key => recording.filter.includes(`:${key}=`));
     for (let offset = 0; offset < input.length; offset++) {
-      if (!changed[offset % 4]) assert.equal(output[offset], input[offset], `unchanged channel at ${offset}`);
+      if (offset % 4 === 3) assert.equal(output[offset], input[offset], `alpha at ${offset}`);
+      else if (!changed[offset % 4]) {
+        const expected = master ? Math.floor(input[offset]! / 2) : input[offset];
+        assert.equal(output[offset], expected, `unspecified component at ${offset}`);
+      }
     }
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.ok(checks > 0);
@@ -48,7 +53,7 @@ test("curves reserves memory before allocating worker buffers", async t => {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
   await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
-    command: "ffmpeg", args: ["-f", "lavfi", "-i", "color=s=8x6", "-vf", recordings[0]!.filter, "-f", "rawvideo", "pipe:1"],
+    command: "ffmpeg", args: ["-f", "lavfi", "-i", "color=s=8x6", "-vf", recordings.at(-1)!.filter, "-f", "rawvideo", "pipe:1"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() { assert.fail("output after memory rejection"); } },
     stderr: { async write() {} },
@@ -61,7 +66,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`curves stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const recording = recordings[1]!;
+    const recording = recordings.at(-1)!;
     await writeFuseFile(fs, "/in", inflateSync(Buffer.from(recording.input, "base64")));
     const controller = new AbortController();
     const reason = new Error(`stop curves: ${stop}`);

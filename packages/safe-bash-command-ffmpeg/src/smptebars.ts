@@ -5,18 +5,21 @@ const top = [[180, 128, 128], [162, 44, 142], [131, 156, 44], [112, 72, 58], [84
 const middle = [top[6]!, [19, 128, 128], top[4]!, [19, 128, 128], top[2]!, [19, 128, 128], top[0]!];
 const lower = [[57, 156, 97], [235, 128, 128], [44, 171, 147], [16, 128, 128], [7, 128, 128], [16, 128, 128], [24, 128, 128], [16, 128, 128]];
 
-export function* renderSmptebars(width: number, height: number, budget: MediaBudgetTracker): Generator<void, Pick<MediaVideoFrame, "data" | "native">> {
+export function* renderSmptebars(width: number, height: number, budget: MediaBudgetTracker, sourceFormat: string | undefined): Generator<void, Pick<MediaVideoFrame, "data" | "native">> {
+  const chromaShift = sourceFormat === "yuv444p" || sourceFormat === "pix_fmts=yuv444p" ? 0 : 1;
+  const chromaGrid = 1 << chromaShift;
   const lumaSize = width * height;
-  const chromaWidth = Math.ceil(width / 2);
-  const chromaSize = chromaWidth * Math.ceil(height / 2);
+  const chromaWidth = Math.ceil(width / chromaGrid);
+  const chromaSize = chromaWidth * Math.ceil(height / chromaGrid);
   budget.allocateMemory(lumaSize * 5 + chromaSize * 2);
   const pixels = new Uint8Array(lumaSize + chromaSize * 2);
-  // Native bars align their dimensions to the source's 2x2 chroma grid.
-  const barWidth = (Math.floor((width + 6) / 7) + 1) & ~1;
-  const topHeight = (Math.floor(height * 2 / 3) + 1) & ~1;
-  const middleHeight = (Math.floor(height * 3 / 4) - topHeight + 1) & ~1;
-  const patchWidth = (Math.floor(barWidth * 5 / 4) + 1) & ~1;
-  const pulseWidth = (Math.floor(barWidth / 3) + 1) & ~1;
+  // Align patch dimensions to the negotiated source's chroma grid.
+  const align = (value: number) => Math.ceil(Math.floor(value) / chromaGrid) * chromaGrid;
+  const barWidth = align((width + 6) / 7);
+  const topHeight = align(height * 2 / 3);
+  const middleHeight = align(Math.floor(height * 3 / 4) - topHeight);
+  const patchWidth = align(barWidth * 5 / 4);
+  const pulseWidth = align(barWidth / 3);
 
   function* draw(color: number[], x: number, y: number, w: number, h: number): Generator<void> {
     x = Math.min(x, width - 1);
@@ -26,10 +29,10 @@ export function* renderSmptebars(width: number, height: number, budget: MediaBud
     for (let plane = 0; plane < 3; plane++) {
       const stride = plane === 0 ? width : chromaWidth;
       const offset = plane === 0 ? 0 : lumaSize + (plane - 1) * chromaSize;
-      const px = plane === 0 ? x : Math.floor(x / 2);
-      const py = plane === 0 ? y : Math.floor(y / 2);
-      const pw = plane === 0 ? w : Math.ceil(w / 2);
-      const ph = plane === 0 ? h : Math.ceil(h / 2);
+      const px = plane === 0 ? x : Math.floor(x / chromaGrid);
+      const py = plane === 0 ? y : Math.floor(y / chromaGrid);
+      const pw = plane === 0 ? w : Math.ceil(w / chromaGrid);
+      const ph = plane === 0 ? h : Math.ceil(h / chromaGrid);
       for (let row = 0; row < ph; row++) {
         if (row % 16 === 0) yield;
         const start = offset + (py + row) * stride + px;
@@ -50,6 +53,6 @@ export function* renderSmptebars(width: number, height: number, budget: MediaBud
   }
   budget.checkCpu();
   const data = yuv420pToRgba(pixels.subarray(0, lumaSize), pixels.subarray(lumaSize, lumaSize + chromaSize),
-    pixels.subarray(lumaSize + chromaSize), width, height);
-  return { data, native: { rgba: data, pixels, width, height, format: 0, colorspace: 5, fullRange: 0 } };
+    pixels.subarray(lumaSize + chromaSize), width, height, chromaShift, chromaShift);
+  return { data, native: { rgba: data, pixels, width, height, format: chromaShift === 0 ? 5 : 0, colorspace: 5, fullRange: 0 } };
 }

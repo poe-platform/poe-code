@@ -907,7 +907,7 @@ function* lavfiSteps(
       continue;
     }
     if (filterName === "smptebars") {
-      frames.push({ width, height, ...yield* renderSmptebars(width, height, budget),
+      frames.push({ width, height, ...yield* renderSmptebars(width, height, budget, sourceFormat),
         ptsSeconds: i / fps, durationSeconds: 1 / fps, keyframe: true });
       continue;
     }

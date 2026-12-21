@@ -6,6 +6,14 @@ export function pythonShellDispatchActive(scope: object | undefined): boolean {
   return scope !== undefined && (dispatching.get(scope) ?? 0) > 0;
 }
 
+export function enterPythonShellDispatch(scope: object): () => void {
+  dispatching.set(scope, (dispatching.get(scope) ?? 0) + 1);
+  return () => {
+    const count = dispatching.get(scope)! - 1;
+    if (count) dispatching.set(scope, count); else dispatching.delete(scope);
+  };
+}
+
 /** Uses the parent's invoker, filesystem and execution budget, never an OS process. */
 export function createPythonShellCapability(context: CommandContext, options: { readonly maxInputBytes?: number; readonly maxOutputBytes?: number; readonly maxBufferedOutputBytes?: number; readonly maxConcurrentCalls?: number; readonly maxStreamChunkBytes?: number } = {}): PythonHostCapability {
   if (!context.invoke || !context.executionScope) throw new TypeError('Python shell capability requires a parent shell invocation');
@@ -79,7 +87,7 @@ export function createPythonShellCapability(context: CommandContext, options: { 
       else for (const byte of chunk) target.push(byte);
     } });
     running++;
-    dispatching.set(scope, (dispatching.get(scope) ?? 0) + 1);
+    const leave = enterPythonShellDispatch(scope);
     try {
       const args = argv as string[] | undefined;
       const result = await invoke(args ? args[0]! : 'sh', args ? args.slice(1) : ['-c', script as string], {
@@ -97,8 +105,7 @@ export function createPythonShellCapability(context: CommandContext, options: { 
       throw error;
     } finally {
       running--;
-      const count = dispatching.get(scope)! - 1;
-      if (count) dispatching.set(scope, count); else dispatching.delete(scope);
+      leave();
     }
   };
   return { call: execute, async *stream(value, context) {

@@ -46,6 +46,23 @@ shell.use(pythonExecutorCommands({ createExecutor }));
 
 `createExecutor` is a trusted factory supplied by your application. Select this registration instead of the default plugin. JSPI, worker, and Docker profiles have distinct prerequisites; runtime assets, package provisioning, and host services stay application-controlled. Dispose owned execution environments to release retained resources.
 
+To allow virtual `subprocess.Popen`, explicitly grant the `subprocess` capability to a JSPI executor:
+
+```ts
+import { createPythonSubprocessCapability } from "@poe-platform/safe-bash/commands/python/executor";
+
+shell.use(pythonExecutorCommands({
+  createExecutor,
+  createCapabilities: context => ({
+    subprocess: createPythonSubprocessCapability(context, { maxChildren: 4 }),
+  }),
+}));
+```
+
+Children use the parent's configured commands, filesystem, execution budget and bounded byte pipes. `Popen` supports concurrent children, `communicate`, `wait`, `poll`, text/binary pipes, `DEVNULL`, stderr merging, and timeout followed by kill and drain. `run` and `check_output` use the same implementation when this capability is granted. Timeouts leave a `Popen` child alive; `kill()` and `terminate()` report `-9` and `-15`. Invocation cleanup cancels and drains remaining children. The optional `maxInputBytes`, `maxOutputBytes` and `maxChildren` limits supplement the shell's budgets; `maxTransferBytes` defaults to 16384.
+
+Only registered virtual executables launch. Missing commands raise `FileNotFoundError`; filesystem executables, inherited OS descriptors, process groups, sessions, PTYs and OS process controls are unsupported. `pid` is an invocation-local handle. Direct pipe use follows ordinary blocking semantics; use `communicate()` to drain output while sending large input. Nothing enables this capability by default, and there is no OS fallback.
+
 Configured executors accept `--help-env`, `--help-xoptions`, and `--help-all`. Use `-x` to skip a script’s first line, and `-X` for options supported by the selected CPython build, including `tracemalloc`. `PYTHONHOME` selects standard-library and site-package paths in the virtual filesystem, using `prefix` or `prefix:exec_prefix`; the interpreter’s bootstrap remains bundled. `-E` and `-I` ignore Python environment settings. Interactive terminals remain unavailable.
 
 The companion [Python libraries](../safe-bash-python-libraries/README.md) package supplies selectable document-library bundles for a matching configured executor; it does not add libraries to the minimal default interpreter.

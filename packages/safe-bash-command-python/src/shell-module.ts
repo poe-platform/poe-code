@@ -1,3 +1,4 @@
+import { pythonSubprocessModule } from './subprocess-module.js';
 /** Portable Python shell workflows; transport is supplied by the parent invocation. */
 const pythonShellModule = /* @__PURE__ */ (() => String.raw`
 from __future__ import annotations
@@ -192,6 +193,10 @@ class Client:
 def _subprocess_run(args, *, stdin=None, stdout=None, stderr=None, input=None,
                     capture_output=False, shell=False, cwd=None, env=None, timeout=None,
                     check=False, text=False, encoding=None, errors=None, universal_newlines=None, **unsupported):
+    if _has_virtual_subprocess():
+        return subprocess._safe_original_run(args, stdin=stdin, stdout=stdout, stderr=stderr, input=input,
+                    capture_output=capture_output, shell=shell, cwd=cwd, env=env, timeout=timeout, check=check,
+                    text=text, encoding=encoding, errors=errors, universal_newlines=universal_newlines, **unsupported)
     if unsupported:
         raise NotImplementedError('Unsupported subprocess options: ' + ', '.join(sorted(unsupported)))
     if stdin not in (None, subprocess.PIPE, subprocess.DEVNULL) or stdout not in (None, subprocess.PIPE, subprocess.DEVNULL) or stderr not in (None, subprocess.PIPE, subprocess.DEVNULL):
@@ -219,8 +224,7 @@ def _check_output(args, **options):
         raise ValueError('stdout is not allowed with check_output')
     return _subprocess_run(args, stdout=subprocess.PIPE, check=True, **options).stdout
 
-def _unsupported_popen(*args, **kwargs):
-    raise NotImplementedError('Safe Bash does not expose OS processes; use run or check_output')
+${pythonSubprocessModule}
 `)();
 
 export function installPythonShellModule(runtime: {
@@ -244,14 +248,15 @@ class _SafeShellLoader:
   exec(compile(self.source, 'poe_shell.py', 'exec'), module.__dict__)
 _safe_shell_sys.meta_path.insert(0, _SafeShellLoader(_safe_shell_source, _safe_shell_imports.ModuleSpec))
 import subprocess as _safe_subprocess
+_safe_subprocess._safe_original_run = _safe_subprocess.run
 def _safe_subprocess_getattr(name):
  if name not in ('run', 'check_output', 'Popen'):
   raise AttributeError(name)
- from poe_shell import _subprocess_run, _check_output, _unsupported_popen
+ from poe_shell import _subprocess_run, _check_output, _Popen
  import subprocess
  subprocess.run = _subprocess_run
  subprocess.check_output = _check_output
- subprocess.Popen = _unsupported_popen
+ subprocess.Popen = _Popen
  return getattr(subprocess, name)
 del _safe_subprocess.run, _safe_subprocess.check_output, _safe_subprocess.Popen
 _safe_subprocess.__getattr__ = _safe_subprocess_getattr

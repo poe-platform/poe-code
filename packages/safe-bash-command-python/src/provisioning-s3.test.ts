@@ -185,7 +185,10 @@ for(const strongCache of [false,true])test(`extraction and ZIP index storage adm
   assert.ok(directory.startsWith((strongCache?'/cache':'/work')+'/.python-install-'),directory);
   await writeFuseFile(fs,directory+'/payload',new Uint8Array([42]));
   const index=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
-  await index('start');await index('append','fixture','0','payload');await index('seal','7');
+  await index('start');
+  // Small indexes stay in memory; exceed that tier to exercise anonymous storage.
+  for(let i=0;i<130;i++)await index('append',i===129?'fixture':'file-'+i,'0','payload');
+  await index('seal','7');
   assert.deepEqual(JSON.parse(await index('name','fixture',0) as string),['payload','7']);
   assert.ok(scratchFiles>0,'ZIP indexes must use caller-owned anonymous storage');
   assert.ok(activeScratch.size>0,'sealed indexes retain their storage until session cleanup');

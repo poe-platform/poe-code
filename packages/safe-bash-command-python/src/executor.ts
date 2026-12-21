@@ -14,6 +14,7 @@ import { PythonFailure, isPythonFailureCategory, reportPythonFailure, type Pytho
 import { createPythonHostBridge, type PythonHostCapability, type PythonHostBridgeOptions } from './host-capabilities.js';
 export * from './host-capabilities.js';
 export { createPythonShellCapability } from './shell-capability.js';
+export { createPythonSubprocessCapability, type PythonSubprocessOptions } from './subprocess-capability.js';
 export { createPythonLlmPackageManager } from './llm-package-manager.js';
 export { createPythonLlmTemplateLoader } from './llm-template-loader.js';
 export { createPythonLlmLoaderDiscovery, createPythonLlmLoaderProvider, type PythonLlmDiscoveredLoaders, type PythonLlmLoaderDiscoveryContext } from './llm-loader-discovery.js';

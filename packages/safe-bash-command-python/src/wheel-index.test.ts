@@ -75,7 +75,9 @@ for(const mode of ['failure','cancel'])test('native wheel index drains scratch a
  const fs=new Proxy(backing,{get(target,key){if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{if(interrupt){if(mode==='cancel')controller.abort(failure);throw failure;}return target.write!(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
- await call('start');await call('append','name','0','payload');interrupt=true;
+ await call('start');
+ for(let i=0;i<130;i++)await call('append','name-'+i,'0','payload');
+ interrupt=true;
  await assert.rejects(call('seal','1'),error=>error===failure);
  if(mode==='failure')await assert.rejects(call('get',0,0),error=>error===failure);
  await environment.finish(start);await environment.dispose();

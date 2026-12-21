@@ -15,6 +15,11 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Use `-vf "convolution=0m=1 2 1:0rdiv=0.25:0bias=3:0mode=column"`
+to filter Y vertically while preserving Cb, Cr and alpha. Set `1m` through `3m`
+and their matching divisor, bias and mode options to filter those planes independently.
+Column kernels retain sample precision on narrow frames and across filter threads.
+
 Use `-vf showpalette=s=2 -pix_fmt gray` with gray raw video to render a 32×32
 palette for every input frame. RGB-to-gray8 conversion preserves FFmpeg 7 rounding.
 

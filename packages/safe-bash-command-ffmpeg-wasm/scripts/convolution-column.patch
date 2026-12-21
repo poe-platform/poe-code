@@ -1,0 +1,46 @@
+--- a/libavfilter/vf_convolution.c
++++ b/libavfilter/vf_convolution.c
+@@ -497,16 +497,17 @@
+                           int dstride, int stride, int size)
+ {
+     DECLARE_ALIGNED(64, int, sum)[16];
++    const int width = FFMIN(16, size);
+
+     for (int y = 0; y < height; y++) {
+         memset(sum, 0, sizeof(sum));
+
+         for (int i = 0; i < 2 * radius + 1; i++) {
+-            for (int off16 = 0; off16 < 16; off16++)
++            for (int off16 = 0; off16 < width; off16++)
+                 sum[off16] += c[i][0 + y * stride + off16] * matrix[i];
+         }
+
+-        for (int off16 = 0; off16 < 16; off16++) {
++        for (int off16 = 0; off16 < width; off16++) {
+             sum[off16] = (int)(sum[off16] * rdiv + bias + 0.5f);
+             dst[off16] = av_clip_uint8(sum[off16]);
+         }
+@@ -624,12 +625,12 @@
+                 s->setup[plane](radius, c, src, stride, x, width, y, height, bpc);
+                 s->filter[plane](dst + yoff + xoff, 1, rdiv,
+                                  bias, matrix, c, s->max, radius,
+-                                 dstride, stride, slice_end - step);
++                                 dstride, stride, slice_end - y);
+             }
+             s->setup[plane](radius, c, src, stride, radius, width, y, height, bpc);
+             s->filter[plane](dst + yoff + xoff, sizew - 2 * radius,
+                              rdiv, bias, matrix, c, s->max, radius,
+-                             dstride, stride, slice_end - step);
++                             dstride, stride, slice_end - y);
+             for (x = sizew - radius; x < sizew; x++) {
+                 const int xoff = mode == MATRIX_COLUMN ? (y - slice_start) * bpc : x * bpc;
+                 const int yoff = mode == MATRIX_COLUMN ? x * dstride : 0;
+@@ -637,7 +638,7 @@
+                 s->setup[plane](radius, c, src, stride, x, width, y, height, bpc);
+                 s->filter[plane](dst + yoff + xoff, 1, rdiv,
+                                  bias, matrix, c, s->max, radius,
+-                                 dstride, stride, slice_end - step);
++                                 dstride, stride, slice_end - y);
+             }
+             if (mode != MATRIX_COLUMN)
+                 dst += dstride;

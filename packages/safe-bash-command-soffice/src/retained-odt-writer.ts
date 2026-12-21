@@ -644,6 +644,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const properties = `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +
           ` style:font-style-complex="${part.italicCs ? "italic" : "normal"}"` +
+          ` style:letter-kerning="${part.autoKerning ? "true" : "false"}"` +
           (size && !part.inheritedSize ? ` fo:font-size="${size}pt"` : "") +
           (part.position ? ` style:text-position="${part.position * 50 / (size ?? 11)}% 100%"` :
             part.baselineReset ? ' style:text-position="0% 100%"' :

@@ -1,0 +1,105 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "text": "AVATARToWA",
+  "font": "Arial",
+  "size": "18pt",
+  "color": "#3466a3",
+  "cases": [
+    {
+      "name": "body-direct1",
+      "sha256": "7e1135ed6f8fc87da500e0c939fbebd12ce8ae5a327941feb431984b0fd17a38",
+      "story": "body",
+      "kerning": "true"
+    },
+    {
+      "name": "body-omitted",
+      "sha256": "aa3ad9d19ccb78afa919e93c6e6a36cbc9be0a640709d0d2d47dc9ceb250ed57",
+      "story": "body",
+      "kerning": "false"
+    },
+    {
+      "name": "body-disabled",
+      "sha256": "90c9469e40a819564b74e2a1124a124c1f6abb19f1eb8871bec0971be5af49d7",
+      "story": "body",
+      "kerning": "false"
+    },
+    {
+      "name": "footer-direct1",
+      "sha256": "54a977140ea1ac1ae12377bf782a33c6f1e841bf9dccae17de66b765e238f018",
+      "story": "footer",
+      "kerning": "true"
+    },
+    {
+      "name": "footer-omitted",
+      "sha256": "cb6ebf6acc94c4feb03d1205ca46fa3e6a4429dadee31d4cd76b4347d692506c",
+      "story": "footer",
+      "kerning": "false"
+    },
+    {
+      "name": "footer-disabled",
+      "sha256": "fb51943d774a80f7644b150280428411a4e2dab02a4e7a57056471889ae4fdb6",
+      "story": "footer",
+      "kerning": "false"
+    },
+    {
+      "name": "header-direct1",
+      "sha256": "b16fc086ad1912fc91577971df3ac47da28a825f6603e64f4087389503a61217",
+      "story": "header",
+      "kerning": "true"
+    },
+    {
+      "name": "header-omitted",
+      "sha256": "ad7386a5cf7026af545ab87c9508f756964e480db422a04b0e1bb97d84f18ad4",
+      "story": "header",
+      "kerning": "false"
+    },
+    {
+      "name": "header-disabled",
+      "sha256": "b5cc11ba678dce6b0f29bf87813c78d7b2d782deec89ccf470179fd4326004d4",
+      "story": "header",
+      "kerning": "false"
+    },
+    {
+      "name": "footer-direct56",
+      "sha256": "07cf1336d62336bdba48e154918c60996518cd2afdbb9b1fd9154ba70a1cc863",
+      "story": "footer",
+      "kerning": "true"
+    },
+    {
+      "name": "footer-inherited1-reset0",
+      "sha256": "a40ae8be18c0e4036fda17ad75e589fa39fce0628cb8ab1f979ca6e5d4d950b3",
+      "story": "footer",
+      "kerning": "false"
+    },
+    {
+      "name": "footer-inherited1",
+      "sha256": "e169afd5eab581cbfe0f09e1617168551b1aee63111fbb5727651c6c54a3bc7d",
+      "story": "footer",
+      "kerning": "true"
+    },
+    {
+      "name": "header-direct56",
+      "sha256": "4343302cf41ebc7e8b7bab63c4adb29f067f24753cf0d275dad3f686792bdf5e",
+      "story": "header",
+      "kerning": "true"
+    },
+    {
+      "name": "header-inherited1-reset0",
+      "sha256": "e8ba7f0f5dc90fb557bcba41f07c9b2ae36a266bcc53bad4c71873c42d8864ff",
+      "story": "header",
+      "kerning": "false"
+    },
+    {
+      "name": "header-inherited1",
+      "sha256": "adf50c2fdf7251022985213ce1233f6b035ce8bcd6ebe5ddfd655ad6bf67251a",
+      "story": "header",
+      "kerning": "true"
+    }
+  ]
+}

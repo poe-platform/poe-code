@@ -26,8 +26,8 @@ function inspect(output: Uint8Array, property: "bold" | "italic") {
   const paragraphs = nodes.filter(node => node.localName === "p");
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
-    // Only bold, italic, family and size run properties: keep current kerning and color.
-    assert.ok(props?.children.every(node => ["b", "i", "rFonts", "sz"].includes(node.localName)) ?? true);
+    // Only bold, italic, family, size and color run properties: keep current kerning.
+    assert.ok(props?.children.every(node => ["b", "i", "rFonts", "sz", "color"].includes(node.localName)) ?? true);
     const enabled = props?.children.some(node => node.localName === (property === "bold" ? "b" : "i") && !node.attributes.some(a => a.localName === "val" && ["0", "false"].includes(a.value))) ?? false;
     return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, enabled]));
   });

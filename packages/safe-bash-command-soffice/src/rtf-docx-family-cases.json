@@ -8,12 +8,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -26,12 +28,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Arial",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -44,12 +48,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Times New Roman",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -62,12 +68,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Courier New",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -80,22 +88,26 @@
       {
         "text": "BEFORE ",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SAMPLE",
         "family": "Arial",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": " AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -108,12 +120,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Calibri",
-        "size": 9.0
+        "size": 9.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -126,12 +140,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Calibri",
-        "size": 18.0
+        "size": 18.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -144,22 +160,26 @@
       {
         "text": "BEFORE ",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SAMPLE",
         "family": "Calibri",
-        "size": 18.0
+        "size": 18.0,
+        "color": "auto"
       },
       {
         "text": " AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -172,12 +192,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "cc0000"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -190,12 +212,14 @@
       {
         "text": "BEFORE SAMPLE AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "0033cc"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   },
@@ -208,22 +232,26 @@
       {
         "text": "BEFORE ",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SAMPLE",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "cc0000"
       },
       {
         "text": " AFTER.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       },
       {
         "text": "SECOND.",
         "family": "Calibri",
-        "size": 11.0
+        "size": 11.0,
+        "color": "auto"
       }
     ]
   }

@@ -15092,7 +15092,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "limitdiff" ? limitdiff : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : midequalizer;
+                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);
@@ -15100,7 +15100,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
                   else await writeFileOutput(context, encodeUtf8(text), data =>
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
-                }, context.signal) : await render(main, reference, argument, budget, context.signal);
+                }, context.signal) : name === "limitdiff" ? await limitdiff(main, reference, argument, budget, context.signal,
+                  selected[2] ? await ensureDecodedFrames(selected[2].track, selected[2].doc.timescale, budget, context.signal) : undefined)
+                  : await render(main, reference, argument, budget, context.signal);
                 if (name === "ssim360" && frames.length && logLevel >= 32) {
                   await writeBytes(context.stderr, encodeUtf8(
                     "[Parsed_ssim360_0] SSIM360 Y:1.000000 All:1.000000\n"), context.signal);

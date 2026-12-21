@@ -52,6 +52,7 @@ export async function limitdiff(
       throw new Error("limitdiff: requires matching native 8-bit gray or YUV444P inputs");
     }
     const native = frame.native!, original = other.native!.pixels;
+    const referencePixels = comparison.native!.pixels;
     budget.recordFrame(width, height);
     budget.allocateMemory(size * (planes + 4));
     const pixels = new Uint8Array(size * planes);
@@ -62,7 +63,8 @@ export async function limitdiff(
       for (let offset = 0; offset < size; offset++) {
         if (offset % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const a = native.pixels[base + offset]!, b = original[base + offset]!;
-        const delta = a - b, distance = Math.abs(a - comparison.native!.pixels[base + offset]!);
+        // The reference controls the gate, never the blended pixel values.
+        const delta = a - b, distance = Math.abs(a - referencePixels[base + offset]!);
         const value = !selected || distance <= lower ? a : distance >= upper ? b :
           b + Math.trunc(delta * (upper - distance) / (upper - lower));
         pixels[base + offset] = value;

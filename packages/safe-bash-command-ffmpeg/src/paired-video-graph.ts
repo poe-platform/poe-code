@@ -19,7 +19,9 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
     expression = expression.slice(0, start).trim();
   } else if (maps.length) throw new Error(`${name}: unsupported output map`);
   if (!labels.length) labels.push("0:v", "1:v");
-  if (labels.length !== 2) throw new Error(`${name}: expected two video inputs`);
+  if (labels.length !== 2 && !(name === "limitdiff" && labels.length === 3)) {
+    throw new Error(`${name}: expected ${name === "limitdiff" ? "two or three" : "two"} video inputs`);
+  }
   const inputs = labels.map(label => {
     const [input, selector, ordinal = "0", ...extra] = label.split(":");
     if (selector !== "v" || extra.length || ![input, ordinal].every(value =>

@@ -342,6 +342,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
     }
     if (!list?.bullet && !list?.numbering) {
+      const {after} = await document.paragraphSpacing(snapshot, block);
+      if (after !== undefined) await append(`\\sa${Math.round(after * 20)} `);
       for (const stop of await document.tabStops(snapshot, block)) {
         if (stop.alignment === "left" || stop.alignment === "right")
           await append(`${stop.alignment === "right" ? "\\tqr" : ""}\\tx${Math.round(stop.position * 20)} `);

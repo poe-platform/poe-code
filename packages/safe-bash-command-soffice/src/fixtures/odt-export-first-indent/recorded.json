@@ -1,0 +1,307 @@
+{
+  "reference": "LibreOffice WASM @matbee/libreoffice-converter 2.7.2",
+  "body": [
+    {
+      "file": "arial-first24-default.odt",
+      "first": 24
+    },
+    {
+      "file": "arial-first24-direct.odt",
+      "first": 24
+    },
+    {
+      "file": "arial-first24-inherited.odt",
+      "first": 24
+    },
+    {
+      "file": "arial-normal-default.odt",
+      "first": 0
+    },
+    {
+      "file": "arial-normal-direct.odt",
+      "first": 0
+    },
+    {
+      "file": "arial-normal-inherited.odt",
+      "first": 0
+    },
+    {
+      "file": "courier-first24-default.odt",
+      "first": 24
+    },
+    {
+      "file": "courier-first24-direct.odt",
+      "first": 24
+    },
+    {
+      "file": "courier-first24-inherited.odt",
+      "first": 24
+    },
+    {
+      "file": "courier-normal-default.odt",
+      "first": 0
+    },
+    {
+      "file": "courier-normal-direct.odt",
+      "first": 0
+    },
+    {
+      "file": "courier-normal-inherited.odt",
+      "first": 0
+    },
+    {
+      "file": "times-first24-default.odt",
+      "first": 24
+    },
+    {
+      "file": "times-first24-direct.odt",
+      "first": 24
+    },
+    {
+      "file": "times-first24-inherited.odt",
+      "first": 24
+    },
+    {
+      "file": "times-normal-default.odt",
+      "first": 0
+    },
+    {
+      "file": "times-normal-direct.odt",
+      "first": 0
+    },
+    {
+      "file": "times-normal-inherited.odt",
+      "first": 0
+    }
+  ],
+  "stories": [
+    {
+      "file": "plain.odt",
+      "first": 0,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "zero.odt",
+      "first": 0,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "first-24.odt",
+      "first": 24,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November",
+          "x": 78.1
+        },
+        {
+          "text": "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo",
+          "x": 54.1
+        },
+        {
+          "text": "Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November",
+          "x": 78.1
+        },
+        {
+          "text": "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo",
+          "x": 54.1
+        },
+        {
+          "text": "Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "first-48.odt",
+      "first": 48,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike",
+          "x": 102.1
+        },
+        {
+          "text": "November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha",
+          "x": 54.1
+        },
+        {
+          "text": "Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November",
+          "x": 102.1
+        },
+        {
+          "text": "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo",
+          "x": 54.1
+        },
+        {
+          "text": "Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "first-inherited.odt",
+      "first": 24,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November",
+          "x": 78.1
+        },
+        {
+          "text": "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo",
+          "x": 54.1
+        },
+        {
+          "text": "Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November",
+          "x": 78.1
+        },
+        {
+          "text": "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo",
+          "x": 54.1
+        },
+        {
+          "text": "Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec",
+          "x": 54.1
+        },
+        {
+          "text": "Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    },
+    {
+      "file": "first-reset.odt",
+      "first": 0,
+      "lines": [
+        {
+          "text": "HDR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        },
+        {
+          "text": "FTR Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar",
+          "x": 54.1
+        },
+        {
+          "text": "Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Alpha Bravo Charlie",
+          "x": 54.1
+        },
+        {
+          "text": "Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra",
+          "x": 54.1
+        },
+        {
+          "text": "Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+          "x": 54.1
+        }
+      ]
+    }
+  ]
+}

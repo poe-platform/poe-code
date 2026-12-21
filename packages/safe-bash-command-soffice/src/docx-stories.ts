@@ -319,7 +319,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       before = Math.max(0, (part.before ?? 0) - (addParaTableSpacing ? 0 : after));
       after = part.after ?? 0;
       lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
-      lines.setIndent({left: part.leftIndent ?? 0, right: part.rightIndent ?? 0, firstLine: 0});
+      lines.setIndent({left: part.leftIndent ?? 0, right: part.rightIndent ?? 0, firstLine: part.firstLineIndent ?? 0});
       lines.direction = part.direction ?? "ltr";
       lines.tabStops = part.tabStops ?? [];
       if (measure === docxRunWidth || measure === docxFitWidth) {

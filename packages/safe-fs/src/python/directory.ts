@@ -48,7 +48,16 @@ export class PythonDirectory {
  lookup(name:string){
   return this.#run(async()=>{
    if(!name||name==='.'||name==='..'||name.includes('/')||name.includes('\0'))throw new FsError('EINVAL');
-   const entry=await this.#fs.lookup(this.#root!.ino,new TextEncoder().encode(name),this.#options);
+   const bytes=new TextEncoder().encode(name);
+   if(this.#fs.statChild){
+    try{
+     const attr=await this.#fs.statChild(this.#root!.ino,bytes,this.#options);
+     // Canonical metadata identifies the child without acquiring a lookup reference.
+     if(attr.identityDomain&&attr.ino!==undefined)return {attr};
+    }catch(error){if(!(error instanceof FsError)||error.code!=='ENOTSUP')throw error;}
+   }
+   this.#options.signal?.throwIfAborted();
+   const entry=await this.#fs.lookup(this.#root!.ino,bytes,this.#options);
    await this.#fs.forget(entry.ino,1);return entry;
   });
  }

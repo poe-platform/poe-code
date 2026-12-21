@@ -5,6 +5,19 @@ import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
 
+it("translates canonical metadata without a retained lookup and rejects missing identity", async () => {
+  const fs=createMemoryFuseFileSystem();
+  const entry=await resolveFusePath(fs,"/");
+  const translator=new PythonStatTranslator();
+  try {
+    expect(translator.translate({attr:entry.attr})).toEqual(translator.translate(entry));
+    for(const missing of ["identityDomain","ino"] as const){
+      const attr={...entry.attr};delete attr[missing];
+      expect(()=>translator.translate({attr})).toThrowError(expect.objectContaining({code:"EIO"}));
+    }
+  } finally {await entry.forget();await fs.destroy();}
+});
+
 it("qualifies guest identities across retained backing namespaces without serializing authority", async () => {
   const first = createMemoryFuseFileSystem(), second = createMemoryFuseFileSystem();
   await writeFuseFile(first, "/file", new Uint8Array());

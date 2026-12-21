@@ -28,9 +28,9 @@ export class PythonStatTranslator {
     if (maxInodes !== Infinity && (!Number.isSafeInteger(maxInodes) || maxInodes < 1)) throw new FsError("EINVAL");
     this.#limit = maxInodes;
   }
-  translate({ ino: inode, attr }: Pick<FuseEntry, "ino" | "attr">): PythonWireStat {
+  translate({ ino: inode, attr }: Pick<FuseEntry, "attr"> & { readonly ino?: FuseInode }): PythonWireStat {
     let identities: Map<FuseInode,number> | Map<bigint,number> = this.#inodes;
-    let key: FuseInode | bigint = inode;
+    let key: FuseInode | bigint | undefined = inode;
     let device = 1;
     if(attr.identityDomain && attr.ino !== undefined){
       let devices=this.#domains.get(attr.identityDomain);
@@ -43,6 +43,7 @@ export class PythonStatTranslator {
       }
       device=numbers.dev;identities=numbers.inodes;key=attr.ino;
     }
+    if(key===undefined)throw new FsError("EIO",{syscall:"stat",message:"canonical inode identity unavailable"});
     const map=identities as Map<FuseInode|bigint,number>;
     let ino=map.get(key);
     if(ino===undefined){

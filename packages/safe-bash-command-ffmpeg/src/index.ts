@@ -196,6 +196,7 @@ import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
 import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
+import { scaleNeighborRgba } from "./scale-neighbor-rgba.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
 import { epxFrame } from "./epx.js";
@@ -3942,6 +3943,9 @@ async function applyVideoFilterChain(
         }
         const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal);
         if (yuvScaled) return yuvScaled;
+        if ((pixelFormat === "rgba" || pixelFormat === "bgra") && targetW >= f.width && targetH >= f.height) {
+          return scaleNeighborRgba(f, targetW, targetH, budget, signal);
+        }
         const nativeScaled = await scaleNeighborGray16(f, targetW, targetH, budget, signal);
         if (nativeScaled) return nativeScaled;
         const resized = resizeImage(makeRgbaImg(f.width, f.height, f.data), {

@@ -3720,8 +3720,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
         const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
+        let omitGap = false;
+        if (emitSpaces) {
+          // Writer's terminal blank becomes an unpainted hole before a no-break
+          // control. Inspect source bytes without consuming the next line/style.
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          for await (const bytes of text.streamBlock(snapshot, block, {start: limit, length: 3})) {
+            signal.throwIfAborted();
+            const [character] = decoder.decode(bytes, {stream: true});
+            if (!character) continue;
+            omitGap = character === "\u2060" || character === "\ufeff";
+            break;
+          }
+        }
         let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
-        while (offset < limit) {
+        while (!omitGap && offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) {
             precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
           }

@@ -3634,10 +3634,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
           if (!lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
-            let gapWidth = 0, strikeGapWidth = 0, gapStyleIndex = styleIndex;
-            for (let position = offset; text[position] === " "; position++) {
-              while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= position) gapStyleIndex++;
-              const active = styles[gapStyleIndex] && styles[gapStyleIndex]!.start <= position ? styles[gapStyleIndex] : undefined;
+            let gapWidth = 0, strikeGapWidth = 0, gapStyleIndex = styleIndex, gapEnd = offset;
+            for (; text[gapEnd] === " "; gapEnd++) {
+              while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= gapEnd) gapStyleIndex++;
+              const active = styles[gapStyleIndex] && styles[gapStyleIndex]!.start <= gapEnd ? styles[gapStyleIndex] : undefined;
               const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
               const width = bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman")
                 ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
@@ -3648,6 +3648,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const emitSpaces = !alignment && bodyPaint
               && x + layoutLoss + gapWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
+            // Consume the source blank, but omit its PDF text and decorations
+            // when the following no-break portion turns it into a Writer hole.
+            if (emitSpaces && (text[gapEnd] === "\u2060" || text[gapEnd] === "\ufeff")) offset = gapEnd;
             let backgroundX = x + layoutLoss, spaceX = x;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;

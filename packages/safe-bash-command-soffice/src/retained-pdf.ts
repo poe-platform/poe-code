@@ -1625,7 +1625,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
         // ODT Arial and Times keep standard metrics for fitting, but Writer allocates
-        // justified glue and terminal alignment from physical layout advances. A
+        // justified glue and alignment from physical layout advances. A
         // font-metric difference can cross a twip boundary before alignment.
         const odtPhysicalAlignment = odtBodyPaint && (alignment === "both" || alignment === "center" || alignment === "right")
           && (active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
@@ -1989,15 +1989,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
       }
       const paintWidth = (units + (alignment === "center" || alignment === "right" ? 0 : paintAdjustment)) / unitScale;
-      // SwTextGuess::Guess / SwFntObj::GetTextSize measure the complete font
-      // portion before integer-twip alignment. The retained terminal-space style
-      // is only a whitespace marker, not a new font portion: include its physical
-      // advance before rounding, while retaining standard metrics for fitting.
-      const terminalAlignment = terminalWord?.index === end - 1 && end === count && terminalLength === undefined
-        && (alignment === "center" || alignment === "right") ? paintAdjustment / unitScale : 0;
+      // SwTextGuess::Guess / SwFntObj::GetTextSize measure physical advances
+      // across the complete font portion before integer-twip alignment. Include
+      // ordinary internal and terminal spaces, keeping standard metrics for fitting.
+      const alignmentAdjustment = alignment === "center" || alignment === "right" ? paintAdjustment / unitScale : 0;
       // SwKernPortion::FormatEOL gives a negative terminal kern its absolute
       // layout width; it does not alter the painted glyph advances.
-      const alignmentWidth = paintWidth + terminalAlignment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
+      const alignmentWidth = paintWidth + alignmentAdjustment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {

@@ -2222,14 +2222,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
           const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && text[offset - 1] !== "\u200b" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
             + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
-          // Writer budgets ODT Times glue from physical layout advances while
+          // Writer budgets ODT Times glue and alignment from physical advances,
           // keeping standard metrics for fitting and integer widths for PDF ink.
-          const odtTimesJustification = odtFonts && bodyPaint && alignment === "both"
+          const odtTimesAlignment = odtFonts && bodyPaint && (alignment === "both" || alignment === "center" || alignment === "right")
             && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
             && !active.characterSpacing && !active.autoKerning && !active.smallCaps
             && !active.rotation && !active.pageField && (active.horizontalScale ?? 100) === 100;
           // Keep established expansion metrics independent of integer body PDF widths.
-          const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !math ? ((odtTimesJustification ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
+          const glyphAdjustment = bodyFit && alignment && (alignment !== "center" && alignment !== "right" || odtTimesAlignment) && !bidi && !active?.verticalAlign && !active?.image && !math ? ((odtTimesAlignment ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousStyle = char === "\n" || char === "\t" ? undefined : active;

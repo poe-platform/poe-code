@@ -1,0 +1,20 @@
+[
+  {"family": "Times New Roman","alignment": "left","size": 12.0,"text": "nine ten.","font": "LiberationSerif","y": 65.2,"x": [54.1,60.1,63.424,69.424,74.74,77.74,81.064,86.38,92.38]},
+  {"family": "Times New Roman","alignment": "center","size": 12.0,"text": "nine ten.","font": "LiberationSerif","y": 65.2,"x": [225.45,231.45,234.774,240.774,246.09,249.09,252.414,257.73,263.73]},
+  {"family": "Times New Roman","alignment": "right","size": 12.0,"text": "nine ten.","font": "LiberationSerif","y": 65.2,"x": [396.85,402.85,406.174,412.174,417.49,420.49,423.814,429.13,435.13]},
+  {"family": "Times New Roman","alignment": "left","size": 18.0,"text": "nine ten.","font": "LiberationSerif","y": 70.8,"x": [54.1,63.1,68.086,77.086,85.06,89.56,94.546,102.52,111.52]},
+  {"family": "Times New Roman","alignment": "center","size": 18.0,"text": "nine ten.","font": "LiberationSerif","y": 70.8,"x": [215.1,224.1,229.086,238.086,246.06,250.56,255.546,263.52,272.52]},
+  {"family": "Times New Roman","alignment": "right","size": 18.0,"text": "nine ten.","font": "LiberationSerif","y": 70.8,"x": [376.15,385.15,390.136,399.136,407.11,411.61,416.596,424.57,433.57]},
+  {"family": "Arial","alignment": "left","size": 12.0,"text": "nine ten.","font": "LiberationSans","y": 65.25,"x": [54.1,60.772,63.436,70.108,76.78,80.104,83.428,90.1,96.772]},
+  {"family": "Arial","alignment": "center","size": 12.0,"text": "nine ten.","font": "LiberationSans","y": 65.25,"x": [223.1,229.772,232.436,239.108,245.78,249.104,252.428,259.1,265.772]},
+  {"family": "Arial","alignment": "right","size": 12.0,"text": "nine ten.","font": "LiberationSans","y": 65.25,"x": [392.1,398.772,401.436,408.108,414.78,418.104,421.428,428.1,434.772]},
+  {"family": "Times New Roman","alignment": "left","size": 12.0,"text": "ten.","font": "LiberationSerif","y": 65.2,"x": [54.1,57.424,62.74,68.74]},
+  {"family": "Times New Roman","alignment": "center","size": 12.0,"text": "ten.","font": "LiberationSerif","y": 65.2,"x": [237.3,240.624,245.94,251.94]},
+  {"family": "Times New Roman","alignment": "right","size": 12.0,"text": "ten.","font": "LiberationSerif","y": 65.2,"x": [420.5,423.824,429.14,435.14]},
+  {"family": "Times New Roman","alignment": "left","size": 18.0,"text": "ten.","font": "LiberationSerif","y": 70.8,"x": [54.1,59.086,67.06,76.06]},
+  {"family": "Times New Roman","alignment": "center","size": 18.0,"text": "ten.","font": "LiberationSerif","y": 70.8,"x": [232.85,237.836,245.81,254.81]},
+  {"family": "Times New Roman","alignment": "right","size": 18.0,"text": "ten.","font": "LiberationSerif","y": 70.8,"x": [411.65,416.636,424.61,433.61]},
+  {"family": "Arial","alignment": "left","size": 12.0,"text": "ten.","font": "LiberationSans","y": 65.25,"x": [54.1,57.424,64.096,70.768]},
+  {"family": "Arial","alignment": "center","size": 12.0,"text": "ten.","font": "LiberationSans","y": 65.25,"x": [236.1,239.424,246.096,252.768]},
+  {"family": "Arial","alignment": "right","size": 12.0,"text": "ten.","font": "LiberationSans","y": 65.25,"x": [418.15,421.474,428.146,434.818]}
+]

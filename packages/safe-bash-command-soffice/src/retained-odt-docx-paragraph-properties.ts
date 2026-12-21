@@ -25,7 +25,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const keepNext = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
-    const {alignment: value, breakBefore, indent} = await properties(paragraph);
+    const {alignment: value, breakBefore, indent, keepNext: keep} = await properties(paragraph);
     // IntegerTable is unsigned; retain the sign in the low bit.
     for (const [table, value] of [[left, indent.left], [right, indent.right], [firstLine, indent.firstLine]] as const) {
       const twips = BigInt(Math.round(value * 20));
@@ -40,7 +40,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
       await tabSizes.set(BigInt(paragraph.name.start), BigInt(bytes.length));
     }
     const heading = await odtDocxHeading(content, paragraph);
-    if (heading) await keepNext.set(BigInt(paragraph.name.start), 1n);
+    if (heading || keep !== undefined) await keepNext.set(BigInt(paragraph.name.start), heading || keep ? 1n : 0n);
     const resolvedSpacing = await spacing(paragraph);
     const margins = heading ?? resolvedSpacing;
     const font = resolvedSpacing.lineSpacing?.rule === "leading" ? await fonts(paragraph, "paragraph") : undefined;

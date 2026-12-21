@@ -181,6 +181,7 @@ import { super2xsaiFrame } from "./super2xsai.js";
 import { epxFrame } from "./epx.js";
 import { hqxFrame } from "./hqx.js";
 import { signalstats } from "./signalstats.js";
+import { entropy } from "./entropy.js";
 import { freezedetect } from "./freezedetect.js";
 import { blackdetect } from "./blackdetect.js";
 import { fixedSin, rotateYuvFrame } from "./rotate.js";
@@ -3130,7 +3131,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "freezedetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "entropy", "freezedetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3320,6 +3321,9 @@ async function applyVideoFilterChain(
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;
       pendingBounded = pending ? pendingBounded : true;
       pending = freezedetect(pending ?? current, argStr, pixelFormat, budget, diagnostics, signal);
+    } else if (name === "entropy") {
+      pendingBounded = pending ? pendingBounded : true;
+      pending = entropy(pending ?? current, argStr, pixelFormat, budget, signal);
     } else if (name === "signalstats") {
       const stat = named.stat ?? (positional[0]?.includes("=") ? "" : positional[0]) ?? "";
       const out = named.out ?? (positional[1]?.includes("=") ? undefined : positional[1]) ?? "-1";
@@ -3475,6 +3479,7 @@ async function applyVideoFilterChain(
       pending = (async function* (source: Iterable<typeof current[number]> | AsyncIterable<typeof current[number]>) {
         let index = 0;
         let report = "";
+        let reportBytes = 0;
         try {
           for await (const frame of source) {
             if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); }
@@ -3507,6 +3512,8 @@ async function applyVideoFilterChain(
                 const pts = Math.round(frame.ptsSeconds * reportTimescale);
                 const header = `frame:${String(n).padEnd(4)} pts:${String(pts).padEnd(7)} pts_time:${Number(frame.ptsSeconds.toPrecision(6))}\n`;
                 const record = header + entries.map(([name, value]) => `${name}=${value}\n`).join("");
+                reportBytes += encodeUtf8(record).byteLength;
+                budget.checkOutputBytes(reportBytes);
                 if (file) {
                   budget.allocateMemory(record.length * 2);
                   report += record;

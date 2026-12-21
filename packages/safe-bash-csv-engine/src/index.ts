@@ -644,6 +644,7 @@ export function formatCsvCell(value: CsvCell, budget: CsvBudget): string {
 }
 export function serializeRow(cells: readonly CsvCell[], budget: CsvBudget): string {
   let result = "";
+  const batch: string[] | undefined = cells.length > 1024 ? [] : undefined;
   for (let i = 0; i < cells.length; i++) {
     const raw = formatCsvCell(cells[i]!, budget);
     let field = "",
@@ -675,8 +676,15 @@ export function serializeRow(cells: readonly CsvCell[], budget: CsvBudget): stri
     const addition = (i ? "," : "") + (quoted ? '"' + field + '"' : field);
     budget.charge("retainedBytes", addition.length * 2);
     budget.charge("work", addition.length);
-    result += addition;
+    if (batch) {
+      batch.push(addition);
+      if (batch.length === 1024) {
+        result += batch.join("");
+        batch.length = 0;
+      }
+    } else result += addition;
   }
+  if (batch?.length) result += batch.join("");
   budget.charge("retainedBytes", (result.length + 1) * 2);
   return result + "\n";
 }

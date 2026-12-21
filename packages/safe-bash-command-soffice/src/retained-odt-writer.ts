@@ -647,6 +647,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:letter-kerning="${part.autoKerning ? "true" : "false"}"` +
           ` fo:letter-spacing="${part.characterSpacing ? `${part.characterSpacing / 20}pt` : "normal"}"` +
           ` style:text-scale="${part.horizontalScale ?? 100}%"` +
+          (part.smallCaps ? ' fo:font-variant="small-caps"' : "") +
           (part.caps ? ' fo:text-transform="uppercase"' : "") +
           (size && !part.inheritedSize ? ` fo:font-size="${size}pt"` : "") +
           (part.position ? ` style:text-position="${part.position * 50 / (size ?? 11)}% 100%"` :

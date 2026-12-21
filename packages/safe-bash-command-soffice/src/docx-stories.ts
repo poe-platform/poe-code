@@ -632,7 +632,7 @@ export class DocxStoryLines<Image = never> {
           this.textX = this.width;
           continue;
         }
-        this.wrapWord();
+        this.wrapWord(char);
         this.add(char, style);
         previousStyle = style;
         continue;
@@ -671,7 +671,7 @@ export class DocxStoryLines<Image = never> {
     this.width = next; this.textX = this.width;
     this.previousCharacter = "";
   }
-  private wrapWord(): void {
+  private wrapWord(following: string): void {
     const pending = !!this.line, style = this.style;
     this.flushText();
     // Search only the current line. A style change must not hide the word's
@@ -685,12 +685,19 @@ export class DocxStoryLines<Image = never> {
       nextX = run.x;
       const control = run.text === "\u200b";
       const space = control ? 0 : run.text.lastIndexOf(" ");
-      if (space < 0 || space === 0 && index === 0) continue;
-      const tail = this.runs.splice(index + 1), text = run.text.slice(space + 1);
+      let hyphen = run.text.lastIndexOf("-");
+      // The complete fitted hyphen group stays on the preceding line, even
+      // when the next character belongs to another formatting run or chunk.
+      while (hyphen >= 0 && ["-", "\u2010", "\u2060", "\ufeff"].includes(run.text[hyphen + 1] ?? following))
+        hyphen = hyphen ? run.text.lastIndexOf("-", hyphen - 1) : -1;
+      following = run.text[0] ?? following;
+      const boundary = Math.max(space, hyphen);
+      if (boundary < 0 || boundary === 0 && index === 0 && hyphen < 0) continue;
+      const tail = this.runs.splice(index + 1), text = run.text.slice(boundary + 1);
       if (text) {
         tail.unshift({...run, text});
-        run.text = run.text.slice(0, space);
-        run.breakSpace = measure(" ");
+        run.text = run.text.slice(0, boundary + (hyphen === boundary ? 1 : 0));
+        if (hyphen !== boundary) run.breakSpace = measure(" ");
       }
       if (control) this.runs.pop();
       this.width = run.x + measure(run.text);

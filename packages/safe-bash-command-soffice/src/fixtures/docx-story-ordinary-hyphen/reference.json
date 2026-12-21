@@ -1,0 +1,158 @@
+[
+  {
+    "file": "story-controls-footnote-narrow-hyphen.docx",
+    "story": "footnote",
+    "font": "Courier New",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-endnote-narrow-hyphen.docx",
+    "story": "endnote",
+    "font": "Courier New",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-header-Courier-New-narrow-hyphen-physical.docx",
+    "story": "header",
+    "font": "Courier New",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-isolated-footer-Courier-New-narrow-hyphen-physical.docx",
+    "story": "footer",
+    "font": "Courier New",
+    "width": 85,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Arial-hyphen.docx",
+    "story": "header",
+    "font": "Arial",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-header-Times-New-Roman-hyphen.docx",
+    "story": "header",
+    "font": "Times New Roman",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Arial-hyphen.docx",
+    "story": "footer",
+    "font": "Arial",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footer-Times-New-Roman-hyphen.docx",
+    "story": "footer",
+    "font": "Times New Roman",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Arial-hyphen.docx",
+    "story": "footnote",
+    "font": "Arial",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-footnote-Times-New-Roman-hyphen.docx",
+    "story": "footnote",
+    "font": "Times New Roman",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Arial-hyphen.docx",
+    "story": "endnote",
+    "font": "Arial",
+    "width": 75,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  },
+  {
+    "file": "story-controls-fit-endnote-Times-New-Roman-hyphen.docx",
+    "story": "endnote",
+    "font": "Times New Roman",
+    "width": 70,
+    "lines": [
+      "Keep Alpha-",
+      "Beta",
+      "Reset",
+      "Keep Alpha-",
+      "Beta"
+    ]
+  }
+]

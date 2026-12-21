@@ -70,10 +70,10 @@ it("bounds metadata diagnostics before replacing output", async () => {
 });
 
 it("rejects unsupported options explicitly", async () => {
-  const { result, output, stderr } = await run(Buffer.alloc(16), 4, 4, "blurdetect=radius=20");
+  const { result, output, stderr } = await run(Buffer.alloc(16), 4, 4, "blurdetect=unknown=20");
   assert.notEqual(result.exitCode, 0);
   assert.equal(output.toString(), "KEEP");
-  assert.ok(stderr.includes("blurdetect: unsupported options"), stderr);
+  assert.ok(stderr.includes("blurdetect: unsupported option"), stderr);
 });
 
 it("counts metadata diagnostics cumulatively across frames", async () => {

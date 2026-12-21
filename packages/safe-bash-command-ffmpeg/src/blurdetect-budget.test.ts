@@ -21,7 +21,7 @@ async function collect(frames: ReturnType<typeof blurdetect>) {
 
 it("reuses scratch across frames while retaining original pixels and clocks", async () => {
   const input = frame();
-  const budget = new MediaBudgetTracker({ maxMemoryBytes: 5 * 128 * 128 + 384 });
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: 5 * 128 * 128 + 4 + 384 });
   const output = await collect(blurdetect([input, input], "", "gray", budget, quiet));
   for (const value of output) {
     assert.equal(value.data, input.data);
@@ -30,12 +30,12 @@ it("reuses scratch across frames while retaining original pixels and clocks", as
     assert.equal(value.durationSeconds, input.durationSeconds);
     assert.equal(value.filterMetadata!["lavfi.blur"], "4.100000");
   }
-  assert.equal(budget.getStats().peakMemoryBytes, 5 * 128 * 128 + 384);
+  assert.equal(budget.getStats().peakMemoryBytes, 5 * 128 * 128 + 4 + 384);
   assert.equal(budget.getStats().currentMemoryBytes, 384);
 });
 
 it("charges scratch and retained metadata before allocation", async () => {
-  for (const limit of [5 * 128 * 128 - 1, 5 * 128 * 128 + 200]) {
+  for (const limit of [5 * 128 * 128 + 4 - 1, 5 * 128 * 128 + 4 + 200]) {
     await assert.rejects(collect(blurdetect([frame(), frame()], "", "gray",
       new MediaBudgetTracker({ maxMemoryBytes: limit }), quiet)), { limitName: "maxMemoryBytes" });
   }

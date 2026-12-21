@@ -18,6 +18,7 @@ import {docxCellTabWidth} from "./docx-cell-tab-widths.js";
 import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
+import {docxLigatureText} from "./docx-ligatures.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import { docxCursorWidth, docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
@@ -2069,7 +2070,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       byteOffsets[text.length] = byte;
       // Page fields are resolved while painting each page; shaping their placeholder freezes it.
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
-      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})), heading, new AbortController().signal, block.direction, block.paragraphFont, true, false, bodyFit && !!bodyTextOriginOffset);
+      const bidiStyles = styles.map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
+      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, true, false, bodyFit && !!bodyTextOriginOffset)
+        ?? (bodyFit && bodyTextOriginOffset && !odtFonts ? docxLigatureText(text, bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
       if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {

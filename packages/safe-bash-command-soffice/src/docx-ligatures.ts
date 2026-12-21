@@ -5,6 +5,17 @@ import type {RetainedTextBlocks} from "./retained-blocks.js";
 
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
 
+/** Admit ordinary Latin only when the selected font actually substitutes a
+ * cluster. Oversized synchronous paragraphs keep their existing plain path. */
+export function docxLigatureText<T extends Parameters<typeof docxBidiText>[1][number]>(
+  text: string, styles: readonly T[], heading: boolean, signal: AbortSignal,
+  paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>
+) {
+  if (text.length > 65536 || styles.length > 65536 || !["ff", "fi", "fl", "ft"].some(pair => text.includes(pair))) return undefined;
+  const shaped = docxBidiText(text, styles, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
+  return shaped.line(0, new TextEncoder().encode(text).length).glyphs.some(glyph => glyph.unicode.length > 1) ? shaped : undefined;
+}
+
 /** Ordinary Latin needs GSUB independently of optional pair kerning. Keep its
  * retained working set local; the paragraph-wide bidi resolver has a hard cap. */
 export async function docxLigatureParagraph(
@@ -75,10 +86,7 @@ export async function docxLigatureParagraph(
   for (let start = 0; !found;) {
     const {value, size, consumed, selected} = await read(start, 4096, true);
     if (!size) return undefined;
-    if (["ff", "fi", "fl", "ft"].some(pair => value.includes(pair))) {
-      const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
-      found = shaped.line(0, size).glyphs.some(glyph => glyph.unicode.length > 1);
-    }
+    found = !!docxLigatureText(value, selected, heading, signal, paragraphFont);
     start += consumed;
   }
   const measure = await reader(), paint = await reader();

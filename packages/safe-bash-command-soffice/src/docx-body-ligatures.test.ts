@@ -39,8 +39,8 @@ async function convert(input: Uint8Array, sync = false) {
 // Compact actual LibreOffice WASM 24.8.8 evidence, Matbee converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Font subset IDs are not stable;
 // compare source clusters and retain the separate pre-existing metric residual.
-for (const expected of reference) it(`retained Latin ligatures: ${expected.id}`, async () => {
-  const pdf = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined));
+for (const sync of [false, true]) for (const expected of reference) it(`${sync ? "synchronous" : "retained"} Latin ligatures: ${expected.id}`, async () => {
+  const pdf = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined), sync);
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), literal);
@@ -48,9 +48,12 @@ for (const expected of reference) it(`retained Latin ligatures: ${expected.id}`,
   assert.ok(glyphs.every(g => g.fontName === (expected.family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === expected.size));
   assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected.x[0]!) < 0.0001);
   assert.ok(Math.abs(glyphs[0]!.baselineY - (792 - expected.y)) < 0.0001);
+  // Carlito's unkerned s advance is 801/2048 em. Preserve it before t while
+  // later ff/ft/ffi/fl clusters form; WASM's separate paint quantization remains.
+  if (expected.mode === "kern-off") assert.ok(Math.abs(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4] - expected.size * 801 / 2048) < 0.000001);
   if (expected.family === "Arial") for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001);
-  else if (expected.mode !== "kern-off") {
-    const control = await convert(document(literal, expected.family, expected.size), true);
+  else if (!sync) {
+    const control = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined), true);
     const wanted = control.getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => g.unicode), wanted.map(g => g.unicode));
     for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - wanted[i]!.matrix[4]) < 0.000001);
@@ -76,9 +79,9 @@ for (const spacing of [-20, 20]) it(`keeps unspaced ligatures in mixed tracking 
   assert.ok(glyphs.every(g => g.baselineY === glyphs[0]!.baselineY));
 });
 
-it("keeps ligatures across equivalent run splits and wraps by shaped width", async () => {
-  const whole = await convert(document(literal.repeat(3), "Calibri", 12, 0, false, 4500));
-  const split = await convert(document(literal.repeat(3), "Calibri", 12, 0, true, 4500));
+for (const sync of [false, true]) it(`keeps ligatures across equivalent run splits and wraps by shaped width, sync ${sync}`, async () => {
+  const whole = await convert(document(literal.repeat(3), "Calibri", 12, 0, false, 4500), sync);
+  const split = await convert(document(literal.repeat(3), "Calibri", 12, 0, true, 4500), sync);
   const metrics = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => ({text: g.unicode, x: g.matrix[4], y: g.baselineY, font: g.fontName, size: g.fontSize}));
   assert.deepEqual(metrics(split), metrics(whole));
   const glyphs = whole.getPage(0).evaluateDisplayList().glyphs;
@@ -108,8 +111,23 @@ it("streams a retained Latin paragraph beyond the synchronous shaper ceiling", a
   assert.equal(ligatures, 2300);
 });
 
-it("keeps genuine paint boundaries inside a potential ligature", async () => {
-  const pdf = await convert(document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']], "Calibri", 12, 0));
+it("preserves the oversized synchronous paragraph's plain fallback", async () => {
+  // This remains a limitation: optional ligatures are not admitted beyond the
+  // synchronous shaper's ceiling. Do not turn a successful export into an error.
+  const text = "office ".repeat(9400).trimEnd();
+  assert.ok(text.length > 65536);
+  const pdf = await convert(document(text, "Calibri", 12, 0), true);
+  let actual = "";
+  for (let page = 0; page < pdf.pageCount; page++) {
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    assert.ok(glyphs.every(g => g.unicode.length === 1));
+    actual += glyphs.map(g => g.unicode).join("");
+  }
+  assert.equal(actual.replaceAll(" ", ""), text.replaceAll(" ", ""));
+});
+
+for (const sync of [false, true]) it(`keeps genuine paint boundaries inside a potential ligature, sync ${sync}`, async () => {
+  const pdf = await convert(document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']], "Calibri", 12, 0), sync);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(g => g.unicode), ["o", "f", "fi", "c", "e"]);
   assert.notDeepEqual(glyphs[1]!.color, glyphs[2]!.color);

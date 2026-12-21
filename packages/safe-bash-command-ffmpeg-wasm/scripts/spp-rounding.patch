@@ -1,0 +1,83 @@
+--- a/libavfilter/vf_spp.c
++++ b/libavfilter/vf_spp.c
+@@ -31,6 +31,7 @@
+  * ported by Clément Bœsch for FFmpeg.
+  */
+ 
++#include "libavcodec/avcodec.h"
+ #include "libavutil/emms.h"
+ #include "libavutil/imgutils.h"
+ #include "libavutil/mem.h"
+@@ -331,6 +332,63 @@
+     AV_PIX_FMT_NONE
+ };
+ 
++/* Scalar form of libavcodec/x86/fdct.c's SSE2 forward DCT (AP-922).
++ * Preserve each multiply-high truncation and low-bit correction before the
++ * row transform: the generic JPEG DCT crosses SPP's quantization boundaries.
++ * This is only selected for unsigned 8-bit samples, whose column intermediates
++ * fit signed 16-bit lanes without saturation. Explicit DCT choices are retained.
++ * Original SIMD implementation: Fabrice Bellard (2001), Michael Niedermayer
++ * (2002-2004), and Denes Balatoni (2004), LGPL-2.1-or-later.
++ */
++static void spp_fdct(int16_t *block)
++{
++    static const int16_t coefficients[8][7] = {
++        {22725, 21407, 19266, 16384, 12873, 8867, 4520},
++        {31521, 29692, 26722, 22725, 17855, 12299, 6270},
++        {29692, 27969, 25172, 21407, 16819, 11585, 5906},
++        {26722, 25172, 22654, 19266, 15137, 10426, 5315},
++        {22725, 21407, 19266, 16384, 12873, 8867, 4520},
++        {26722, 25172, 22654, 19266, 15137, 10426, 5315},
++        {29692, 27969, 25172, 21407, 16819, 11585, 5906},
++        {31521, 29692, 26722, 22725, 17855, 12299, 6270}
++    };
++    int16_t temp[64];
++    for (int x = 0; x < 8; x++) {
++        const int16_t *p = block + x;
++        int a = (p[8] + p[48]) * 8, b = (p[16] + p[40]) * 8;
++        int c = (p[0] + p[56]) * 8, d = (p[24] + p[32]) * 8;
++        int e = (p[8] - p[48]) * 16, f = (p[16] - p[40]) * 16;
++        int g = (((e + f) * 23170) >> 16) | 1;
++        int h = ((e - f) * 23170) >> 16;
++        int i = (p[24] - p[32]) * 8, j = (p[0] - p[56]) * 8;
++        int k = i + h, l = i - h, m = j + g, n = j - g;
++        temp[x] = c + d + a + b;
++        temp[32 + x] = c + d - a - b;
++        temp[16 + x] = ((((a - b) * 27146) >> 16) + c - d) | 1;
++        temp[48 + x] = ((((c - d) * 27146) >> 16) - a + b) | 1;
++        temp[8 + x] = (((k * 13036) >> 16) + m) | 1;
++        temp[24 + x] = n - (((l * -21746) >> 16) + l);
++        temp[40 + x] = ((n * -21746) >> 16) + n + l;
++        temp[56 + x] = ((m * 13036) >> 16) - k;
++    }
++    for (int y = 0; y < 8; y++) {
++        const int16_t *p = temp + y * 8, *c = coefficients[y];
++        int16_t *dst = block + y * 8;
++        int a0 = p[0] + p[7], a1 = p[1] + p[6];
++        int a2 = p[2] + p[5], a3 = p[3] + p[4];
++        int b0 = p[0] - p[7], b1 = p[1] - p[6];
++        int b2 = p[2] - p[5], b3 = p[3] - p[4];
++        dst[0] = (c[3] * (a0 + a1 + a2 + a3) + 65536) >> 17;
++        dst[1] = (c[0]*b0 + c[2]*b1 + c[4]*b2 + c[6]*b3 + 65536) >> 17;
++        dst[2] = (c[1]*a0 + c[5]*a1 - c[5]*a2 - c[1]*a3 + 65536) >> 17;
++        dst[3] = (c[2]*b0 - c[6]*b1 - c[0]*b2 - c[4]*b3 + 65536) >> 17;
++        dst[4] = (c[3] * (a0 - a1 - a2 + a3) + 65536) >> 17;
++        dst[5] = (c[4]*b0 - c[0]*b1 + c[6]*b2 + c[2]*b3 + 65536) >> 17;
++        dst[6] = (c[5]*a0 - c[1]*a1 + c[1]*a2 - c[5]*a3 + 65536) >> 17;
++        dst[7] = (c[6]*b0 - c[4]*b1 + c[2]*b2 - c[0]*b3 + 65536) >> 17;
++    }
++}
++
+ static int config_input(AVFilterLink *inlink)
+ {
+     SPPContext *s = inlink->dst->priv;
+@@ -346,6 +404,8 @@
+ 
+     av_opt_set_int(s->dct, "bits_per_sample", bps, 0);
+     avcodec_dct_init(s->dct);
++    if (bps == 8 && s->dct->dct_algo == FF_DCT_AUTO)
++        s->dct->fdct = spp_fdct;
+ 
+ #if ARCH_X86
+     ff_spp_init_x86(s);

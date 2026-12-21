@@ -1,3 +1,4 @@
+import { retainOdtCustomProperties } from "./retained-odt-custom-properties.js";
 import { retainOdtDateFields } from "./retained-odt-createdate.js";
 import { retainOdtDocxInsertions } from "./retained-odt-docx-insertions.js";
 import { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
@@ -133,6 +134,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="app" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
       options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
       if (metadata) {
+        options.docx.documentCustom = await retainOdtCustomProperties(storage, metadata, context);
+        if (options.docx.documentCustom.size) {
+          options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="custom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>');
+          options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>');
+        }
         options.docx.documentPrinted = await retainDocumentProperty(storage, metadata, context, "print-date", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
         options.docx.documentModified = await retainDocumentProperty(storage, metadata, context, "date");
         options.docx.documentCreated = await retainDocumentProperty(storage, metadata, context, "creation-date", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");

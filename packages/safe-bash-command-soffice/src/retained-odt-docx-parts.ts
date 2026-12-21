@@ -11,6 +11,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
+  documentCustom?: SofficeSnapshot | undefined;
   documentModified?: SofficeSnapshot | undefined;
   documentPrinted?: SofficeSnapshot | undefined;
   documentCreated?: SofficeSnapshot | undefined;
@@ -166,6 +167,13 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
+    const custom = this.documentCustom;
+    if (custom?.size) yield {name: "docProps/custom.xml", source: (async function* () {
+      for (let offset = 0; offset < custom.size; offset += 16384) {
+        signal.throwIfAborted();
+        yield new Uint8Array(await storage.read(custom.position + offset, Math.min(16384, custom.size - offset)));
+      }
+    })()};
     const properties = [["cp:lastPrinted", this.documentPrinted], ["dcterms:modified", this.documentModified], ["dcterms:created", this.documentCreated], ["cp:revision", this.documentRevision], ["dc:title", this.documentTitle], ["cp:lastModifiedBy", this.documentLastEditor], ["dc:creator", this.documentAuthor], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;
     if (properties.some(([, value]) => value?.size)) yield {name: "docProps/core.xml", source: (async function* () {
       yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">');

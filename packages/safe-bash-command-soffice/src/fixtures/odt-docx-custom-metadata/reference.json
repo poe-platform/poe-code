@@ -1,0 +1,510 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-custom-text-arial-absent",
+      "sha256": "63411f4d66bfb74a1ab9d599679c9d742d8aa8e636213d991ccd10d387260e1e",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-text-arial-metadata-only",
+      "sha256": "60918b771a523bb31cec6070236141b324d3a0a521fa2c698a9a10628552578b",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-arial-linked",
+      "sha256": "6a62e1ff6f4eabde720d6f13bfd150cfbeec9774e47bf291d1202a42f6cbd100",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-arial-fixed",
+      "sha256": "923a83275f9080e75d693567fc55b7197d7fa221d9c22b82e2a4736f5378d47e",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-times-absent",
+      "sha256": "0001a7cd4b0831dc15a49463f254fdc75eecb18643829629803dfc036f9d15d7",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-text-times-metadata-only",
+      "sha256": "765b15a157bb3de6eca81f0b985f80feb5b0ab40cdb90d1b8695ab08350d7d70",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-times-linked",
+      "sha256": "5f169c9671f3414407a3dcd1e2029a6a9e0d62823a5ad36b1d5cd665ac84fe18",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-times-fixed",
+      "sha256": "30c941c97cbc6bde6d96680364ce7f415fdb7a715030046242ec05334e19e70c",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-courier-absent",
+      "sha256": "59957670ceddf8811c0674e2a367fbabb9129d55ea0b3a5cd74b9fe392fc1ab5",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-text-courier-metadata-only",
+      "sha256": "93169e98335ea8b8afdfd2ba7e814f5c63a86ffea1e687e1d8d22cf62154caa7",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-courier-linked",
+      "sha256": "30156262c5f5f96402e6091b73fd1d798de2e4e3b54af7f73c13c465081f3450",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-text-courier-fixed",
+      "sha256": "1f89bc7713633a185241263cdd46c27d950630db75136df2251d82eeb106dca5",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "lpwstr",
+          "value": "Current value"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-arial-absent",
+      "sha256": "63411f4d66bfb74a1ab9d599679c9d742d8aa8e636213d991ccd10d387260e1e",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-number-arial-metadata-only",
+      "sha256": "31a58eab87c57abcdb01f1cc4ab64597932989e1d533fc995b6202545beae932",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-arial-linked",
+      "sha256": "79b04877f96d3e807e9174825e2657f1c6c35fc81ec2b14588eeee5c296216cb",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-arial-fixed",
+      "sha256": "18bc3d0bccb387432bfd9e26784662153348688084ca97a9564feb0dc4949e30",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-times-absent",
+      "sha256": "0001a7cd4b0831dc15a49463f254fdc75eecb18643829629803dfc036f9d15d7",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-number-times-metadata-only",
+      "sha256": "4d3fcab7b8a358523b7ae138c4c0d6f87fb5074dd1b5fe81f095f4e5b32c1514",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-times-linked",
+      "sha256": "b2772354deff0db100f4186f6d67fe3156fca9602ebe4fe7478fa0ddc09d404e",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-times-fixed",
+      "sha256": "361b953268820c53a9e234fdd6339b3e30c2c16403cdd34e262fe979c56291f9",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-courier-absent",
+      "sha256": "59957670ceddf8811c0674e2a367fbabb9129d55ea0b3a5cd74b9fe392fc1ab5",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-number-courier-metadata-only",
+      "sha256": "986179654271e65c5d5f5975506092279e572523efd04ee769abae82951631db",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-courier-linked",
+      "sha256": "7adcd6b13aacefdd0815bee723b6a35741956cbdd261f7b50dd6cd28b6a53cc9",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-number-courier-fixed",
+      "sha256": "4ca884192527c31b6d96917d3de3d477c5b348b6c629e554d3a7da0bf9e1a329",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "r8",
+          "value": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-arial-absent",
+      "sha256": "63411f4d66bfb74a1ab9d599679c9d742d8aa8e636213d991ccd10d387260e1e",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-boolean-arial-metadata-only",
+      "sha256": "5f0be610f69d29d406df0f2738efaf112a311dda1fad666eeafa52ad5a1760f3",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-arial-linked",
+      "sha256": "98231e52d5983d4102ce79104e6f5bb9c52a3ff45ba362861f727c54a091e2bc",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-arial-fixed",
+      "sha256": "ba03e76ccf8a93749a44528137ca0b6b1398282e8fb38ec8d249565a211dab18",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-times-absent",
+      "sha256": "0001a7cd4b0831dc15a49463f254fdc75eecb18643829629803dfc036f9d15d7",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-boolean-times-metadata-only",
+      "sha256": "de5ab1d2a1a78df9c7331b25ce1e87edde8f41c3d84e640adda1c25bced68b73",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-times-linked",
+      "sha256": "a6d030c15821fee8756624dae879e2601895ccfdc3031900214095d10fd3d140",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-times-fixed",
+      "sha256": "407730b1462d65b0009f77f5161665773499fcfd8f47deeba56d21594d34ed92",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-courier-absent",
+      "sha256": "59957670ceddf8811c0674e2a367fbabb9129d55ea0b3a5cd74b9fe392fc1ab5",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-boolean-courier-metadata-only",
+      "sha256": "729f95eee91689bd08082c13b6d64b695972c8b9d6a06aeebf205a29f6cd5dc7",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-courier-linked",
+      "sha256": "6005ca6a6bc3e5b10aaf17b3a50d22ddefed654faa408c2e7187fcbb51665396",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-boolean-courier-fixed",
+      "sha256": "016bc9064edcfc7887ec11842bdc201d1bc7757d5ea16413d6ddf33e32501245",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "bool",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-arial-absent",
+      "sha256": "63411f4d66bfb74a1ab9d599679c9d742d8aa8e636213d991ccd10d387260e1e",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-date-arial-metadata-only",
+      "sha256": "fa4f6f61fbb54ccb243767a4adddc6d8ea9ee55373b29c6f66f2a7a83b8e8a27",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-arial-linked",
+      "sha256": "fefb7459b605b297a6f250457a9522a1b6ece88b0f34b5a49ebf105c5ce0076f",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-arial-fixed",
+      "sha256": "d35252b27c8bb7970c87a499e32f34325a1001f83121de0171e29307258e3f94",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-times-absent",
+      "sha256": "0001a7cd4b0831dc15a49463f254fdc75eecb18643829629803dfc036f9d15d7",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-date-times-metadata-only",
+      "sha256": "720aa717a039f264725aa1ae2f3974384606dc287f9443c947a79cbd7cd710f6",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-times-linked",
+      "sha256": "de02d821dddaf0fd312d05a4f5c0429b99d1fb8fd55fc3d4380119220b33c47c",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-times-fixed",
+      "sha256": "3c02e46d3f096c6c4b4aac4728d59ce7fb4ef7a40272b08438a86989e9f5c813",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-courier-absent",
+      "sha256": "59957670ceddf8811c0674e2a367fbabb9129d55ea0b3a5cd74b9fe392fc1ab5",
+      "kind": "absent",
+      "properties": []
+    },
+    {
+      "id": "odt-docx-custom-date-courier-metadata-only",
+      "sha256": "4c0d114c16c6810709fc74010fbb62ec1a0549c6286841d32a38716a5ed8e635",
+      "kind": "metadata-only",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-courier-linked",
+      "sha256": "c40bb261089362e1ba4b9a07f70eb5653911d84386d3ac058a709f7b0d9317be",
+      "kind": "linked",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-custom-date-courier-fixed",
+      "sha256": "c03c7deea6bc412404b3b1570ee956d9bb8caef859ff4f6ed02d3a9953b36674",
+      "kind": "fixed",
+      "properties": [
+        {
+          "name": "Audit Value",
+          "type": "filetime",
+          "value": "2020-01-02T03:04:05Z"
+        }
+      ]
+    }
+  ]
+}

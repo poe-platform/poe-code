@@ -1625,15 +1625,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
         // ODT Arial and Times keep standard metrics for fitting, but Writer allocates
-        // justified glue from the physical font's layout advances. Even a small
-        // hmtx difference can cross a twip boundary before division by the gaps.
-        const odtPhysicalJustification = odtBodyPaint && alignment === "both"
+        // justified glue and terminal alignment from physical layout advances. A
+        // font-metric difference can cross a twip boundary before alignment.
+        const odtPhysicalAlignment = odtBodyPaint && (alignment === "both" || alignment === "center" || alignment === "right")
           && (active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
             || active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial")
           && !active.characterSpacing && !active.autoKerning
           && !active.smallCaps && !active.rotation && !active.pageField && (active.horizontalScale ?? 100) === 100;
         // Keep established expansion metrics independent of integer body PDF widths.
-        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? ((odtPhysicalJustification ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily === "Helvetica" ? "Arial" : "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
+        const glyphAdjustment = bodyFit && alignment && (alignment !== "center" && alignment !== "right" || odtPhysicalAlignment) && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? ((odtPhysicalAlignment ? docxFitWidth(display, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily === "Helvetica" ? "Arial" : "Times New Roman") : docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines))
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
@@ -1988,10 +1988,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         descent = Math.max(descent, glyph.combineMetrics.descent);
         natural = Math.max(natural, glyph.combineMetrics.ascent + glyph.combineMetrics.descent);
       }
-      const paintWidth = (units + paintAdjustment) / unitScale;
+      const paintWidth = (units + (alignment === "center" || alignment === "right" ? 0 : paintAdjustment)) / unitScale;
+      // SwTextGuess::Guess / SwFntObj::GetTextSize measure the complete font
+      // portion before integer-twip alignment. The retained terminal-space style
+      // is only a whitespace marker, not a new font portion: include its physical
+      // advance before rounding, while retaining standard metrics for fitting.
+      const terminalAlignment = terminalWord?.index === end - 1 && end === count && terminalLength === undefined
+        && (alignment === "center" || alignment === "right") ? paintAdjustment / unitScale : 0;
       // SwKernPortion::FormatEOL gives a negative terminal kern its absolute
       // layout width; it does not alter the painted glyph advances.
-      const alignmentWidth = paintWidth + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
+      const alignmentWidth = paintWidth + terminalAlignment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
       if (endnoteSeparator !== undefined && alignment === "both" && end > first) {

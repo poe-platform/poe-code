@@ -1,0 +1,36 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "statistics": [
+      "15CBC20F plane_checksum:[15CBC20F] mean:[113] stdev:[99.2]",
+      "B282AF4F plane_checksum:[B282AF4F] mean:[108] stdev:[99.7]",
+      "62089C8F plane_checksum:[62089C8F] mean:[103] stdev:[100.0]",
+      "244E89CF plane_checksum:[244E89CF] mean:[98] stdev:[100.0]"
+    ]
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "statistics": [
+      "D287D65A plane_checksum:[D287D65A] mean:[146] stdev:[88.9]",
+      "DC56B71A plane_checksum:[DC56B71A] mean:[143] stdev:[90.2]",
+      "057497DA plane_checksum:[057497DA] mean:[141] stdev:[91.4]",
+      "4DC3789A plane_checksum:[4DC3789A] mean:[138] stdev:[92.5]"
+    ]
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "statistics": [
+      "D287D65A plane_checksum:[D287D65A] mean:[146] stdev:[88.9]",
+      "DC56B71A plane_checksum:[DC56B71A] mean:[143] stdev:[90.2]",
+      "057497DA plane_checksum:[057497DA] mean:[141] stdev:[91.4]",
+      "4DC3789A plane_checksum:[4DC3789A] mean:[138] stdev:[92.5]",
+      "B552595A plane_checksum:[B552595A] mean:[135] stdev:[93.5]",
+      "3C303A1A plane_checksum:[3C303A1A] mean:[133] stdev:[94.5]",
+      "E23F1ADA plane_checksum:[E23F1ADA] mean:[130] stdev:[95.3]",
+      "A79DFB8B plane_checksum:[A79DFB8B] mean:[128] stdev:[96.1]"
+    ]
+  }
+]

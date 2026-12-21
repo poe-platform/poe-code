@@ -28,9 +28,9 @@ for (const [filter, frameRate, firstPts] of [
     const lines = stderr.trim().split("\n");
     assert.equal(lines[0], `[showinfo] config in time_base: 1/4, frame_rate: ${frameRate}`);
     assert.equal(lines[1], "[showinfo] config out time_base: 0/0, frame_rate: 0/0");
-    assert.equal(lines.length, 4, stderr);
+    assert.equal(lines.length, 6, stderr);
     for (let n = 0; n < 2; n++) {
-      assert.ok(lines[n + 2]!.startsWith(`[showinfo] n:${n} pts:${firstPts + n} pts_time:${(firstPts + n) / 4} `), stderr);
+      assert.ok(lines[n * 2 + 2]!.startsWith(`[showinfo] n:${n} pts:${firstPts + n} pts_time:${(firstPts + n) / 4} `), stderr);
     }
   });
 }

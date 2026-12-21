@@ -3088,7 +3088,7 @@ async function applyVideoFilterChain(
   frames: MediaVideoFrame[],
   filterChainStr: string,
   budget: MediaBudgetTracker,
-  diagnostics: { commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
+  diagnostics: { codec?: MediaTrack["codecDescriptions"][number] | undefined; commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
   readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
@@ -3629,8 +3629,11 @@ async function applyVideoFilterChain(
       if (diagnostics.logLevel < 32) continue;
       const timeBase = timingRatio(1 / timescale).join("/");
       const frameRate = frameRateKnown ? timingRatio(1 / (frameDuration * frameRateScale)).join("/") : "1/0";
-      await diagnostics.write(`[showinfo] config in time_base: ${timeBase}, frame_rate: ${frameRate}\n` +
-        "[showinfo] config out time_base: 0/0, frame_rate: 0/0\n");
+      const configuration = `[showinfo] config in time_base: ${timeBase}, frame_rate: ${frameRate}\n` +
+        "[showinfo] config out time_base: 0/0, frame_rate: 0/0\n";
+      let diagnosticBytes = configuration.length;
+      budget.checkOutputBytes(diagnosticBytes);
+      await diagnostics.write(configuration);
       const checksumEnabled = !["0", "false", "no", "off"].includes(option ?? "");
       const formatTime = (seconds: number) => Number(Math.abs(seconds) < 1 ? seconds.toPrecision(6) : seconds.toFixed(6));
       for (const [n, frame] of current.entries()) {
@@ -3706,7 +3709,14 @@ async function applyVideoFilterChain(
           }
           stats = ` checksum:${hex(checksum)} plane_checksum:[${checksums.join(" ")}] mean:[${means.join(" ")}] stdev:[${deviations.join(" ")}]`;
         }
-        await diagnostics.write(`[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`);
+        const frameInfo = `[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`;
+        budget.checkOutputBytes(diagnosticBytes += frameInfo.length);
+        await diagnostics.write(frameInfo);
+        const range = diagnostics.codec?.colorRange ??
+          (["gray", "rgb", "bgr", "gbr", "yuvj", "ya"].some(prefix => format.startsWith(prefix)) ? "pc" : "unknown");
+        const colorInfo = `[showinfo] color_range:${range} color_space:${diagnostics.codec?.colorSpace ?? "unknown"} color_primaries:${diagnostics.codec?.colorPrimaries ?? "unknown"} color_trc:${diagnostics.codec?.colorTransfer ?? "unknown"}\n`;
+        budget.checkOutputBytes(diagnosticBytes += colorInfo.length);
+        await diagnostics.write(colorInfo);
       }
     } else if (name === "zoompan") {
       const result = await zoompan(current, argStr, diagnostics.sar, budget, signal);
@@ -14653,7 +14663,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     timescale: track.timescale,
                     sarWidth: codec?.sarWidth ?? 1, sarHeight: codec?.sarHeight || 1,
                     sar: (codec?.sarWidth || 1) / (codec?.sarHeight || 1),
-                    pixelFormat: codec?.pixFmt, chromaLocation: codec?.chromaLocation,
+                    codec, pixelFormat: codec?.pixFmt, chromaLocation: codec?.chromaLocation,
                     logLevel, write: async () => {}, writeReport: async () => {}
                   };
                   const frames = await applyVideoFilterChain(decoded, filter, budget, diagnostics, readInput, registry, context.signal);
@@ -14778,6 +14788,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       sarWidth: description?.sarWidth ?? 1,
                       sarHeight: description?.sarHeight || 1,
                       sar: (description?.sarWidth || 1) / (description?.sarHeight || 1),
+                      codec: description,
                       pixelFormat: description?.pixFmt,
                       chromaLocation: description?.chromaLocation,
                       logLevel,
@@ -15665,6 +15676,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const track = output.track;
                     const diagnostics = {
                       frameDuration: 0.1, timescale: track.timescale, sar: 1, sarWidth: 1, sarHeight: 1,
+                      codec: track.codecDescriptions[0],
                       pixelFormat: track.codecDescriptions[0]?.pixFmt, chromaLocation: undefined, logLevel,
                       write: (text: string) => writeBytes(context.stderr, encodeUtf8(text), context.signal),
                       writeReport: async (file: string, text: string) => {
@@ -16107,6 +16119,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     sarWidth: t.codecDescriptions[0]?.sarWidth ?? 1,
                     sarHeight: t.codecDescriptions[0]?.sarHeight || 1,
                     sar: (t.codecDescriptions[0]?.sarWidth || 1) / (t.codecDescriptions[0]?.sarHeight || 1),
+                    codec: t.codecDescriptions[0],
                     pixelFormat: t.codecDescriptions[0]?.pixFmt,
                     chromaLocation: t.codecDescriptions[0]?.chromaLocation,
                     logLevel,

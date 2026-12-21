@@ -37,10 +37,10 @@ for (const [rate, filter, timeBase, frameRate, selected] of [
         `[showinfo] config in time_base: ${timeBase}, frame_rate: ${frameRate}`,
         "[showinfo] config out time_base: 0/0, frame_rate: 0/0"
       ]);
-      assert.equal(lines.length, selected.length + 2, stderr);
+      assert.equal(lines.length, selected.length * 2 + 2, stderr);
       for (let n = 0; n < selected.length; n++) {
         const pts = filter.startsWith("fps=") ? n : selected[n];
-        assert.ok(lines[n + 2]!.startsWith(`[showinfo] n:${n} pts:${pts} `), stderr);
+        assert.ok(lines[n * 2 + 2]!.startsWith(`[showinfo] n:${n} pts:${pts} `), stderr);
       }
     });
   }

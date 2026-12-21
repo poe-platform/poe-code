@@ -23,11 +23,13 @@ for (const [limits, error] of [
   [{ maxOutputBytes: 72 }, undefined]
 ] as const) {
   it(`enforces Y4M ${JSON.stringify(limits)} through the public FFmpeg command`, async () => {
+    // Keep the encoded-output boundary independent of showinfo diagnostics.
+    const logLevel = "maxOutputBytes" in limits ? "error" : "info";
     const files = new Map<string, Uint8Array>([["/in", input]]);
     let stderr = "";
     let metrics: Parameters<NonNullable<FfmpegCommandsOptions["onMetrics"]>>[0] | undefined;
     const result = await executeWithFiles(createFfmpegCommand({ limits, onMetrics(value) { metrics = value; } }), {
-      command: "ffmpeg", args: ["-v", "info", "-f", "yuv4mpegpipe", "-i", "/in", "-vf", "showinfo",
+      command: "ffmpeg", args: ["-v", logLevel, "-f", "yuv4mpegpipe", "-i", "/in", "-vf", "showinfo",
         "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
@@ -44,7 +46,7 @@ for (const [limits, error] of [
       // Retain 112 input + 96 RGBA bytes; reading the input briefly holds two copies.
       assert.equal(metrics?.currentMemoryBytes, 208);
       assert.equal(metrics?.peakMemoryBytes, 224);
-      for (const time of ["0", "0.428571", "0.857143"]) assert.ok(stderr.includes(`pts_time:${time}`), stderr);
+      if (logLevel === "info") for (const time of ["0", "0.428571", "0.857143"]) assert.ok(stderr.includes(`pts_time:${time}`), stderr);
     }
   });
 }

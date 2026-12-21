@@ -6,10 +6,11 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(family: string, underline: string, text: string | {text: string; underline: string; color?: string | undefined; underlineColor?: string | undefined}[] = "HH\u00a0HH", color = "000000") {
-  const runs = (typeof text === "string" ? [{text, underline}] : text).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${run.color ?? color}"/><w:u w:val="${run.underline}"${run.underlineColor ? ` w:color="${run.underlineColor}"` : ""}/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("");
+function document(family: string, underline: string, text: string | {text: string; underline: string; color?: string | undefined; underlineColor?: string | undefined}[] = "HH\u00a0HH", color = "000000", kerning: "off" | "on" | "absent" | "no defaults" = "absent") {
+  const kern = kerning === "off" || kerning === "on" ? `<w:kern w:val="${kerning === "off" ? 0 : 2}"/>` : "";
+  const runs = (typeof text === "string" ? [{text, underline}] : text).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/>${kern}<w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${run.color ?? color}"/><w:u w:val="${run.underline}"${run.underlineColor ? ` w:color="${run.underlineColor}"` : ""}/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("");
   return createStoredZipArchive({
-    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>'),
+    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${kerning === "no defaults" ? "" : '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'}<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`),
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="left"/></w:pPr>${runs}</w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Second body paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
   });
 }
@@ -37,6 +38,7 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 // Foreground glyphs and underline paths recorded from Matbee 2.7.2,
 // LibreOfficeDev 24.8.8.0.0 Emscripten, explicit untracked 12pt DOCX body.
+// The raw PDF paths agree for kerning on/off/absent and Arial without docDefaults.
 // Invisible DrawStretchText blanks are not foreground glyphs.
 const references = [
   {family: "Arial", font: "LiberationSans", baseline: 708.75, glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.3], [107.35, 110.65], [110.7, 128]], single: [1.3], double: [0.9, 2.2], widths: [0.6, 0.4], ordinaryWidth: 38},
@@ -48,14 +50,15 @@ const glyphs = (page: Awaited<ReturnType<typeof convert>>) => page.glyphs.map(gl
   size: glyph.fontSize, color: glyph.color, matrix: glyph.matrix.map(round), baseline: round(glyph.baselineY)}));
 
 for (const route of ["command", "sync"] as const) for (const reference of references)
-it(`preserves recorded ${reference.family} NBSP body underline portions (${route})`, async () => {
-  const plain = await convert(document(reference.family, "none"), route);
+for (const kerning of ["off", "on", "absent", ...(reference.family === "Arial" ? ["no defaults"] as const : [])] as const)
+it(`preserves recorded ${reference.family} NBSP body underline portions, kerning ${kerning} (${route})`, async () => {
+  const plain = await convert(document(reference.family, "none", "HH\u00a0HH", "000000", kerning), route);
   assert.equal(plain.paths.length, 0);
   assert.equal(plain.glyphs.map(g => g.unicode).join(""), "HH\u00a0HHSecond body paragraph.");
   assert.deepEqual(plain.glyphs.slice(0, 5).map(g => round(g.matrix[4])), reference.glyphs);
   assert.ok(plain.glyphs.slice(0, 5).every(g => g.fontName.endsWith(reference.font) && g.fontSize === 12 && round(g.baselineY) === reference.baseline));
   for (const kind of ["single", "double"] as const) {
-    const page = await convert(document(reference.family, kind), route);
+    const page = await convert(document(reference.family, kind, "HH\u00a0HH", "000000", kerning), route);
     assert.deepEqual(glyphs(page), glyphs(plain), "all text, fonts, color, baseline and positions survive decoration");
     assert.deepEqual(page.paths.map(path => {
       const [start, end] = path.segments;
@@ -116,10 +119,11 @@ it(`preserves recorded ${reference.family} ${kind} NBSP ${boundary} boundaries (
     {r: (boundary === "text color" || boundary === "underline color") && index === 2 ? 1 : 0, g: 0, b: 0}])));
 });
 
+for (const kerning of ["off", "on"] as const)
 for (const failure of ["output limit", "cancel publication"] as const)
-it(`keeps NBSP body source and existing PDF atomic on ${failure}`, async () => {
+it(`keeps NBSP body source and existing PDF atomic on ${failure}, kerning ${kerning}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document("Arial", "double", [{text: "HH\u00a0", underline: "double"}, {text: "HH", underline: "double", color: "FF0000"}]), previous = encode("existing PDF");
+  const input = document("Arial", "double", [{text: "HH\u00a0", underline: "double"}, {text: "HH", underline: "double", color: "FF0000"}], "000000", kerning), previous = encode("existing PDF");
   try {
     await writeFuseFile(fs, "/input.docx", input);
     await writeFuseFile(fs, "/input.pdf", previous);
@@ -184,4 +188,27 @@ it(`preserves recorded ${reference.family} ${reference.word} ${layout} ${kind} w
     assert.deepEqual(path.strokeMatrix?.map(round), [1, 0, 0, 1, round(start.x), metrics.baseline]);
     return [round(start.x), round(end.x), round(metrics.baseline - start.y)];
   }), spans.flatMap(([left, right]) => metrics[kind].map(offset => [left, right, offset])));
+});
+
+// Derived controls exercise real pairs across equivalent XML runs. They do not
+// replace the recorded WASM portion geometry above.
+for (const route of ["command", "sync"] as const) for (const family of ["Arial", "Times New Roman"])
+for (const kind of ["single", "double"] as const)
+it(`keeps real pairs and equivalent runs in ${family} NBSP ${kind} portions (${route})`, async () => {
+  const text = "AVAV\u00a0ToTo\u00a0AVAV";
+  const plain = await convert(document(family, "none", text, "000000", "on"), route);
+  const page = await convert(document(family, kind, text, "000000", "on"), route);
+  const split = await convert(document(family, kind, Array.from(text, text => ({text, underline: kind})), "000000", "on"), route);
+  const off = await convert(document(family, kind, text, "000000", "off"), route);
+  assert.deepEqual(glyphs(page), glyphs(plain));
+  assert.deepEqual(glyphs(split), glyphs(page));
+  assert.deepEqual(split.paths, page.paths);
+  assert.equal(page.paths.length, kind === "single" ? 5 : 10);
+  assert.ok(page.glyphs[1]!.matrix[4] < off.glyphs[1]!.matrix[4], "AV pair remains kerned");
+  const widths = (value: typeof page) => value.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    return round(end.x - start.x);
+  });
+  assert.ok(widths(page)[0]! < widths(off)[0]!, "common text width retains pair kerning");
 });

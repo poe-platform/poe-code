@@ -1582,7 +1582,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = 0; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size, previousFitSize = size;
-    let previousSourceCharacter = "", pendingSpace = "", hasHardBlank = false;
+    let previousSourceCharacter = "", pendingSpace = "", hasHardBlank = false, simpleUnderlineText = true;
     const scan = async (value: string, final = false) => {
       value = pendingSpace + value;
       // Retain at most one trailing space so its neighbor is known even when
@@ -1596,6 +1596,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const startsBlankSuffix = character === " " && previousSourceCharacter !== " ";
         previousSourceCharacter = character;
         hasHardBlank ||= character === "\u00a0";
+        simpleUnderlineText &&= character.length === 1 && (character >= " " && character <= "~" || character === "\u00a0");
         if (character !== " ") terminalWord = undefined;
         offset += character.length;
         // Unicode B2 permits breaks on either side of an em-dash group,
@@ -2429,8 +2430,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && !hasInlineImages && !hasEscapement && !hasRunBorders;
       // Color changes keep the common font, but each NBSP owns its paint portion.
       const hardBlankUnderline = uniformUnderlineLayout && !odtBodyPaint && hasHardBlank
+        && (!underlineStyle?.autoKerning || simpleUnderlineText)
         && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
-        && !underlineStyle.characterSpacing && !underlineStyle.autoKerning && !underlineStyle.verticalAlign
+        && !underlineStyle.characterSpacing && !underlineStyle.verticalAlign
         && !underlineStyle.smallCaps && !underlineStyle.emphasis && !wordSpacing && !underlineStyle.position && !underlineStyle.revision
         && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
       // Ordinary untracked body decorations use the PDF1 integer device span,
@@ -3215,6 +3217,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
                   const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
                     : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
+                  const underlineLeft = x + layoutLoss;
                   let patternLeft = x + (paintFamily !== active?.fontFamily ? layoutLoss + odtDecorationLoss : 0), firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
@@ -3307,12 +3310,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     // Accumulate the physical font width across streamed chunks,
                     // never truncated glyph advances. Ordinary spaces can extend
                     // this same text portion through decorate().
-                    const width = docxFitWidth(part.text, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
+                    const width = active.autoKerning ? x + layoutLoss - underlineLeft
+                      : docxFitWidth(part.text, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     if (joinedUnderline) { joinedUnderline.right = x; joinedUnderline.width += width; }
                     else {
                       const single = active.underline === 1 ? docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
                       const double = active.underline === 2 ? docxDoubleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-                      joinedUnderline = {active, left: patternLeft, right: x, width, rise, size: part.size,
+                      joinedUnderline = {active, left: active.autoKerning ? underlineLeft : patternLeft, right: x, width, rise, size: part.size,
                         offset: single ? -single.offset : double!.offsets[0]!, thickness: single?.width ?? double!.width,
                         paint: active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint, local: true};
                     }

@@ -23,10 +23,14 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0") && !glyph.bidiOriginOffset && !glyph.cluster);
   const latinBody = latinGlyphs && glyphs.every(glyph => glyph.unicode !== "\u00a0");
   const first = glyphs[0], underlineStyle = first?.style;
+  const hardBlankUnderline = latinGlyphs && !latinBody
+    && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
+    && underlineStyle.underlineOffset === undefined && !underlineStyle.position
+    && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
   // Uniform kerning-enabled Latin body underlines share one layout-device span.
   // Sum shaped advances, including real pair adjustments, without changing glyph paint.
-  const deviceUnderline = latinBody && !!first && !!textOriginOffset && underlineStyle?.autoKerning
-    && underlineStyle.underline === 1
+  const deviceUnderline = (latinBody && underlineStyle?.underline === 1 || hardBlankUnderline)
+    && !!first && !!textOriginOffset && underlineStyle?.autoKerning
     && !underlineStyle.characterSpacing && !underlineStyle.spaceExpansion && !underlineStyle.verticalAlign
     && !underlineStyle.escapementSize && !underlineStyle.smallCaps && !underlineStyle.emphasis && !underlineStyle.border
     && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint
@@ -256,15 +260,27 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   }
   if (deviceUnderline) {
     const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);
-    const width = Math.trunc(Math.round(glyphs.reduce((sum, glyph) => sum + glyph.advance, 0) * 120) / 12) / 10;
+    const double = underlineStyle.underline === 2 ? docxDoubleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font) : undefined;
     const baseline = y + first.y + (first.baselineRise ?? underlineStyle.baselineRise ?? 0);
     const color = underlineStyle.underlineColor ?? underlineStyle.color ?? "000000";
-    content.push({kind: "graphics-group", ops: [
-      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + first.x + textOriginOffset, baseline].map(value => cosNumber(value))},
-      {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
-      {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
-      {kind: "path-op", segments: [{kind: "move", x: 0, y: -metrics.offset}, {kind: "line", x: width, y: -metrics.offset}], paint: "S"}
-    ]});
+    let left = x + first.x + (hardBlankUnderline ? 0 : textOriginOffset), width = 0;
+    for (const [index, glyph] of glyphs.entries()) {
+      width += glyph.advance;
+      if (index + 1 < glyphs.length && !(hardBlankUnderline && (glyph.unicode === "\u00a0" || glyphs[index + 1]!.unicode === "\u00a0"))) continue;
+      // Common text and hardblank portions complete separately in twips.
+      // Their integer device spans do not move or serialize the shaped glyphs.
+      const span = hardBlankUnderline ? Math.trunc(Math.round(width * 20) / 2) / 10
+        : Math.trunc(Math.round(width * 120) / 12) / 10;
+      content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left, baseline].map(value => cosNumber(value))},
+        {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
+        {kind: "state-op", operator: "w", operands: [cosNumber(double?.width ?? metrics.width)]},
+        ...(double?.offsets ?? [-metrics.offset]).map(offset => ({kind: "path-op" as const,
+          segments: [{kind: "move" as const, x: 0, y: offset}, {kind: "line" as const, x: span, y: offset}], paint: "S" as const}))
+      ]});
+      left += Math.round(width * 20) / 20;
+      width = 0;
+    }
   }
   const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
   const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({

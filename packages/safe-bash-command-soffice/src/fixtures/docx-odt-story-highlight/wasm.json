@@ -1,0 +1,433 @@
+{
+  "reference": {
+    "package": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "libreoffice": "24.8.8 Emscripten",
+    "source": "4f9c38e1da71e0999a7d0ec8c57a49f80d918be4",
+    "mapping": "https://github.com/LibreOffice/core/blob/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1/xmloff/source/text/txtprmap.cxx#L300",
+    "propertyOnlyRepair": "Original direct header/footer ODT reopens became full-page exact at 144 dpi after adding only fo:background-color=\"#ffff00\". Inherited-on is unhighlighted in actual WASM and is a negative control."
+  },
+  "cases": [
+    {
+      "name": "body-inherited-reset",
+      "region": "body",
+      "sha256": "b25d3dfffb897e5e8ea642236f202841e1e479bd36d8e89b6a37cf4494c15011",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "body-inherited",
+      "region": "body",
+      "sha256": "758f89c4a7735e4b70050186c34ff1b66fbfb9286307a3c3e031786f8a77d9bc",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "body-off",
+      "region": "body",
+      "sha256": "5c21aa6316ea3d9e03f9a59f0a2ec30308160812c42c64f69ebbf9058929df05",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "body-on",
+      "region": "body",
+      "sha256": "48ccccaa0fe153a8d99669c75eeb5b47e291864f983b0c558404d27f1a630740",
+      "text": "Mixed Case",
+      "background": "#ffff00",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ac75b8779124448f9cb0327f0858370"
+        ],
+        "288": [
+          "cdb7670a3ae228b2e920635ef7733e73"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ac75b8779124448f9cb0327f0858370"
+        ],
+        "288": [
+          "cdb7670a3ae228b2e920635ef7733e73"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ac75b8779124448f9cb0327f0858370"
+        ],
+        "288": [
+          "cdb7670a3ae228b2e920635ef7733e73"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "bd61fe3aad6553208f6f55bc6202d51e9673d9310d178251ae7f87da34831cf6",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "d4bdceac012d1f166caa066dfd7b0668ff30a83d760c45c226fa26e74209118d",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "be0fbbff3a24bd6c63687120d912bc58b8cb0441bc45d9ffadb6e351bbdefedf",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "58731b2c302283c354a013a654f07d79117f37273d5358e665319243f270dec2",
+      "text": "Mixed Case",
+      "background": "#ffff00",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "b20a2c9bcb66153b2cce2039ec92e951"
+        ],
+        "288": [
+          "b6ed37dba148ef272c9f5c62158fdf3a"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "b20a2c9bcb66153b2cce2039ec92e951"
+        ],
+        "288": [
+          "b6ed37dba148ef272c9f5c62158fdf3a"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "e8aafa519786d5126fd9210513faf8f962d8b1e917b0ad25a138929e00a55800",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "6878e49d49171f4c83cb63317a1c17af517d53767fc2b89a9233ea38f2d7961c",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "b1cd50b7396bfa215b5b932103044331aa20b3b1c01e5bd9e00770dc66078ac9",
+      "text": "Mixed Case",
+      "background": null,
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": false
+    },
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "b9ebf9c5d5b545c3076e0b850118b8b8dfeaf3ac9b62cbdf909a551e43897594",
+      "text": "Mixed Case",
+      "background": "#ffff00",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "b1b6da480381e43c4f29dc7fd9c1c505"
+        ],
+        "288": [
+          "69205817720b46e38fd2218b556723ce"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "b1b6da480381e43c4f29dc7fd9c1c505"
+        ],
+        "288": [
+          "69205817720b46e38fd2218b556723ce"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    }
+  ]
+}

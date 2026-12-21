@@ -642,6 +642,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         const size = part.escapementSize ?? part.size;
         const properties = `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
+          (part.highlight ? ` fo:background-color="#${typeof part.highlight === "string" ? part.highlight : "FFFF00"}"` : "") +
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +
           ` style:font-style-complex="${part.italicCs ? "italic" : "normal"}"` +
           ` style:letter-kerning="${part.autoKerning ? "true" : "false"}"` +

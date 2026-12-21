@@ -1,3 +1,4 @@
+import { renderDrawgraph } from "./drawgraph.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
@@ -3528,6 +3529,13 @@ async function applyVideoFilterChain(
         }
         return { ...f, data: pixels ?? f.data, filterMetadata: metadata };
       }, signal);
+    } else if (name === "drawgraph") {
+      const graph = await renderDrawgraph(current, filterSpec, budget, signal);
+      current = [...graph.decodedVideoFrames!];
+      timescale = graph.timescale;
+      frameDuration = 1 / timescale;
+      pixelFormat = "rgba";
+      diagnostics.sar = diagnostics.sarWidth = diagnostics.sarHeight = 1;
     } else if (name === "metadata") {
       const mode = named.mode ?? positional[0];
       if (positional[1] !== undefined && !positional[1].includes("=")) named.key ??= positional[1];
@@ -15068,7 +15076,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 decimateSource = selected[1];
                 graphDoc = { ...main.doc, tracks: [main.track] };
                 vfFilters.push(decimateGraph.expression);
-              } else if (filterComplex.includes("showwavespic")) {
+              } else if (filterComplex.includes("showwavespic") || filterComplex.includes("adrawgraph")) {
+                const visualization = filterComplex.includes("adrawgraph") ? "adrawgraph" : "showwavespic";
                 const automaticAudio = frameChecksumOutput && !maps.length && !stripAudio
                   ? selectAutomaticStreams(loadedDocs, outPlugin).flatMap(doc => doc.tracks).find(track => track.type === "audio")
                   : undefined;
@@ -15081,7 +15090,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 } else {
                   // Automatic output selection reserves its audio before binding unlabeled filter inputs.
                   const index = loadedDocs.findIndex(doc => doc.tracks.some(track => track.type === "audio" && track !== automaticAudio));
-                  if (index < 0) throw new Error("Cannot find a matching stream for unlabeled input pad showwavespic:default");
+                  if (index < 0) throw new Error(`Cannot find a matching stream for unlabeled input pad ${visualization}:default`);
                   const ordinal = loadedDocs[index]!.tracks.filter(track => track.type === "audio").findIndex(track => track !== automaticAudio);
                   input = `${index}:a:${ordinal}`;
                 }
@@ -15089,11 +15098,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const start = expression.lastIndexOf("[");
                   const label = expression.slice(start + 1, -1);
                   if (maps.length !== 1 || maps[0] !== `[${label}]` || mappedAudioLabels.has(label)) {
-                    throw new Error("showwavespic: output label must be mapped exactly once");
+                    throw new Error(`${visualization}: output label must be mapped exactly once`);
                   }
                   mappedAudioLabels.add(label);
                   expression = expression.slice(0, start);
-                } else if (maps.length) throw new Error("showwavespic: unsupported output map");
+                } else if (maps.length) throw new Error(`${visualization}: unsupported output map`);
                 const [index, selector, ordinal, ...extra] = input.split(":");
                 const numeric = selector === "a" ? [index, ordinal ?? "0"] : [index, selector ?? "0"];
                 const valid = extra.length === 0 && (selector === "a" || ordinal === undefined) &&
@@ -15103,18 +15112,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const track = selector === undefined || selector === "a"
                   ? doc?.tracks.filter(track => track.type === "audio")[Number(ordinal ?? "0")]
                   : doc?.tracks[Number(selector)];
-                if (!doc || !track || track.type !== "audio") throw new Error(`showwavespic: invalid audio input ${input}`);
+                if (!doc || !track || track.type !== "audio") throw new Error(`${visualization}: invalid audio input ${input}`);
                 const filters = parseFilterChain(expression);
-                const waveformIndex = filters.findIndex(filter => filter.split("=", 1)[0]!.split("@", 1)[0] === "showwavespic");
-                if (waveformIndex < 0) throw new Error("showwavespic: invalid filter chain");
+                const waveformIndex = filters.findIndex(filter => filter.split("=", 1)[0]!.split("@", 1)[0] === visualization);
+                if (waveformIndex < 0) throw new Error(`${visualization}: invalid filter chain`);
                 const upstream = filters.splice(0, waveformIndex);
                 // showwavespic accepts signed PCM16, including after upstream audio filters.
-                upstream.push("aformat=sample_fmts=s16");
+                if (visualization === "showwavespic") upstream.push("aformat=sample_fmts=s16");
                 const filteredTrack = await filterAudio(track, serializeFilterChain(upstream));
                 const audio = filteredTrack.decodedAudio ?? (filteredTrack.codecDescriptions[0]?.codecName === "aac"
                   ? decodeAacTrack(doc, filteredTrack) : undefined);
-                if (!audio) throw new Error("showwavespic requires decoded PCM audio");
-                const waveform = await renderShowwavespic(audio, filters.shift() ?? "", budget, context.signal);
+                if (!audio) throw new Error(`${visualization} requires decoded PCM audio`);
+                const spec = filters.shift() ?? "";
+                const waveform = visualization === "adrawgraph"
+                  ? await renderDrawgraph((function* () {
+                    for (const sample of filteredTrack.samples) yield {
+                      ptsSeconds: sample.pts / filteredTrack.timescale, filterMetadata: sample.tags
+                    };
+                  })(), spec, budget, context.signal)
+                  : await renderShowwavespic(audio, spec, budget, context.signal);
                 if (!waveform.decodedVideoFrames?.length) {
                   if (audio.channelData[0]?.length && logLevel >= 16) {
                     await writeBytes(context.stderr, encodeUtf8("showwavespic: Too few samples.\n"), context.signal);
@@ -15127,8 +15143,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                 }
                 vfFilters.push(...filters);
-                graphDoc = { ...doc, duration: waveform.duration * doc.timescale,
-                  durationSeconds: waveform.duration, tracks: [waveform, ...(automaticAudio ? [automaticAudio] : [])] };
+                graphDoc = { ...doc, duration: waveform.duration / waveform.timescale * doc.timescale,
+                  durationSeconds: waveform.duration / waveform.timescale, tracks: [waveform, ...(automaticAudio ? [automaticAudio] : [])] };
               } else if (concat && !videoConcat && (concat.v !== 0 || concat.a === 0)) {
                 graphDoc = concatMp4(loadedDocs, { limits: options.limits, budget });
                 if (concat.a === 0) {

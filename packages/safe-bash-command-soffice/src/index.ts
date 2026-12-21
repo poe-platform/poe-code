@@ -2259,7 +2259,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const softHyphen = bodyPaint && char === "\u00ad";
           const zeroWidthBreak = (bodyPaint || endnotePaint) && char === "\u200b";
-          const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && char === "\u2060" || bodyPaint && char === "\ufeff";
+          const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && (char === "\u2060" || char === "\ufeff");
           let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
@@ -2269,7 +2269,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (bodyPaint && char === "\u2011") display = "-";
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
-          const trackingAdvance = bidi || invisible || endnotePaint && (text[offset - 1] === "\u200b" || text[offset - 1] === "\u2060") || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
+          const trackingAdvance = bidi || invisible || endnotePaint && (text[offset - 1] === "\u200b" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff") || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
             + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
           const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && text[offset - 1] !== "\u200b" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
@@ -3303,7 +3303,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (afterTab && word) { x += layoutLoss; layoutLoss = 0; afterTab = false; }
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
-            let invisibleControl = bodyPaint || endnotePaint ? Math.min(...[text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset), text.indexOf("\ufeff", offset)] : [])].filter(position => position >= 0), limit) : limit;
+            let invisibleControl = bodyPaint || endnotePaint ? Math.min(...[text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset)] : [])].filter(position => position >= 0), limit) : limit;
             let hardPortionAt = bodyPaint ? Math.min(...[text.indexOf("\u00a0", offset), text.indexOf("\u2011", offset)].filter(position => position >= 0), limit) : limit;
             let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0, decorationStrikeWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
@@ -3388,7 +3388,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previousStyle = undefined;
               }
               const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
-              if (bodyPaint && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\ufeff" || text[offset] === "\u200b") || endnotePaint && (text[offset] === "\u200b" || text[offset] === "\u2060")) {
+              if (bodyPaint && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\ufeff" || text[offset] === "\u200b") || endnotePaint && (text[offset] === "\u200b" || text[offset] === "\u2060" || text[offset] === "\ufeff")) {
                 // Common underline fonts span controls, but their painted strokes do not.
                 if (controlUnderline) finishJoinedUnderline();
                 // Invisible controls retain source offsets and a whole-twip portion boundary.
@@ -3409,7 +3409,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 if (!paintHyphen) {
                   offset++;
-                  invisibleControl = Math.min(...[text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset), text.indexOf("\ufeff", offset)] : [])].filter(position => position >= 0), limit);
+                  invisibleControl = Math.min(...[text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset)] : [])].filter(position => position >= 0), limit);
                   continue;
                 }
               }

@@ -301,7 +301,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       for (const segment of storyDisplayText(text, part)) for (const char of segment.text) {
         const style = segment.style;
         if (char === "\t" || char === "\n") return [advance, decimal ?? advance];
-        if (char === "\u200b" || char === "\u2060") {previous = ""; previousStyle = undefined; continue;}
+        if (char === "\u200b" || char === "\u2060" || char === "\ufeff") {previous = ""; previousStyle = undefined; continue;}
         if (continuesRunKerning(previousStyle, style)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.layoutSize ?? previousStyle!.size ?? 11) * (previousStyle!.horizontalScale ?? 100) / 100;
         if (char === ".") decimal ??= advance;
         const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
@@ -449,10 +449,10 @@ export class DocxStoryLines<Image = never> {
   endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
     // Western control portions use the ordinary line builder's pair kerning.
-    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u200b") && !text.includes("\u2060"), this.roundFootnotePortions);
+    const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont, !text.includes("\u200b") && !text.includes("\u2060") && !text.includes("\ufeff"), this.roundFootnotePortions);
     this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {
-      const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();
+      const bytes = new TextEncoder().encode(text), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
       for (const style of styles) {
         if (style.portionStart) {this.flushText(); this.textX = this.width;}
         this.add(decoder.decode(bytes.subarray(style.start, style.end)), style);
@@ -532,7 +532,7 @@ export class DocxStoryLines<Image = never> {
     this.previousCharacter = "";
   }
   private measureText(text: string, style: DocxStoryStyle): number {
-    if (text === "\u200b" || text === "\u2060") return 0;
+    if (text === "\u200b" || text === "\u2060" || text === "\ufeff") return 0;
     const size = style.size ?? 11, tracking = docxCharacterSpacing(style.characterSpacing, size);
     return this.measure(text, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * (style.horizontalScale ?? 100) / 100
       + docxTextTracking(text, tracking);
@@ -592,9 +592,10 @@ export class DocxStoryLines<Image = never> {
         this.endLine(undefined, !this.doNotExpandShiftReturn); continue;
       }
       if (char === "\t") { this.tab(style); continue; }
-      if (char === "\u200b" || char === "\u2060") {
-        // Writer itrform2.cxx/porrst.cxx (d1c9e0e4): ZWSP and WJ are
-        // zero-width control portions. Keep WJ until wrapWord has suppressed
+      if (char === "\u200b" || char === "\u2060" || char === "\ufeff") {
+        // Writer d1c9e0e4: itrform2/porrst make ZWSP/WJ zero-width;
+        // line.txt LB11 also joins literal FEFF (confirmed by WASM).
+        // Keep no-break controls until wrapWord has suppressed
         // the preceding hyphen break, including across formatting boundaries.
         // The retained story still owns the authored Unicode.
         this.flushText();
@@ -704,7 +705,7 @@ export class DocxStoryLines<Image = never> {
       if (control) this.runs.pop();
       this.width = run.x + measure(run.text);
       this.lineHeight = this.runs.reduce((height, part) => Math.max(height,
-        "text" in part ? (part.text === "\u200b" || part.text === "\u2060") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
+        "text" in part ? (part.text === "\u200b" || part.text === "\u2060" || part.text === "\ufeff") ? 0 : part.size === undefined ? 15 : docxFontHeight(part.escapementSize ?? part.size, part.bold, part.italic, part.fontFamily) : Math.max(15, part.height + 4)), 0);
       this.endLine(undefined, true);
       // Replay just the displaced word with its original styles. The normal
       // character loop also bounds words wider than an otherwise empty line.
@@ -737,7 +738,7 @@ export class DocxStoryLines<Image = never> {
     this.changeBorder();
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
-    this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u200b" && run.text !== "\u2060");
+    this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u200b" && run.text !== "\u2060" && run.text !== "\ufeff");
     if (this.twipAlignment) this.runs = this.runs.flatMap(run => {
       if (!("text" in run) || !run.text.includes("\u2011")) return [run];
       // Split only after wrapping: a hard hyphen is its own Writer portion,

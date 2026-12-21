@@ -519,7 +519,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const line = await paragraphs?.line.get(BigInt(token.range.start));
     const tabSize = Number(await paragraphs?.tabSizes.get(BigInt(token.range.start)) ?? 0n);
     const tabs = tabSize ? decoder.decode(await storage.read(Number(await paragraphs!.tabPositions.get(BigInt(token.range.start))), tabSize)) : "";
-    await markup(`<w:p><w:pPr>${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${keepLines === undefined ? "" : keepLines ? "<w:keepLines/>" : '<w:keepLines w:val="false"/>'}${breakBefore ? "<w:pageBreakBefore/>" : ""}${widowControl === undefined ? "" : widowControl ? "<w:widowControl/>" : '<w:widowControl w:val="false"/>'}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    await markup(`<w:p><w:pPr>${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${keepLines === undefined ? "" : keepLines ? "<w:keepLines/>" : '<w:keepLines w:val="false"/>'}${breakBefore && breakBefore & 1n ? "<w:pageBreakBefore/>" : ""}${widowControl === undefined ? "" : widowControl ? "<w:widowControl/>" : '<w:widowControl w:val="false"/>'}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     else if (tag === "text:p") {
       // DOCX marks use resolved paragraph fonts, including automatic overrides.
@@ -539,6 +539,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
     await markup("</w:pPr>");
+  };
+  const paragraphEnd = async (token: XmlLexicalToken) => {
+    if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) await markup('<w:r><w:br w:type="page"/></w:r>');
+    await markup("</w:p>");
   };
   const table = async () => {
     ordinaryParagraph = false;
@@ -586,7 +590,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (tag !== "table:table") terminalTable = false;
       const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
       if (!await opening(docx && tag === "text:h")) {
-        if (docx && (tag === "text:p" || await lists?.get(BigInt(next.value.range.start)))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
+        if (docx && (tag === "text:p" || await lists?.get(BigInt(next.value.range.start)) || (await paragraphs?.breaks.get(BigInt(next.value.range.start)) ?? 0n) & 2n)) { await paragraphStart(tag, next.value); await paragraphEnd(next.value); blocks++; }
         if (prefixSize || options.plainText && tag !== "table:table") {
           if (blocks) await add(separator);
           if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});
@@ -597,7 +601,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (tag === "table:table") { await table(); continue; }
       if (hasRuns) {
         await paragraphStart(tag, next.value);
-        await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
+        await docxRuns(tag); await paragraphEnd(next.value); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
       if (block.size || prefixSize || options.plainText || docx && tag === "text:p") {
@@ -608,7 +612,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await paragraphStart(tag, next.value); await markup("<w:r>");
           if (ordinaryParagraph) await runProperties(next.value.range.start);
           await markup("<w:t>");
-          await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
+          await add(await escaped(block)); await markup("</w:t></w:r>"); await paragraphEnd(next.value);
         } else {
           if (blocks) await add(separator);
           if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});

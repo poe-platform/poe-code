@@ -142,6 +142,8 @@ ODT-to-DOCX preserves paragraph keep-together rules from automatic styles, named
 and paragraph defaults; explicit `auto` resets restore ordinary paragraph splitting. Positive ODT widow
 counts enable DOCX widow/orphan prevention; zero disables it, including inherited
 styles and paragraph defaults. Separate orphan counts do not change the DOCX flag.
+Paragraph page breaks before and after text survive DOCX export, including inherited
+styles and defaults; an explicit `auto` on either direction resets an inherited break.
 Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit

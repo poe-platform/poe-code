@@ -25,14 +25,14 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), widowControl = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
-    const {alignment: value, breakBefore, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    const {alignment: value, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
     // IntegerTable is unsigned; retain the sign in the low bit.
     for (const [table, value] of [[left, indent.left], [right, indent.right], [firstLine, indent.firstLine]] as const) {
       const twips = BigInt(Math.round(value * 20));
       await table.set(BigInt(paragraph.name.start), twips < 0n ? -twips * 2n - 1n : twips * 2n);
     }
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : value === "both" ? 3n : value === "distribute" ? 4n : 0n);
-    await breaks.set(BigInt(paragraph.name.start), breakBefore ? 1n : 0n);
+    await breaks.set(BigInt(paragraph.name.start), (breakBefore ? 1n : 0n) | (breakAfter ? 2n : 0n));
     const stops = await tabs.stops(paragraph);
     if (stops.length) {
       const bytes = new TextEncoder().encode(`<w:tabs>${stops.map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"/>`).join("")}</w:tabs>`);

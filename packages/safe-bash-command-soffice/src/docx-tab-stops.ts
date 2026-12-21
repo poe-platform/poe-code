@@ -54,3 +54,13 @@ export function docxTabLeaderSpacing(count: number, gap: number, size: number, g
   // Writer's PDF adjustment truncates after adding half an em/1000, even for expansion.
   return -Math.trunc((glyphWidth - advance) * 1000 / size + 0.5) * size / 1000;
 }
+
+/** SwTabPortion paints whole blanks in the numbering font, then stretches them. */
+export function docxNumberingTabUnderlineWidth(gap: number, space: number): number {
+  const twips = Math.round(gap * 20), blank = Math.round(space * 20);
+  if (blank <= 0 || twips < blank) return 0;
+  // GenericSalLayout::Justify leaves the last glyph unchanged. A single blank
+  // therefore retains its natural width; two or more reach the tab stop.
+  // PDFWriter truncates the resulting layout width to its 720dpi device grid.
+  return twips < blank * 2 ? Math.trunc(Math.round(space * 120) / 12) / 10 : Math.trunc(twips / 2) / 10;
+}

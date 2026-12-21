@@ -3407,7 +3407,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   // Numbering underline comes from the level, never the paragraph.
                   label[87] = list.underline;
                   if (list.underlineColor) view.setUint32(92, parseInt(list.underlineColor, 16) + 1);
-                  // Generated suffix tabs advance layout without extending single/double underlines.
+                  // Single/double generated suffixes use the numbering-font blank painter.
                   if (list.underline >= 4) label[88]! |= 8;
                   label[86] = (list.doubleStrike ?? Boolean(await runProperties?.doubleStrikes.get(BigInt(block.name.start))))
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));

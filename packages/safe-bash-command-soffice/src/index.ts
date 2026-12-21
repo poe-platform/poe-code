@@ -58,7 +58,7 @@ import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxRunFont, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
-import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, type DocxTabStop } from "./docx-tab-stops.js";
+import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, docxNumberingTabUnderlineWidth, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing, docxLineAdvance, docxCompressedLineMetrics } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -904,7 +904,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         const value = labelUnderline && attribute(labelUnderline, "val");
         styles[0]!.underline = labelUnderline ? docxRunUnderline(value) : 0;
         styles[0]!.underlineColor = labelUnderline && styles[0]!.underline ? docxRunUnderlineColor(attribute(labelUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelUnderline, name) !== undefined), pdf) : undefined;
-        // Generated suffix tabs advance layout without extending single/double underlines.
+        // Single/double generated suffixes use the numbering-font blank painter.
         styles[0]!.underlineTab = styles[0]!.underline >= 4;
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
@@ -2991,21 +2991,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 addPatternUnderline(active, x, next, paintSize, rise, paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
                 finishPatternUnderline();
               }
-              if (active?.underlineTab && (active.underline === 1 && !active.outline || active.underline === 2)) {
+              const generatedTab = bodyPaint && block.bodyGlyphOriginOffset === undefined && !!active && active === markerUnderline;
+              const underlineWidth = generatedTab ? docxNumberingTabUnderlineWidth(next - x, docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) : next - x;
+              const underlineEnd = generatedTab ? x + underlineWidth : next;
+              if (active && (active.underlineTab || generatedTab && underlineEnd > x) && (active.underline === 1 && !active.outline || active.underline === 2)) {
                 const paint = active.underlineColor ?? active.color;
                 const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;
                 const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily);
                 for (const offset of metrics.offsets) {
                   const bottom = y + rise + offset;
-                  if ((active.emboss || active.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, next, bottom, metrics.width, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
+                  if ((active.emboss || active.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x, underlineEnd, bottom, metrics.width, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                   else {
-                    const local = block.endnoteSeparator !== undefined && active.underline === 1;
-                    page.drawLine({x1: x, x2: next, y1: local ? offset : bottom, y2: local ? offset : bottom, strokeWidth: metrics.width,
+                    const local = generatedTab || block.endnoteSeparator !== undefined && active.underline === 1;
+                    page.drawLine({x1: generatedTab ? 0 : x, x2: generatedTab ? underlineWidth : underlineEnd, y1: local ? offset : bottom, y2: local ? offset : bottom, strokeWidth: metrics.width,
                       stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
                     if (local) {
                       const content = page.getContentAst(), drawing = content.pop()!;
                       content.push({kind: "graphics-group", ops: [
-                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, y + rise].map(value => cosNumber(value))}, drawing
+                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, generatedTab ? x : 0, y + rise].map(value => cosNumber(value))}, drawing
                       ]});
                       page.setContentAst(content);
                     }

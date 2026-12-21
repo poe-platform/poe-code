@@ -26,7 +26,7 @@ import { docxPageNumberFormats, sameDocxPageSize, docxPageSizeStartsPage } from 
 import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderPaint } from "./docx-page-borders.js";
 import { docxTableBorderLines } from "./docx-table-borders.js";
-import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing } from "./docx-tab-stops.js";
+import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, docxNumberingTabUnderlineWidth } from "./docx-tab-stops.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxPortionTracking, docxTextTracking, docxRunWidth, docxCharacterSpacing } from "./docx-run-size.js";
 import { patternUnderlineRanges, wordUnderlineRanges, docxScriptUnderlineWidth } from "./docx-underline.js";
@@ -2731,10 +2731,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await addPatternUnderline(active, x, next, rise, rgb);
             await finishPatternUnderline();
           }
-          if (active?.underlineTab && (active.underline === 1 && !active.outline || active.underline === 2)) {
+          const generatedTab = bodyPaint && !odtBodyPaint && active?.start === 0 && active.length === markerUnderlineEnd;
+          const underlineWidth = generatedTab ? docxNumberingTabUnderlineWidth(next - x, docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) : next - x;
+          const underlineEnd = generatedTab ? x + underlineWidth : next;
+          if (active && (active.underlineTab || generatedTab && underlineEnd > x) && (active.underline === 1 && !active.outline || active.underline === 2)) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
-            if (endnoteSeparator !== undefined && active.underline === 1 && !active.shadow && !active.emboss && !active.imprint && !active.overline) {
+            if (generatedTab && !active.shadow && !active.emboss && !active.imprint && !active.overline) {
+              const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+              const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              const paint = active.underlineColor ? [0, 2, 4].map(start => parseInt(active.underlineColor!.slice(start, start + 2), 16) / 255).join(" ") : rgb;
+              // Keep the suffix's own local baseline: absolute PDF coordinates
+              // round differently from Writer's translated textline at high DPI.
+              await pdf.append(`ET\nq\n1 0 0 1 ${x} ${y + rise} cm\n${paint} RG\n${metrics.width} w\n`);
+              for (const offset of metrics.offsets) await pdf.append(`0 ${offset} m\n${underlineWidth} ${offset} l\nS\n`);
+              await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+            } else if (endnoteSeparator !== undefined && active.underline === 1 && !active.shadow && !active.emboss && !active.imprint && !active.overline) {
               const single = active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
               const offset = single ? -single.offset : active.underlineOffset! * paintSize;
               const paint = active.underlineColor ? [0, 2, 4].map(start => parseInt(active.underlineColor!.slice(start, start + 2), 16) / 255).join(" ") : rgb;
@@ -2743,7 +2755,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // horizontal span and restore the existing text matrix afterward.
               await pdf.append(`ET\nq\n1 0 0 1 0 ${y + rise} cm\n${paint} RG\n${single?.width ?? paintSize * 0.05} w\n${x} ${offset} m\n${right} ${offset} l\nS\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             } else {
-              await decorate({...active, strike: false}, x, next, rise, rgb);
+              // The suffix is a separate tab portion: it keeps the logical tab
+              // origin while the preceding marker keeps its local glyph origin.
+              await decorate({...active, ...(generatedTab ? {start: offset, length: 1} : {}), strike: false}, x, underlineEnd, rise, rgb);
               await finishJoinedUnderline();
             }
           }

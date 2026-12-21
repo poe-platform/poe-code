@@ -6,22 +6,29 @@ import type { SignalFrame } from "./signalstats.js";
 export async function identity(
   main: SignalFrame[], reference: SignalFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<SignalFrame[]> {
-  let pass = false, repeatLast = true;
+  let shortest = false, endall = false, pass = false, repeatLast = true;
   for (const option of argument ? argument.split(":") : []) {
     const separator = option.indexOf("=");
     const key = option.slice(0, separator), value = option.slice(separator + 1);
-    if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "identity: invalid repeatlast");
-    else if (key === "eof_action" && (value === "repeat" || value === "pass")) pass = value === "pass";
-    else throw new Error("identity: unsupported options");
+    if (key === "shortest") shortest = parseFilterBoolean(value, "identity: invalid shortest");
+    else if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "identity: invalid repeatlast");
+    else if (key === "eof_action") {
+      if (value !== "endall" && value !== "repeat" && value !== "pass") throw new Error("identity: unsupported eof_action options");
+      endall = value === "endall";
+      pass = value === "pass";
+    } else throw new Error("identity: unsupported options");
   }
   pass ||= !repeatLast;
-  if (!pass && (main.length < reference.length || main.length > 0 && reference.length === 0)) {
+  const stop = shortest || endall;
+  if (!stop && !pass && (main.length < reference.length || main.length > 0 && reference.length === 0)) {
     throw new Error("identity: inputs must have matching frame counts or a final reference to repeat");
   }
   const output: SignalFrame[] = [];
   let retainedBytes = 0;
   try {
-    for (const [index, frame] of main.entries()) {
+    const count = stop ? Math.min(main.length, reference.length) : main.length;
+    for (let index = 0; index < count; index++) {
+      const frame = main[index]!;
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
       // Reuse the final decoded reference after EOF without retaining pixel copies.
       const other = reference[pass ? index : Math.min(index, reference.length - 1)];

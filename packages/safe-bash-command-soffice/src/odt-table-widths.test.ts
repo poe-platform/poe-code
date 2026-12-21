@@ -52,11 +52,12 @@ for (const widths of [[72, 216], [144, 144], [72, 144, 72]]) it(`preserves paddi
   assert.equal(right.matrix[4] - left.matrix[4], widths[0]);
   assert.equal(merged[0]!.matrix[4], left.matrix[4]);
   const fills = display.paths.filter(path => path.fillColor).flatMap(path => path.segments).filter(segment => segment.kind === "rect");
-  assert.equal(left.matrix[4] - fills[0]!.x, 9);
+  // Glyph paint adds 0.1pt without moving the padded cell box.
+  assert.ok(Math.abs(left.matrix[4] - fills[0]!.x - 9.1) < 0.001);
   assert.deepEqual(fills.map(frame => frame.width), [widths[0]! + widths[1]!, ...widths.slice(2), ...widths]);
   if (widths.length === 3) {
     const adjacent = display.glyphs.find(glyph => glyph.unicode === "Z")!, below = display.glyphs.find(glyph => glyph.unicode === "C")!;
     assert.equal(adjacent.matrix[4], below.matrix[4]);
-    assert.equal(adjacent.matrix[4] - merged[0]!.matrix[4], widths[0]! + widths[1]!);
+    assert.ok(Math.abs(adjacent.matrix[4] - merged[0]!.matrix[4] - widths[0]! - widths[1]!) < 0.001);
   }
 });

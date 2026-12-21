@@ -846,7 +846,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
-          const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? text.bodyTextOriginOffset ?? 0 : 0;
+          const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? text.bodyTextOriginOffset ?? text.bodyGlyphOriginOffset ?? 0 : 0;
           const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
           const docxComments = exportNotes && "comments" in paragraph ? paragraph.comments?.[Symbol.asyncIterator]() : undefined;
           let docxComment = await docxComments?.next();

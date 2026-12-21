@@ -111,7 +111,7 @@ for (const model of ["collapsing", "separating"] as const) it(`matches recorded 
     assert.equal(path.strokeWidth, 4);
     assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
   }
-  assert.equal(result.glyphs[0]!.matrix[4], model === "collapsing" ? 54 : 58);
+  assert.equal(result.glyphs[0]!.matrix[4], model === "collapsing" ? 54.1 : 58.1);
   assert.ok(Math.abs(result.glyphs[0]!.baselineY - 722.75) < 0.01);
   assert.ok(Math.abs(result.glyphs[8]!.baselineY - 693.95) < 0.01);
   if (model === "collapsing") {
@@ -138,6 +138,6 @@ for (const order of [["Collapsed", "Separate"], ["Separate", "Collapsed"]]) it(`
   const paths = result.paths.filter(path => path.strokeColor);
   assert.equal(paths.length, 13); // Five shared edges plus eight separate cell edges.
   for (let table = 0; table < 2; table++) {
-    assert.equal(result.glyphs[table * 2]!.matrix[4], order[table] === "Collapsed" ? 60 : 64);
+    assert.equal(result.glyphs[table * 2]!.matrix[4], order[table] === "Collapsed" ? 60.1 : 64.1);
   }
 });

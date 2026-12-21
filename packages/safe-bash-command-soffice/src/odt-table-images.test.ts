@@ -56,13 +56,13 @@ for (const pictures of [1, 2]) it(`retains surrounding cell text and sizes rows 
   assert.equal(before.baselineY, beside.baselineY);
   for (const image of display.images.slice(0, pictures)) {
     assert.deepEqual(image.decodedRgba, decodePngImage(media).data);
-    assert.equal(image.matrix[4], before.matrix[4]);
+    assert.equal(image.matrix[4] + 0.1, before.matrix[4]);
     assert.ok(image.matrix[5] + 36 < before.baselineY);
     assert.ok(image.matrix[5] > following.baselineY);
   }
   assert.ok(next.baselineY < following.baselineY);
   const rightImage = display.images[pictures]!;
-  assert.equal(rightImage.matrix[4], beside.matrix[4]);
+  assert.equal(rightImage.matrix[4] + 0.1, beside.matrix[4]);
   assert.ok(rightImage.matrix[5] < next.baselineY);
   assert.ok(display.glyphs.find(glyph => glyph.unicode === "A")!.baselineY < rightImage.matrix[5]);
 });

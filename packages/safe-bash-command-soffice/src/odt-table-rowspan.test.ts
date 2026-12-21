@@ -63,7 +63,7 @@ for (const columns of [1, 2]) it(`retains a three-row merge across ${columns} co
   const left = glyphs.filter(glyph => glyph.unicode === "L"), right = glyphs.filter(glyph => glyph.unicode === "R");
   assert.deepEqual(left.map(glyph => glyph.matrix[4]), Array(3).fill(left[0]!.matrix[4]));
   assert.deepEqual(right.map(glyph => glyph.matrix[4]), Array(3).fill(right[0]!.matrix[4]));
-  assert.equal(right[0]!.matrix[4] - left[0]!.matrix[4], (columns + 1) * 72);
+  assert.ok(Math.abs(right[0]!.matrix[4] - left[0]!.matrix[4] - (columns + 1) * 72) < 0.001);
   assert.equal(left[0]!.baselineY - left[2]!.baselineY, 60);
   const fills = display.paths.filter(path => path.fillColor).flatMap(path => path.segments).filter(segment => segment.kind === "rect");
   const mergedFill = fills.find(rect => rect.height === 90 && rect.width === columns * 72);

@@ -124,6 +124,14 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let runs: OdtDocxRuns | undefined;
     let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
+      const duration = metadata && await retainDocumentProperty(storage, metadata, context, "editing-duration", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
+      const value = duration && duration.size <= 64 ? new TextDecoder().decode(await storage.read(duration.position, duration.size)).trim() : "";
+      const time = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(value);
+      // Extended properties store whole editing minutes, including zero when absent.
+      const minutes = time ? Math.floor(Number(time[1] ?? 0) * 1440 + Number(time[2] ?? 0) * 60 + Number(time[3] ?? 0) + Number(time[4] ?? 0) / 60) : 0;
+      options.docx.metadata["docProps/app.xml"] = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>${Number.isSafeInteger(minutes) ? minutes : 0}</TotalTime></Properties>`;
+      options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="app" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
+      options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
       if (metadata) {
         options.docx.documentPrinted = await retainDocumentProperty(storage, metadata, context, "print-date", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
         options.docx.documentModified = await retainDocumentProperty(storage, metadata, context, "date");

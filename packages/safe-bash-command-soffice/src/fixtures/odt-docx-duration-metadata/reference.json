@@ -1,0 +1,247 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "5f3d70df490fef82528de05833f59b42cbb3a7260bca3f3d220c278200f0581d",
+  "cases": [
+    {
+      "id": "odt-docx-duration-long-arial-absent",
+      "sha256": "cb0fc96417f59ad4836a263d222c4b57a26b05778176a3121ecfb8e9135aa7ee",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-long-arial-fixed",
+      "sha256": "d75607eed5f31ae53f6226995aa500e811bc94b6579a4b91378ae7cf0cd1ef90",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-arial-linked",
+      "sha256": "7e7b88fda8e6954c4f9f48e51f10910a74c9989d4e6f3787a883a0176ef5e2d6",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-arial-metadata-only",
+      "sha256": "511df4e53bdd9196721cc22c553cefc9df98b602960f7cb57b65a098f073aa1d",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-courier-absent",
+      "sha256": "62b014ab47595aa4c69a025396b8d46f54fef331d5f8926961cd429bbc3c0024",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-long-courier-fixed",
+      "sha256": "1f3801a40fa57f8936e2ab4d2416a0bef205a885150f2ecce51cb47dc41e33ee",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-courier-linked",
+      "sha256": "8873c984bb9dff016e3012d4fa8fcc31fde8b36c508c7c2f30fb77cbac136550",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-courier-metadata-only",
+      "sha256": "8e9e1bf7f2a0844bb5c3d8b97edf70cf34d73581481058b046348fe0a9a88946",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-times-absent",
+      "sha256": "60f917b308ed3ce99261587872f3b28ffab7d324b06e436bd3baaace85e05835",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-long-times-fixed",
+      "sha256": "9e45db2b15b6e223d8d15588b6b67d2e81af826e96c3af5985d431ac99fb01d3",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-times-linked",
+      "sha256": "2e4fe30905bdfcefc33f1e43f9516d1901c9f5427f8edb238fdaf35b670218d6",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-long-times-metadata-only",
+      "sha256": "70f5216545c3847ea8abac674774625b0d401776c0b2d6fd85d89e5ac16b3fc8",
+      "minutes": 62
+    },
+    {
+      "id": "odt-docx-duration-minute-arial-absent",
+      "sha256": "cb0fc96417f59ad4836a263d222c4b57a26b05778176a3121ecfb8e9135aa7ee",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-minute-arial-fixed",
+      "sha256": "ad9305572a73a08a571b96886288676df33d323663b0af45073b9feb85172ca4",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-arial-linked",
+      "sha256": "49cf8cf1564c92b5cc81bcfaebe950879940dec273245207d492502090ed11bb",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-arial-metadata-only",
+      "sha256": "01a281283e10a6472a58f037c10d57b60f3481db749c529cf566e651e41a5508",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-courier-absent",
+      "sha256": "62b014ab47595aa4c69a025396b8d46f54fef331d5f8926961cd429bbc3c0024",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-minute-courier-fixed",
+      "sha256": "943ff1d84e4820c78d3441444d9f57421bd676aae5410b62edb3d5c96cbd7359",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-courier-linked",
+      "sha256": "4654ba6798cff693c10b40c2584af75ac7f688c52d735b3cd562b7e13d1a54b6",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-courier-metadata-only",
+      "sha256": "c9838e1aa6f1ea90ba72bd6362cb92a2d0312b4369db85f1244143854befb682",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-times-absent",
+      "sha256": "60f917b308ed3ce99261587872f3b28ffab7d324b06e436bd3baaace85e05835",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-minute-times-fixed",
+      "sha256": "47e5c29fc06d5956d6ec72e8e78b732cdaa868e97a2918e4f27dffd0a1f5d702",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-times-linked",
+      "sha256": "11b938e533dd06456071c133c8f92c3ceb8d24997de8832de02255076ed3f35d",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-minute-times-metadata-only",
+      "sha256": "bd5dcf5f641f7a4c849e35dd1d38798a8cd481c7c665535ec00b80e7af0f528e",
+      "minutes": 1
+    },
+    {
+      "id": "odt-docx-duration-subminute-arial-absent",
+      "sha256": "cb0fc96417f59ad4836a263d222c4b57a26b05778176a3121ecfb8e9135aa7ee",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-arial-fixed",
+      "sha256": "c4150db6e73daafc1acaccc8ba37e0c58a18b4562bf86761f324d1be4f62ad0a",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-arial-linked",
+      "sha256": "a7bb87ccd3e95504600023fa1b03bcca72f0087df99c027d7c79bea427b491d7",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-arial-metadata-only",
+      "sha256": "f23533739efb1bb6b596a732a3643566210b861bdd43f50ea7785d12a712ffc6",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-courier-absent",
+      "sha256": "62b014ab47595aa4c69a025396b8d46f54fef331d5f8926961cd429bbc3c0024",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-courier-fixed",
+      "sha256": "593849b36b60de807c6324e8eaf6d056175d325d71eb7b2573fbb29ab74221de",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-courier-linked",
+      "sha256": "78ea272c0f586e0156b9b5b0e4f7c89a7ecf29f85075c9a58877ec4a01850c44",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-courier-metadata-only",
+      "sha256": "49d1b12a5a8b2241f12169a3c1fcd141456f52d67769e3ae2362adfe6d0e2a61",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-times-absent",
+      "sha256": "60f917b308ed3ce99261587872f3b28ffab7d324b06e436bd3baaace85e05835",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-times-fixed",
+      "sha256": "1f358526d50186ac766d471e38fb3711da89646f4a59efdf926633081f56ad71",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-times-linked",
+      "sha256": "9d214cba540584daa5600a40eba8c728c4741f9a9b2de5926fd3f9b750526bb6",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-subminute-times-metadata-only",
+      "sha256": "aec61208c3e6dba12e203e554e1ec261d443f1bafcfb23fc482024d6989e64de",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-arial-absent",
+      "sha256": "cb0fc96417f59ad4836a263d222c4b57a26b05778176a3121ecfb8e9135aa7ee",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-arial-fixed",
+      "sha256": "faae5292983282d3cb4b7a5afa0539f1f6bffb9a4580580c61ebe5959b4d46e3",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-arial-linked",
+      "sha256": "d65471a3ce263ed7f033c18dd609aaf1168363325d4bb4df70211e00ee525608",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-arial-metadata-only",
+      "sha256": "175ee8dce987427e5c00c40e9478eed75e1f35a00e96ab14255ac4a88756580d",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-courier-absent",
+      "sha256": "62b014ab47595aa4c69a025396b8d46f54fef331d5f8926961cd429bbc3c0024",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-courier-fixed",
+      "sha256": "eb63b6f31d2d6390e3aac4f8f13e48f4028e700ce0f1339ea40fd91b62c7c589",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-courier-linked",
+      "sha256": "c39a1d0a6676ae6caf5359a8892e7a5d485f80f8e07c67271fddf9eb3e706f56",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-courier-metadata-only",
+      "sha256": "b744df4dc98c81a35dfeb919cc280f3ada6497387b1e00e914a3d29763e3943f",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-times-absent",
+      "sha256": "60f917b308ed3ce99261587872f3b28ffab7d324b06e436bd3baaace85e05835",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-times-fixed",
+      "sha256": "a073c99327f7e619062e8142b720a590b18f0294277c1bd05b5a54dfc5d20fc4",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-times-linked",
+      "sha256": "955e1996592add91cf5dbb68e87e2e056e0f4306f7c73dbaecfbe8f49c9bee43",
+      "minutes": 0
+    },
+    {
+      "id": "odt-docx-duration-zero-times-metadata-only",
+      "sha256": "88df51a7625816435100b78b34f412baed08268814978f091ee75905a0fa5b94",
+      "minutes": 0
+    }
+  ]
+}

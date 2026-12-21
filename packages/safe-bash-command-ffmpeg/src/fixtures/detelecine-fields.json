@@ -1,0 +1,13 @@
+[
+  {"filter": "detelecine=pattern=22", "output": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]},
+  {"filter": "detelecine", "output": [0, 1, 2, 3, 6, 5, 8, 7, 10, 11, 12, 13]},
+  {"filter": "detelecine=bottom:23", "output": [0, 1, 2, 3, 4, 7, 6, 9, 10, 11, 12, 13]},
+  {"filter": "detelecine=pattern=1", "output": [0, 1, 0, 1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 7, 6, 7, 8, 9, 8, 9, 10, 11, 10, 11, 12, 13, 12, 13, 14, 15]},
+  {"filter": "detelecine=pattern=4", "output": [0, 1, 4, 5, 8, 9, 12, 13]},
+  {"filter": "detelecine=pattern=203", "output": [0, 1, 2, 3, 6, 5, 8, 7, 10, 11, 12, 13]},
+  {"filter": "detelecine=pattern=23:start_frame=1", "output": [0, 1, 4, 3, 6, 5, 8, 9, 10, 11, 14, 13]},
+  {"filter": "detelecine=pattern=23:start_frame=2", "output": [0, 1, 2, 1, 4, 3, 6, 7, 8, 9, 12, 11, 14, 13]},
+  {"filter": "detelecine=pattern=23:start_frame=4", "output": [2, 3, 4, 5, 8, 7, 10, 9, 12, 13, 14, 15]},
+  {"filter": "detelecine=pattern=20", "output": [0, 1, 4, 5, 8, 9, 12, 13]},
+  {"filter": "detelecine=pattern=2332", "output": [0, 1, 2, 3, 6, 5, 8, 9, 10, 11, 12, 13]}
+]

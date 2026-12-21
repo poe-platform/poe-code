@@ -74,6 +74,7 @@ import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
 import { bwdif } from "./bwdif.js";
 import { dejudder } from "./dejudder.js";
+import { detelecine } from "./detelecine.js";
 import { kerndeint } from "./kerndeint.js";
 import { estdif } from "./estdif.js";
 import { tmedian } from "./tmedian.js";
@@ -7543,6 +7544,11 @@ async function applyVideoFilterChain(
         output.push(combined);
       }
       current = output;
+    } else if (name === "detelecine") {
+      const result = await detelecine(current, argStr, pixelFormat, frameRateKnown ? frameDuration * frameRateScale : 0, budget, signal);
+      current = result.frames;
+      timescale /= result.factor;
+      frameDuration *= result.factor;
     } else if (name === "telecine") {
       const options = { first_field: "top", pattern: "23" };
       for (const [index, part] of (argStr ? positional : []).entries()) {

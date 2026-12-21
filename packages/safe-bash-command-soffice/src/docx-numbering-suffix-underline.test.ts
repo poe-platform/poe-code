@@ -7,10 +7,11 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 import { OfficeXml } from "./retained-office-xml.js";
+import { RetainedPdf } from "./retained-pdf-storage.js";
 import kernedMarkers from "./fixtures/docx-command-kerned-numbering.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(decoration: string, suffix: string, body = "<w:r><w:t>Body</w:t></w:r>", hanging = 360, family = "Courier New", size = 14, kerning = 0) {
+function document(decoration: string, suffix: string, body = "<w:r><w:t>Body</w:t></w:r>", hanging = 360, family = "Courier New", size = 14, kerning = 0, label = "%1)", labelProperties = "") {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "[Content_Types].xml": encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>'),
@@ -18,7 +19,7 @@ function document(decoration: string, suffix: string, body = "<w:r><w:t>Body</w:
     "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>'),
     "word/document.xml": encode(`<w:document ${namespace}><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>${body}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="${kerning}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/><w:u w:val="${decoration}"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${label}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>${labelProperties || `<w:u w:val="${decoration}"/>`}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
   });
 }
 
@@ -45,7 +46,7 @@ async function convert(input: Uint8Array, route: "sync" | "command") {
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0);
     assert.deepEqual([page.width, page.height], [612, 792]);
-    return page.evaluateDisplayList();
+    return {...page.evaluateDisplayList(), sha256: createHash("sha256").update(route === "sync" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf")).digest("hex")};
   } finally { await fs.destroy(); }
 }
 
@@ -58,7 +59,7 @@ const recorded = {
   tab: {body: [108.1, 116.092, 122.764, 129.436], straightWidth: 16.8}
 };
 for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"] as const)
-  for (const kerning of route === "command" && suffix !== "tab" ? [0, 2] : [0])
+  for (const kerning of suffix !== "tab" ? [0, 2] : [0])
   for (const decoration of ["none", "single", "double", "words"]) it(`keeps generated numbering ${decoration} ${suffix} kern${kerning} paint within its recorded extent (${route})`, async () => {
     const {glyphs, paths} = await convert(document(decoration, suffix, undefined, 360, "Courier New", 14, kerning), route);
     const visible = glyphs.filter(glyph => glyph.unicode.trim());
@@ -140,7 +141,7 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
     assert.ok(Math.abs(end.x - 106.9) < 0.001);
   });
 
-for (const hanging of [360, 720]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+for (const hanging of [360, 720]) for (const failure of ["input limit", "output limit", "cancel", "paint cancel"] as const)
   it(`keeps generated-tab conversion atomic on ${failure} h${hanging}`, async t => {
     const input = document("double", "tab", undefined, hanging, "Courier New", 14, 2), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
     const controller = new AbortController(), reason = new Error("cancel generated numbering");
@@ -153,13 +154,20 @@ for (const hanging of [360, 720]) for (const failure of ["input limit", "output 
         return result;
       });
     }
+    if (failure === "paint cancel") {
+      const append = RetainedPdf.prototype.append;
+      t.mock.method(RetainedPdf.prototype, "append", async function (this: RetainedPdf, value: string | Uint8Array) {
+        await append.call(this, value);
+        if (typeof value === "string" && value.includes(" l\nS\n")) { cancelled = true; controller.abort(reason); }
+      });
+    }
     try {
       await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
       await assert.rejects(async () => createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({
         command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
-      }), error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
-      if (failure === "cancel") assert.equal(cancelled, true);
+      }), error => failure.endsWith("cancel") ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+      if (failure.endsWith("cancel")) assert.equal(cancelled, true);
       assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
       assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
@@ -235,6 +243,7 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
 for (const record of kernedMarkers)
   it(`matches recorded command marker ${record.family} kern${record.kerning} h${record.hanging} ${record.decoration}`, async () => {
     const page = await convert(document(record.decoration, "tab", undefined, record.hanging, record.family, 14, record.kerning), "command");
+    assert.equal(page.sha256, record.commandSha256, "complete command bytes unchanged");
     assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), record.glyphSha256, "complete glyph arrays unchanged");
     const strokes = page.paths.map(path => {
       const [start, end] = path.segments;
@@ -248,11 +257,12 @@ for (const record of kernedMarkers)
     assert.deepEqual(round(strokes), round(record.strokes), "complete marker and suffix strokes with recorded font metrics");
   });
 
-for (const hanging of [360, 720]) for (const decoration of ["single", "double", "words"])
-  it(`keeps kerned authored ${decoration} tabs separate from the generated marker h${hanging}`, async () => {
+for (const family of ["Courier New", "Arial", "Times New Roman"])
+for (const route of ["sync", "command"] as const) for (const hanging of [360, 720]) for (const decoration of ["single", "double", "words"])
+  it(`keeps kerned ${family} authored ${decoration} tabs separate from the generated marker h${hanging} (${route})`, async () => {
     const body = `<w:r><w:rPr><w:u w:val="${decoration}"/></w:rPr><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r>`;
-    const page = await convert(document(decoration, "tab", body, hanging, "Courier New", 14, 2), "command");
-    const plain = await convert(document("none", "tab", body, hanging, "Courier New", 14, 2), "command");
+    const page = await convert(document(decoration, "tab", body, hanging, family, 14, 2), route);
+    const plain = await convert(document("none", "tab", body, hanging, family, 14, 2), route);
     assert.deepEqual(page.glyphs, plain.glyphs);
     const bodyPaths = page.paths.filter(path => {
       const start = path.segments[0];
@@ -260,7 +270,87 @@ for (const hanging of [360, 720]) for (const decoration of ["single", "double", 
     });
     assert.ok(plain.paths.length > 0);
     assert.deepEqual(bodyPaths, plain.paths, "authored tabs retain their existing paint eligibility");
+    if (route === "sync") assert.ok(bodyPaths.every(path => path.strokeMatrix?.[4] === 0), "authored tabs must not admit local shaped underline spans");
     const marker = page.paths[0]!.segments[0];
     assert.ok(marker?.kind === "move");
     assert.ok(Math.abs(marker.x - (hanging === 360 ? 90.1 : 72.1)) < 1e-9);
   });
+
+// The same recorded WASM marker spans apply to the synchronous shaped painter.
+// Select only marker strokes: the overlapping suffix gap has a separate painter.
+for (const record of kernedMarkers)
+  it(`completes recorded synchronous marker ${record.family} kern${record.kerning} h${record.hanging} ${record.decoration}`, async () => {
+    const page = await convert(document(record.decoration, "tab", undefined, record.hanging, record.family, 14, record.kerning), "sync");
+    assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), record.syncGlyphSha256, "all marker and body glyph records unchanged");
+    if (!record.kerning) return; // Existing recorded kerning-off coverage above includes the suffix.
+    const origin = record.hanging === 360 ? 90.1 : 72.1;
+    const expected = record.strokes.filter(stroke => Math.abs(stroke[0]! - origin) < 0.001);
+    if (!expected.length) { assert.equal(page.paths.length, 0); return; }
+    const marker = page.paths.filter(path => {
+      const start = path.segments[0];
+      return start?.kind === "move" && start.x < expected[0]![1]! - 0.1;
+    });
+    assert.equal(marker.length, expected.length, "one complete stroke per marker underline, never one per glyph");
+    for (const [index, path] of marker.entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(path.segments.length, 2);
+      assert.equal(start.y, end.y);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      const actual = [start.x, end.x, start.y, path.strokeWidth];
+      for (const [coordinate, value] of actual.entries()) assert.ok(Math.abs(value - expected[index]![coordinate]!) < 1e-9, `${actual} != ${expected[index]}`);
+      assert.equal(path.strokeMatrix?.[4], origin, "completed local paint origin");
+    }
+    if (record.decoration === "words") assert.equal(page.paths.length, marker.length, "word-only marker leaves the suffix unpainted");
+  });
+
+for (const family of ["Courier New", "Arial", "Times New Roman"])
+for (const decoration of ["single", "double", "words"])
+it(`preserves shaped ${family} marker pairs, word gaps, colors and equivalent styles (${decoration})`, async () => {
+  const properties = '<w:color w:val="0000FF"/><w:u w:val="' + decoration + '" w:color="CC0000"/>';
+  const body = '<w:r><w:t>Body</w:t></w:r>';
+  const split = '<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:kern w:val="2"/></w:rPr><w:t>Bo</w:t></w:r><w:r><w:t>dy</w:t></w:r>';
+  for (const suffix of ["tab", "space", "nothing"]) {
+    const input = document(decoration, suffix, body, 720, family, 14, 2, "AV To", properties);
+    const page = await convert(input, "sync");
+    const equivalent = await convert(document(decoration, suffix, split, 720, family, 14, 2, "AV To", properties + '<w:kern w:val="2"/>'), "sync");
+    assert.deepEqual(page, equivalent, "explicit inherited values and equivalent body runs do not split the marker");
+    const plain = await convert(document("none", suffix, body, 720, family, 14, 2, "AV To", '<w:color w:val="0000FF"/>'), "sync");
+    assert.deepEqual(page.glyphs, plain.glyphs, "decoration does not alter shaped advances or either font/color");
+    const markerGlyphs = page.glyphs.filter(glyph => glyph.fontSize === 14);
+    assert.equal(markerGlyphs.filter(glyph => glyph.unicode.trim()).map(glyph => glyph.unicode).join(""), "AVTo");
+    assert.ok(markerGlyphs.every(glyph => glyph.color.b === 1 && glyph.color.r === 0));
+    assert.equal(page.paths.length, decoration === "single" ? 1 : 2);
+    assert.ok(page.paths.every(path => path.strokeColor?.r === 0.8 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
+    const tab = suffix === "tab" ? page : await convert(document(decoration, "tab", body, 720, family, 14, 2, "AV To", properties), "sync");
+    if (suffix !== "space" || decoration === "words") assert.deepEqual(page.paths, tab.paths, "suffix leaves completed marker spans and word gaps intact");
+    if (decoration === "words") {
+      const [first, second] = page.paths;
+      const end = first!.segments.at(-1)!, start = second!.segments[0]!;
+      assert.ok(end.kind === "line" && start.kind === "move" && start.x > end.x, "real marker word gap remains unpainted");
+    }
+  }
+});
+
+it("keeps synchronous generated marker output atomic at the shaping working limit", () => {
+  const input = document("double", "tab", `<w:r><w:t>${"A".repeat(65537)}</w:t></w:r>`, 720, "Courier New", 14, 2);
+  const saved = encode("saved PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", saved]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/doc.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("paragraph working limit"), result.stderr);
+  assert.deepEqual(files, new Map([["/doc.docx", input], ["/doc.pdf", saved]]));
+});
+
+for (const family of ["Courier New", "Arial", "Times New Roman"])
+for (const decoration of ["single", "double", "words"])
+it(`ends the ${family} generated ${decoration} selection before identically styled authored tabs`, async () => {
+  const body = `<w:r><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="28"/><w:u w:val="${decoration}"/></w:rPr><w:t>AB</w:t><w:tab/><w:t>CD</w:t></w:r>`;
+  const page = await convert(document(decoration, "nothing", body, 720, family, 14, 2), "sync");
+  const plain = await convert(document("none", "nothing", body, 720, family, 14, 2), "sync");
+  assert.deepEqual(page.glyphs, plain.glyphs, "marker selection cannot change body glyph paint");
+  const marker = page.paths.filter(path => path.strokeMatrix?.[4] === 72.1);
+  assert.equal(marker.length, decoration === "double" ? 2 : 1);
+  const authored = page.paths.filter(path => !marker.includes(path));
+  assert.deepEqual(authored, plain.paths, "same decoration and font cannot extend the marker selection into authored text");
+  assert.ok(authored.every(path => path.strokeMatrix?.[4] === 0), "authored tab selection retains its original global strokes");
+});

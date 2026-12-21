@@ -43,7 +43,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let patternEnd = -1, patternLeft = 0, patternWidth = 0;
-  const isolatedUnderlines = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length && !line.tabs?.length
+  const isolatedUnderlines = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length
     && glyphs.every(glyph => !glyph.style?.border && glyph.style?.escapementSize === undefined);
   let underlineEnd = -1, underlineLeft = 0, underlineWidth = 0, isolatedUnderline = false;
   let link: {uri: string; rect: [number, number, number, number]} | undefined;
@@ -183,7 +183,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
         underlineEnd = index; underlineWidth = glyph.advance;
         underlineLeft = style.underline === 3 ? Math.round(Math.round((left + paintOffset) * 120) / 6) / 20
           : Math.round((left + paintOffset + glyphOffset) * 20) / 20;
-        isolatedUnderline = (style.underline === 1 || style.underline === 2 || style.underline === 3) && !!style.autoKerning && style.underlineOffset === undefined
+        // Generated labels own their selection even on a line with tabs.
+        // Authored tab portions keep their existing glyph paint.
+        const markerUnderline = style.start === 0 && style.underlineTab === false;
+        isolatedUnderline = (!line.tabs?.length || markerUnderline) && (style.underline === 1 || style.underline === 2 || style.underline === 3) && !!style.autoKerning && style.underlineOffset === undefined
           && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign && !style.baselineRise
           && !style.position && !style.math && !style.pageField && !style.smallCaps && !style.emphasis
           && !style.outline && !style.shadow && !style.emboss && !style.imprint && scale === 1
@@ -194,7 +197,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
         // their existing paint path.
         while ((style.underline === 1 || style.underline === 2 || style.underline === 3 && glyph.unicode !== " ") && underlineEnd + 1 < glyphs.length) {
           const previous = glyphs[underlineEnd]!, next = glyphs[underlineEnd + 1]!;
-          if (next.style?.underline !== style.underline || next.index !== previous.index + previous.unicode.length
+          if (markerUnderline && next.index >= style.end || next.style?.underline !== style.underline || next.index !== previous.index + previous.unicode.length
             || style.underline === 3 && next.unicode === " ") break;
           isolatedUnderline &&= sameDocxRunProperties(style, next.style) && next.font === glyph.font && next.size === glyph.size
             && next.y === glyph.y && next.baselineRise === glyph.baselineRise && !next.rotation && !next.skew

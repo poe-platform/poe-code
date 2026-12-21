@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-docinfo-subject-arial-absent",
+      "sha256": "d5b80f1548b46ea45c76c907651e9a2ba486af70d18482f933c8f17d178730b1",
+      "subject": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-metadata-only",
+      "sha256": "67a14d44500760ef00811795a0e56089c5d9d4ed541812ea4b8a6737534f7f42",
+      "subject": "Planning Notes",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-linked",
+      "sha256": "cf3a9b3d69f5f329762930fe74ca1f354405c66fafb7f3d7e4365b35fe1a6a54",
+      "subject": "Planning Notes",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-fixed",
+      "sha256": "58d3aada578035898e6a57105d53b13c91e6508ca4db42d113880ad6c5d8be04",
+      "subject": "Planning Notes",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-absent",
+      "sha256": "88eec4512658d17b5af3aaec556fcf81b42b1de1820157b8594eec46706a38ad",
+      "subject": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-metadata-only",
+      "sha256": "c67d42143d4027d374fddef6781da59e29bf42a0529b7d5e0cd024e8e37e12ac",
+      "subject": "Planning Notes",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-linked",
+      "sha256": "628e6248ed997caedfa33e24ec98602c676bde78c8a82551a4b9d600a2a6df07",
+      "subject": "Planning Notes",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-fixed",
+      "sha256": "526f986fe1353df4350df93bb29cf4b805bf564a7e24a36f8c7f835939f9e7b9",
+      "subject": "Planning Notes",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-absent",
+      "sha256": "53a22d825b0d8438729fe1ad4963a5a361beff049af6c97420a23744fe84ff25",
+      "subject": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-metadata-only",
+      "sha256": "e835931054fb539dd029ae95c54a5ac88470e5589529266509fdac83f9161277",
+      "subject": "Planning Notes",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-linked",
+      "sha256": "0157b6c5becd723c02829caf9e19d110900104b93a9153967d1543046c650a8e",
+      "subject": "Planning Notes",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-fixed",
+      "sha256": "b418db6f0e2fbde2122a8edf5a119aadfe5f1b8ed7c9536be50d902ac781aa7d",
+      "subject": "Planning Notes",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

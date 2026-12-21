@@ -122,8 +122,11 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let runs: OdtDocxRuns | undefined;
     let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
-      if (metadata) options.docx.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
-      if (options.docx.documentTitle?.size) {
+      if (metadata) {
+        options.docx.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
+        options.docx.documentSubject = await retainDocumentProperty(storage, metadata, context, "subject");
+      }
+      if (options.docx.documentTitle?.size || options.docx.documentSubject?.size) {
         options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="core" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
       }

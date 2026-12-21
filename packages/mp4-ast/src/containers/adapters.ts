@@ -2239,10 +2239,10 @@ function makeRgbaImage(width: number, height: number, data: Uint8Array) {
   };
 }
 
-/** Split at image-data boundaries; extension blocks belong to the following frame. */
-function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; delays: number[]; loop: number | undefined } {
+/** Keep image boundaries for decoding and FFmpeg parser boundaries for probing. */
+function gifPackets(bytes: Uint8Array, parser = false): { packets: Uint8Array[]; delays: number[]; loop: number | undefined; frameCount: number; duration: number } {
   if (!isGifSignature(bytes) || bytes.length < 13) throw new Error("Invalid GIF header");
-  let delay = 0;
+  let delay = 0, frameCount = 0, duration = 0, foundStart = false, foundEnd = false;
   const delays: number[] = [];
   let loop: number | undefined;
   let at = 13 + ((bytes[10]! & 128) ? 3 * (1 << ((bytes[10]! & 7) + 1)) : 0);
@@ -2251,11 +2251,20 @@ function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; delays: number[
   while (at < bytes.length) {
     const marker = bytes[at++];
     if (marker === 0x3b) break;
+    // FFmpeg n7 starts parser boundaries only after an extension has been seen.
+    if (parser && foundEnd && (marker === 0x21 || marker === 0x2c && foundStart)) {
+      packets.push(bytes.subarray(start, at - 1));
+      delays.push(delay);
+      start = at - 1;
+      foundEnd = false;
+    }
     if (marker === 0x21) {
+      foundStart = true;
       const label = bytes[at++];
       if (label === 0xf9) {
         if (bytes[at] !== 4 || at + 5 >= bytes.length) throw new Error("Invalid GIF graphic control extension");
         delay = bytes[at + 2]! | (bytes[at + 3]! << 8);
+        duration += delay || 10;
       }
       if (label === 0xff && bytes[at] === 11) {
         const name = new TextDecoder().decode(bytes.subarray(at + 1, at + 12));
@@ -2279,14 +2288,23 @@ function gifPackets(bytes: Uint8Array): { packets: Uint8Array[]; delays: number[
       if (size === 0) break;
     }
     if (marker === 0x2c) {
-      packets.push(bytes.subarray(start, at));
-      delays.push(delay);
-      start = at;
+      frameCount++;
+      foundEnd = true;
+      if (!parser) {
+        packets.push(bytes.subarray(start, at));
+        delays.push(delay);
+        start = at;
+      }
     }
+  }
+  if (parser && foundEnd) {
+    packets.push(bytes.subarray(start));
+    delays.push(delay);
+    start = bytes.length;
   }
   if (packets.length && start < bytes.length) packets[packets.length - 1] = bytes.subarray(start - packets[packets.length - 1]!.length);
   if (!packets.length) throw new Error("GIF contains no frames");
-  return { packets, delays, loop };
+  return { packets, delays, loop, frameCount, duration };
 }
 
 function rewriteGifLoop(bytes: Uint8Array, loop: number, finalDelay?: number): Uint8Array {
@@ -2338,6 +2356,38 @@ function rewriteGifLoop(bytes: Uint8Array, loop: number, finalDelay?: number): U
   return output;
 }
 
+function parseGif(bytes: Uint8Array, options?: ParseMediaOptions, packetInfo = gifPackets(bytes)): MediaDocument {
+  const { packets, delays, loop } = packetInfo;
+  const image = options?.decodeFrames === false ? undefined : decodeImage(bytes, { animated: true });
+  const width = bytes[6]! | (bytes[7]! << 8), height = bytes[8]! | (bytes[9]! << 8);
+  if (!width || !height) throw new Error("Invalid GIF dimensions");
+  const frameSize = width * height * 4;
+  const frames: MediaVideoFrame[] | undefined = image ? [] : undefined;
+  const samples: MediaSample[] = [];
+  const aspect = bytes[12]!;
+  const aspectDivisor = gcd(aspect + 15, 64);
+  let duration = 0;
+  for (let index = 0; index < packets.length; index++) {
+    // GIF time is in centiseconds. Keep each frame's own presentation time.
+    const ticks = delays[index] || 10; // FFmpeg n7 GIF parser fallback for zero delays.
+    if (image) frames!.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
+      ptsSeconds: duration / 100, durationSeconds: ticks / 100, keyframe: true });
+    const packet = packets[index]!;
+    samples.push({ data: packet, dts: duration, pts: duration, cts: 0,
+      duration: ticks, size: packet.byteLength, isKeyframe: index === 0, sampleDescriptionIndex: 1 });
+    duration += ticks;
+  }
+  return {
+    containerFormat: "gif", timescale: 100, duration, durationSeconds: duration / 100,
+    tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 100, duration,
+      language: "und", enabled: true, width, height,
+      codecDescriptions: [{ formatFourCC: "gif ", codecName: "gif", width, height, pixFmt: "bgra",
+        ...(aspect ? { sarWidth: (aspect + 15) / aspectDivisor, sarHeight: 64 / aspectDivisor } : {}) }],
+      samples, decodedVideoFrames: frames, gifLoop: loop }],
+    metadata: {}, byteLength: bytes.byteLength
+  };
+}
+
 export function gifAst(): MediaAstPlugin {
   return {
     id: "gif",
@@ -2354,37 +2404,7 @@ export function gifAst(): MediaAstPlugin {
       if (filename && filename.toLowerCase().endsWith(".gif") && bytes.byteLength >= 6) return true;
       return false;
     },
-    parse(bytes, options) {
-      const { packets, delays, loop } = gifPackets(bytes);
-      const image = options?.decodeFrames === false ? undefined : decodeImage(bytes, { animated: true });
-      const width = bytes[6]! | (bytes[7]! << 8), height = bytes[8]! | (bytes[9]! << 8);
-      if (!width || !height) throw new Error("Invalid GIF dimensions");
-      const frameSize = width * height * 4;
-      const frames: MediaVideoFrame[] | undefined = image ? [] : undefined;
-      const samples: MediaSample[] = [];
-      const aspect = bytes[12]!;
-      const aspectDivisor = gcd(aspect + 15, 64);
-      let duration = 0;
-      for (let index = 0; index < packets.length; index++) {
-        // GIF time is in centiseconds. Keep each frame's own presentation time.
-        const ticks = delays[index] || 10; // FFmpeg n7 GIF parser fallback for zero delays.
-        if (image) frames!.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
-          ptsSeconds: duration / 100, durationSeconds: ticks / 100, keyframe: true });
-        const packet = packets[index]!;
-        samples.push({ data: packet, dts: duration, pts: duration, cts: 0,
-          duration: ticks, size: packet.byteLength, isKeyframe: index === 0, sampleDescriptionIndex: 1 });
-        duration += ticks;
-      }
-      return {
-        containerFormat: "gif", timescale: 100, duration, durationSeconds: duration / 100,
-        tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 100, duration,
-          language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: "gif ", codecName: "gif", width, height, pixFmt: "bgra",
-            ...(aspect ? { sarWidth: (aspect + 15) / aspectDivisor, sarHeight: 64 / aspectDivisor } : {}) }],
-          samples, decodedVideoFrames: frames, gifLoop: loop }],
-        metadata: {}, byteLength: bytes.byteLength
-      };
-    },
+    parse: parseGif,
     serialize(doc, options = {}) {
       const loop = options.gifLoop ?? 0;
       const flags = options.gifFlags ?? 3;
@@ -2428,7 +2448,10 @@ export function gifAst(): MediaAstPlugin {
       }).data;
     },
     probe(bytes, options) {
-      const doc = this.parse(bytes, { ...options, decodeFrames: false });
+      const packetInfo = gifPackets(bytes, true);
+      const parsed = parseGif(bytes, { ...options, decodeFrames: false }, packetInfo);
+      const doc = { ...parsed, duration: packetInfo.duration, durationSeconds: packetInfo.duration / 100,
+        tracks: parsed.tracks.map(track => ({ ...track, duration: packetInfo.duration, declaredSampleCount: packetInfo.frameCount })) };
       const probe = buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.gif", {
         ...options,
         formatName: "gif",
@@ -2439,15 +2462,16 @@ export function gifAst(): MediaAstPlugin {
         packetData: probe.packets && new Map(probe.packets.map((packet, index) =>
           [`${packet.pos}:${packet.size}`, track.samples[index]!.data])) };
       const stream = result.streams[0]!;
-      if (track.samples.length > 1) {
+      if (packetInfo.frameCount > 1) {
         // Native GIF demuxing truncates the mean delay to whole centiseconds.
-        const averageDelay = Math.floor(track.duration / track.samples.length);
+        const averageDelay = Math.floor(track.duration / packetInfo.frameCount);
         const averageDivisor = gcd(track.timescale, averageDelay);
         // The nominal rate uses timestamp intervals, excluding the final delay.
         let interval = 0;
         for (let index = 1; index < track.samples.length; index++) {
           interval = gcd(interval, track.samples[index]!.dts - track.samples[index - 1]!.dts);
         }
+        interval ||= track.samples[0]!.duration;
         const nominalDivisor = gcd(track.timescale, interval);
         return { ...result, streams: [{ ...stream,
           avg_frame_rate: `${track.timescale / averageDivisor}/${averageDelay / averageDivisor}`,

@@ -1,0 +1,188 @@
+[
+  {
+    "name": "Arial-18-regular",
+    "size": 18.0,
+    "font": "LiberationSans",
+    "baselines": [
+      70.9,
+      91.6,
+      112.3
+    ],
+    "disabled": [
+      70.3,
+      90.4,
+      110.5
+    ],
+    "lines": [
+      "One two three four five six seven eight nine ten.",
+      "One two three four five six seven eight nine ten.",
+      "One two three four five six seven eight nine ten."
+    ]
+  },
+  {
+    "name": "Times-New-Roman-18-regular",
+    "size": 18.0,
+    "font": "LiberationSerif",
+    "baselines": [
+      70.8,
+      91.5,
+      112.2
+    ],
+    "disabled": [
+      70.05,
+      90.0,
+      109.95
+    ],
+    "lines": [
+      "One two three four five six seven eight nine ten. One",
+      "two three four five six seven eight nine ten. One two",
+      "three four five six seven eight nine ten."
+    ]
+  },
+  {
+    "name": "Courier-New-18-regular",
+    "size": 18.0,
+    "font": "LiberationMono",
+    "baselines": [
+      69.0,
+      89.4,
+      109.8,
+      130.2,
+      150.6
+    ],
+    "disabled": [
+      69.0,
+      89.4,
+      109.8,
+      130.2,
+      150.6
+    ],
+    "lines": [
+      "One two three four five six seven",
+      "eight nine ten. One two three four",
+      "five six seven eight nine ten. One",
+      "two three four five six seven eight",
+      "nine ten."
+    ]
+  },
+  {
+    "name": "Arial-8-regular",
+    "size": 8.0,
+    "font": "LiberationSans",
+    "baselines": [
+      61.5,
+      70.7,
+      79.9
+    ],
+    "disabled": [
+      61.25,
+      70.2,
+      79.15
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Arial-24-bolditalic",
+    "size": 24.0,
+    "font": "LiberationSans-BoldItalic",
+    "baselines": [
+      76.55,
+      104.15,
+      131.75
+    ],
+    "disabled": [
+      75.75,
+      102.55,
+      129.35
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Times-New-Roman-8-regular",
+    "size": 8.0,
+    "font": "LiberationSerif",
+    "baselines": [
+      61.5,
+      70.7,
+      79.9
+    ],
+    "disabled": [
+      61.15,
+      70.0,
+      78.85
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Times-New-Roman-24-bolditalic",
+    "size": 24.0,
+    "font": "LiberationSerif-BoldItalic",
+    "baselines": [
+      76.4,
+      104.0,
+      131.6
+    ],
+    "disabled": [
+      75.4,
+      102.0,
+      128.6
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Courier-New-8-regular",
+    "size": 8.0,
+    "font": "LiberationMono",
+    "baselines": [
+      60.65,
+      69.7,
+      78.75
+    ],
+    "disabled": [
+      60.65,
+      69.7,
+      78.75
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  {
+    "name": "Courier-New-24-bolditalic",
+    "size": 24.0,
+    "font": "LiberationMono-BoldItalic",
+    "baselines": [
+      74.0,
+      101.2,
+      128.4
+    ],
+    "disabled": [
+      74.0,
+      101.2,
+      128.4
+    ],
+    "lines": [
+      "A",
+      "B",
+      "C"
+    ]
+  }
+]

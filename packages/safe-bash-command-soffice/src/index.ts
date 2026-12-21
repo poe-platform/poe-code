@@ -2366,6 +2366,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const preceding = blocks[blockIndex - 1];
       const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
+      const addExternalLeading = !odtFonts || block.addExternalLeading !== false;
       const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
         const start = text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
         // Whitespace normalization does not change the ordering of equation placeholders.
@@ -2376,7 +2377,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (odtFonts && lastLine && line.endsWith(" ") && styles.some(style => style.preserveSpace && style.end === text.length)) end = text.length;
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
-        const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
+        const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
         let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!, portionLayoutWidth = 0;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end && !singleSpace; index++) {
@@ -2394,9 +2395,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             alignmentWidth -= Math.min(0, docxFitSpacing(style.characterSpacing, fitSize));
           }
           if (style.start > covered) {
-            natural = Math.max(natural, docxFontHeight(size, heading));
-            ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
-            descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
+            natural = Math.max(natural, docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading));
+            ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading) + ascentOffset);
+            descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading));
           }
           // Justification uses complete integer-twip layout portions.
           if (alignment === "both" && block.endnoteSeparator !== undefined || bodyPaint && writerPageGeometry && !odtFonts && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0) && (alignment === "both" || alignment === "distribute")) {
@@ -2418,18 +2419,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.border) {
             const clearance = style.border.width + style.border.space;
             const positioned = style.position === undefined ? undefined : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
-            const a = positioned?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily);
-            const height = positioned ? positioned.ascent + positioned.descent : docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily);
+            const a = positioned?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading);
+            const height = positioned ? positioned.ascent + positioned.descent : docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading);
             ascent = Math.max(ascent, a + clearance + ascentOffset);
             descent = Math.max(descent, height - a + clearance);
             natural = Math.max(natural, height + 2 * clearance);
           }
           const emphasis = style.emphasis ? docxEmphasisMetrics(style.emphasis, runSize, style.bold, !!style.italic, style.fontFamily) : undefined;
           const offset = style.position === undefined ? emphasis : docxPosition(style.position, runSize, style.bold, !!style.italic, style.fontFamily);
-          natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily));
+          natural = Math.max(natural, docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading));
           ascent = Math.max(ascent, style.image ? style.image.height + (style.image.margins?.top ?? 0) + (style.image.margins?.bottom ?? 0) : style.math ? Math.max(textAscent + ascentOffset, style.math.ascent * runSize + docxMathRise(style.math, mathAscent, mathDescent))
-            : (offset?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily)) + ascentOffset);
-          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, mathAscent, mathDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
+            : (offset?.ascent ?? docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading)) + ascentOffset);
+          descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, mathAscent, mathDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily, undefined, addExternalLeading));
         }
         const gaps = line.split(" ").length - 1;
         // Writer's inclusive line interval leaves integer-twip glue after
@@ -2460,7 +2461,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // visible ascent/descent band or the first baseline.
             if (glyph.unicode === " ") {
               if (block.endnoteSeparator !== undefined) {
-                blankHeight = Math.max(blankHeight, docxFontHeight(glyph.citationSize ?? glyph.size, false, false, undefined, glyph.font));
+                blankHeight = Math.max(blankHeight, docxFontHeight(glyph.citationSize ?? glyph.size, false, false, undefined, glyph.font, addExternalLeading));
                 continue;
               }
               if (lineIndex === 0) continue;
@@ -2468,8 +2469,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const metricFont = glyph.primaryFont ?? glyph.font;
             const lineSize = glyph.citationSize ?? glyph.size;
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, metricFont) : undefined;
-            const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont);
-            const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, metricFont);
+            const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont, addExternalLeading);
+            const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, metricFont, addExternalLeading);
             const clearance = glyph.style?.border ? glyph.style.border.width + glyph.style.border.space : 0;
             ascent = Math.max(ascent, a + clearance + ascentOffset);
             descent = Math.max(descent, h - a + clearance);
@@ -2483,8 +2484,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (!text.slice(Math.max(start, style.start), Math.min(end, style.end)).includes("\ufeff")) continue;
           const csSize = style.sizeCs ?? style.size ?? size;
           const family = docxRunFont(style.fontFamilyCs) ?? "DejaVu Sans";
-          const a = docxParagraphAscent(csSize, style.boldCs, style.italicCs, family);
-          const h = docxFontHeight(csSize, style.boldCs, style.italicCs, family);
+          const a = docxParagraphAscent(csSize, style.boldCs, style.italicCs, family, undefined, addExternalLeading);
+          const h = docxFontHeight(csSize, style.boldCs, style.italicCs, family, undefined, addExternalLeading);
           ascent = Math.max(ascent, a + ascentOffset);
           descent = Math.max(descent, h - a);
           natural = Math.max(natural, h);
@@ -2492,17 +2493,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (shaped) for (const {image} of shaped.images)
           ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));
         if (covered < end && !singleSpace) {
-          natural = Math.max(natural, docxFontHeight(size, heading));
-          ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
-          descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
+          natural = Math.max(natural, docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading));
+          ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading) + ascentOffset);
+          descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading));
         }
         // Writer SwLineLayout::CalcLine lets an ordinary break contribute
         // height only when it is the sole portion on the line (porlay.cxx).
         const hardBreak = hardBreakStyles.get(lineIndex);
         if (hardBreak && !line) {
           const runSize = hardBreak.size ?? size;
-          const a = docxParagraphAscent(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);
-          const height = docxFontHeight(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily);
+          const a = docxParagraphAscent(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily, undefined, addExternalLeading);
+          const height = docxFontHeight(runSize, hardBreak.bold, hardBreak.italic, hardBreak.fontFamily, undefined, addExternalLeading);
           natural = Math.max(natural, height);
           ascent = Math.max(ascent, a + ascentOffset);
           descent = Math.max(descent, Math.round(height * 20) / 20 - a);
@@ -2512,14 +2513,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const emptyFont = odtFonts && line === "" ? hardBreakStyles.get(lineIndex - 1) ?? block.paragraphFont : block.paragraphFont;
         if (!natural && lastLine && (line === "" || singleSpace) && emptyFont) {
           const font = emptyFont;
-          natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
-          ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
+          natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily, undefined, addExternalLeading);
+          ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily, undefined, addExternalLeading) + ascentOffset;
           // Empty ODT lines reserve their full font box at a page edge.
           if (odtFonts && line === "") descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
         }
         if (!natural) {
-          natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily);
-          ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily) + ascentOffset);
+          natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily, undefined, addExternalLeading);
+          ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily, undefined, addExternalLeading) + ascentOffset);
         }
         const fontHeight = natural;
         // A graphic-only line uses the image height even below the font height.

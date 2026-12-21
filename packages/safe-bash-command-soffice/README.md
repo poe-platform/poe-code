@@ -113,6 +113,8 @@ inherited styles and `normal` resets. Fixed heights position the baseline within
 the line box; percentages scale the resolved font metrics and retain the following
 paragraph's position. Positive percentages from 1% to below 50% use 50% leading.
 Numeric zero percentages, including `0.0%` and `00%`, keep ordinary single spacing.
+`AddExternalLeading=false` removes the selected font's external leading from body
+baselines and line heights; true and absent settings keep the normal font metrics.
 `PropLineSpacingShrinksFirstLine` controls
 whether compressed spacing also shrinks the first line: explicit true and absent
 settings enable it, while explicit false or omission in an imported configuration

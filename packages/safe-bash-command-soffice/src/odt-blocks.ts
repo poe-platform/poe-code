@@ -43,7 +43,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const commonStyles = resources.get("styles.xml");
   if (commonStyles) collect(parseXml(new TextDecoder().decode(commonStyles)));
   collect(root);
-  let propLineSpacingShrinksFirstLine = true;
+  let propLineSpacingShrinksFirstLine = true, addExternalLeading = true;
   const settings = resources.get("settings.xml");
   if (word && settings) {
     const configuration = parseXml(new TextDecoder().decode(settings)).children.find(element => element.localName === "settings");
@@ -52,8 +52,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       // An imported configuration uses the legacy false default for omission.
       propLineSpacingShrinksFirstLine = false;
       for (const item of set.children) {
-        if (item.localName !== "config-item" || attribute(item, "name") !== "PropLineSpacingShrinksFirstLine" || attribute(item, "type") !== "boolean") continue;
-        propLineSpacingShrinksFirstLine = item.text.trim() === "true" || item.text.trim() === "1";
+        if (item.localName !== "config-item" || attribute(item, "type") !== "boolean") continue;
+        const name = attribute(item, "name");
+        if (name === "AddExternalLeading") addExternalLeading = item.text.trim() !== "false" && item.text.trim() !== "0";
+        else if (name === "PropLineSpacingShrinksFirstLine") propLineSpacingShrinksFirstLine = item.text.trim() === "true" || item.text.trim() === "1";
       }
     }
   }
@@ -70,7 +72,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
+  const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
     if (!word) return {};
     let name = attribute(element, "style-name") ?? "", remaining = styles.size + 1;
     const defaults = styles.get("paragraph:")?.children.find(child => child.localName === "paragraph-properties");
@@ -138,7 +140,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
         }
       }
-      if (!name) return {...spacing, lineSpacing, propLineSpacingShrinksFirstLine, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
+      if (!name) return {...spacing, lineSpacing, propLineSpacingShrinksFirstLine, addExternalLeading, alignment: alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment, ...(left === undefined && right === undefined && firstLine === undefined ? {} : {indent: {left: left ?? 0, firstLine: firstLine ?? 0, right: right ?? 0}}), defaultTabStop: defaultTabStop ?? Math.round(144 / 2.54 * 20) / 20, tabStops};
       name = style && attribute(style, "parent-style-name") || "";
     }
   };

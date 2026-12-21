@@ -1352,6 +1352,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
     const odtBodyPaint = bodyPaint && text.bodyGlyphOriginOffset !== undefined;
+    const addExternalLeading = !text.roundBodyFontHeight || text.addExternalLeading !== false;
     const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
     const retainLeadingGap = bodyFit && retainGaps;
@@ -1462,14 +1463,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     // The page cursor reserves the body-font inset, regardless of heading size.
     // Frames instead reserve their own font size before painting the first line.
     const baselineInset = frame ? size : layout.baselineInset || 11;
-    const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset) : 0;
+    const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset, undefined, undefined, undefined, undefined, addExternalLeading) : 0;
     let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
     if (!textAscent && text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.presentationMarker) continue;
       const surroundingSize = style.size ?? size;
-      const a = docxParagraphAscent(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily);
+      const a = docxParagraphAscent(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily, undefined, addExternalLeading);
       textAscent = Math.max(textAscent, a);
-      textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily) - a);
+      textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily, undefined, addExternalLeading) - a);
     }
     const mathAscent = bidi?.textAscent ? bidi.mathAscent : textAscent;
     const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
@@ -1599,7 +1600,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
           ? frameMetrics.height
-          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont);
+          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = discretionaryHyphens && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && (character === "\u2060" || character === "\ufeff");
@@ -1744,8 +1745,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (discretionaryHyphens && character === "\ufeff") {
               const csSize = active?.sizeCs ?? active?.size ?? size;
               const family = docxRunFont(active?.fontFamilyCs) ?? "DejaVu Sans";
-              const a = docxParagraphAscent(csSize, active?.boldCs, active?.italicCs, family);
-              const h = docxFontHeight(csSize, active?.boldCs, active?.italicCs, family);
+              const a = docxParagraphAscent(csSize, active?.boldCs, active?.italicCs, family, undefined, addExternalLeading);
+              const h = docxFontHeight(csSize, active?.boldCs, active?.italicCs, family, undefined, addExternalLeading);
               ascent = Math.max(ascent, a + ascentOffset);
               descent = Math.max(descent, h - a);
               natural = Math.max(natural, h);
@@ -1767,7 +1768,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               natural = Math.max(natural, bidiFont.combineMetrics.ascent + bidiFont.combineMetrics.descent);
             } else if (active?.border && !math && !image) {
               const positioned = active.position === undefined ? undefined : docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
-              const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, metricFont);
+              const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, metricFont, addExternalLeading);
               const d = positioned?.descent ?? runHeight - a;
               ascent = Math.max(ascent, a + borderClearance + ascentOffset);
               descent = Math.max(descent, d + borderClearance);
@@ -1787,8 +1788,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const bold = active?.bold ?? heading, italic = !!active?.italic, face = active?.fontFamily;
               const rise = active?.escapementSize === undefined ? 0 : active.baselineRise ?? 0;
               // Escapement shifts the complete ascent band, rounded once to twips.
-              const a = Math.max(docxParagraphAscent(base, bold, italic, face),
-                Math.round((docxFontHeight(runSize, bold, italic, face) - docxFontDescent(runSize, bold, italic, face)) * 20) / 20 + rise);
+              const a = Math.max(docxParagraphAscent(base, bold, italic, face, undefined, addExternalLeading),
+                Math.round((docxFontHeight(runSize, bold, italic, face, undefined, addExternalLeading) - docxFontDescent(runSize, bold, italic, face)) * 20) / 20 + rise);
               const d = Math.max(Math.round(docxFontDescent(base, bold, italic, face) * 20) / 20,
                 Math.round(docxFontDescent(runSize, bold, italic, face) * 20) / 20 - rise);
               ascent = Math.max(ascent, a + ascentOffset);
@@ -1797,10 +1798,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else {
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont));
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading));
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
-                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont) + ascentOffset);
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading) + ascentOffset);
             }
           }
           if (!wordBytes) start = position;
@@ -1863,7 +1864,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units || word === 0 && retainLeadingGap ? space : 0) + next;
       }
-      const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
+      const needed = lines * docxLineAdvance(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
       if (y - needed < bodyBottom()) await nextColumn();
       for (const note of notes) if (typeof note !== "string" && note.numbering && footnoteNumbers) {
@@ -1975,11 +1976,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const selected = bidi.fontAt(byte);
             if (!selected?.font) continue;
             const {size, font, style} = selected;
-            const height = docxFontHeight(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
+            const height = docxFontHeight(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font, addExternalLeading);
             // Note blanks contribute proportional leading, while visible
             // portions retain the ascent/descent band and first baseline.
             if (endnoteSeparator !== undefined) { blankHeight = Math.max(blankHeight, height); continue; }
-            const above = docxParagraphAscent(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font);
+            const above = docxParagraphAscent(size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, font, addExternalLeading);
             ascent = Math.max(ascent, above + ascentOffset);
             descent = Math.max(descent, Math.round(height * 20) / 20 - above);
             natural = Math.max(natural, height);
@@ -2055,16 +2056,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // break, retaining that character's font even after its span closes.
       const terminalFont = odtBodyPaint && first === count && previousSourceCharacter === "\n" ? previousStyle : undefined;
       if (terminalFont) {
-        natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily);
-        ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily) + ascentOffset;
+        natural = docxFontHeight(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading);
+        ascent = docxParagraphAscent(terminalFont.size ?? size, terminalFont.bold, terminalFont.italic, terminalFont.fontFamily, undefined, addExternalLeading) + ascentOffset;
         descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
       } else if (singleSpace || bodyFit && position === 0 && paragraphFont?.size !== undefined
         || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         // An empty body paragraph has no run metrics, but retains its resolved mark size.
         if (paragraphFont) {
           const family = docxRunFont(paragraphFont.sourceFontFamily);
-          natural = docxFontHeight(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family);
-          ascent = docxParagraphAscent(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family) + ascentOffset;
+          natural = docxFontHeight(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family, undefined, addExternalLeading);
+          ascent = docxParagraphAscent(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family, undefined, addExternalLeading) + ascentOffset;
         }
       }
       if (frame) {
@@ -2074,8 +2075,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         natural = Math.round(Math.max(natural, ascent + descent) * 2540 / 72) * 72 / 2540;
         ascent = Math.round(ascent * 2540 / 72) * 72 / 2540;
-      } else natural ||= docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
-      if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily) + ascentOffset;
+      } else natural ||= docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily, undefined, addExternalLeading);
+      if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily, undefined, addExternalLeading) + ascentOffset;
       // Combine portions after wrapping: the tallest ascent and deepest descent
       // can belong to different fonts or images on the same line.
       const textHeight = natural;

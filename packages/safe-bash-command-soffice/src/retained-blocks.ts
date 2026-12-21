@@ -38,6 +38,7 @@ export interface RetainedLine {
 export interface RetainedTextBlocks {
   readonly writerPageGeometry?: boolean;
   readonly propLineSpacingShrinksFirstLine?: boolean;
+  readonly addExternalLeading?: boolean;
   readonly bodyTextOriginOffset?: number;
   /** Body glyph paint only; does not select DOCX widths or decoration origins. */
   readonly bodyGlyphOriginOffset?: number;

@@ -75,10 +75,12 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             if (await attribute(set, "name") !== "ooo:configuration-settings") continue;
             options.blocks.propLineSpacingShrinksFirstLine = false;
             for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {
-              if (await attribute(item, "name") !== "PropLineSpacingShrinksFirstLine" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
+              const name = await attribute(item, "name");
+              if (name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
               let value = "";
               for await (const bytes of settingsXml.value(item.body, true)) value += new TextDecoder().decode(bytes);
-              options.blocks.propLineSpacingShrinksFirstLine = value.trim() === "true" || value.trim() === "1";
+              if (name === "AddExternalLeading") options.blocks.addExternalLeading = value.trim() !== "false" && value.trim() !== "0";
+              else options.blocks.propLineSpacingShrinksFirstLine = value.trim() === "true" || value.trim() === "1";
             }
           }
         } finally { await settingsXml.close(); }

@@ -80,6 +80,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
   writerPageGeometry?: boolean;
   propLineSpacingShrinksFirstLine?: boolean;
+  addExternalLeading?: boolean;
   bodyTextOriginOffset?: number;
   bodyGlyphOriginOffset?: number;
   roundBodyFontHeight?: boolean;

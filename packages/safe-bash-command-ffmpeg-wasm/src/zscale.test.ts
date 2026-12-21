@@ -7,7 +7,10 @@ import fixtures from "./fixtures/zscale.json" with { type: "json" };
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
-// Recorded FFmpeg 7.0.2 output for gray frames, YUV444P resizing and range conversion.
+// Recorded FFmpeg 7.0.2 output for gray frames, YUV444P resizing/range conversion,
+// and planar RGB linear/sRGB transfer curves (agamma=0, no dithering).
+// RGB expectations retain native 129 -> 188 rounding, not the idealized model
+// that rounds this linear-to-sRGB sample to 189.
 // YUV point cases use textured planes; bicubic cases check constant preservation.
 for (const fixture of fixtures) {
   test(`zscale matches every native byte through EOF: ${fixture.name}`, async t => {

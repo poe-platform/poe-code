@@ -1,0 +1,494 @@
+[
+  {
+    "case": {
+      "name": "colorspace/depth10/8x6/4frames/rawvideo",
+      "filter": "colorspace",
+      "operation": "depth10",
+      "width": 8,
+      "height": 6,
+      "frameCount": 4,
+      "options": {
+        "ispace": "bt709",
+        "space": "bt709",
+        "irange": "tv",
+        "range": "tv",
+        "iprimaries": "bt709",
+        "primaries": "bt709",
+        "itrc": "bt709",
+        "trc": "bt709",
+        "format": "yuv444p10",
+        "fast": 0
+      },
+      "format": "rawvideo",
+      "inputHex": "10355a7fa4c912375c81a6cb14395e83a8cd163b6085aacf183d6287acd11a3f6489aed31c41668bb0d51e43688db2d72031425364758697a8b9cadb2b3c4d5e6f8091a2b3c4d525364758697a8b9cadbecfe030415263748596a7b8c9da2a3b203d5a7794b1ce2a4764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c274c7196bbe0294e7398bde22b50759abfe42d52779cc1e62f54799ec3e831567ba0c5ea33587da2c710355a7fa4c9122d3e4f60718293a4b5c6d72738495a6b7c8d9eafc0d12132435465768798a9bacbdc2c3d4e5f708192a3b4c5d62637482d4a6784a1bedb3754718eabc824415e7b98b5d22e4b6885a2bfdc3855728facc925425f7c99b6d32f4c6986a3c0dd393e6388add21b40658aafd41d42678cb1d61f44698eb3d821466b90b5da23486d92b7dc254a6f94b9de274c7196bbe0293a4b5c6d7e8fa0b1c2d3233445566778899aabbccdde2e3f5061728394a5b6c7d828394a5b6c7d8e9fb0c1d2223344553a577491aecb2744617e9bb8d5314e6b88a5c2df3b587592afcc2845627f9cb9d6324f6c89a6c3e03c597693b0cd2946557a9fc4e932577ca1c6eb34597ea3c811365b80a5ca13385d82a7cc153a5f84a9ce173c6186abd0193e6388add21b404758697a8b9cadbecfe030415263748596a7b8c9da2a3b4c5d6e7f90a1b2c3d42435465768798a9bacbdcedf2f4051624764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c496683a0bdda3653",
+      "command": "ffmpeg",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "colorspace=ispace=bt709:space=bt709:irange=tv:range=tv:iprimaries=bt709:primaries=bt709:itrc=bt709:trc=bt709:format=yuv444p10:fast=0",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p10le",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "limits": {
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608,
+        "maxInputBytes": 2097152,
+        "maxOutputBytes": 2097152,
+        "maxFrames": 128,
+        "maxPixelsPerFrame": 16384,
+        "maxDurationSeconds": 20
+      }
+    },
+    "reference": {
+      "name": "colorspace/depth10/8x6/4frames/rawvideo",
+      "nativeExact": true,
+      "expectedHex": "4000d4006801fc01900224034800dc007001040298022c035000e40078010c02a00234035800ec0080011402a8023c036000f40088011c02b00244036800fc0090012402b8024c037000040198012c02c002540378000c01a0013402c8025c038000c40008014c019001d40118025c02a002e40228036c03ac00f00034017801bc01000244028802cc02100354039400d8001c016001a401e8012c027002b402f8023c038003c000040148018c01d001140258029c02e00224036803a800ec008000f4006801dc015002c4023803a8001c01900104027802ec026003d0004401b8012c02a00214038400f8006c01e0015402c8023c03ac002001940108027c02f0026403d4004801bc013002a40218038800fc007001e4015802cc024003b0009c003001c4015802ec028003a4003801cc016002f4028803ac004001d4016802fc029003b4004801dc01700204039803bc005001e40178020c03a003c4005801ec0180021403a803cc006001f40188021c034000d4006801fc01900224034800b400f8003c018001c40108024c029002d40218035c039c00e00024016801ac01f00134027802bc02000344038400c8000c0150019401d8011c026002a402e8022c037003b000f40038017c01c001040248028c02d002140358039800dc002001b40028019c0110028402f8026c03dc005001c4013802ac022003900004017801ec016002d4024803b8002c01a00114028802fc027003e0005401c8013c02b0022403940008017c01f0016402d8024c03bc003001a40118028c0200037403e400f8008c012002b40248036c00000194012802bc025003740008019c013002c40258037c001001a4013802cc02600384001801ac014002d40268038c002001b4014802dc02700394002801bc015002e40278039c003001c4015802ec028003a400e8002c017001b401f8013c028002c40208034c038c00d000140158019c01e00124026802ac02f00234037803b800fc0040018401c8010c0250029402d8021c036003a000e40028016c01b001f40138027c02c002040348038800cc0010015401e8005c01d0014402b8022c039c0010018401f8016c02e0025403c4003801ac012002940208037c03ec006001d4014802bc023003a00014018801fc017002e4025803c8003c01b001240298020c038003f0006401d8014c02c0023403a40018015401e8017c021003a403c8005c01f00184021803ac03d0006401f8018c0220034400d8006c010002940228034c00e000740108029c0230035400e8007c011002a40238035c00f00084011802ac0240036400f8008c012002b40248036c0000011c016001a401e8012c027002b402f8023c038003c000040148018c01d001140258029c02e00224036803a800ec0030017401b801fc0140028402c8020c0350039000d40018015c01a001e40128026c02b002f40238037c03bc000001440188011c01900104027802ec026003d0004401b8012c02a00214038400f8006c01e0015402c8023c03ac002001940108027c02f0026403d4004801bc013002a40218038800fc007001e4015802cc024003b000240198010c028002f4026803d8004c01",
+      "expectedSHA256": "74ce690a8285419c5a52b2d3267e0225db23dc47c436c55983d03f8daf1d1b49",
+      "frameSHA256": "fffa2357431ea08452170b0915f892c88fed58e0a0a1b3843f8a746a9cb052a0",
+      "positions": {
+        "fast": true,
+        "depth": 10,
+        "matrix": [
+          [
+            16384,
+            0,
+            0
+          ],
+          [
+            0,
+            16384,
+            0
+          ],
+          [
+            0,
+            0,
+            16384
+          ]
+        ],
+        "changedBytes": 575
+      },
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          288,
+          3396945583
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          288,
+          3573827968
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          288,
+          3901179784
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          288,
+          2002273935
+        ]
+      ],
+      "timebase": "1/4",
+      "sar": "0"
+    }
+  },
+  {
+    "case": {
+      "name": "colorspace/depth10/8x6/4frames/framecrc",
+      "filter": "colorspace",
+      "operation": "depth10",
+      "width": 8,
+      "height": 6,
+      "frameCount": 4,
+      "options": {
+        "ispace": "bt709",
+        "space": "bt709",
+        "irange": "tv",
+        "range": "tv",
+        "iprimaries": "bt709",
+        "primaries": "bt709",
+        "itrc": "bt709",
+        "trc": "bt709",
+        "format": "yuv444p10",
+        "fast": 0
+      },
+      "format": "framecrc",
+      "inputHex": "10355a7fa4c912375c81a6cb14395e83a8cd163b6085aacf183d6287acd11a3f6489aed31c41668bb0d51e43688db2d72031425364758697a8b9cadb2b3c4d5e6f8091a2b3c4d525364758697a8b9cadbecfe030415263748596a7b8c9da2a3b203d5a7794b1ce2a4764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c274c7196bbe0294e7398bde22b50759abfe42d52779cc1e62f54799ec3e831567ba0c5ea33587da2c710355a7fa4c9122d3e4f60718293a4b5c6d72738495a6b7c8d9eafc0d12132435465768798a9bacbdc2c3d4e5f708192a3b4c5d62637482d4a6784a1bedb3754718eabc824415e7b98b5d22e4b6885a2bfdc3855728facc925425f7c99b6d32f4c6986a3c0dd393e6388add21b40658aafd41d42678cb1d61f44698eb3d821466b90b5da23486d92b7dc254a6f94b9de274c7196bbe0293a4b5c6d7e8fa0b1c2d3233445566778899aabbccdde2e3f5061728394a5b6c7d828394a5b6c7d8e9fb0c1d2223344553a577491aecb2744617e9bb8d5314e6b88a5c2df3b587592afcc2845627f9cb9d6324f6c89a6c3e03c597693b0cd2946557a9fc4e932577ca1c6eb34597ea3c811365b80a5ca13385d82a7cc153a5f84a9ce173c6186abd0193e6388add21b404758697a8b9cadbecfe030415263748596a7b8c9da2a3b4c5d6e7f90a1b2c3d42435465768798a9bacbdcedf2f4051624764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c496683a0bdda3653",
+      "command": "ffmpeg",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "colorspace=ispace=bt709:space=bt709:irange=tv:range=tv:iprimaries=bt709:primaries=bt709:itrc=bt709:trc=bt709:format=yuv444p10:fast=0",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p10le",
+        "-bitexact",
+        "-f",
+        "framecrc",
+        "/out"
+      ],
+      "limits": {
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608,
+        "maxInputBytes": 2097152,
+        "maxOutputBytes": 2097152,
+        "maxFrames": 128,
+        "maxPixelsPerFrame": 16384,
+        "maxDurationSeconds": 20
+      }
+    },
+    "reference": {
+      "name": "colorspace/depth10/8x6/4frames/framecrc",
+      "nativeExact": true,
+      "expectedHex": null,
+      "expectedSHA256": "74ce690a8285419c5a52b2d3267e0225db23dc47c436c55983d03f8daf1d1b49",
+      "frameSHA256": "fffa2357431ea08452170b0915f892c88fed58e0a0a1b3843f8a746a9cb052a0",
+      "positions": {
+        "fast": true,
+        "depth": 10,
+        "matrix": [
+          [
+            16384,
+            0,
+            0
+          ],
+          [
+            0,
+            16384,
+            0
+          ],
+          [
+            0,
+            0,
+            16384
+          ]
+        ],
+        "changedBytes": 575
+      },
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          288,
+          3396945583
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          288,
+          3573827968
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          288,
+          3901179784
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          288,
+          2002273935
+        ]
+      ],
+      "timebase": "1/4",
+      "sar": "0"
+    }
+  },
+  {
+    "case": {
+      "name": "colorspace/depth12/8x6/4frames/rawvideo",
+      "filter": "colorspace",
+      "operation": "depth12",
+      "width": 8,
+      "height": 6,
+      "frameCount": 4,
+      "options": {
+        "ispace": "bt709",
+        "space": "bt709",
+        "irange": "tv",
+        "range": "tv",
+        "iprimaries": "bt709",
+        "primaries": "bt709",
+        "itrc": "bt709",
+        "trc": "bt709",
+        "format": "yuv444p12",
+        "fast": 0
+      },
+      "format": "rawvideo",
+      "inputHex": "10355a7fa4c912375c81a6cb14395e83a8cd163b6085aacf183d6287acd11a3f6489aed31c41668bb0d51e43688db2d72031425364758697a8b9cadb2b3c4d5e6f8091a2b3c4d525364758697a8b9cadbecfe030415263748596a7b8c9da2a3b203d5a7794b1ce2a4764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c274c7196bbe0294e7398bde22b50759abfe42d52779cc1e62f54799ec3e831567ba0c5ea33587da2c710355a7fa4c9122d3e4f60718293a4b5c6d72738495a6b7c8d9eafc0d12132435465768798a9bacbdc2c3d4e5f708192a3b4c5d62637482d4a6784a1bedb3754718eabc824415e7b98b5d22e4b6885a2bfdc3855728facc925425f7c99b6d32f4c6986a3c0dd393e6388add21b40658aafd41d42678cb1d61f44698eb3d821466b90b5da23486d92b7dc254a6f94b9de274c7196bbe0293a4b5c6d7e8fa0b1c2d3233445566778899aabbccdde2e3f5061728394a5b6c7d828394a5b6c7d8e9fb0c1d2223344553a577491aecb2744617e9bb8d5314e6b88a5c2df3b587592afcc2845627f9cb9d6324f6c89a6c3e03c597693b0cd2946557a9fc4e932577ca1c6eb34597ea3c811365b80a5ca13385d82a7cc153a5f84a9ce173c6186abd0193e6388add21b404758697a8b9cadbecfe030415263748596a7b8c9da2a3b4c5d6e7f90a1b2c3d42435465768798a9bacbdcedf2f4051624764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c496683a0bdda3653",
+      "command": "ffmpeg",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "colorspace=ispace=bt709:space=bt709:irange=tv:range=tv:iprimaries=bt709:primaries=bt709:itrc=bt709:trc=bt709:format=yuv444p12:fast=0",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p12le",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "limits": {
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608,
+        "maxInputBytes": 2097152,
+        "maxOutputBytes": 2097152,
+        "maxFrames": 128,
+        "maxPixelsPerFrame": 16384,
+        "maxDurationSeconds": 20
+      }
+    },
+    "reference": {
+      "name": "colorspace/depth12/8x6/4frames/rawvideo",
+      "nativeExact": true,
+      "expectedHex": "00015003a005f007400a900c20017003c0051008600ab00c40019003e0053008800ad00c6001b00300065008a00af00c8001d00320067008c00a100da001f00340069008e00a300dc00110046006b008000b500de00130048006d008200b700d00021003200430054006500760087009800a900ba00cb00db002c003d004e005f00600081009200a300b400c500d50026003700480059006a007b008c009d00ae00bf00c000e0003100420053006400750086009700a800b900ca00da002b0030002d003a00570074009100be00ca002700440061008e009b00b800d40031005e006b008800a500c1002e003b00580075009200bf00cb002800450062008f009c00b900d50032005f006c008900a600c2002f003c00590076009300b000dc0027002c00410076009b00b000e9002e00430078009d00b200eb00200055007a009f00b400ed00220057007c009100c600ef00240059007e009300c800e10036005b007000a500ca00e30038005d007200a700c00015003a005f007400a900c2001d002e003f0040006100720083009400a500b600c700d700280039004a005b006c007d008e009f00a000c100d10022003300440055006600770088009900aa00bb00cc00dc002d003e004f005000710082009300a400b500c600d600270038004d002a00470064008100ae00bb00d700340051007e008b00a800c40021004e005b0078009500b200de002b00480065008200af00bc00d800350052007f008c00a900c50022004f005c0079009600b300df002c00490066008300a000cd00d9003e00330068008d00a200db00100045006a008f00a400dd00120047006c008100b600df00140049006e008300b800d10026004b0060009500ba00d30028004d0062009700bc00d5002a004f0064009900be00d7002c00410076009b00b000e9002a003b004c005d006e007f008000a100b200c300d3002400350046005700680079008a009b00ac00bd00ce00de002f00300051006200730084009500a600b700c800d80029003a004b005c006d007e008f009000b100c200d2002300340045005a003700540071009e00ab00c700240041006e007b009800b500d1003e004b0068008500a200cf00db003800550072009f00ac00c800250042006f007c009900b600d2003f004c0069008600a300c000ec003900560073009000bd00c900260045005a007f009400c900e20037005c007100a600cb00e40039005e007300a800c10016003b0050008500aa00c30018003d0052008700ac00c5001a003f0054008900ae00c7001c00310066008b00a000d9001e00330068008d00a200db0010004700480059006a007b008c009d00ae00bf00c000e0003100420053006400750086009700a800b900ca00da002b003c004d005e006f0070009100a200b300c400d400250036004700580069007a008b009c00ad00be00cf00df002000410052006700440061008e009b00b800d40031005e006b008800a500c1002e003b00580075009200bf00cb002800450062008f009c00b900d50032005f006c008900a600c2002f003c00590076009300b000dc002900460063008000ad00ba00d60033005",
+      "expectedSHA256": "253e0caf2f70336c16fbc01ca7dfd4edd3347b8143793b928fa25e1d8c9d2b45",
+      "frameSHA256": "e9878a1363ee938ce6886f7dbe6e0b2911a124be0c8bbd109092af5789e34627",
+      "positions": {
+        "fast": true,
+        "depth": 12,
+        "matrix": [
+          [
+            16384,
+            0,
+            0
+          ],
+          [
+            0,
+            16384,
+            0
+          ],
+          [
+            0,
+            0,
+            16384
+          ]
+        ],
+        "changedBytes": 575
+      },
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          288,
+          1153582737
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          288,
+          475350752
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          288,
+          3719120887
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          288,
+          2574469135
+        ]
+      ],
+      "timebase": "1/4",
+      "sar": "0"
+    }
+  },
+  {
+    "case": {
+      "name": "colorspace/depth12/8x6/4frames/framecrc",
+      "filter": "colorspace",
+      "operation": "depth12",
+      "width": 8,
+      "height": 6,
+      "frameCount": 4,
+      "options": {
+        "ispace": "bt709",
+        "space": "bt709",
+        "irange": "tv",
+        "range": "tv",
+        "iprimaries": "bt709",
+        "primaries": "bt709",
+        "itrc": "bt709",
+        "trc": "bt709",
+        "format": "yuv444p12",
+        "fast": 0
+      },
+      "format": "framecrc",
+      "inputHex": "10355a7fa4c912375c81a6cb14395e83a8cd163b6085aacf183d6287acd11a3f6489aed31c41668bb0d51e43688db2d72031425364758697a8b9cadb2b3c4d5e6f8091a2b3c4d525364758697a8b9cadbecfe030415263748596a7b8c9da2a3b203d5a7794b1ce2a4764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c274c7196bbe0294e7398bde22b50759abfe42d52779cc1e62f54799ec3e831567ba0c5ea33587da2c710355a7fa4c9122d3e4f60718293a4b5c6d72738495a6b7c8d9eafc0d12132435465768798a9bacbdc2c3d4e5f708192a3b4c5d62637482d4a6784a1bedb3754718eabc824415e7b98b5d22e4b6885a2bfdc3855728facc925425f7c99b6d32f4c6986a3c0dd393e6388add21b40658aafd41d42678cb1d61f44698eb3d821466b90b5da23486d92b7dc254a6f94b9de274c7196bbe0293a4b5c6d7e8fa0b1c2d3233445566778899aabbccdde2e3f5061728394a5b6c7d828394a5b6c7d8e9fb0c1d2223344553a577491aecb2744617e9bb8d5314e6b88a5c2df3b587592afcc2845627f9cb9d6324f6c89a6c3e03c597693b0cd2946557a9fc4e932577ca1c6eb34597ea3c811365b80a5ca13385d82a7cc153a5f84a9ce173c6186abd0193e6388add21b404758697a8b9cadbecfe030415263748596a7b8c9da2a3b4c5d6e7f90a1b2c3d42435465768798a9bacbdcedf2f4051624764819ebbd834516e8ba8c5213e5b7895b2cf2b4865829fbcd935526f8ca9c6223f5c7996b3d02c496683a0bdda3653",
+      "command": "ffmpeg",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "colorspace=ispace=bt709:space=bt709:irange=tv:range=tv:iprimaries=bt709:primaries=bt709:itrc=bt709:trc=bt709:format=yuv444p12:fast=0",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p12le",
+        "-bitexact",
+        "-f",
+        "framecrc",
+        "/out"
+      ],
+      "limits": {
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608,
+        "maxInputBytes": 2097152,
+        "maxOutputBytes": 2097152,
+        "maxFrames": 128,
+        "maxPixelsPerFrame": 16384,
+        "maxDurationSeconds": 20
+      }
+    },
+    "reference": {
+      "name": "colorspace/depth12/8x6/4frames/framecrc",
+      "nativeExact": true,
+      "expectedHex": null,
+      "expectedSHA256": "253e0caf2f70336c16fbc01ca7dfd4edd3347b8143793b928fa25e1d8c9d2b45",
+      "frameSHA256": "e9878a1363ee938ce6886f7dbe6e0b2911a124be0c8bbd109092af5789e34627",
+      "positions": {
+        "fast": true,
+        "depth": 12,
+        "matrix": [
+          [
+            16384,
+            0,
+            0
+          ],
+          [
+            0,
+            16384,
+            0
+          ],
+          [
+            0,
+            0,
+            16384
+          ]
+        ],
+        "changedBytes": 575
+      },
+      "packets": [
+        [
+          0,
+          0,
+          0,
+          1,
+          288,
+          1153582737
+        ],
+        [
+          0,
+          1,
+          1,
+          1,
+          288,
+          475350752
+        ],
+        [
+          0,
+          2,
+          2,
+          1,
+          288,
+          3719120887
+        ],
+        [
+          0,
+          3,
+          3,
+          1,
+          288,
+          2574469135
+        ]
+      ],
+      "timebase": "1/4",
+      "sar": "0"
+    }
+  }
+]

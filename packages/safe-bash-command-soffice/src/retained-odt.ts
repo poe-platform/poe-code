@@ -2,7 +2,7 @@ import { retainDocumentProperty } from "./retained-document-property.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
-import { OfficeXml, SpanMap } from "./retained-office-xml.js";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { retainOdtLists } from "./retained-odt-lists.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -25,7 +25,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   const { signal } = context, codec = createZipCodec();
   const limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let metadata: SofficeSnapshot | undefined;
-  let content: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
+  let content: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined, settings: SofficeSnapshot | undefined;
   const resources = new SpanMap(storage, signal);
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
@@ -35,6 +35,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         signal.throwIfAborted();
         if (entry.name === "content.xml" || options.plainText && entry.name === "styles.xml" || options.blocks || options.docx) { await storage.append(bytes); size += bytes.length; }
       }
+      if (options.blocks && entry.name === "settings.xml") settings = {position, size};
       if (options.blocks && entry.name === "meta.xml") metadata = { position, size };
       if (entry.name === "content.xml") content = { position, size };
       if ((options.plainText || options.blocks || options.docx) && entry.name === "styles.xml") styles = { position, size };
@@ -54,6 +55,33 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   let failed = true;
   try {
     if (options.blocks) {
+      // New documents keep the Writer default. Importing configuration settings
+      // resets an omitted property to false, independently of page/font defaults.
+      options.blocks.propLineSpacingShrinksFirstLine = true;
+      if (settings) {
+        const settingsXml = await open(settings);
+        try {
+          const configuration = new OfficeXml(settingsXml, storage, signal);
+          await configuration.retain();
+          const attribute = async (element: OfficeElement, name: string) => {
+            const range = await configuration.attribute(element, name);
+            if (!range || range.length > 64) return undefined;
+            let value = "";
+            for await (const bytes of settingsXml.value(range, true)) value += new TextDecoder().decode(bytes);
+            return value;
+          };
+          for await (const set of configuration.elements(0, configuration.count, ["config-item-set"], true)) {
+            if (await attribute(set, "name") !== "ooo:configuration-settings") continue;
+            options.blocks.propLineSpacingShrinksFirstLine = false;
+            for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {
+              if (await attribute(item, "name") !== "PropLineSpacingShrinksFirstLine" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
+              let value = "";
+              for await (const bytes of settingsXml.value(item.body, true)) value += new TextDecoder().decode(bytes);
+              options.blocks.propLineSpacingShrinksFirstLine = value.trim() === "true" || value.trim() === "1";
+            }
+          }
+        } finally { await settingsXml.close(); }
+      }
       if (metadata) {
         options.blocks.documentKeywords = await retainDocumentProperty(storage, metadata, context, "keyword", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", ", ");
         options.blocks.documentRevision = await retainDocumentProperty(storage, metadata, context, "editing-cycles", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");

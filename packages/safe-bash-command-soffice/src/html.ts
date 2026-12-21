@@ -57,6 +57,7 @@ export interface DocBlock {
   bottomBorder?: DocxParagraphBorder;
   footnotes?: FootnoteLine[];
   lineSpacing?: DocxLineSpacing | undefined;
+  propLineSpacingShrinksFirstLine?: boolean;
   suppressLineNumbers?: boolean;
   keepLines?: boolean | undefined;
   keepNext?: boolean;

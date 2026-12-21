@@ -2527,7 +2527,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
         const leadingHeight = Math.max(graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural, blankHeight);
-        const compressed = writerPageGeometry && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, lineIndex === 0) : undefined;
+        const compressed = (writerPageGeometry || block.propLineSpacingShrinksFirstLine) && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, lineIndex === 0) : undefined;
         if (compressed) {
           natural = compressed.height;
           ascent = compressed.ascent ?? ascent;

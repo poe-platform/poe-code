@@ -4,22 +4,40 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
-const fixture = (name: string) => readFile(new URL(`./fixtures/odt-proportional-floor/${name}.odt`, import.meta.url));
+async function fixture(name: string) {
+  const [flag, percent] = name.split("-");
+  const input = await readFile(new URL(`./fixtures/odt-proportional-floor/${flag === "true" || flag === "absent" ? "false" : flag}-${percent}.odt`, import.meta.url));
+  if (flag !== "true" && flag !== "absent") return input;
+  const entries = readZipArchiveEntries(input);
+  if (flag === "true") {
+    const settings = new TextDecoder().decode(entries.get("settings.xml"));
+    const property = '<config:config-item config:name="PropLineSpacingShrinksFirstLine" config:type="boolean">false</config:config-item>';
+    assert.ok(settings.includes(property));
+    entries.set("settings.xml", encode(settings.replace(property, property.replace(">false<", ">true<"))));
+  } else {
+    entries.delete("settings.xml");
+    const manifest = new TextDecoder().decode(entries.get("META-INF/manifest.xml"));
+    entries.set("META-INF/manifest.xml", encode(manifest.replace('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>', "")));
+  }
+  return createStoredZipArchive(Object.fromEntries(entries));
+}
 
 // Recorded LibreOfficeDev 24.8.8.0.0 WASM, converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. These full-settings inputs differ
-// only in line-height and false/omitted PropLineSpacingShrinksFirstLine.
+// only in line-height and true/false/omitted PropLineSpacingShrinksFirstLine.
 // Reference 25% and 50% pages are pixel-identical at 144/288/576 DPI.
-// Explicit true has separate first-line compatibility behavior.
+// Wholly absent settings match explicit true, while omission in the saved
+// configuration matches false. No other saved compatibility flags are changed.
 for (const route of ["command", "sync"] as const)
-for (const flag of ["false", "empty"])
-for (const [percent, baselines] of [
-  [25, [70.9, 81.25, 91.6]], [50, [70.9, 81.25, 91.6]],
-  [75, [70.9, 86.45, 102]], [100, [70.9, 91.6, 112.3]]
+for (const flag of ["false", "empty", "true", "absent"])
+for (const [percent, uncompressed, compressed] of [
+  [25, [70.9, 81.25, 91.6], [62.25, 72.6, 82.95]], [50, [70.9, 81.25, 91.6], [62.25, 72.6, 82.95]],
+  [75, [70.9, 86.45, 102], [66.4, 81.9, 97.45]], [100, [70.9, 91.6, 112.3], [70.9, 91.6, 112.3]]
 ] as const) it(`matches recorded ODT proportional baselines at ${percent}% (${flag}, ${route})`, async () => {
+  const baselines = flag === "true" || flag === "absent" ? compressed : uncompressed;
   const input = new Uint8Array(await fixture(`${flag}-${percent}`)), original = input.slice();
   const previous = encode("previous PDF"), files = new Map([["/input.odt", input], ["/input.pdf", previous]]);
   const fs = createMemoryFuseFileSystem();
@@ -57,7 +75,7 @@ for (const [percent, baselines] of [
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 it(`keeps compressed ODT source and previous output on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new Uint8Array(await fixture("false-25")), previous = encode("previous PDF");
+  const input = new Uint8Array(await fixture("true-50")), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel proportional export");

@@ -79,6 +79,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
   writerPageGeometry?: boolean;
+  propLineSpacingShrinksFirstLine?: boolean;
   bodyTextOriginOffset?: number;
   bodyGlyphOriginOffset?: number;
   roundBodyFontHeight?: boolean;

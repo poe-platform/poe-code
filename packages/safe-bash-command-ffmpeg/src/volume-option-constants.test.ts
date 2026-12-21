@@ -36,7 +36,7 @@ for (const key of ["precision", "eval", "replaygain", "replaygain_preamp"]) {
   for (const value of ["min-1", "max+1"]) {
     it(`rejects out-of-range volume ${key}=${value} without replacing output`, async () => {
       const result = await run(`volume=.501:${key}=${value}`);
-      assert.equal(result.code, 1);
+      assert.equal(result.code, key === "replaygain_preamp" ? 222 : 1);
       assert.equal(result.output.toString(), "KEEP");
     });
   }

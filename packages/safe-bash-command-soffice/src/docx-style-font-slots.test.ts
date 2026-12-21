@@ -64,7 +64,7 @@ const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/mai
 function authored(parent: string, child: string, text = "ASCII FONT 123") {
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Parent"><w:rPr><w:rFonts ${parent}/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Middle"><w:basedOn w:val="Parent"/></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Middle"/><w:rPr><w:rFonts ${child}/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Parent"><w:name w:val="Parent"/><w:rPr><w:rFonts ${parent}/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Middle"><w:name w:val="Middle"/><w:basedOn w:val="Parent"/></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Middle"/><w:rPr><w:rFonts ${child}/></w:rPr></w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const) {
@@ -94,7 +94,7 @@ for (const [name, paragraph, character, direct, text, family, failure] of [
 ] as const) it(`merges run font slots before validating ${name} (${route})`, async () => {
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p><w:pPr><w:pStyle w:val="P"/></w:pPr><w:r><w:rPr><w:rStyle w:val="C"/><w:rFonts ${direct}/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts ${paragraph}/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:rFonts ${character}/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:rPr><w:rFonts ${paragraph}/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:rFonts ${character}/></w:rPr></w:style></w:styles>`)
   });
   const output = await convert(input, route, failure);
   if (failure) return;
@@ -111,7 +111,7 @@ for (const [selection, text, failure] of [
 ] as const) it(`validates only used paragraph slots over table ASCII: ${selection}, ${text} (${route})`, async () => {
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tblGrid><w:gridCol w:w="3600"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="P"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="table" w:styleId="T"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts ${selection}/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="table" w:styleId="T"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:rPr><w:rFonts ${selection}/></w:rPr></w:style></w:styles>`)
   });
   const output = await convert(input, route, failure);
   if (!failure) assert.ok(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.every(glyph => glyph.fontName === "LiberationSerif"));

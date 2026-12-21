@@ -63,9 +63,11 @@ export class DocxRunFonts {
       if (style.localName !== "style") continue;
       const attribute = (name: string) => style.attributes.find(attr => attr.localName === name)?.value;
       const id = attribute("styleId");
-      if (attribute("type") === "character") {
-        const name = style.children.find(child => child.localName === "name")?.attributes.find(attr => attr.localName === "val")?.value;
-        if (pdf && !name) continue;
+      const type = attribute("type");
+      const name = style.children.find(child => child.localName === "name")?.attributes.find(attr => attr.localName === "val")?.value;
+      // PDF font selection excludes unnamed OOXML paragraph and character styles.
+      if (pdf && (type === "character" || type === "paragraph") && !name) continue;
+      if (type === "character") {
         const anchorKind = docxNoteAnchorKind(name);
         if (anchorKind) this.anchorStyles[anchorKind] = style;
         if (name === "footnote reference" || name === "Footnote Reference") this.noteStyles.footnote = style;

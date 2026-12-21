@@ -149,9 +149,9 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   it(`inherits document, paragraph and character fonts without leaking overrides (${mode})`, async () => {
     const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${face("Times New Roman")}</w:rPr></w:rPrDefault></w:docDefaults>` +
-      `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
-      `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Times New Roman")}</w:rPr></w:style>` +
-      '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>' +
+      `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
+      `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${face("Times New Roman")}</w:rPr></w:style>` +
+      '<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>' +
       `<w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
       '<w:style w:type="character" w:styleId="Inherited"><w:name w:val="Inherited"/><w:basedOn w:val="Mono"/></w:style>';
     const result = await convert(document(`<w:p>${run("Default")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>` +

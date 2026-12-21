@@ -1,0 +1,82 @@
+[
+  {
+    "id": "CourierNew-para-absent",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-para-empty",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-para-named",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationMono",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "CourierNew-para-space",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationMono",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-para-absent",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-para-empty",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSans",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-para-named",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSerif",
+        "size": 12.0
+      }
+    ]
+  },
+  {
+    "id": "TimesNewRoman-para-space",
+    "spans": [
+      {
+        "text": "Mix Ab12",
+        "font": "LiberationSerif",
+        "size": 12.0
+      }
+    ]
+  }
+]

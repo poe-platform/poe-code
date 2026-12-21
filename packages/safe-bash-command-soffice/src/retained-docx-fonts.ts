@@ -103,7 +103,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       const id = await value(styles, style, "styleId");
-      if (pdf && await value(styles, style, "type") === "character") {
+      const type = pdf ? await value(styles, style, "type") : undefined;
+      if (pdf && (type === "character" || type === "paragraph")) {
         let named = false;
         for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
           const range = await styles.attribute(name, "val");
@@ -116,20 +117,22 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
             if (label.length + bytes.length > "footnote reference".length) { label = ""; break; }
             label += new TextDecoder().decode(bytes);
           }
-          const anchorKind = docxNoteAnchorKind(label);
-          if (anchorKind) anchorStyles[anchorKind] = style;
-          if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;
-          if (label === "endnote reference" || label === "Endnote Reference") noteStyles.endnote = style;
+          if (type === "character") {
+            const anchorKind = docxNoteAnchorKind(label);
+            if (anchorKind) anchorStyles[anchorKind] = style;
+            if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;
+            if (label === "endnote reference" || label === "Endnote Reference") noteStyles.endnote = style;
+          }
         }
-        // PDF import does not register unnamed character styles, including defaults.
+        // PDF font selection excludes unnamed styles, including defaults.
         if (!named) continue;
       }
       if (id) { await names.set(await key(id), {position: style.first, size: style.end + 1 - style.first}); count++; }
       if (["1", "true", "on"].includes(await value(styles, style, "default") ?? "")) {
-        const type = await value(styles, style, "type");
-        if (type === "paragraph") paragraphStyle = style;
+        const defaultType = type ?? await value(styles, style, "type");
+        if (defaultType === "paragraph") paragraphStyle = style;
         // PDF import retains the default flag as metadata, without selecting the character font.
-        if (!pdf && type === "character") characterStyle = style;
+        if (!pdf && defaultType === "character") characterStyle = style;
       }
     }
   }

@@ -63,6 +63,7 @@ import { createIl } from "./il.js";
 import { createGeq } from "./geq.js";
 import { createMaskfun } from "./maskfun.js";
 import { createFloodfill } from "./floodfill.js";
+import { createColorkey } from "./colorkey.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
@@ -5550,6 +5551,8 @@ async function applyVideoFilterChain(
       current = await mapWork(current, createIl(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "geq") {
       current = await mapWork(current, createGeq(argStr, pixelFormat, budget, signal), signal);
+    } else if (name === "colorkey") {
+      current = await mapWork(current, createColorkey(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "floodfill") {
       current = await mapWork(current, createFloodfill(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "maskfun") {

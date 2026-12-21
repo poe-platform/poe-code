@@ -44,4 +44,13 @@ Individual budgets cover their own work; setting one family limit does not cap
 all shell execution. Filesystem access and optional host services come from the
 application. See the [Safe Bash guide](../../README.md) for shell setup and scripts.
 
+The bundled [FFmpeg command](../../../safe-bash-command-ffmpeg-wasm/README.md)
+includes upstream HDCD decoding. Use `ffmpeg -i input.wav -af hdcd -c:a pcm_s32le output.wav`
+to retain decoded precision. Ordinary 16-bit PCM without HDCD control packets
+retains 6 dB of headroom: each input integer becomes a 32-bit integer multiplied
+by 32768. `hdcd=force_pe=1` expands peaks even without a peak-extension signal.
+HDCD disables automatic format conversion by default; use compatible PCM input
+and 32-bit PCM output, or explicitly set `disable_autoconvert=0` when conversion
+is intended.
+
 The [OpenSSL command](../../../safe-bash-command-openssl/README.md) supports a limited cryptographic profile. Certificate-chain validation and CA/revocation commands (`verify`, `ca`, `crl`, `ocsp`), container commands (`cms`, `smime`, `pkcs7`, `pkcs12`, `pkcs8`), TLS clients and servers (`s_client`, `s_server`), and `asn1parse`/`list` are unsupported and return an invalid-command error with status 1. Use `openssl help` to discover supported subcommands. Supported key commands handle PKCS#8 encodings without providing the separate `pkcs8` command. Certificate inspection and signature verification do not establish certificate-chain trust.

@@ -11,6 +11,7 @@ import { decodeFfmpegImage } from "./decode-image.js";
 import { dilation } from "./dilation.js";
 import { erosion } from "./erosion.js";
 import { inflate } from "./inflate.js";
+import { hsvhold } from "./hsvhold.js";
 import { colorlevels } from "./colorlevels.js";
 import { colorbalance } from "./colorbalance.js";
 import { edgedetect } from "./edgedetect.js";
@@ -3237,6 +3238,8 @@ async function applyVideoFilterChain(
       current = await deflate(current, argStr, pixelFormat, budget, signal);
     } else if (name === "scharr") {
       current = await scharr(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "hsvhold") {
+      current = await hsvhold(current, argStr, budget, signal);
     } else if (name === "inflate") {
       current = await inflate(current, argStr, pixelFormat, budget, signal);
     } else if (name === "kirsch") {

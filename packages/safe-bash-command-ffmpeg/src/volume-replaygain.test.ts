@@ -97,7 +97,8 @@ for (const option of [
 ]) {
   it(`rejects invalid ${option} before writing output`, async () => {
     const { result, fs } = await run(`volume=${option}`);
-    assert.equal(result.exitCode, ["replaygain=bad", "replaygain_preamp=NaN"].includes(option) ? 234 : 1);
+    assert.equal(result.exitCode, ["replaygain=bad", "replaygain_preamp=NaN"].includes(option) ? 234
+      : option.startsWith("replaygain_preamp=") ? 222 : 1);
     assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");
   });
 }

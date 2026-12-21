@@ -18852,8 +18852,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           }
                           else if (key === "replaygain_preamp") {
                             replayGainPreamp = parseFilterExpression(value, "volume", { min: -15, max: 15, default: 0 });
-                            if (!value || !Number.isFinite(replayGainPreamp) || Math.abs(replayGainPreamp) > 15) {
+                            if (!value || !Number.isFinite(replayGainPreamp)) {
                               throw new Error("volume: invalid replaygain_preamp");
+                            }
+                            if (Math.abs(replayGainPreamp) > 15) {
+                              throw new RangeError(`volume: replaygain_preamp ${replayGainPreamp} out of range [-15 - 15]`);
                             }
                           } else if (key === "replaygain_noclip") {
                             const noClip = value.toLowerCase();
@@ -24232,6 +24235,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg === "showwavespic: invalid split_channels" || msg === "showwavespic: invalid scale") return { exitCode: 234 };
             if (msg.startsWith("Simple filtergraph '")) return { exitCode: 234 };
             if (msg.startsWith("volume: unsupported option ")) return { exitCode: 8 };
+            if (err instanceof RangeError && msg.startsWith("volume: replaygain_preamp ")) return { exitCode: 222 };
             if (msg === "volume: invalid expression" || msg === "volume: invalid or unsupported expression" ||
                 msg === "volume: invalid gain") return { exitCode: 234 };
             if (msg.startsWith("adecorrelate: unsupported option ")) return { exitCode: 8 };

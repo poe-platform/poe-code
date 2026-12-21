@@ -1,0 +1,65 @@
+[
+  {
+    "name": "null/64x32/4frames/texture",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "0ff4c88006176c63fee3ef241f49e7fa74dfd4bbaa7a0b61087df84773bec8b5"
+  },
+  {
+    "name": "morpho/64x32/4frames/center-erode",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "b641965abecd7a05485fcdb5f3cf4401c6757025ef38df5831ff2556faa37b54"
+  },
+  {
+    "name": "morpho/64x32/4frames/center-gradient",
+    "width": 64,
+    "height": 32,
+    "frameCount": 4,
+    "sha256": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47"
+  },
+  {
+    "name": "null/128x64/4frames/texture",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "23ec559a060d6f0f13635799d9e1805164891f0cd77ac500edda928a032216c2"
+  },
+  {
+    "name": "morpho/128x64/4frames/center-erode",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "ae6b87d1b3e10c0f3cd0f0306306fa3ed184e40162d41b0abdf833b5fdc090d0"
+  },
+  {
+    "name": "morpho/128x64/4frames/center-gradient",
+    "width": 128,
+    "height": 64,
+    "frameCount": 4,
+    "sha256": "c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479"
+  },
+  {
+    "name": "null/128x64/12frames/texture",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "e4dd5bae308b2fecfc0b4007e8313431730972185a058b28281bb83f874f5f93"
+  },
+  {
+    "name": "morpho/128x64/12frames/center-erode",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "ad7254905d45a53f9a5b90316cbeb11f5fda5e271f993701ab8e3ea69c8c37bc"
+  },
+  {
+    "name": "morpho/128x64/12frames/center-gradient",
+    "width": 128,
+    "height": 64,
+    "frameCount": 12,
+    "sha256": "3a3ed164e42500a1c5b2d0093f0a813d27dc50d038f330cc100a7e70ece2e6e4"
+  }
+]

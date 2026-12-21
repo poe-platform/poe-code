@@ -14,6 +14,7 @@ flowchart LR
 | ------------------------- | ------------------------------------------------------- |
 | Smooth video with a smaller coefficient grid | `-vf "guided=radius=4:eps=0.001:mode=fast:sub=2:guidance=off:planes=1"` (8-bit YUV444P; `sub=2` or `sub=4` reduces the coefficient grid and radius, then applies its coefficients to full-resolution samples; disabled planes stay unchanged) |
 | Shape-adaptive luma/chroma blur | `-vf "sab=lr=1:lpfr=1:ls=8:cr=2:cpfr=1:cs=16"` (8-bit YUV444P; independent radius, prefilter radius, and strength per luma/chroma; long option names supported, omitted chroma settings inherit luma) |
+| Regularize selected color planes | `-vf "guided=radius=4:eps=0.2:mode=basic:guidance=off:planes=6"` (8-bit YUV444P; `planes=1` selects luma, `6` selects chroma, `7` selects all three; unselected planes and frame timing stay unchanged) |
 | Smooth chroma independently | `-vf "smartblur=lr=1:ls=0:lt=0:cr=1.5:cs=1:ct=12"` (8-bit YUV444P; keeps Y unchanged, applies the signed chroma threshold to U/V; `ct=-12` filters larger differences) |
 | Plot frame metadata | `-vf "drawgraph=m1=key:fg1=0xff0000ff:min=0:max=16:mode=dot:slide=scroll:s=320x128:r=100"` (up to four keys; `mode=dot` or `mode=bar`; `frame`, `replace`, `scroll`, `rscroll`; use `adrawgraph` after audio metadata filters in `-filter_complex`) |
 | Adjust bright RGB colors | `-vf "selectivecolor=correction_method=relative:whites=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; all three components above 128; `absolute` or `relative` CMYK adjustments; preserves alpha and frame timing) |

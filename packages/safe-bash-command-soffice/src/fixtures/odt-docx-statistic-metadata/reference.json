@@ -1,0 +1,385 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "f9a0a19458dbc27b99cea7f429a8942ef11d16eb43dfff04d7f5ca078703adaa",
+  "cases": [
+    {
+      "id": "odt-docx-statistic-character-arial-absent",
+      "sha256": "d6bec57250a3c37b560c408dec84f856d0395bd9b4d2c8166f6ab3cde1b5a8c0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-linked-metadata",
+      "sha256": "ad9de2479009de84039ba49cee7c4712372bc5095ddc9aa1923096148efa3a3c",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-linked",
+      "sha256": "fc3785a846c3e07c3694ed2166b0f789c708e1b7909e2b0fce91b9ada9d5d652",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-metadata-only",
+      "sha256": "8cdbfc80c3af640f04251605d82eb7edd34e01c555034ab4a32c36c761a60788",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-absent",
+      "sha256": "95b06bbe8dd92682257e323fd3a85b6e1311b0814391321242a57b4b0df641e0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-linked-metadata",
+      "sha256": "d393cec67c1ed0be7ee3ebd901275ecf12cdc4cbd20b196ac1c30cd4bb342197",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-linked",
+      "sha256": "8101fdcf71cb2ac146fa1a25ba749db5143f0fa132e510e03f3d2fe312db2b4b",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-metadata-only",
+      "sha256": "6659e3d83b9ca3808c78d86ebda64fc9f5f17153ca8abaea11c70382198e3ee7",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-times-absent",
+      "sha256": "73a37dca01fbc82c5a0a04fe81554e77a4d78610dae82252a4ced894a4fec101",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-times-linked-metadata",
+      "sha256": "1f7c73922339c5a84c6d16ac891657691530f33758dde8cf56903952e4ef060e",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-times-linked",
+      "sha256": "bfb3bc025bedd1372f223b4899a17681b2088c37e7554b8f32fcaaa646c47802",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-character-times-metadata-only",
+      "sha256": "4033c78fff69e5a488a0be3e948d90d87842dc7d81d0b60a99041163ab71ba9f",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-arial-absent",
+      "sha256": "d6bec57250a3c37b560c408dec84f856d0395bd9b4d2c8166f6ab3cde1b5a8c0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-arial-linked-metadata",
+      "sha256": "723b5a3d9d2103d790eadffe619257bb5a28e65d3a4851af1eb5079c8fbbdca0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-arial-linked",
+      "sha256": "f645c772f150550d74f8a0b89449d5aa323db4a73cf490b4ac08455a37647c57",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-arial-metadata-only",
+      "sha256": "8cdbfc80c3af640f04251605d82eb7edd34e01c555034ab4a32c36c761a60788",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-courier-absent",
+      "sha256": "95b06bbe8dd92682257e323fd3a85b6e1311b0814391321242a57b4b0df641e0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-courier-linked-metadata",
+      "sha256": "0ea890ee1f462d6cff845eba05e5189cdc409d34fc1c907219ddb6d58491b415",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-courier-linked",
+      "sha256": "e358fb8d47d1937c033547c208e67f76ff91d6489495aca8b25c41f6d0477822",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-courier-metadata-only",
+      "sha256": "6659e3d83b9ca3808c78d86ebda64fc9f5f17153ca8abaea11c70382198e3ee7",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-times-absent",
+      "sha256": "73a37dca01fbc82c5a0a04fe81554e77a4d78610dae82252a4ced894a4fec101",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-times-linked-metadata",
+      "sha256": "f54caa875d49ff3f579268215f866b2575cf231bca23b743c733e0007d53e5f6",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-times-linked",
+      "sha256": "fdb7d5e13c7d80787fa0b4ac728d1ac5a6d4c7888a0a9069bdc98d208525a4b0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-paragraph-times-metadata-only",
+      "sha256": "4033c78fff69e5a488a0be3e948d90d87842dc7d81d0b60a99041163ab71ba9f",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-arial-absent",
+      "sha256": "d6bec57250a3c37b560c408dec84f856d0395bd9b4d2c8166f6ab3cde1b5a8c0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-arial-linked-metadata",
+      "sha256": "3141e9738bdac75ef2aff0e3415672b6182499be9eef4fbd8cbcd7795867b9e7",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-arial-linked",
+      "sha256": "3d3381d8006356494496f583664b703a706b99fb594ab65318a9b6b88bf656bf",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-arial-metadata-only",
+      "sha256": "8cdbfc80c3af640f04251605d82eb7edd34e01c555034ab4a32c36c761a60788",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-courier-absent",
+      "sha256": "95b06bbe8dd92682257e323fd3a85b6e1311b0814391321242a57b4b0df641e0",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-courier-linked-metadata",
+      "sha256": "00fd2d59be5583f7817c99e3fc77e7bd97b303f5bad2634327b7209b8f1a6ad4",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-courier-linked",
+      "sha256": "95ca41d452126c27967a047bb468681aff0ff1753b28a0470d3ebfd9d2790e57",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-courier-metadata-only",
+      "sha256": "6659e3d83b9ca3808c78d86ebda64fc9f5f17153ca8abaea11c70382198e3ee7",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-times-absent",
+      "sha256": "73a37dca01fbc82c5a0a04fe81554e77a4d78610dae82252a4ced894a4fec101",
+      "statistics": {
+        "Pages": "1",
+        "Words": "6",
+        "Characters": "33",
+        "CharactersWithSpaces": "36",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-times-linked-metadata",
+      "sha256": "fa4d84d431a4202a91a976b0786ba2b17214bb10304a8b62ca74de9555f84ad7",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-times-linked",
+      "sha256": "69bb50a7eace8969e67696fb3651998a0ca56e54856d925b8b89dfd152f04a36",
+      "statistics": {
+        "Pages": "1",
+        "Words": "5",
+        "Characters": "25",
+        "CharactersWithSpaces": "27",
+        "Paragraphs": "3"
+      }
+    },
+    {
+      "id": "odt-docx-statistic-word-times-metadata-only",
+      "sha256": "4033c78fff69e5a488a0be3e948d90d87842dc7d81d0b60a99041163ab71ba9f",
+      "statistics": {
+        "Pages": "1",
+        "Words": "999",
+        "CharactersWithSpaces": "999",
+        "Paragraphs": "999"
+      }
+    }
+  ]
+}

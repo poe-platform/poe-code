@@ -1,3 +1,4 @@
+import { odtDocumentStatistics } from "./retained-odt-statistics.js";
 import { retainOdtCustomFieldValues } from "./retained-odt-custom-fields.js";
 import { retainOdtCustomProperties } from "./retained-odt-custom-properties.js";
 import { retainOdtDateFields } from "./retained-odt-createdate.js";
@@ -137,7 +138,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       editingDuration = Number.isSafeInteger(seconds) ? seconds : 0;
       // Extended properties store whole editing minutes, including zero when absent.
       const minutes = time ? Math.floor(Number(time[1] ?? 0) * 1440 + Number(time[2] ?? 0) * 60 + Number(time[3] ?? 0) + Number(time[4] ?? 0) / 60) : 0;
-      options.docx.metadata["docProps/app.xml"] = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>${Number.isSafeInteger(minutes) ? minutes : 0}</TotalTime></Properties>`;
+      const statistics = metadata ? await odtDocumentStatistics(storage, metadata, context) : "";
+      options.docx.metadata["docProps/app.xml"] = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>${Number.isSafeInteger(minutes) ? minutes : 0}</TotalTime>${statistics}</Properties>`;
       options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="app" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
       options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
       if (metadata) {

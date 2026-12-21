@@ -70,6 +70,7 @@ for (const route of routes) {
   });
   for (const [properties, advance] of [
     ["", 12.65], ["<w:spacing/>", 12.65], ['<w:spacing w:lineRule="auto"/>', 12.65],
+    ['<w:spacing w:line="0" w:lineRule="auto"/>', 12.65], ['<w:spacing w:line="0"/>', 12.65],
     ['<w:spacing w:line="240" w:lineRule="auto"/>', 12.65],
     ['<w:spacing w:line="480" w:lineRule="auto"/>', 25.3],
     ['<w:spacing w:line="480"/>', 25.3], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 12.65], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 18.95]
@@ -111,7 +112,7 @@ for (const route of ["sync", "soffice"] as const) {
   });
 }
 
-for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="24000" w:lineRule="exact"', 'w:line="24000" w:lineRule="atLeast"', 'w:line="480" w:lineRule="unknown"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
+for (const attributes of ['w:line="0" w:lineRule="exact"', 'w:line="0" w:lineRule="atLeast"', 'w:line="-0"', 'w:line="+0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="1.5"', 'w:line="1e3"', 'w:line="2147483648"', 'w:line="24000" w:lineRule="exact"', 'w:line="24000" w:lineRule="atLeast"', 'w:line="480" w:lineRule="unknown"', `w:line="${"1".repeat(65)}"`, 'w:line="24000"']) {
   for (const route of ["sync", "soffice"] as const) it(`rejects unsupported spacing atomically (${route}, ${attributes})`, async () => {
     const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${attributes}/>`)), previous = Uint8Array.of(1, 2, 3);
     const files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
@@ -129,7 +130,7 @@ for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="
   });
 }
 
-for (const spacing of ['w:line="180"', 'w:line="480"', 'w:line="600" w:lineRule="atLeast"', 'w:line="360" w:lineRule="exact"'])
+for (const spacing of ['w:line="0" w:lineRule="auto"', 'w:line="180"', 'w:line="480"', 'w:line="600" w:lineRule="atLeast"', 'w:line="360" w:lineRule="exact"'])
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves spaced source and output on ${failure} (${spacing})`, async () => {
   const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${spacing}/>`)), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
@@ -414,7 +415,7 @@ for (const route of routes) it(`compresses each line's own font metrics without 
 });
 
 for (const route of routes) for (const [line, expected] of [
-  [1, [82.3, 94.95, 112.6]], [119, [77, 83.35, 99.95]]
+  [0, [82.3, 94.95, 112.6]], [1, [82.3, 94.95, 112.6]], [119, [77, 83.35, 99.95]]
 ] as const) it(`uses Writer's zero-percent default and minimum proportional height (${route}, ${line})`, async () => {
   const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing w:line="${line}"/>`) + paragraph("C")), route);
   assert.equal(pages.length, 1);
@@ -422,8 +423,8 @@ for (const route of routes) for (const [line, expected] of [
   assert.deepEqual(pages[0]!.map(g => Math.round((792 - g.baselineY) * 100) / 100), expected);
 });
 
-it("cancels compressed body export during retained input work without replacing output", async () => {
-  const input = readFileSync(new URL("./fixtures/line-spacing/compressed-180.docx", import.meta.url));
+for (const fixture of ["auto-zero", "compressed-180"]) it(`cancels spaced body export during retained input work without replacing output (${fixture})`, async () => {
+  const input = readFileSync(new URL(`./fixtures/line-spacing/${fixture}.docx`, import.meta.url));
   const previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), failure = new Error("cancel compressed export");
   try {
@@ -437,4 +438,39 @@ it("cancels compressed body export during retained input work without replacing 
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
+});
+
+it("normalizes only unsigned automatic zero to ordinary single spacing", () => {
+  for (const rule of [undefined, "auto"]) for (const line of ["0", "00"]) {
+    const spacing = docxLineSpacing(line, rule);
+    assert.deepEqual(spacing, {line: 240, rule: "auto"});
+    assert.equal(docxLineAdvance(13.8, spacing), 13.8);
+  }
+});
+
+// Recorded actual WASM 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten:
+// auto/0 and auto/240 pages are pixel-identical at 144, 288 and 576 DPI.
+for (const route of routes) it(`matches recorded explicit zero automatic baselines (${route})`, async () => {
+  const input = readFileSync(new URL("./fixtures/line-spacing/auto-zero.docx", import.meta.url));
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.map(glyph => glyph.unicode).join(""), "AlphaBetaGamma");
+  assert.ok(pages[0]!.every(glyph => glyph.fontSize === 24));
+  assert.deepEqual([...new Set(pages[0]!.map(glyph => Math.round((792 - glyph.baselineY) * 100) / 100))], [92, 119.2, 146.4]);
+});
+
+for (const route of routes) for (const inherited of [false, true]) it(`resets inherited automatic spacing with zero (${route}, ${inherited})`, async () => {
+  const zero = '<w:spacing w:line="0"/>';
+  const body = paragraph("A</w:t><w:br/><w:t>B", '<w:pStyle w:val="Child"/>' + (inherited ? "" : zero))
+    + paragraph("C</w:t><w:br/><w:t>D", '<w:pStyle w:val="Base"/>');
+  const input = createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="w"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:spacing w:line="480" w:lineRule="auto"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/><w:pPr>${inherited ? zero : ""}</w:pPr></w:style></w:styles>`)
+  });
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!;
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "ABCD");
+  assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[1]!.baselineY - 12.65) < 0.002);
+  assert.ok(Math.abs(glyphs[2]!.baselineY - glyphs[3]!.baselineY - 25.3) < 0.002);
 });

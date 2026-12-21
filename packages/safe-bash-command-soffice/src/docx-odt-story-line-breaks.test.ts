@@ -119,8 +119,8 @@ for (const [spacing, height] of [
   assert.equal(properties.filter(node => attr(node, "line-height-at-least") !== undefined).length, spacing.includes("atLeast") ? 4 : 0);
 });
 
-it("rejects zero story line height without replacing existing output", async () => {
-  const source = input(["First\nSecond"], "", "<w:br/>", [], [], ['w:line="0"']);
+it("rejects zero exact story line height without replacing existing output", async () => {
+  const source = input(["First\nSecond"], "", "<w:br/>", [], [], ['w:line="0" w:lineRule="exact"']);
   const original = source.slice(), sentinel = encode("previous");
   const files = new Map([["/source.docx", source], ["/source.odt", sentinel]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);

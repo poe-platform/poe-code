@@ -71,7 +71,7 @@ for (const position of [0, 1, 2]) for (const rule of ["auto", "exact", "atLeast"
   assert.deepEqual(input, original);
 });
 
-for (const rule of ["auto", "exact", "atLeast"]) it(`rejects explicit zero ${rule} cell line spacing without replacing output`, async () => {
+for (const rule of ["exact", "atLeast"]) it(`rejects explicit zero ${rule} cell line spacing without replacing output`, async () => {
   const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:p><w:pPr><w:spacing w:line="0" w:lineRule="${rule}"/></w:pPr><w:r><w:t>zero</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
   const original = input.slice(), previous = encode("existing output"), files = new Map([["/source.docx", input], ["/source.odt", previous]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);

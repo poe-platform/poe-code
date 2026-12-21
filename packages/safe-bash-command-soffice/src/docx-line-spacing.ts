@@ -4,9 +4,10 @@ export function docxLineSpacing(line: string | undefined, rule: string | undefin
   if (line === undefined) return undefined;
   if (rule !== undefined && rule !== "auto" && rule !== "exact" && rule !== "atLeast") throw new Error("Unsupported DOCX line spacing rule");
   const value = Number(line);
-  if (!line || line.length > 64 || [...line].some(char => char < "0" || char > "9") || !Number.isInteger(value) || value <= 0 || value > 2147483647)
+  if (!line || line.length > 64 || [...line].some(char => char < "0" || char > "9") || !Number.isInteger(value) || (value === 0 && (rule === "exact" || rule === "atLeast")) || value > 2147483647)
     throw new Error("Invalid DOCX line spacing");
-  return {line: value, rule: rule ?? "auto"};
+  // Explicit automatic zero is the ordinary 100% spacing sentinel.
+  return {line: value === 0 ? 240 : value, rule: rule ?? "auto"};
 }
 
 export function docxLineAdvance(natural: number, spacing: DocxLineSpacing | undefined): number {

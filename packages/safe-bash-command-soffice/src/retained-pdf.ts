@@ -2271,7 +2271,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
         const top = Math.min(height, boxTop), bottom = Math.max(layout.bottom, boxBottom);
         const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
-        await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth - (indent?.right ?? 0)) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
+        const right = Math.max(x, Math.min(width, columnLeft() + contentWidth - (indent?.right ?? 0)));
+        if (odtBodyPaint) {
+          // Writer's SwAlignRect fits inclusive twip bounds to the 720-DPI
+          // PDF device (two twips/pixel). DrawFillAttributes expands by
+          // 0.55px horizontally / 0.70px vertically; DrawPolyPolygon records
+          // integer twips in the metafile. Both expansions round to one twip.
+          // Thus minima ceil to a pixel then lose one twip; inclusive maxima
+          // floor to a pixel then gain one. For exclusive layout edges these
+          // are the same operation. Quantize to twips first to avoid FP ties.
+          const [left, upper, end, lower] = [x, height - top, right, height - Math.min(top, bottom)]
+            .map(edge => (2 * Math.ceil(Math.round(edge * 20) / 2) - 1) / 20);
+          const y1 = (height - upper!).toFixed(2), y2 = (height - lower!).toFixed(2);
+          // Absolute vertices preserve the PDF paint edges without adding a
+          // rounded rectangle width/height in the consumer's coordinate type.
+          await pdf.append(`q\n${color} rg\n${left} ${y1} m\n${end} ${y1} l\n${end} ${y2} l\n${left} ${y2} l\nh\nf\nQ\n`);
+        } else {
+          await pdf.append(`q\n${color} rg\n${x} ${bottom} ${right - x} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
+        }
       }
       if (paragraphBox) {
         const x1 = columnLeft() + (indent?.left ?? 0), x2 = columnLeft() + contentWidth - (indent?.right ?? 0);

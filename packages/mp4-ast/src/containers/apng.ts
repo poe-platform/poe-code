@@ -26,6 +26,7 @@ export function apngAst(): MediaAstPlugin {
       let chunks: Uint8Array[] = [];
       let canvas: Uint8Array = new Uint8Array();
       let width = 0, height = 0, duration = 0, position = 8, plays = 1;
+      let pixFmt = "rgba";
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const frames: MediaVideoFrame[] = [], samples: MediaSample[] = [];
       while (!step.done) {
@@ -68,6 +69,8 @@ export function apngAst(): MediaAstPlugin {
           const pngSize = chunks.reduce((total, chunk) => total + chunk.length, 0);
           budget?.allocateMemory(pngSize);
           const image = decodeImage(concatBytes(chunks));
+          // Keep the source RGB24 format while compositing in the RGBA canvas.
+          if (bytes[24] === 8 && bytes[25] === 2 && !image.hasAlpha) pixFmt = "rgb24";
           chunks = [];
           budget?.releaseMemory(pngSize);
           const previous = frame.dispose === 2 ? canvas.slice() : undefined;
@@ -103,7 +106,7 @@ export function apngAst(): MediaAstPlugin {
         containerFormat: "apng", timescale: 1000000, duration, durationSeconds: duration / 1000000,
         tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 1000000, duration,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt: "rgba" }],
+          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt }],
           samples, decodedVideoFrames: frames, apngPlays: plays }], metadata: {}, byteLength: bytes.length
       };
     },

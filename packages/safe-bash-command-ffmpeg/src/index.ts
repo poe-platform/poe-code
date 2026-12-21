@@ -199,6 +199,7 @@ import { compensateAudioDelay } from "./audio-compensationdelay.js";
 import { fadeAudio } from "./audio-fade.js";
 import { acrossfadeAudio } from "./audio-acrossfade.js";
 import { parseFilterBoolean } from "./filter-boolean.js";
+import { afirSteps } from "./audio-afir.js";
 import { headphoneAudio } from "./audio-headphone.js";
 import { mixAudio } from "./audio-amix.js";
 import { joinAudio } from "./audio-join.js";
@@ -2291,7 +2292,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -2355,7 +2356,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
     const inputCount = first === "amerge" ? parseAmergeInputs(filter)
-      : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
+      : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
     }
@@ -2528,6 +2529,28 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         audioGraphFormats.set(result, formats[node.concatOutput ?? 0]!);
         return { track: result,
           expression: serializeFilterChain(["asettb=1/1000000", ...filters.slice(1)]) };
+      }
+      if (filters[0] === "afir" || filters[0]?.startsWith("afir=")) {
+        if (sources.length !== 2) throw new Error("afir: requires two inputs");
+        for (const source of sources) {
+          if (source.expression && source.expression !== "anull") {
+            source.track = await filterAudio(source.track, source.expression);
+          }
+        }
+        const rate = sources[0]!.track.decodedAudio?.sampleRate;
+        if (rate && sources[1]!.track.decodedAudio?.sampleRate !== rate) {
+          sources[1]!.track = await filterAudio(sources[1]!.track, `aresample=${rate}`);
+        }
+        const steps = afirSteps(sources[0]!.track, sources[1]!.track, filters[0], budget);
+        try {
+          let step = steps.next();
+          while (!step.done) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted(); budget.checkCpu();
+            step = steps.next();
+          }
+          return { track: step.value, expression: serializeFilterChain(filters.slice(1)) || "anull" };
+        } finally { steps.return(undefined as never); }
       }
       if (filters[0] === "headphone" || filters[0]?.startsWith("headphone=")) {
         for (const source of sources) {
@@ -24649,6 +24672,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg.startsWith("adeclick: invalid ") || msg.startsWith("adeclip: invalid ")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("deesser: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("deesser:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
+            if (msg.startsWith("afir: unsupported option ")) return { exitCode: 8 };
+            if (msg.startsWith("afir:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("firequalizer: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("firequalizer:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("afftfilt: unsupported option ")) return { exitCode: 8 };

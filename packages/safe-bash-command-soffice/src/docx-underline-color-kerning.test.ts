@@ -60,7 +60,8 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
 
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, fixed Liberation fonts. Single
-// and double exports have identical visible glyph origins. Ignore only ordinary
+// and double exports have identical visible glyph origins and portion spans.
+// Stroke spans/colors also come from those recorded PDFs. Ignore only ordinary
 // spaces injected by underline painting; NBSP remains a selectable glyph.
 for (const route of ["command", "sync"] as const) for (const underline of ["single", "double"])
 for (const sample of recorded) it(`completes ${sample.family} ${underline} underline-color portions ${sample.variant} (${route})`, async () => {
@@ -81,7 +82,20 @@ for (const sample of recorded) it(`completes ${sample.family} ${underline} under
   const following = glyphs.slice(14);
   assert.ok(Math.abs(following[0]!.matrix[4] - 90.1) < 0.0001);
   assert.ok(following.every(g => Math.abs(g.baselineY - 682.9) < 0.0001 && g.fontSize === 12 && g.fontName.endsWith("LiberationSans")));
-  if (sample.variant === "no-underline") assert.equal(page.paths.length, 0);
+  const offsets = underline === "double" ? sample.family === "Arial" ? [0.9, 2.2] : [1, 2.3]
+    : [sample.family === "Arial" ? 1.3 : 1.4];
+  const width = underline === "double" ? 0.4 : sample.family === "Arial" ? 0.6 : 0.7;
+  const baseline = +sample.baseline.toFixed(4);
+  const round = (value: number) => +value.toFixed(6);
+  assert.deepEqual(page.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.equal(path.strokeWidth, width);
+    assert.deepEqual(path.strokeMatrix?.map(round), [1, 0, 0, 1, round(start.x), baseline]);
+    return [round(start.x), round(end.x), path.strokeColor?.r, path.strokeColor?.g, path.strokeColor?.b, round(baseline - start.y)];
+  }), sample.spans.flatMap(span => offsets.map(offset => [...span, offset])),
+  "each effective color and NBSP owns a complete portion, including both internal To/To portions");
   if (sample.variant === "equivalent-split") assert.deepEqual(page, await convert(document({...sample, variant: "uniform-text"}, underline), route), "equivalent runs retain every glyph and stroke");
 });
 

@@ -27,7 +27,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
     && underlineStyle.underlineOffset === undefined && !underlineStyle.position
     && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
-  // A common hardblank underline can span text colors with the same font/style.
+  // A common hardblank underline can span text and underline colors with the same font/style.
   // Sum shaped advances, including real pair adjustments, without changing glyph paint.
   const deviceUnderline = (latinBody && underlineStyle?.underline === 1 || hardBlankUnderline)
     && !!first && !!textOriginOffset && underlineStyle?.autoKerning
@@ -35,7 +35,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     && !underlineStyle.escapementSize && !underlineStyle.smallCaps && !underlineStyle.emphasis && !underlineStyle.border
     && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint
     && glyphs.every((glyph, index) => sameDocxRunProperties(underlineStyle,
-      hardBlankUnderline ? {...glyph.style, color: underlineStyle.color} : glyph.style) && glyph.font === first.font
+      hardBlankUnderline ? {...glyph.style, color: underlineStyle.color, underlineColor: underlineStyle.underlineColor} : glyph.style) && glyph.font === first.font
       && glyph.size === first.size && glyph.y === first.y && glyph.baselineRise === first.baselineRise && !glyph.rotation
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
@@ -315,7 +315,8 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       width += glyph.advance;
       const next = glyphs[index + 1];
       if (next && !(hardBlankUnderline && (glyph.unicode === "\u00a0" || next.unicode === "\u00a0"
-        || (glyph.style?.color ?? "000000") !== (next.style?.color ?? "000000")))) continue;
+        || (glyph.style?.color ?? "000000") !== (next.style?.color ?? "000000")
+        || (glyph.style?.underlineColor ?? glyph.style?.color ?? "000000") !== (next.style?.underlineColor ?? next.style?.color ?? "000000")))) continue;
       const color = glyph.style?.underlineColor ?? glyph.style?.color ?? "000000";
       // Common text, color and hardblank portions complete separately in twips.
       // Their integer device spans do not move or serialize the shaped glyphs.

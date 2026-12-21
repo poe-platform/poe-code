@@ -2645,7 +2645,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underlineSize = common && commonFontSize ? commonFontSize : paintSize;
         const underlineRise = common && commonFontSize ? 0 : rise;
-        const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        // Ordinary ODT single underlines use the selected 720dpi font height.
+        // Keep authored layout sizes and other decoration metrics independent.
+        const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(
+          odtBodyPaint && active.underline === 1 && !active.verticalAlign && active.escapementSize === undefined && !active.smallCaps
+            ? Math.round(underlineSize * 10) / 10 : underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         // Writer draws bold ODT body strikes from the local text baseline with
         // GetBoldStrikeoutOffset/Size, integer half-thickness and HCONV. Reuse
         // the physical device metrics rather than the raw OS/2 strike position.

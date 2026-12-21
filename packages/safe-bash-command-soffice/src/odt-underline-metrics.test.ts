@@ -6,17 +6,18 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli} from "./index.js";
 import timesGlyphs from "./fixtures/odt-times-underline-glyphs.json" with {type: "json"};
 import metrics from "./fixtures/odt-underline-metrics.json" with {type: "json"};
+import deviceMetrics from "./fixtures/odt-underline-device-height.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const underline = 'style:text-underline-style="solid" style:text-underline-type="single" style:text-underline-width="auto"';
-function document(sample: typeof metrics[number], mode = "paragraph", enabled = true, text = "Test", leftMargin = "0.75in") {
+function document(sample: typeof metrics[number] & {spanSize?: number}, mode = "paragraph", enabled = true, text = "Test", leftMargin = "0.75in") {
   const decoration = enabled ? underline : "";
   const span = mode === "span" || mode === "reset";
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.text"),
     "META-INF/manifest.xml": encode('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/></manifest:manifest>'),
-    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Base" style:master-page-name="Standard"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/><style:text-properties ${mode === "paragraph" || mode === "reset" ? decoration : ""}/></style:style><style:style style:name="T1" style:family="text"><style:text-properties ${mode === "reset" ? 'style:text-underline-style="none" style:text-underline-type="none"' : decoration}/></style:style><style:style style:name="T2" style:family="text"><style:text-properties style:text-underline-style="none" style:text-underline-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${span ? `<text:span text:style-name="T1">${text}</text:span>` : text}</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Base" style:master-page-name="Standard"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/><style:text-properties ${mode === "paragraph" || mode === "reset" ? decoration : ""}/></style:style><style:style style:name="T1" style:family="text"><style:text-properties ${sample.spanSize === undefined ? "" : `fo:font-size="${sample.spanSize}pt"`} ${mode === "reset" ? 'style:text-underline-style="none" style:text-underline-type="none"' : decoration}/></style:style><style:style style:name="T2" style:family="text"><style:text-properties style:text-underline-style="none" style:text-underline-type="none"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P1">${span ? `<text:span text:style-name="T1">${text}</text:span>` : text}</text:p></office:text></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles><style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="${sample.font}" fo:font-size="${sample.size}pt" fo:font-weight="${sample.face.includes("bold") ? "bold" : "normal"}" fo:font-style="${sample.face.includes("italic") ? "italic" : "normal"}" fo:color="#3466A3" ${mode === "inherited" ? decoration : ""}/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin-left="${leftMargin}" fo:margin-top="0.75in" fo:margin-right="0.75in" fo:margin-bottom="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>`)
   });
 }
@@ -96,6 +97,62 @@ for (const sample of metrics) it(`uses selected font underline metrics: ${sample
   assert.deepEqual(actual.glyphs, plain.glyphs, "underline does not change font, size, color or glyph placement");
   assert.equal(plain.paths.length, 0);
 });
+
+// Recorded actual @matbee/libreoffice-converter 2.7.2, LibreOfficeDev
+// 24.8.8.0.0 Emscripten, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
+// 72 plain/underlined Test documents isolate vertical metrics at the 720dpi
+// height boundary. Fractional glyph positions are a separate comparison.
+for (const sample of deviceMetrics)
+it(`uses device-height underline metrics: ${sample.font} ${sample.size}pt ${sample.face}`, async () => {
+  const actual = await convert(document(sample, "span")), plain = await convert(document(sample, "span", false));
+  assert.deepEqual(actual.glyphs, plain.glyphs, "underline preserves complete glyph geometry and outlines");
+  assert.equal(plain.paths.length, 0);
+  assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Test");
+  assert.ok(actual.glyphs.every(g => g.fontSize === sample.paintSize));
+  assert.equal(actual.paths.length, 1);
+  const path = actual.paths[0]!, [start, end] = path.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.equal(start.y, end.y);
+  assert.equal(path.strokeWidth, sample.width);
+  assert.deepEqual(path.strokeColor, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
+  assert.ok(Math.abs(actual.glyphs[0]!.baselineY - start.y - sample.offset) < 0.0001,
+    `offset ${actual.glyphs[0]!.baselineY - start.y}, expected ${sample.offset}`);
+  if (sample.font === "Times New Roman" || sample.font === "Courier New") {
+    for (const [index, x] of [start.x, end.x].entries())
+      assert.ok(Math.abs(x - sample.endpoints[index]!) < 0.0001, "recorded horizontal bounds stay unchanged");
+  }
+});
+
+for (const sample of deviceMetrics.filter(sample => sample.font === "Times New Roman" && sample.size === 18.25)) {
+  for (const mode of ["paragraph", "inherited", "reset"])
+  it(`retains device-height metrics through ${mode}: Times ${sample.face}`, async () => {
+    const actual = await convert(document(sample, mode)), plain = await convert(document(sample, mode, false));
+    assert.deepEqual(actual.glyphs, plain.glyphs);
+    assert.equal(plain.paths.length, 0);
+    if (mode === "reset") assert.deepEqual(actual, plain);
+    else check(actual, {...sample, size: sample.paintSize});
+  });
+  it(`restores device-height metrics around a smaller span and nested reset: Times ${sample.face}`, async () => {
+    const text = 'A<text:span text:style-name="T1">B<text:span text:style-name="T2">C</text:span>D</text:span>E';
+    const actual = await convert(document({...sample, spanSize: 18.2}, "inherited", true, text));
+    assert.equal(actual.glyphs.map(g => g.unicode).join(""), "ABCDE");
+    assert.deepEqual(actual.glyphs.map(g => g.fontSize), [18.3, 18.2, 18.2, 18.2, 18.3]);
+    assert.equal(actual.paths.length, 4);
+    for (const [index, path] of actual.paths.entries()) {
+      const glyph = actual.glyphs[[0, 1, 3, 4][index]!]!, [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      const offset = index === 0 || index === 3 ? sample.offset : 2;
+      assert.ok(Math.abs(glyph.baselineY - start.y - offset) < 0.0001, `local offset ${glyph.baselineY - start.y}, expected ${offset}`);
+      assert.equal(start.y, end.y);
+      assert.equal(path.strokeWidth, sample.width);
+      assert.deepEqual(path.strokeColor, glyph.color);
+      for (const [glyphIndex, candidate] of actual.glyphs.entries()) {
+        const middle = candidate.matrix[4] + candidate.advanceWidth / 2;
+        assert.equal(start.x < middle && end.x > middle, glyphIndex === [0, 1, 3, 4][index]);
+      }
+    }
+  });
+}
 
 for (const sample of metrics.filter(sample => sample.size === 18 && (sample.face === "regular" || sample.font === "Times New Roman"))) {
   for (const mode of ["inherited", "span", "reset"]) it(`retains selected underline metrics for ${sample.font} ${sample.face} ${mode}`, async () => {
@@ -207,9 +264,10 @@ for (const sample of metrics.filter(sample => sample.font === "Courier New" && s
       assert.deepEqual(path.strokeColor, selected[0]!.color);
     });
 
+for (const sample of [metrics.find(sample => sample.font === "Courier New" && sample.size === 18 && sample.face === "regular")!,
+  deviceMetrics.find(sample => sample.font === "Times New Roman" && sample.size === 18.25 && sample.face === "regular")!])
 for (const failure of ["none", "input limit", "output limit", "cancel publication"] as const)
-  it(`keeps Courier underline I/O bounded and output atomic: ${failure}`, async () => {
-    const sample = metrics.find(sample => sample.font === "Courier New" && sample.size === 18 && sample.face === "regular")!;
+  it(`keeps ${sample.font} ${sample.size}pt underline I/O bounded and output atomic: ${failure}`, async () => {
     const input = document(sample, "neighbors", true, 'Before<text:span text:style-name="T1">Test</text:span>After');
     const fs = createMemoryFuseFileSystem(), previous = encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
     try {

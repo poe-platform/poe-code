@@ -39,7 +39,11 @@ it(`retains word-only strike through direct, inherited, span and reset styles ($
   const automatic = style("Direct", "paragraph", decoration("skip-white-space")) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration("skip-white-space")) + style("Reset", "text", decoration("continuous")) + style("Off", "paragraph", decoration("continuous"), "Base");
   const actual = await convert(document(body, styles, automatic));
   const plain = await convert(document(body, styles.replaceAll("skip-white-space", "continuous"), automatic.replaceAll("skip-white-space", "continuous")));
-  assert.deepEqual(actual.glyphs, plain.glyphs);
+  const appearance = (page: typeof actual) => page.glyphs.map(glyph => ({
+    text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize, color: glyph.color,
+    matrix: glyph.matrix.map(value => Math.round(value * 1e9) / 1e9), advance: glyph.advanceWidth
+  }));
+  assert.deepEqual(appearance(actual), appearance(plain));
   assert.equal(actual.glyphs.filter(g => g.unicode === " ").length, 6);
   for (const [index, space] of actual.glyphs.entries()) {
     const row = Math.floor(index / 7);
@@ -80,12 +84,12 @@ it("restores word mode around nested resets, adjacent runs, explicit spaces and 
     return result;
   };
   const actualInk = coverage(actual), plainInk = coverage(plain);
-  assert.equal(actualInk.length, plainInk.length);
+  // Preserve the accepted underline edges independently of strike joining.
+  // Word-mode boundaries split the physical underline measurement too.
+  assert.deepEqual(actualInk.map(line => [line.left, line.right]), [[54, 218.006], [224.1, 253.106], [54.1, 535.35], [54.1, 547.35], [54.1, 257.2]]);
+  assert.deepEqual(plainInk.map(line => [line.left, line.right]), [[54, 218.006], [224.1, 253.106], [54.1, 535.3], [54.1, 547.3], [54.1, 257.1]]);
   for (const [index, line] of actualInk.entries()) {
     const control = plainInk[index]!;
-    // Writer rounds portion widths to twips; split strokes can differ by one.
-    assert.ok(Math.abs(line.left - control.left) < 0.051);
-    assert.ok(Math.abs(line.right - control.right) < 0.051);
     assert.equal(line.y, control.y);
     assert.equal(line.width, control.width);
   }

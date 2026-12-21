@@ -3074,10 +3074,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             const isolatedKernedUnderline = !!active?.autoKerning && (active.underline === 1 || active.underline === 2) && await isolatedUnderline(active);
             let runLeft = x, underlineLeadingKern = 0, hardBlank = false, endnoteDecorationLoss = 0;
-            // ODT keeps its fit font separate from the physical face. Measure only
-            // ordinary strikes from complete resolved portions inside this word.
-            // A style continuing across whitespace must keep its continuous span.
-            let physicalStrikeWidth = odtBodyPaint && !frame && !range.space && active && active.start >= range.start && active.start + active.length <= limit && (active.strike === true || active.strike === "double" || active.strike === "bold")
+            // ODT keeps its fit font separate from the physical face. Single strikes
+            // accumulate physical words and spaces until the real portion boundary;
+            // other strike forms retain their complete in-word measurement scope.
+            let physicalStrikeWidth = odtBodyPaint && !frame && active && (active.strike === true
+              || !range.space && active.start >= range.start && active.start + active.length <= limit && (active.strike === "double" || active.strike === "bold"))
               && !active.strikeWords && !active.characterSpacing && !active.autoKerning && !active.rotation
               && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing ? 0 : undefined;
             const underlineLayoutLoss = layoutLoss, underlineFontLoss = odtFontLoss;
@@ -3093,6 +3094,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (range.space) {
               const {size: paintSize, baselineRise, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
+              if (physicalStrikeWidth !== undefined)
+                physicalStrikeWidth += docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily) * scale * (retainGaps ? end - offset : 1);
               if (active?.underline === 3 && active.verticalAlign) scriptWordLayout += docxScriptUnderlineWidth(" ", layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale * (end - offset);
               if (layoutLoss && active?.smallCaps && paintedSize !== paintSize) {
                 x += layoutLoss; runLeft += layoutLoss; layoutLoss = 0;

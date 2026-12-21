@@ -170,7 +170,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async") {
 
 for (const failure of ["input", "output", "cancel"] as const) it(`preserves struck body source and destination on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<text:p text:style-name="Strike">Body</text:p>', style("Strike", "paragraph", strike)), previous = encode("previous PDF");
+  const input = document('<text:p text:style-name="Strike">AV<text:s text:c="2"/>jolt Test</text:p>', style("Strike", "paragraph", strike)), previous = encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     const reason = new Error("cancel struck body conversion");

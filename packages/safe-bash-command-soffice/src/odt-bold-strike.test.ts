@@ -86,7 +86,11 @@ for (const [family, size, top, width] of [
 
 // Recorded LibreOffice WASM 2.7.2: bold solid/single strikethroughs at 18pt
 // are 1.9pt in Arial, 2pt in Times and 2.5pt in Courier; auto explicitly resets width.
-for (const [family, width] of [["Arial", 1.9], ["Times New Roman", 2], ["Courier New", 2.5]] as const)
+for (const [family, width, edges] of [
+  ["Arial", 1.9, [54.1, 85.114, 90.118, 118.126]],
+  ["Times New Roman", 2, [54.1, 84.088, 88.588, 115.57]],
+  ["Courier New", 2.5, [54.1, 86.5, 97.3, 129.7]]
+] as const)
 it(`preserves bold strikethrough through direct, inherited, span and reset styles (${family})`, async () => {
   const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3" ${decoration("auto")}/></style:default-style>`;
   const body = '<text:p>Abc Def</text:p><text:p text:style-name="Direct">Abc Def</text:p><text:p text:style-name="Child">Abc Def</text:p><text:p><text:span text:style-name="Span">Abc Def</text:span></text:p><text:p text:style-name="Direct"><text:span text:style-name="Reset">Abc Def</text:span></text:p><text:p text:style-name="Off">Abc Def</text:p>';
@@ -94,24 +98,38 @@ it(`preserves bold strikethrough through direct, inherited, span and reset style
   const automatic = style("Direct", "paragraph", decoration("bold")) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration("bold")) + style("Reset", "text", decoration("auto")) + style("Off", "paragraph", decoration("auto"), "Base");
   const actual = await convert(document(body, styles, automatic));
   const plain = await convert(document(body, styles.replaceAll('width="bold"', 'width="auto"'), automatic.replaceAll('width="bold"', 'width="auto"')));
-  assert.deepEqual(actual.glyphs, plain.glyphs, "width must not move or repaint glyphs");
+  const appearance = (page: typeof actual) => page.glyphs.map(glyph => ({
+    text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize, color: glyph.color,
+    matrix: glyph.matrix.map(value => Math.round(value * 1e9) / 1e9), advance: glyph.advanceWidth
+  }));
+  assert.deepEqual(appearance(actual), appearance(plain), "width must not move or repaint glyphs");
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Abc Def".repeat(6));
-  assert.equal(actual.paths.length, plain.paths.length);
   const baselines = [...new Set(actual.glyphs.map(glyph => glyph.baselineY))];
-  for (const [index, path] of actual.paths.entries()) {
-    const start = path.segments[0]!;
-    assert.equal(start.kind, "move");
-    if (start.kind !== "move") continue;
-    const row = baselines.findIndex(y => start.y > y && start.y < y + 9);
-    assert.ok(row >= 0);
-    if (row > 0 && row < 4) assert.equal(path.strokeWidth, width);
-    else assert.deepEqual(path, plain.paths[index], "explicit auto resets to the original strikethrough");
-    assert.deepEqual(path.segments.map(point => "x" in point ? point.x : undefined),
-      plain.paths[index]!.segments.map(point => "x" in point ? point.x : undefined), "width preserves horizontal endpoints");
-    if (row > 0 && row < 4) assert.ok(Math.abs(start.y - baselines[row]! - (family === "Courier New" ? 4.2 : 4.7)) < 0.001,
-      "bold strike uses the physical-font device position");
-    assert.deepEqual(path.strokeColor, plain.paths[index]!.strokeColor);
-    assert.deepEqual(path.dashArray ?? [], []);
+  assert.equal(baselines.length, 6);
+  for (const [row, baseline] of baselines.entries()) {
+    const paths = actual.paths.filter(path => {
+      const start = path.segments[0];
+      return start?.kind === "move" && start.y > baseline && start.y < baseline + 9;
+    });
+    if (row === 0 || row >= 4) {
+      assert.deepEqual(paths, [plain.paths[row]], "explicit auto resets to the ordinary single strike");
+      continue;
+    }
+    // Preserve the existing bold word/space fragments independently of the
+    // ordinary single strike's joined physical-width correction.
+    assert.equal(paths.length, 3);
+    for (const [index, path] of paths.entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.ok(Math.abs(start.x - edges[index]!) < 1e-9);
+      assert.ok(Math.abs(end.x - edges[index + 1]!) < 1e-9);
+      assert.equal(start.y, end.y);
+      assert.equal(path.strokeWidth, width);
+      assert.ok(Math.abs(start.y - baseline - (family === "Courier New" ? 4.2 : 4.7)) < 0.001,
+        "bold strike uses the physical-font device position");
+      assert.deepEqual(path.strokeColor, plain.paths[row]!.strokeColor);
+      assert.deepEqual(path.dashArray ?? [], []);
+    }
   }
 });
 

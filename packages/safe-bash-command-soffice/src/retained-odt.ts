@@ -460,7 +460,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +
       (format & 131072n ? "<w:outline/>" : format & 262144n ? '<w:outline w:val="0"/>' : "") +
       (format & 524288n ? "<w:shadow/>" : format & 1048576n ? '<w:shadow w:val="0"/>' : "") +
-      (format & 2097152n ? "<w:emboss/>" : format & 4194304n ? '<w:emboss w:val="0"/>' : "") +
+      ((format & 6291456n) === 2097152n ? "<w:emboss/>" : format & 4194304n ? '<w:emboss w:val="0"/>' : "") +
+      ((format & 6291456n) === 6291456n ? "<w:imprint/>" : format & 6291456n ? '<w:imprint w:val="0"/>' : "") +
       (spacing ? `<w:spacing w:val="${spacing - 2147483649n}"/>` : "") +
       `<w:kern w:val="${format & 65536n ? 2 : 0}"/>` +
       (scale ? `<w:w w:val="${scale}"/>` : "") +

@@ -106,9 +106,11 @@ export class DocxCellLines {
     size ??= 10;
     const field = style?.documentField;
     const named = field?.name === "sequence" && !field.formulaFromCache;
+    const hardBlankBoundary = character === "\u00a0" || this.previousCharacter === "\u00a0";
     if (!sameDocxRunProperties(this.previousStyle, style)
-      || !tracking && !this.previousTracking && (character === "\u00a0" || this.previousCharacter === "\u00a0")) {
-      // Writer's untracked hard blank owns a portion between text portions.
+      || tracking <= 0 && this.previousTracking <= 0 && hardBlankBoundary) {
+      // Writer's hard blank owns a portion between text portions. Negative
+      // kern contracts within text portions, never across a hard blank.
       // Alignment completes each resolved portion in twips, independently of
       // the advances used to fit and paint the line. Equivalent XML runs do not
       // introduce a rounding boundary.
@@ -135,14 +137,14 @@ export class DocxCellLines {
       && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
     // Field fitting retains its existing untracked contract. Ordinary tracked
-    // text can align on the layout grid; specialized characters (including
-    // hard blanks) still need their separate portion/paint rules.
+    // text and negatively tracked hard blanks can align on the layout grid;
+    // other specialized characters retain their separate portion/paint rules.
     const fit = tracking || style?.autoKerning ? NaN : measured;
     const kern = docxFitSpacing(style?.characterSpacing ?? tracking * 20, size);
     // Enabling automatic kerning does not change ordinary hmtx layout widths.
     // Word-compatible cells include unrounded pairs in their layout portions.
     const pair = Number.isFinite(measured) && style?.autoKerning && runKerning(this.previousCharacter, character, bold, italic, family);
-    let alignmentAdvance = pair && this.defaultTabStop === undefined || kern && (character < " " || character > "~") ? NaN : measured;
+    let alignmentAdvance = pair && this.defaultTabStop === undefined || kern && (character < " " || character > "~") && !(kern < 0 && character === "\u00a0") ? NaN : measured;
     if (Number.isFinite(alignmentAdvance) && family === "Courier") {
       // Courier paints through Standard 14, but Writer lays it out with the
       // bundled metric-compatible face's unrounded hmtx advances.
@@ -274,7 +276,7 @@ export class DocxCellLines {
     // Writer measures inter-glyph kern in layout twips, not PDF tracking units.
     // Positive kern also occupies a portion after the text; negative kern does
     // not. A carried word starts a fresh portion without its leading contraction.
-    const leadingKern = kern < 0 && this.position - length > this.portionStart ? kern : 0;
+    const leadingKern = kern < 0 && !hardBlankBoundary && this.position - length > this.portionStart ? kern : 0;
     // A wrapped line starts a fresh pair context, just like its paint span.
     const alignmentPair = this.position - length > this.portionStart ? leadingPair : 0;
     alignmentAdvance += Math.max(0, kern) + leadingKern + alignmentPair;

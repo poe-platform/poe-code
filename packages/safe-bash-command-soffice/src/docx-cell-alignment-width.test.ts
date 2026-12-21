@@ -88,8 +88,24 @@ it("uses font-height contraction limits and the final resolved style", () => {
     assert.equal(layout([{text: "H", color: "FF0000", characterSpacing}, {text: "H", color: "0000FF", characterSpacing}], 200, 8)[0]!.alignment, expected);
 });
 
-it("keeps specialized tracked hard blanks on their separate alignment path", () => {
-  assert.ok(Number.isNaN(layout([{text: "HH\u00a0HH", characterSpacing: -40}], 200, 8)[0]!.alignment));
+// Completed widths inferred independently from recorded WASM right origins:
+// inclusive cell edge 379.35pt minus origin, converted to layout twips.
+for (const [size, characterSpacing, expected] of [
+  [8, -20, 486], [8, -40, 480], [12, -20, 741],
+  [12, -40, 721], [18, -20, 1120], [18, -40, 1100]
+] as const)
+it(`completes negative hard-blank alignment portions at ${size}pt, ${characterSpacing}twips`, () => {
+  const text = "HH\u00a0HH", whole = layout([{text, characterSpacing}], 200, size);
+  assert.equal(whole[0]!.alignment, expected);
+  assert.deepEqual(layout([...text].map(text => ({text, characterSpacing})), 200, size), whole);
+  for (const separator of [" ", "\n"]) {
+    const wrapped = layout([{text: text + separator + text, characterSpacing}], whole[0]!.width + 0.1, size);
+    assert.deepEqual(wrapped.map(line => [line.text, line.alignment]), [[text, expected], [text, expected]]);
+  }
+});
+
+it("retains the separate positive hard-blank alignment path", () => {
+  assert.ok(Number.isNaN(layout([{text: "HH\u00a0HH", characterSpacing: 40}], 200, 8)[0]!.alignment));
 });
 
 for (const [text, size, expected] of [

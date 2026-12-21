@@ -77,12 +77,19 @@ it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () 
   }
 });
 
-// Center/right alignment remains a separate contract. Preserve the current
-// first origins while comparing only relative cell paint to the WASM recording.
+// Recorded first origins from the same WASM matrix as the left paint samples.
+const trackedAlignment = [
+  ["s8-k-20-left", [222.55, 355.05]],
+  ["nbsp--40-left", [222.7, 355.35]],
+  ["s12-k-20-left", [216.2, 342.3]],
+  ["s12-k-40-left", [216.7, 343.3]],
+  ["s18-k-20-left", [206.7, 323.35]],
+  ["s18-k-40-left", [207.2, 324.35]]
+] as const;
 for (const route of ["command", "sync"] as const)
-for (const [name, origins] of [["s12-k-20-left", [216.7, 343.3]], ["s12-k-40-left", [217.696, 345.292]]] as const)
+for (const [name, origins] of trackedAlignment)
 for (const [index, alignment] of ["center", "right"].entries())
-it(`preserves first origin and completes relative portions: ${name} ${alignment} (${route})`, async () => {
+it(`aligns the first glyph and preserves relative portions: ${name} ${alignment} (${route})`, async () => {
   const sample = negative.find(sample => sample.name === name)!;
   const glyphs = await convert(sample.xml.replace('w:val="left"', `w:val="${alignment}"`), route);
   assert.equal(glyphs.length, sample.glyphs.length);

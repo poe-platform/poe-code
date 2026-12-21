@@ -96,11 +96,11 @@ for (const route of ["command", "sync"] as const)
 it(`measures hard-blank cell portions for right alignment (${route})`, async () => {
   const plain = await convert(await fixture("HH\u00a0HH", 0, "none", 6000, "right"), route);
   const tracked = await convert(await fixture("HH\u00a0HH", -40, "none", 6000, "right"), route);
-  // The zero-tracking baseline now completes text and hard-blank alignment
-  // portions independently. Alignment measurement is unchanged; the plain
-  // line begins one twip later than whole-run alignment measurement.
+  // Completed layout contracts each HH portion by the clamped 1.3pt.
+  // The final untracked run owns the terminal kern, so alignment retains
+  // both contractions independently of the PDF paint endpoint.
   const first = tracked.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4];
-  assert.ok(Math.abs(first - 2.546) < 0.002, `line shift ${first}`);
+  assert.ok(Math.abs(first - 2.6) < 0.002, `line shift ${first}`);
   const after = tracked.glyphs.find(g => g.unicode === "A")!, plainAfter = plain.glyphs.find(g => g.unicode === "A")!;
   // Two HH portions contract by 1.3pt each; the final formatting endpoint
   // retains raw PDF widths/tracking, unlike the completed first HH portion.

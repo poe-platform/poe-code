@@ -2,6 +2,8 @@ import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 
+const PRECISION = 1048576n;
+
 type IdetFrame = MediaVideoFrame & {
   filterMetadata?: Record<string, string>;
   interlaced?: boolean;
@@ -17,6 +19,7 @@ export async function* idet(
     intl_thres: 1.04, prog_thres: 1.5, rep_thres: 3, half_life: 0, analyze_interlaced_flag: 0
   };
   let repeatThreshold = defaults.rep_thres!;
+  let halfLife = 0;
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
@@ -24,19 +27,26 @@ export async function* idet(
     const key = equal < 0 ? Object.keys(defaults)[index] : part.slice(0, equal).trim();
     if (!key || !Object.hasOwn(defaults, key)) throw new Error(`idet: unsupported options: ${key}`);
     const value = parseFilterExpression(equal < 0 ? part : part.slice(equal + 1), "idet", {
-      default: defaults[key]!, min: -1, max: 3.4028234663852886e38
+      default: defaults[key]!, min: -1, max: key === "half_life" ? 2147483647 : 3.4028234663852886e38
     });
     if (key === "rep_thres") {
       if (!Number.isFinite(value) || value < -1 || value > 3.4028234663852886e38) {
         throw new RangeError("idet: rep_thres must be between -1 and FLT_MAX");
       }
       repeatThreshold = Math.fround(value);
+    } else if (key === "half_life") {
+      if (!Number.isFinite(value) || value < -1 || value > 2147483647) {
+        throw new RangeError("idet: half_life must be between -1 and INT_MAX");
+      }
+      halfLife = Math.fround(value);
     } else if (value !== defaults[key]) throw new Error(`idet: unsupported options: ${key} must use its default`);
   }
   // Pixel buffers already belong to the input budget. Retain references only;
   // the detector owns its counters, four-frame history, and output metadata.
-  budget.allocateMemory(512);
+  const decay = halfLife > 0 ? BigInt(Math.round(Number(PRECISION) * 2 ** (-1 / halfLife))) : PRECISION;
+  budget.allocateMemory(768);
   const single = [0, 0, 0, 0], multiple = [0, 0, 0, 0], repeated = [0, 0, 0];
+  const weightedSingle = [0n, 0n, 0n, 0n], weightedMultiple = [0n, 0n, 0n, 0n], weightedRepeated = [0n, 0n, 0n];
   const history = [3, 3, 3, 3];
   const types = ["tff", "bff", "progressive", "undetermined"];
   const repeats = ["neither", "top", "bottom"];
@@ -90,11 +100,16 @@ export async function* idet(
     budget.allocateMemory(1536 + Object.keys(frame.filterMetadata ?? {}).length * 16);
     const metadata = { ...frame.filterMetadata };
     for (const [name, value, labels, counts] of [
-      ["repeated", repeat, repeats, repeated], ["single", type, types, single],
-      ["multiple", lastType, types, multiple]
+      ["repeated", repeat, repeats, weightedRepeated], ["single", type, types, weightedSingle],
+      ["multiple", lastType, types, weightedMultiple]
     ] as const) {
       metadata[`lavfi.idet.${name}.current_frame`] = labels[value]!;
-      for (const [index, label] of labels.entries()) metadata[`lavfi.idet.${name}.${label}`] = counts[index]!.toFixed(2);
+      for (const [index, label] of labels.entries()) {
+        // Native av_rescale rounds each fixed-point counter before adding this frame.
+        counts[index] = (counts[index]! * decay + PRECISION / 2n) / PRECISION + (index === value ? PRECISION : 0n);
+        const cents = (counts[index]! * 100n + PRECISION / 2n) / PRECISION;
+        metadata[`lavfi.idet.${name}.${label}`] = `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+      }
     }
     if (diagnostics.logLevel >= 48) {
       await write(`[idet] Repeated Field:${repeats[repeat]!.padStart(12)}, Single frame:${types[type]!.padStart(12)}, Multi frame:${types[lastType]!.padStart(12)}\n`);
@@ -129,7 +144,7 @@ export async function* idet(
     failed = true;
     throw error;
   } finally {
-    budget.releaseMemory(512);
+    budget.releaseMemory(768);
     if (!failed && !signal?.aborted && diagnostics.logLevel >= 32) {
       const counts = (values: number[]) => values.map(value => String(value).padStart(6));
       const [neither, top, bottom] = counts(repeated);

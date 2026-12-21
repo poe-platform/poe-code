@@ -21,7 +21,7 @@ async function collect(frames: ReturnType<typeof idet>) {
 it("retains pixel storage and clocks without a clip or frame copy", async () => {
   const input = frame(256, 256);
   const budget = new MediaBudgetTracker({ maxMemoryBytes: 4096 });
-  const output = await collect(idet([input], "", "gray", budget, diagnostics));
+  const output = await collect(idet([input], "half_life=2", "gray", budget, diagnostics));
   assert.equal(output[0]!.data, input.data);
   assert.equal(output[0]!.native, input.native);
   assert.equal(output[0]!.ptsSeconds, input.ptsSeconds);
@@ -42,7 +42,7 @@ it("checks pixel work and preserves budget rejection", async () => {
   const reason = new Error("pixel work exhausted");
   let checks = 0;
   budget.checkCpu = () => { if (++checks === 3) throw reason; };
-  await assert.rejects(collect(idet([frame(256, 256)], "", "gray", budget, diagnostics)), error => error === reason);
+  await assert.rejects(collect(idet([frame(256, 256)], "half_life=0.5", "gray", budget, diagnostics)), error => error === reason);
   assert.equal(checks, 3);
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });
@@ -52,7 +52,7 @@ it("cancels within a frame and releases retained state without a summary", async
   const reason = new Error("stop idet");
   const budget = new MediaBudgetTracker();
   budget.checkCpu = () => { setTimeout(() => controller.abort(reason), 0); };
-  await assert.rejects(collect(idet([frame(256, 256)], "", "gray", budget,
+  await assert.rejects(collect(idet([frame(256, 256)], "half_life=0.5", "gray", budget,
     { logLevel: 32, async write() { assert.fail("summary after cancellation"); } }, controller.signal)), error => error === reason);
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });
@@ -75,7 +75,7 @@ it("reads one frame ahead and closes the source when the consumer stops", async 
 });
 
 it("rejects unsupported options and input formats explicitly", async () => {
-  await assert.rejects(collect(idet([frame()], "half_life=1", "gray", new MediaBudgetTracker(), diagnostics)), /idet: unsupported options/);
+  await assert.rejects(collect(idet([frame()], "unknown=1", "gray", new MediaBudgetTracker(), diagnostics)), /idet: unsupported options/);
   const input = frame();
   await assert.rejects(collect(idet([{ ...input, native: { ...input.native, format: 0 } }], "", "yuv420p",
     new MediaBudgetTracker(), diagnostics)), /idet: requires 8-bit grayscale input/);

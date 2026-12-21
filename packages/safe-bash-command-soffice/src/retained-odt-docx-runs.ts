@@ -21,7 +21,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   // Numeric records: low byte is offset + 101; next byte is proportional size.
   let numeric = 0n, format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright; alignment: 8 super, 16 baseline, 24 sub.
-  // Underline: 32 single, 64 explicit none, 96 double; strike: 128 single, 256 explicit none.
+  // Underline: 32 single, 64 explicit none, 96 double; strike: 128 single, 256 explicit none, 384 double.
   // Remaining bits: size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
@@ -56,7 +56,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
           const bytes = new TextEncoder().encode("Liberation Sans");
           headingFace = {position: await storage.append(bytes), size: bytes.length};
         }
-        const resolved = await font(element, (name === "span" || name === "a") ? "text" : "paragraph", (name === "span" || name === "a") ? {face, strike: format & 128n ? true : format & 256n ? false : undefined, underline: name === "a" ? true : (format & 96n) === 96n ? 2 : format & 32n ? true : format & 64n ? false : undefined, bold: Boolean(format & 1n), size: format >> 9n ? Number(format >> 9n) / 2 : undefined, textPosition: numeric ? {offset: Number(numeric & 255n) - 101, scale: Number(numeric >> 8n)} : (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
+        const resolved = await font(element, (name === "span" || name === "a") ? "text" : "paragraph", (name === "span" || name === "a") ? {face, strike: (format & 384n) === 384n ? "double" : format & 128n ? true : format & 256n ? false : undefined, underline: name === "a" ? true : (format & 96n) === 96n ? 2 : format & 32n ? true : format & 64n ? false : undefined, bold: Boolean(format & 1n), size: format >> 9n ? Number(format >> 9n) / 2 : undefined, textPosition: numeric ? {offset: Number(numeric & 255n) - 101, scale: Number(numeric >> 8n)} : (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         face = resolved.face;
         // Writer simplifies named character-style escapement to automatic super/sub.
         if (resolved.textPosition?.namedStyle && resolved.textPosition.offset) {
@@ -66,7 +66,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
         // Keep the original size in the scope; apply numeric scaling only on output.
         numeric = position?.offset && Math.abs(position.offset) <= 100 ? BigInt(position.offset + 101) | (BigInt(position.scale) << 8n) : 0n;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
-        format = (size << 9n) | (resolved.strike === true ? 128n : resolved.strike === false ? 256n : 0n) | (resolved.underline === 2 ? 96n : resolved.underline === true || resolved.underline === 1 ? 32n : resolved.underline === false ? 64n : 0n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
+        format = (size << 9n) | (resolved.strike === "double" ? 384n : resolved.strike === true ? 128n : resolved.strike === false ? 256n : 0n) | (resolved.underline === 2 ? 96n : resolved.underline === true || resolved.underline === 1 ? 32n : resolved.underline === false ? 64n : 0n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
           (resolved.textPosition?.offset === -101 && resolved.textPosition.scale === 58 ? 24n : resolved.textPosition?.offset === 101 && resolved.textPosition.scale === 58 ? 8n : resolved.textPosition?.offset === 0 ? 16n : 0n);
         if (name === "p" || name === "h") {
           if (face) {

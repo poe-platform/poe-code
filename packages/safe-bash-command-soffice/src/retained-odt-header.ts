@@ -184,7 +184,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const alignment = (await paragraphProperties(paragraph, styles)).alignment;
       story.align(alignment === "center" || alignment === "right" ? alignment : "left");
       const resolved = await font(paragraph, "paragraph", undefined, styles);
-      let hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike = Boolean(resolved.strike);
+      let hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;
       let odtPaintPortion: number | undefined;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
@@ -215,18 +215,18 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           if (boundary) odtPaintPortion = first;
           if (!(await styles.token(index)).empty) {
             const saved = new DataView(new ArrayBuffer(20));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, Number(strike) | (hidden ? 2 : 0) | (boundary ? 4 : 0));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, (strike === "double" ? 8 : Number(strike)) | (hidden ? 2 : 0) | (boundary ? 4 : 0));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
             if (resolved) {
-              hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = resolved.underline ?? false; italic = Boolean(resolved.italic); strike = Boolean(resolved.strike);
+              hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = resolved.underline ?? false; italic = Boolean(resolved.italic); strike = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
             }
           }
           if (!hidden && name === "line-break") story.endLine();
           if (!hidden && (name === "tab" || name === "s")) story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2);
+          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = saved.getUint8(19) & 8 ? "double" : Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2);
           if (saved.getUint8(19) & 4) odtPaintPortion = index;
         }
       }

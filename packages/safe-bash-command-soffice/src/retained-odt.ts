@@ -102,7 +102,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
             const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
             const underline = part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
-            const strike = part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
+            const strike = part.strike === "double" ? '<w:dstrike/>' : part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
             const properties = font || size || bold || color || underline || strike ? `<w:rPr>${font}${bold}${color}${size}${underline}${strike}</w:rPr>` : "";
             if ("field" in part) {
               paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
@@ -409,7 +409,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
-      (format & 128n ? '<w:strike/>' : format & 256n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
+      ((format & 384n) === 384n ? '<w:dstrike/>' : format & 128n ? '<w:strike/>' : format & 256n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
       ((format & 96n) === 96n ? '<w:u w:val="double"/>' : format & 32n ? '<w:u w:val="single"/>' : format & 64n ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);

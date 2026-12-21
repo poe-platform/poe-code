@@ -14,9 +14,9 @@ export async function morpho(
     if (!key) throw new Error("morpho: unsupported option");
     if (separator >= 0) position = keys.indexOf(key) + 1;
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    const constants = key === "mode" ? { erode: 0, dilate: 1 } : key === "structure" ? { first: 0, all: 1 } : {};
+    const constants = key === "mode" ? { erode: 0, dilate: 1, open: 2, close: 3, gradient: 4 } : key === "structure" ? { first: 0, all: 1 } : {};
     const value = parseFilterExpression(text, `morpho: ${key}`, constants);
-    const maximum = key === "planes" ? 15 : 1;
+    const maximum = key === "planes" ? 15 : key === "mode" ? 4 : 1;
     if (!text || !Number.isInteger(value) || value < 0 || value > maximum) throw new Error(`morpho: unsupported ${key}`);
     options[key] = value;
   }
@@ -45,12 +45,13 @@ export async function morpho(
       if (!(options.planes & ((1 << planeCount) - 1))) { output.push(frame); continue; }
       const { width, height } = frame, size = width * height;
       const structureSize = other.width * other.height;
-      const scratchBytes = structureSize * 2 * Int32Array.BYTES_PER_ELEMENT;
+      const scratchBytes = structureSize * 2 * Int32Array.BYTES_PER_ELEMENT + (options.mode >= 2 && options.mode <= 3 ? size : 0);
       budget.recordFrame(width, height);
       try {
         budget.allocateMemory(scratchBytes);
-        // Reuse one plane's offsets; no neighborhoods or intermediate frames are retained.
+        // Reuse offsets and one intermediate plane for opening or closing.
         const offsets = new Int32Array(structureSize * 2);
+        const intermediate = options.mode >= 2 && options.mode <= 3 ? new Uint8Array(size) : undefined;
         const frameBytes = size * (planeCount + 4);
         retainedBytes += frameBytes;
         budget.allocateMemory(frameBytes);
@@ -73,17 +74,25 @@ export async function morpho(
             }
             if (!count) continue;
             const start = plane * size;
-            for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-              let value = options.mode === 1 ? 0 : 255;
-              for (let point = 0; point < count; point += 2) {
-                const nx = x + offsets[point]!, ny = y + offsets[point + 1]!;
-                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-                  const sample = source!.pixels[start + ny * width + nx]!;
-                  value = options.mode === 1 ? Math.max(value, sample) : Math.min(value, sample);
+            for (let pass = 0; pass < (intermediate ? 2 : 1); pass++) {
+              const dilate = options.mode === 1 || (options.mode === 2 ? pass === 1 : options.mode === 3 && pass === 0);
+              const input = pass === 1 ? intermediate! : source!.pixels;
+              const inputStart = pass === 1 ? 0 : start;
+              const target = intermediate && pass === 0 ? intermediate : pixels;
+              const targetStart = intermediate && pass === 0 ? 0 : start;
+              for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+                let value = dilate ? 0 : 255, maximum = 0;
+                for (let point = 0; point < count; point += 2) {
+                  const nx = x + offsets[point]!, ny = y + offsets[point + 1]!;
+                  if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                    const sample = input[inputStart + ny * width + nx]!;
+                    value = dilate ? Math.max(value, sample) : Math.min(value, sample);
+                    if (options.mode === 4) maximum = Math.max(maximum, sample);
+                  }
+                  if (++work % 4096 === 0) yield;
                 }
-                if (++work % 4096 === 0) yield;
+                target[targetStart + y * width + x] = options.mode === 4 ? maximum - value : value;
               }
-              pixels[start + y * width + x] = value;
             }
           }
         }

@@ -150,7 +150,8 @@ counts enable DOCX widow/orphan prevention; zero disables it, including inherite
 styles and paragraph defaults. Separate orphan counts do not change the DOCX flag.
 Paragraph page breaks before and after text survive DOCX export, including inherited
 styles and defaults; an explicit `auto` on either direction resets an inherited break.
-Asynchronous ODT-to-DOCX conversion preserves explicit solid page borders, including
+Asynchronous ODT-to-DOCX conversion preserves equal-width page columns and their gaps.
+It also preserves explicit solid page borders, including
 per-edge widths, colors and padding, with text-relative or page-relative spacing.
 It preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body

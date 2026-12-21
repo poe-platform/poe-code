@@ -1,0 +1,263 @@
+[
+  {
+    "file": "odt-docx-page-columns-arial-count1-gap0.odt",
+    "columns": {},
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count2-gap0.odt",
+    "columns": {
+      "num": "2",
+      "space": "0",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count2-gap18.odt",
+    "columns": {
+      "num": "2",
+      "space": "360",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count2-gap36.odt",
+    "columns": {
+      "num": "2",
+      "space": "720",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count3-gap0.odt",
+    "columns": {
+      "num": "3",
+      "space": "0",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count3-gap18.odt",
+    "columns": {
+      "num": "3",
+      "space": "360",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-arial-count3-gap36.odt",
+    "columns": {
+      "num": "3",
+      "space": "720",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-courier-count1-gap0.odt",
+    "columns": {},
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Courier New",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-page-columns-times-count1-gap0.odt",
+    "columns": {},
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Times New Roman",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 90
+  },
+  {
+    "file": "odt-docx-three-columns-arial-count3-gap18-120rows.odt",
+    "columns": {
+      "num": "3",
+      "space": "360",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Arial",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 120
+  },
+  {
+    "file": "odt-docx-three-columns-courier-count3-gap18-120rows.odt",
+    "columns": {
+      "num": "3",
+      "space": "360",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Courier New",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 120
+  },
+  {
+    "file": "odt-docx-three-columns-times-count3-gap18-120rows.odt",
+    "columns": {
+      "num": "3",
+      "space": "360",
+      "equalWidth": "true",
+      "sep": "false"
+    },
+    "pageSize": {
+      "w": "12240",
+      "h": "15840"
+    },
+    "margins": {
+      "left": "1080",
+      "right": "1080",
+      "top": "1080",
+      "bottom": "1080"
+    },
+    "family": "Times New Roman",
+    "size": "24",
+    "color": "3466A3",
+    "paragraphs": 120
+  }
+]

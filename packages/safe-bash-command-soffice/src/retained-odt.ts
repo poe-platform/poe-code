@@ -185,6 +185,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         section += `<w:pgBorders w:display="allPages" w:offsetFrom="${fromPage ? "page" : "text"}">${edges.map(({edge, border, textDistance}) =>
           `<w:${edge} w:val="single" w:sz="${Math.round(border.width * 8)}" w:color="${border.color.toUpperCase()}" w:space="${Math.round(fromPage ? border.space : textDistance)}"/>`).join("")}</w:pgBorders>`;
       }
+      if (page.stories?.columnCount) section += `<w:cols w:num="${page.stories.columnCount}" w:space="${Math.round((page.stories.columnGap ?? 0) * 20)}" w:equalWidth="true" w:sep="false"/>`;
       if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
     let fieldValues: IntegerTable | undefined;

@@ -66,6 +66,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`[0:v][1:v]ssim360[out]` passes identical, nonconstant 8-bit grayscale equirectangular videos through unchanged. Select the result with `-map "[out]"`; info logging reports linear `Y` and `All` scores of 1. Inputs must have matching dimensions, frame counts, timestamps, and frame durations. Different images, constant frames, filter options, and derived dB scores are outside this profile.
+
 `geq=lum=255-p(X\,Y)` evaluates a luminance expression for each grayscale pixel. It preserves 8-bit or 16-bit sample depth and frame timing. Pixel lookups use bilinear interpolation, with coordinates clamped to the penultimate row and column as in FFmpeg.
 
 `maskfun=low=30:high=200:sum=65535` sets grayscale samples at or below 30 to zero and above 200 to the plane maximum, retaining values in between. It preserves 8-bit or 16-bit samples, frame order, and timing. If the input average reaches `sum`, the frame uses `fill` (default zero); `planes=0` bypasses filtering.

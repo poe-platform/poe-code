@@ -104,6 +104,7 @@ import { sceneChangeDifference } from "./scdet.js";
 import { parseDecimateGraph } from "./decimate-graph.js";
 import { blendFrames, blendSample } from "./blend.js";
 import { parsePairedVideoGraph } from "./paired-video-graph.js";
+import { ssim360 } from "./ssim360.js";
 import { varblur } from "./varblur.js";
 import { midequalizer } from "./midequalizer.js";
 import { cutSubAudio } from "./audio-asubcut.js";
@@ -14990,11 +14991,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "varblur" ? varblur : name === "blend" ? blendFrames : midequalizer;
+                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : midequalizer;
                 const frames = await render(
                   await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal),
                   await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal),
                   separator < 0 ? "" : spec.slice(separator + 1), budget, context.signal);
+                if (name === "ssim360" && frames.length && logLevel >= 32) {
+                  await writeBytes(context.stderr, encodeUtf8(
+                    "[Parsed_ssim360_0] SSIM360 Y:1.000000 All:1.000000\n"), context.signal);
+                }
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
               } else if (decimateGraph) {

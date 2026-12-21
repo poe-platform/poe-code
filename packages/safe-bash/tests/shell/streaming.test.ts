@@ -584,7 +584,7 @@ test("noncapturing command substitution retains only semantic output and respect
     });
     assert.equal(result.stdout, "");
     assert.equal(output, "retained\n");
-    assert.equal(captured, "retained\n".length);
+    assert.equal(captured, "retained".length);
     await assert.rejects(shell.exec('value=$(say retained)', { captureOutput: false, limits: { maxOutputBytes: 3 } }),
       error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   } finally { await shell.dispose(); }

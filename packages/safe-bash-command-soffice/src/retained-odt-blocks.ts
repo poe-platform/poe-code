@@ -385,6 +385,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let namedHint = 0, paintedHint = 0;
     let automaticFamily = false, paintedFamily: SofficeSnapshot | undefined;
     let sizeHint = false, paintedSizeHint: number | undefined;
+    let underlineHint = false, paintedUnderlineHint: boolean | number | undefined;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -628,7 +629,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[61] = (strike === "X" ? 128 : strike === "/" ? 64 : 0) | (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0);
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
             bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
-            bytes[49] = underline === undefined ? 255 : Number(underline);
+            // Keep automatic underline presence beside its value, independently of size.
+            bytes[49] = (underline === undefined ? 127 : Number(underline)) | (underlineHint ? 128 : 0);
             // Font names are nonempty; their saved length sign retains declaration presence.
             view.setFloat64(64, face?.position ?? 0); view.setFloat64(72, automaticFamily ? -face!.size : face?.size ?? 0);
             stack = storage.allocate(104); await storage.write(stack, bytes);
@@ -637,6 +639,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             // Size is positive; its saved sign retains declaration presence in
             // the existing paged stack without copying a hint set per run.
             sizeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontSize;
+            underlineHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasUnderline;
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
@@ -665,7 +668,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
         sizeHint = view.getFloat64(8) < 0;
-        stack = view.getFloat64(0); size = Math.abs(view.getFloat64(8)) || undefined; italic = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
+        underlineHint = !!(bytes[49]! & 128);
+        const savedUnderline = bytes[49]! & 127;
+        stack = view.getFloat64(0); size = Math.abs(view.getFloat64(8)) || undefined; italic = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = savedUnderline === 127 ? undefined : savedUnderline > 1 ? savedUnderline : !!savedUnderline; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
@@ -800,6 +805,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const currentSizeHint = sizeHint ? size : undefined;
           if (length && currentSizeHint !== paintedSizeHint) portionStart = length;
           paintedSizeHint = currentSizeHint;
+          // GetNextAttrImpl retains explicit no-underline boundaries even when
+          // the paragraph is plain. Equal automatic declarations still join.
+          const currentUnderlineHint = underlineHint ? underline : undefined;
+          if (length && currentUnderlineHint !== paintedUnderlineHint) portionStart = length;
+          paintedUnderlineHint = currentUnderlineHint;
           // Writer joins equal adjacent hint sets, but keeps a nested copy of
           // the same named style. Compare identity and count, not effective paint.
           // The existing paged span stack owns both chains; no name cache or

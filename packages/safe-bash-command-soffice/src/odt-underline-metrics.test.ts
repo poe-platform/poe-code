@@ -312,7 +312,9 @@ it(`completes fractional Times ${face} ${size}pt nested underline selections`, a
     const width = end.x - start.x;
     assert.ok(Math.abs(width * 10 - Math.round(width * 10)) < 0.0001, "nested selection has an integer 720dpi span");
   }
-  const plain = await convert(document(sample, "neighbors", false, nested));
+  // An explicit none span retains its own attribute boundary. Use only empty
+  // automatic spans for the flat control of enabled-underline geometry.
+  const plain = await convert(document(sample, "neighbors", false, nested.replaceAll('text:style-name="T2"', 'text:style-name="T1"')));
   // Writer advances by each completed SwTwips width, including when underline
   // is reset inside an outer selection. Glyphs within a portion stay fractional.
   for (const index of [6, 8, 9, 10]) {

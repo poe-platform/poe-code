@@ -81,21 +81,21 @@ export async function transformStoredImage(image:StoredRgbaImage, storage:ImageB
   const traversalHeight=operation.kind==="extract"?height:image.height;
   // Transposed source columns become destination rows. Finish a band before
   // moving on so dirty destination pages stay hot across the source's height.
-  // Aim for 256 KiB across all stored planes, without enlarging tile buffers.
-  const pixelBytes=planes.reduce((sum,plane)=>sum+plane.stride,0);
-  const bandColumns=transform>=5?Math.max(1,Math.floor(256*1024/(traversalHeight*pixelBytes))):traversalWidth;
-  const bandWidth=transform>=5 && bandColumns>=32?bandColumns-bandColumns%32:bandColumns;
-  for(let band=0;band<traversalWidth;band+=bandWidth) {
-    const bandEnd=Math.min(traversalWidth,band+bandWidth);
-    for(let y=0;y<traversalHeight;) {
-      const tileHeight=Math.min(32,traversalHeight-y,pageHeight===undefined?Infinity:pageHeight-y%pageHeight);
-      for(let x=band;x<bandEnd;x+=32) {
-        const tileWidth=Math.min(32,bandEnd-x);
-        const sourceY=pageHeight===undefined?top+y:Math.floor(y/pageHeight)*image.pageHeight!+top+y%pageHeight;
-        const destinationX=transform===2 || transform===3?image.width-x-tileWidth:transform===5 || transform===8?y:transform===6 || transform===7?image.height-y-tileHeight:x;
-        const destinationY=transform===3 || transform===4?image.height-y-tileHeight:transform===5 || transform===6?x:transform===7 || transform===8?image.width-x-tileWidth:y;
-        const outputWidth=transform>=5?tileHeight:tileWidth,outputHeight=transform>=5?tileWidth:tileHeight;
-        for(const plane of planes) {
+  // Visit planes separately so wide samples do not narrow the other planes'
+  // reads. Aim for 256 KiB of destination data, without enlarging tile buffers.
+  for(const plane of planes) {
+    const bandColumns=transform>=5?Math.max(1,Math.floor(256*1024/(traversalHeight*plane.stride))):traversalWidth;
+    const bandWidth=transform>=5 && bandColumns>=32?bandColumns-bandColumns%32:bandColumns;
+    for(let band=0;band<traversalWidth;band+=bandWidth) {
+      const bandEnd=Math.min(traversalWidth,band+bandWidth);
+      for(let y=0;y<traversalHeight;) {
+        const tileHeight=Math.min(32,traversalHeight-y,pageHeight===undefined?Infinity:pageHeight-y%pageHeight);
+        for(let x=band;x<bandEnd;x+=32) {
+          const tileWidth=Math.min(32,bandEnd-x);
+          const sourceY=pageHeight===undefined?top+y:Math.floor(y/pageHeight)*image.pageHeight!+top+y%pageHeight;
+          const destinationX=transform===2 || transform===3?image.width-x-tileWidth:transform===5 || transform===8?y:transform===6 || transform===7?image.height-y-tileHeight:x;
+          const destinationY=transform===3 || transform===4?image.height-y-tileHeight:transform===5 || transform===6?x:transform===7 || transform===8?image.width-x-tileWidth:y;
+          const outputWidth=transform>=5?tileHeight:tileWidth,outputHeight=transform>=5?tileWidth:tileHeight;
           const data=new Uint8Array(tileWidth*tileHeight*plane.stride);
           for(let row=0;row<tileHeight;row++) {
             const bytes=await read(plane.source+((sourceY+row)*image.width+left+x)*plane.stride,tileWidth*plane.stride);
@@ -111,8 +111,8 @@ export async function transformStoredImage(image:StoredRgbaImage, storage:ImageB
             signal.throwIfAborted();
           }
         }
+        y+=tileHeight;
       }
-      y+=tileHeight;
     }
   }
   return {...image,position,width,height,...(storedPngIndices?{storedPngIndices}:{}),...(storedEvaluateSamples===undefined?{}:{storedEvaluateSamples}),...(storedHueSamples===undefined?{}:{storedHueSamples}),...(storedData16?{storedData16}:{}),...(pageHeight===undefined?{}:{pageHeight}),...(operation.kind==="autoOrient"?{orientation:1}:{})};

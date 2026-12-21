@@ -30,6 +30,33 @@ it("finishes destination bands without repeatedly spilling the same pages",async
   }
 });
 
+it("bounds scratch traffic when index, high-depth and working-color planes coexist",async()=>{
+  const width=257,height=257,count=width*height,strides=[4,1,8,32,32];
+  const fs=createMemoryFuseFileSystem({maxBytes:16*1024*1024}),signal=new AbortController().signal;
+  const cache=new PagedStorageCache(64),storage=new PagedStorage({fs,cwd:"/",env:{},signal},64,cache);
+  const read=fs.read.bind(fs),write=fs.write!.bind(fs);let readBytes=0,written=0;
+  fs.read=async(...args)=>{const bytes=await read(...args);readBytes+=bytes.length;return bytes;};
+  fs.write=async(...args)=>{written+=args[3].length;return write(...args);};
+  try {
+    const positions=[];
+    for(const stride of strides) {
+      const position=storage.allocate(count*stride);positions.push(position);
+      await storage.write(position,new Uint8Array(count*stride));
+    }
+    readBytes=0;written=0;
+    const image:StoredRgbaImage={width,height,position:positions[0]!,format:"png",space:"srgb",channels:4,depth:"ushort",hasAlpha:true,orientation:6,
+      storedPngIndices:{position:positions[1]!,width,height},storedData16:{position:positions[2]!,length:count*4},storedEvaluateSamples:positions[3]!,storedHueSamples:positions[4]!};
+    await transformStoredImage(image,storage,{kind:"autoOrient"},signal);
+    const sourceBytes=count*77;
+    expect(written).toBeLessThan(sourceBytes*3);
+    expect(readBytes+written).toBeLessThan(sourceBytes*12);
+    expect(cache.residentBytes).toBeLessThanOrEqual(1024*1024);
+  } finally {
+    await storage.close();expect(cache.residentBytes).toBe(0);
+    expect(await readFuseDirectory(fs,"/")).toEqual([]);await fs.destroy();
+  }
+});
+
 it("releases scratch after a transposed rotation exhausts a finite backing quota",async()=>{
   const fs=createMemoryFuseFileSystem({maxBytes:4*16384}),signal=new AbortController().signal;
   const cache=new PagedStorageCache(1),storage=new PagedStorage({fs,cwd:"/",env:{},signal},1,cache);

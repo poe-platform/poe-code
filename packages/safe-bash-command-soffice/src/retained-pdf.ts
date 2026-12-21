@@ -2710,7 +2710,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const commentFont = text.writerPageGeometry && bodyFit && comment && !comment.done && !wordSpacing
               && active?.fontFamily === "Courier" && !active.verticalAlign && !active.rotation && !active.smallCaps
               ? docxEmbeddedFont((active.bold ?? heading) ? active.italic ? "BoldItalic" : "Bold" : active.italic ? "Italic" : "Regular", active.fontFamily) : undefined;
-            const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
+            const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
               && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
@@ -2718,7 +2718,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
             if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
-            const gridSpaces = roundBodySpaces && (active?.fontFamily === "Courier" || odtBodyPaint && alignment === "both" && currentLine.end < count && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+            // SpaceDistribution adjusts the cumulative glyph array inside each portion;
+            // endnotes use the same grid as body text, with their own fit budget.
+            const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || roundBodySpaces && odtBodyPaint && alignment === "both" && currentLine.end < count && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
             if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;
@@ -2763,13 +2765,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // portion too; equivalent XML runs share one without rounding glyphs.
               // ODT's authored Arial uses Helvetica layout metrics and real Arial
               // glyph paint; complete that layout portion before moving the cursor.
-              if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
+              if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && (!wordSpacing || endnoteLayout) && paintedStyle
                 && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
-                const width = x + layoutLoss - portionLeft;
+                const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
                 // GetTextSize completes the physical font's advance array in twips;
                 // SwLinePortion::Move advances by that width, not PDF /Widths.
                 // Courier comments keep their independent annotation cursor.
@@ -2854,7 +2856,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (odtBodyPaint && paintFamily !== active?.fontFamily && !wordSpacing)
                 odtFontLoss += (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily)
                   - docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale * (retainGaps ? end - offset : 1);
-              const spaceLayoutLoss = (preciseLayout || endnoteLayout) && !wordSpacing
+              const spaceLayoutLoss = preciseLayout && !wordSpacing || endnoteLayout
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily, false, 0, bodyPaint || endnoteLayout)) * scale : 0;
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
@@ -2921,7 +2923,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-                      x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint, deviceSize)) * scale;
+                      x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint || endnoteLayout, deviceSize)) * scale;
                       x += afterSpace;
                       spacingLoss += (justifiedSpaces ? twips / 20 : spacing) - beforeSpace - afterSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -3027,7 +3029,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 undefined, scriptShadow ? docxShadowColor(active.color ?? (heading ? "1A2647" : "000000")) : undefined)
                   : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, paintFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint, deviceSize);
                 if (endnotePaint && !active?.verticalAlign) {
-                  // Ordinary endnote portions keep continuous embedded glyph advances,
+                  // Endnote portions keep continuous embedded glyph advances,
                   // including spaces. Other layout modes retain their legacy cursor.
                   let width = 0;
                   for (const character of value) width += docxRunWidth(character, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);

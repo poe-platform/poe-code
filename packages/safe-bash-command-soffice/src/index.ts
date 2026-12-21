@@ -2997,12 +2997,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const preciseLayout = preciseTracking && !active?.verticalAlign && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
-              const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
+              const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
-              const gridSpaces = bodyFit && wordSpacing > 0 && (active?.fontFamily === "Courier" || odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              // SpaceDistribution adjusts the cumulative glyph array inside each portion;
+              // endnotes use the same grid as body text, with their own fit budget.
+              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
@@ -3027,12 +3029,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
                   && (courierComment || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
-                  const width = x + layoutLoss - portionLeft;
+                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
                   // Comment portions use physical Courier advances; glyph paint
                   // and the independent annotation cursor keep their own widths.
                   const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
@@ -3170,12 +3172,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (paintFamily !== active?.fontFamily || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
                 || active?.fontFamily === "Carlito" && !wordSpacing && !active.characterSpacing && !active.autoKerning
                 && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
-              const endnoteLayout = endnotePaint && !wordSpacing && !active?.verticalAlign && !active?.rotation
+              const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
                 && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
-              const gridSpaces = bodyFit && wordSpacing > 0 && (active?.fontFamily === "Courier" || odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              // SpaceDistribution adjusts the cumulative glyph array inside each portion;
+              // endnotes use the same grid as body text, with their own fit budget.
+              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
@@ -3193,12 +3197,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
                   && (courierComment || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
-                  const width = x + layoutLoss - portionLeft;
+                  const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
                   // Comment portions use physical Courier advances; glyph paint
                   // and the independent annotation cursor keep their own widths.
                   const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
@@ -3462,7 +3466,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       deviceStrike && quantizedTracking ? decorationWidth : advance + segmentLayoutLoss, segment.size, rise,
                       paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);
                   }
-                  // Ordinary endnote words and spaces share physical font advances;
+                  // Endnote words and spaces share physical font advances;
                   // retain the layout font for decorations and completed portions.
                   x += advance + (endnoteLayout ? paintFont.widthOfTextAtSize(segment.text, segment.size) - font.widthOfTextAtSize(segment.text, segment.size) : 0);
                   layoutLoss += segmentLayoutLoss;

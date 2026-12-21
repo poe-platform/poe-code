@@ -62,6 +62,9 @@ it(`${mode} matches WASM note justification spacing: ${name}`, async () => {
     assert.ok(Math.abs(line.top - reference.top) < 0.1, `line ${index} baseline: ${line.top} vs ${reference.top}`);
     const error = Math.max(...line.x.map((x, i) => Math.abs(x - reference.x[i]!)));
     assert.ok(error < 0.5, `line ${index} visible glyph X error: ${error}pt`);
+    // Recorded mixed-note gaps and real size boundaries match the physical grid.
+    if (name.startsWith("justify-gap-endnote-") && name.endsWith("-mixed") && index >= 4)
+      assert.ok(error < 0.001, `line ${index} mixed-note glyph X error: ${error}pt`);
     // The original long controls straddle a whole-twip expansion boundary.
     // Compare actual paired outputs: PDF width corrections preserve layout
     // advances and must not be mistaken for justification expansion.

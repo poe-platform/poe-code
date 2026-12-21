@@ -76,6 +76,7 @@ import { authorTimecode } from "./timecode.js";
 import { parseRawVideo, serializeRawVideo, synchronizeRawVideoFrames } from "./rawvideo.js";
 import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
+import { mergePlanes } from "./mergeplanes.js";
 import { swapRect } from "./swaprect.js";
 import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
@@ -7908,6 +7909,9 @@ async function applyVideoFilterChain(
       }
       current = blended;
       if (([6, 13].includes(modes[3]!) || fractionalOpacity || hasExpressions) && packedAlpha) pixelFormat = "gbrap";
+    } else if (name === "mergeplanes") {
+      current = await mergePlanes(current, argStr, budget, signal);
+      pixelFormat = diagnostics.pixelFormat = "yuv444p";
     } else if (name === "shuffleplanes") {
       const mapping = [0, 1, 2, 3];
       for (const [index, part] of (argStr ? positional : []).entries()) {

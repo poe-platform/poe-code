@@ -19,6 +19,7 @@ flowchart LR
 | Adjust cyan, magenta, or yellow colors | `-vf "selectivecolor=correction_method=relative:cyans=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; CMYK adjustments from -1 to 1; use `absolute` or `relative`, with `cyans`, `magentas`, and `yellows`; alpha and frame timing are preserved) |
 | Adjust neutral tones | `-vf "selectivecolor=correction_method=relative:neutrals=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; absolute or relative CMYK adjustments weighted by intensity; preserves alpha) |
 | Adjust dark RGB colors | `-vf "selectivecolor=correction_method=relative:blacks=0.25 -0.5 0.125 0.125"` (8-bit RGB/RGBA; all three components below 128; absolute or relative CMYK adjustments; preserves alpha and frame timing) |
+| Reorder planes from one YUV444P input | `-vf "mergeplanes=format=yuv444p:map0p=2:map1p=0:map2p=1"` (copies V → Y, Y → U, U → V without conversion; `map0s`, `map1s`, and `map2s` select input 0; frame timing is preserved) |
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
 | Read WAV audio beyond its declared length | `ffmpeg -ignore_length yes -i /input.wav -c:a copy /output.wav` (`true`/`false`, `yes`/`no`, `on`/`off`, or `1`/`0`; words are case-insensitive) |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |

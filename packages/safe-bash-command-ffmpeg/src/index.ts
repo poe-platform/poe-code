@@ -22,6 +22,7 @@ import { sobel } from "./sobel.js";
 import { parseImageSize } from "./image-size.js";
 import { hqdn3d } from "./hqdn3d.js";
 import { owdenoise } from "./owdenoise.js";
+import { fftdnoiz } from "./fftdnoiz.js";
 import { kirsch } from "./kirsch.js";
 import { cas } from "./cas.js";
 import { vignette } from "./vignette.js";
@@ -7665,6 +7666,8 @@ async function applyVideoFilterChain(
     } else if (name === "bilateral") {
       current = await bilateral(current, argStr, pixelFormat, budget, signal);
       if (pixelFormat === "rgba" || pixelFormat === "bgra") pixelFormat = diagnostics.pixelFormat = "gbrap";
+    } else if (name === "fftdnoiz") {
+      current = await fftdnoiz(current, argStr, budget, signal);
     } else if (name === "owdenoise") {
       current = await owdenoise(current, argStr, budget, signal);
     } else if (name === "hqdn3d") {

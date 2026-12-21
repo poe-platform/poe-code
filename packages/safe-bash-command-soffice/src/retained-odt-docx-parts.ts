@@ -11,6 +11,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
+  documentCreated?: SofficeSnapshot | undefined;
   documentRevision?: SofficeSnapshot | undefined;
   documentTitle?: SofficeSnapshot | undefined;
   documentLastEditor?: SofficeSnapshot | undefined;
@@ -163,12 +164,12 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
-    const properties = [["cp:revision", this.documentRevision], ["dc:title", this.documentTitle], ["cp:lastModifiedBy", this.documentLastEditor], ["dc:creator", this.documentAuthor], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;
+    const properties = [["dcterms:created", this.documentCreated], ["cp:revision", this.documentRevision], ["dc:title", this.documentTitle], ["cp:lastModifiedBy", this.documentLastEditor], ["dc:creator", this.documentAuthor], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;
     if (properties.some(([, value]) => value?.size)) yield {name: "docProps/core.xml", source: (async function* () {
-      yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">');
+      yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">');
       for (const [name, value] of properties) {
         if (!value?.size) continue;
-        yield encoder.encode(`<${name}>`);
+        yield encoder.encode(`<${name}${name === "dcterms:created" ? ' xsi:type="dcterms:W3CDTF"' : ""}>`);
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         // Leave room for XML escaping while keeping every emitted chunk below 16 KiB.
         for (let offset = 0; offset < value.size; offset += 2048) {

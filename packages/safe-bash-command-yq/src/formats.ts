@@ -221,7 +221,8 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
         append(`<?${target}${body ? ` ${body}` : ""}?>${depth === 0 ? "\n" : ""}`);
         return;
       }
-      if (!name || Array.from(name).some(char => " <>/\t\r\n=\"'".includes(char))) throw new MikeError("invalid XML element name");
+      if (!name) throw new MikeError("invalid XML element name");
+      for (const char of name) if (" <>/\t\r\n=\"'".includes(char)) throw new MikeError("invalid XML element name");
       if (Array.isArray(item)) {
         for (const [index, child] of item.entries()) {
           if (index && indent) append("\n" + " ".repeat(depth * indent));
@@ -271,7 +272,11 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       else flattened.push([path.join(format === "shell" ? "_" : "."), item]);
     };
     if (format === "toml" || format === "ini") {
-      const tomlKey = (key: string) => key && Array.from(key).every(char => char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || "_-".includes(char)) ? key : JSON.stringify(key);
+      const tomlKey = (key: string) => {
+        if (!key) return JSON.stringify(key);
+        for (const char of key) if (!(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || "_-".includes(char))) return JSON.stringify(key);
+        return key;
+      };
       const tomlValue = async (item: Value, depth: number): Promise<string> => {
         { const t = work.tick(); if (t) await t; } work.depth(depth);
         if (item === null) throw new MikeError("TOML cannot encode null");
@@ -300,7 +305,11 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       await flatten(value, [], 0);
       for (const [key, item] of flattened) {
         if (format === "shell") {
-          if (!key || Array.from(key).some((char, index) => !(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char === "_" || index > 0 && char >= "0" && char <= "9"))) throw new MikeError("invalid shell variable name");
+          if (!key) throw new MikeError("invalid shell variable name");
+          for (let index = 0; index < key.length; index++) {
+            const char = key[index]!;
+            if (!(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char === "_" || index > 0 && char >= "0" && char <= "9")) throw new MikeError("invalid shell variable name");
+          }
           const text = primitive(item);
           let safe = text.length > 0;
           for (let index = 0; safe && index < text.length; index++) {

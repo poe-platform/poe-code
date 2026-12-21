@@ -74,7 +74,9 @@ export function splitRadix(input: Float64Array, out: Float64Array, cosine: Float
     return;
   }
   if (n === 8) {
-    fft8(input, out, start, step, offset, false);
+    // The standalone AVX FFT8 sums diagonal terms before scaling; the
+    // recursive SSE butterfly in larger transforms scales each term first.
+    fft8(input, out, start, step, offset, input.length === 16);
     return;
   }
   if (n === 16) fft8(input, out, start, step * 2, offset, true);

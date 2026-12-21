@@ -5,8 +5,10 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import references from "./fixtures/docx-border-wrap-space/wasm.json" with {type: "json"};
+
+import gaps from "./fixtures/docx-border-wrap-space/wrap-gaps.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -58,20 +60,37 @@ it(`fits wrapped border spaces: ${reference.name} (${route})`, async () => {
   });
 });
 
-for (const route of ["command", "sync"] as const)
-for (const [padding, scale, spacing] of [[0, 100, 0], [3, 50, 0], [6, 150, 20], [3, 100, -20]] as const)
-it(`fits padded and transformed spaces (${padding}, ${scale}%, ${spacing}tw; ${route})`, async () => {
-  const clearance = padding + 0.5, tracking = spacing / 20 * 0.996;
-  // Arial 12pt: four H glyphs and one interior blank occupy 37.992pt.
-  const fitWidth = 2 * clearance + 41.328 * scale / 100 + 5 * tracking;
-  const document = (width: number) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:w w:val="${scale}"/><w:spacing w:val="${spacing}"/><w:bdr w:val="single" w:sz="4" w:space="${padding}" w:color="0000FF"/></w:rPr><w:t>HH HH HH HH HH</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="${Math.round((144 + width) * 20)}" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
-  const tight = await convert(document(fitWidth - 0.2), route), roomy = await convert(document(fitWidth + 0.2), route);
-  assert.deepEqual(tight.glyphs, roomy.glyphs, "fitting the wrap blank changes no glyph or baseline");
-  const right = (page: typeof tight) => Math.max(...page.paths[0]!.segments.flatMap(s => "x" in s ? [s.x] : []));
-  assert.ok(Math.abs(right(roomy) - right(tight) - (3.336 * scale / 100 + tracking)) < 0.01,
-    `only the fitted blank extends the border: ${right(roomy) - right(tight)}`);
-  assert.ok(right(roomy) <= 72 + fitWidth + 0.2, "right clearance fits the frame");
+// Independent WASM measurements cover padding, horizontal scaling, tracking,
+// and whole one/three-space gaps. Existing blank extraction remains separate
+// from the visible glyph and border contract.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const reference of gaps.filter(gap => route === "command" || route === "sync" || gap.name === "gap-3"))
+it(`matches recorded wrap-gap geometry: ${reference.name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-border-wrap-space/${reference.name}.docx`, import.meta.url)));
+  const display = await convert(input, route);
+  const glyphs = display.glyphs.filter(g => g.unicode.trim());
+  assert.equal(glyphs.map(g => g.unicode).join(""), reference.glyphs.map(g => g.char).join(""));
+  glyphs.forEach((glyph, index) => {
+    const expected = reference.glyphs[index]!;
+    assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.1, `visible glyph ${index} x`);
+    assert.ok(Math.abs(792 - glyph.baselineY - expected.y) < 0.1, `visible glyph ${index} baseline`);
+  });
+  const blanks = display.glyphs.filter(g => g.unicode === " ");
+  const expectedBlanks = reference.blanks[route === "sync" ? "sync" : "command"];
+  assert.equal(blanks.length, expectedBlanks.length, "preserve this API's recorded blank extraction");
+  blanks.forEach((glyph, index) => {
+    assert.ok(Math.abs(glyph.matrix[4] - expectedBlanks[index]![0]!) < 0.01, `blank ${index} x`);
+    assert.ok(Math.abs(792 - glyph.baselineY - expectedBlanks[index]![1]!) < 0.01, `blank ${index} baseline`);
+  });
+  const borders = display.paths.filter(path => path.strokeColor?.b === 1 && path.strokeColor.r === 0 && path.strokeColor.g === 0);
+  assert.equal(borders.length, reference.edges.length);
+  borders.forEach((path, index) => {
+    assert.equal(path.strokeWidth, 0.5);
+    const points = path.segments.flatMap(segment => "x" in segment ? [[segment.x, 792 - segment.y]] : []);
+    const actual = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
+    actual.forEach((value, axis) => assert.ok(Math.abs(value - reference.edges[index]![axis]!) <= 0.100001,
+      `border ${index} coordinate ${axis}: ${value} vs ${reference.edges[index]![axis]}`));
+  });
 });
 
 for (const kind of ["body", "endnote"] as const)
@@ -122,18 +141,4 @@ it(`keeps ${kind} wrapped border conversion bounded and atomic (${failure})`, as
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
-});
-
-for (const route of ["command", "sync"] as const)
-it(`retains only fitting authored spaces from a wrap gap (${route})`, async () => {
-  const document = (gap: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:bdr w:val="single" w:sz="4" w:space="3" w:color="0000FF"/></w:rPr><w:t xml:space="preserve">HH HH${gap}HH</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="3860" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
-  const one = await convert(document(" "), route), three = await convert(document("   "), route);
-  assert.deepEqual(
-    three.glyphs.filter(g => g.unicode !== " ").map(({textShow: _textShow, ...glyph}) => glyph),
-    one.glyphs.filter(g => g.unicode !== " ").map(({textShow: _textShow, ...glyph}) => glyph),
-    "wrap spaces do not move visible glyphs"
-  );
-  assert.equal(one.glyphs.length, three.glyphs.length + 1, "only the whole fitting gap emits text");
-  assert.deepEqual(three.paths, one.paths, "exactly one of the three authored spaces fits");
 });

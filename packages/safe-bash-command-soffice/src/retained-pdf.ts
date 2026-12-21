@@ -3817,12 +3817,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100 * (next - offset) : 0 : undefined;
             await decorate(active.strikeWords ? {...active, strike: false} : active, patternLeft, left + width, rise, color, true, underlineLeft, false, width, strikeWidth);
           }
-          if (runBox && sameRunBorder(runBox.border, active?.border) && physicalWidth > 0) {
-            const spaceWidth = physicalWidth / (next - offset);
-            const available = columnLeft() + lineIndent(firstLine) + lineWidth(firstLine) - backgroundLeft - runBox.border.width - runBox.border.space;
-            // Fit whole authored blanks, including a prefix of a multi-space gap.
-            const spaces = Math.min(next - offset, Math.floor(available / spaceWidth));
-            if (spaces > 0) runBox.right = backgroundLeft + spaces * spaceWidth;
+          // A wrapped blank group is one hole: retain all of it or none,
+          // including the final border clearance in the available extent.
+          if (runBox && sameRunBorder(runBox.border, active?.border)
+            && backgroundLeft + physicalWidth + runBox.border.width + runBox.border.space <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) {
+            runBox.right = backgroundLeft + physicalWidth;
           }
           left += width;
           backgroundLeft += physicalWidth;

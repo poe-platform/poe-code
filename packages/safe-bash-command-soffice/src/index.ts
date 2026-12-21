@@ -2767,7 +2767,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
               const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
               shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
-              shaped.borders.push(...gap.borders.map(border => ({...border, left: border.left + shaped.width, right: border.right + shaped.width})));
+              // Shape the complete hole for border joins and clearance, while
+              // keeping the already-painted words and blank glyphs unchanged.
+              if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;
             }
           }
           drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
@@ -3660,6 +3662,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Consume the source blank, but omit its PDF text and decorations
             // when the following no-break portion turns it into a Writer hole.
             if (emitSpaces && (text[gapEnd] === "\u2060" || text[gapEnd] === "\ufeff")) offset = gapEnd;
+            const borderGapFits = runBox && x + layoutLoss + gapWidth + runBox.border.width + runBox.border.space <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
             let backgroundX = x + layoutLoss, spaceX = x;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
@@ -3730,8 +3733,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, x + width + Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)), y + rise + shift, single?.width ?? paintSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else drawUnderline({x1: underlineLeft, x2: x + width + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)), y1: y + rise + shift, y2: y + rise + shift, stroke, strokeWidth: single?.width ?? double?.width ?? paintSize * 0.05}, y + rise, active!, paintSize, localUnderline);
               }
-              if (runBox && sameRunBorder(runBox.border, active?.border)
-                && backgroundX + physicalWidth + runBox.border.width + runBox.border.space <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0)) {
+              if (runBox && borderGapFits && sameRunBorder(runBox.border, active?.border)) {
                 runBox.right = backgroundX + physicalWidth;
               }
               x += width;

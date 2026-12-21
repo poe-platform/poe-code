@@ -515,7 +515,8 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         const clearance = border.width + border.space;
         const left = joinLeft ? 0 : clearance, right = joinRight ? 0 : clearance;
         const ascent = docxParagraphAscent(size, false, false, undefined, font);
-        box = {border, left: 0, right: x + left + right,
+        // The final positive kern advances following text, not this border.
+        box = {border, left: 0, right: x + left + right - (!joinRight && !(level % 2) && !style?.rotation && (stop === end || embedding.levels[stop] !== level - 1) ? Math.max(0, tracking) : 0),
           top: ascent + clearance, bottom: ascent - docxFontHeight(size, false, false, undefined, font) - clearance,
           joinLeft, joinRight};
         // Writer offsets the RTL paint origin by the reserved portion edges

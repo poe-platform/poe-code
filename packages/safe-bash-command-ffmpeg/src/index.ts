@@ -1,3 +1,4 @@
+import { expressionSourceSteps } from "./aevalsrc.js";
 import { noiseSourceSteps } from "./anoisesrc.js";
 import { renderDrawgraph } from "./drawgraph.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
@@ -761,6 +762,7 @@ function* lavfiSteps(
   const eqIdx = spec.indexOf("=");
   const filterName = (eqIdx >= 0 ? spec.slice(0, eqIdx) : spec).trim().toLowerCase();
   const argsPart = eqIdx >= 0 ? spec.slice(eqIdx + 1) : "";
+  if (filterName === "aevalsrc") return yield* expressionSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};
   let positionalIndex = 0;
@@ -13862,6 +13864,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   while (!step.done) {
                     await yieldTurn(context.signal);
                     context.signal.throwIfAborted();
+                    budget.checkCpu();
                     step = steps.next();
                   }
                   return step.value;

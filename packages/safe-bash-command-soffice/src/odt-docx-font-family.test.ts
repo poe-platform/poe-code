@@ -56,7 +56,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const input = document('<text:p>Before</text:p><text:p text:style-name="Child">A<text:span>B</text:span><text:span text:style-name="MonoChild">C<text:span text:style-name="Sans">é&amp;</text:span>D</text:span>E</text:p><text:p>After</text:p>',
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Parent") + style("Sans", "text", 'fo:font-family="Arial"'),
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="14pt" fo:font-weight="bold" fo:font-style="italic"') + style("Parent", "text", 'fo:font-family="Courier New"'));
-    inspect(await convert(input, "command"), [["Before", undefined], ["AB", "Times New Roman"], ["C", "Courier New"], ["é&", "Arial"], ["D", "Courier New"], ["E", "Times New Roman"], ["After", undefined]]);
+    inspect(await convert(input, "command"), [["Before", "Liberation Serif"], ["AB", "Times New Roman"], ["C", "Courier New"], ["é&", "Arial"], ["D", "Courier New"], ["E", "Times New Roman"], ["After", "Liberation Serif"]]);
   });
   it(`keeps font aliases local to their XML part and restores defaults across cells (command)`, async () => {
     const input = document('<text:h text:style-name="Child">A</text:h><table:table><table:table-row><table:table-cell><text:p text:style-name="Local">B</text:p></table:table-cell><table:table-cell><text:p>C</text:p></table:table-cell></table:table-row></table:table><text:p text:style-name="Sans">D</text:p><text:p>E</text:p>',
@@ -88,12 +88,12 @@ it("keeps ordinary paragraph families independent of final spans, styled breaks 
     style("Visible", "text", 'fo:font-family="Times New Roman" fo:font-size="12pt"') +
     style("Break", "text", 'fo:font-family="Arial" fo:font-size="36pt"'));
   const output = await convert(input, "file");
-  inspect(output, [["A", "Courier New"], ["Z", "Times New Roman"], ["Reset", undefined], ["Again", "Courier New"]]);
+  inspect(output, [["A", "Courier New"], ["Z", "Times New Roman"], ["Reset", "Liberation Serif"], ["Again", "Courier New"]]);
   const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml")));
   const paragraphs = [...elements(xml)].filter(node => node.localName === "p");
   assert.deepEqual(paragraphs.map(p => p.children.find(node => node.localName === "pPr")?.children
     .find(node => node.localName === "rPr")?.children.find(node => node.localName === "rFonts")?.attributes
-    .find(attr => attr.localName === "ascii")?.value), ["Courier New", undefined, "Courier New"]);
+    .find(attr => attr.localName === "ascii")?.value), ["Courier New", "Liberation Serif", "Courier New"]);
 });
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves font-family source and existing DOCX on ${failure}`, async () => {
   const input = document('<text:p text:style-name="Mono">Marker</text:p>', style("Mono", "paragraph", 'fo:font-family="Courier New"'));

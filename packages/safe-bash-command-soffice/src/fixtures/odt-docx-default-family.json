@@ -1,0 +1,294 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "recording": "Resolved ordinary Western families from DOCX marks and visible runs. Missing family resolves to Liberation Serif; only authored sizes are asserted. Inputs and reference DOCX hashes identify the recording. No live oracle or full-page parity claim.",
+  "cases": [
+    {
+      "name": "size12",
+      "inputSha256": "ee5d821fec789117ba3662d891cf234cbbea347cbc1f53d52505591644cdaa15",
+      "referenceSha256": "26192d0967568a6ed86d1102b7211947a54853221f6a44a467bcd1ae4ed8e10d",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "size24",
+      "inputSha256": "7e40bb76c610ab4e94e598fbcfd2174b718d01b6b3af7ec00f90e195f8a81485",
+      "referenceSha256": "77b0585c2e09616d45dc59a28df0ef7f4da4f505654ea86c93ca0d0453eb862e",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif",
+          "size": 24.0
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif",
+          "size": 24.0
+        }
+      ]
+    },
+    {
+      "name": "familyTimes",
+      "inputSha256": "6fc1d305d70e16ff2720d8f32ee2194ec813a2acf1b3ec4b893d3b65d1a710c6",
+      "referenceSha256": "412333906585818c540cc28d110cf5aaec0ffeca386adb80627c4b33aead87f8",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Times New Roman"
+        },
+        {
+          "text": "Last",
+          "family": "Times New Roman"
+        }
+      ]
+    },
+    {
+      "name": "familyArial",
+      "inputSha256": "159ed7ffbc53290271126c242411fc9ab2e452b8fd241a3d78b8f3d73e0b24e6",
+      "referenceSha256": "abf7247d19242c5d81655181904fb851213531c3fd34751b4e485ae7fb0d9227",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Arial"
+        },
+        {
+          "text": "Last",
+          "family": "Arial"
+        }
+      ]
+    },
+    {
+      "name": "bothArial24",
+      "inputSha256": "784ade1b857e228eead43faf99f68bdc74158ec27848a21b9ce0f39e00a20df5",
+      "referenceSha256": "7eb7503e869671d2a31491bf71e0090fa242523df77ecb75ffa9f0775ffbc488",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Arial",
+          "size": 24.0
+        },
+        {
+          "text": "Last",
+          "family": "Arial",
+          "size": 24.0
+        }
+      ]
+    },
+    {
+      "name": "bothCourier12",
+      "inputSha256": "e27887e9614755ac9c9f6b893e4d7c47f0347c3d55adf9e62f18062d90d142a7",
+      "referenceSha256": "3fde61abf2a44432a0cdd21345782f490ba1e64325eeee4fb085aae8fcb52257",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Courier New",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "family": "Courier New",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "leading-selfclosing",
+      "inputSha256": "140ab9beb665bfbb80d7acc732aded37358274caf442edc665efce663eb57194",
+      "referenceSha256": "de8f43dce1095c42fd4c597d26af5c10895d2bd6aa26871da632daf2ccc27056",
+      "paragraphs": [
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "leading-explicit",
+      "inputSha256": "2054ea38af6f27043871364e3f9241ad5e5ec8d6a4021851a0cc8ea9c2e55c93",
+      "referenceSha256": "de8f43dce1095c42fd4c597d26af5c10895d2bd6aa26871da632daf2ccc27056",
+      "paragraphs": [
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "middle-selfclosing",
+      "inputSha256": "027a055c22eb84230b2dda0b3a25cce4b457d2c2f4d13355fdd9aca455bc4c71",
+      "referenceSha256": "ba85140782f44e5335c3e16030329a4379651222c39e0771f873a7a53a29f7f6",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "middle-explicit",
+      "inputSha256": "467aa85cfd8ac3cad9a55cb62756f6f6ced66f99aca48fe9bc68f5efb6c8a656",
+      "referenceSha256": "ba85140782f44e5335c3e16030329a4379651222c39e0771f873a7a53a29f7f6",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "trailing-selfclosing",
+      "inputSha256": "c6fdc7e0d636e357830f9908f05f03942a46fc404596935fec468b8a60d6da30",
+      "referenceSha256": "52d193c74391ee26cf27db94fdb47c42d262d0f30f44244399d1ecdc6d58874d",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "trailing-explicit",
+      "inputSha256": "5838c1a07582d9ff3b067b826e0e14cf2c8021679925ac42e177d03b5d53de93",
+      "referenceSha256": "52d193c74391ee26cf27db94fdb47c42d262d0f30f44244399d1ecdc6d58874d",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "double-selfclosing",
+      "inputSha256": "1fbfa29b82c9c1d0df0bab776449f7cd13dbf48497da344a0e28944a8b95e643",
+      "referenceSha256": "d98e318914345d6ea1a96804a62e268e12c905b47621ae92e8e40e90caf4e034",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "double-explicit",
+      "inputSha256": "9212351257ab04d7d8a42502a3930645c9c71865d412a328f62a4be8d4841f37",
+      "referenceSha256": "d98e318914345d6ea1a96804a62e268e12c905b47621ae92e8e40e90caf4e034",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "none-selfclosing",
+      "inputSha256": "2bc9d098a1a287a895bc263c2fa168cfa44c7ebc3f60d4ef7199393d1b766727",
+      "referenceSha256": "d506b4121d213063411153f495bbbdb0b78d1f0f270f7a162d8d41967dc1a9fe",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    },
+    {
+      "name": "none-explicit",
+      "inputSha256": "2bc9d098a1a287a895bc263c2fa168cfa44c7ebc3f60d4ef7199393d1b766727",
+      "referenceSha256": "d506b4121d213063411153f495bbbdb0b78d1f0f270f7a162d8d41967dc1a9fe",
+      "paragraphs": [
+        {
+          "text": "First",
+          "family": "Liberation Serif"
+        },
+        {
+          "text": "Last",
+          "family": "Liberation Serif"
+        }
+      ]
+    }
+  ]
+}

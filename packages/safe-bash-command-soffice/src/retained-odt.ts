@@ -493,6 +493,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const family = await escaped({position: Number(await runs!.families.get(BigInt(offset * 2))), size: familySize}, true);
         await markup('<w:rFonts w:ascii="'); await add(family);
         await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+      } else if (ordinaryParagraph) {
+        // Writer's ordinary Western default is independent of the authored size.
+        await markup('<w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/>');
       }
       await markup(properties + "</w:rPr>");
     }
@@ -526,6 +529,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const family = await escaped({position: Number(await runs!.families.get(BigInt(token.range.start * 2))), size: familySize}, true);
           await markup('<w:rFonts w:ascii="'); await add(family);
           await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+        } else if (ordinaryParagraph) {
+          await markup('<w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/>');
         }
         if (size) await markup(`<w:sz w:val="${size}"/>`);
         await markup("</w:rPr>");

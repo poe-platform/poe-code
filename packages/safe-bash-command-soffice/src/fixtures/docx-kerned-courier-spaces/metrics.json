@@ -1,0 +1,842 @@
+[
+  {
+    "name": "Arial-12-em-kern0",
+    "inputSha256": "c8b28953d042398801ba48a3723e527619a9d42e1cae7cbf4df1cc9784c74e59",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        " ",
+        [
+          62.09199905395508,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        "B",
+        [
+          74.09199523925781,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ]
+    ],
+    "commandSha256": "586352bc8a67ba8ac17ba18f98903a3d436f4bd5bdb339b6beb45b8914d1e3ff",
+    "syncSha256": "bf7a0690d1ee4aec6befdb86711777ee30fe233410c5795ced6e7e5b4858d4f4"
+  },
+  {
+    "name": "Arial-12-em-kern2",
+    "inputSha256": "6d441376d36861eefe8287ccf14b973311c556129d9b530e03c428124eb53783",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        " ",
+        [
+          62.09199905395508,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        "B",
+        [
+          74.09199523925781,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ]
+    ],
+    "commandSha256": "5377e5429804511dea4d92d63ce1dd89608afd678833a3a541f711bef30543ab",
+    "syncSha256": "0cc568106a1191b7aed944c71dbaa1b74ecacc63bf625801587f50f3e6965b1f"
+  },
+  {
+    "name": "Arial-12-en-kern0",
+    "inputSha256": "22c58f3240ca743800a24fd58e1d8872458ac49c7b32b2fd19bd4add3fe6cc61",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        " ",
+        [
+          62.09199905395508,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        "B",
+        [
+          68.09199523925781,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ]
+    ],
+    "commandSha256": "0fe602242a5631760994955c907a8aebb38e16ebced0f78e764a69169413b46d",
+    "syncSha256": "e800595fbb71f951fe518969a2b66c454f91dd002a42f61d8d66377219de69b3"
+  },
+  {
+    "name": "Arial-12-en-kern2",
+    "inputSha256": "19503b49eba2398ca566016d3e50098beec64ce85ac8387ada1d36c9b7e7f5a5",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        " ",
+        [
+          62.09199905395508,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ],
+      [
+        "B",
+        [
+          68.09199523925781,
+          65.25
+        ],
+        "LiberationSans",
+        12
+      ]
+    ],
+    "commandSha256": "2a146d8ebec819e0e8c710c5ddc198e2d38dccf90bab2fd9e10a85f014bf781b",
+    "syncSha256": "2c3f4c3ea240f6f56b72dfe87dd5615dcb55b4a0e787a3b1f1dd20737c1df59b"
+  },
+  {
+    "name": "Arial-24-em-kern0",
+    "inputSha256": "a795822d2481d2f5f32213da7bcf76c49b8aed01ced25f023652455b69c2a457",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        " ",
+        [
+          70.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        "B",
+        [
+          94.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ]
+    ],
+    "commandSha256": "772c267313a045b15ca66f8331e5c0cb597456d910f6c64354884cab7727f154",
+    "syncSha256": "bc39a09f3e11fe02ceb077be801c488ae7cf2c279da46f993e2e06acea0ae653"
+  },
+  {
+    "name": "Arial-24-em-kern2",
+    "inputSha256": "783289ab1df5428c2c636aaf30fb149808d9aecbd6b58d2159bf564e4a59d21b",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        " ",
+        [
+          70.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        "B",
+        [
+          94.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ]
+    ],
+    "commandSha256": "13257c2a8c330b103d99d622a6063b59871ab8aed3e72709017a8159cb384d96",
+    "syncSha256": "0922615460e74d7914789e4d2970e93765b6b58d4b6ebd644074313a12d821d6"
+  },
+  {
+    "name": "Arial-24-en-kern0",
+    "inputSha256": "06ab199d459eb8d4daa5f545a6aa2772fc1341d956e37aa698df1c0aacf9b76d",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        " ",
+        [
+          70.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        "B",
+        [
+          82.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ]
+    ],
+    "commandSha256": "0b3e5eb1c55544130fcd63c1c9784fc7da96cf965ea4e5b45715b49e75cbe128",
+    "syncSha256": "0104d2c4f21aa39f692ebbd2cf1cb82042031b2fb3a7437f2426933bf20c5e67"
+  },
+  {
+    "name": "Arial-24-en-kern2",
+    "inputSha256": "cde845d36cea72f0bc0421d89e5c901455b8e1869db0e3ae2217babdbe3499d7",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        " ",
+        [
+          70.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ],
+      [
+        "B",
+        [
+          82.08399963378906,
+          76.54998779296875
+        ],
+        "LiberationSans",
+        24
+      ]
+    ],
+    "commandSha256": "6743f293d345ea5c5c30e1c20b95e241eeeaaeb44304d6ea5e3a99e8ebe9b781",
+    "syncSha256": "725f593e4f856c0a1778f89fb21dc5769d6fe79a9385870bec0f2eeb9cb9b3ce"
+  },
+  {
+    "name": "Courier-New-12-em-kern0",
+    "inputSha256": "0ba3a7a333f917cd2d8f32e0aefd601ed459c29c53f6e8b7bc261a19391adf76",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        " ",
+        [
+          61.29999923706055,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        "B",
+        [
+          73.28800201416016,
+          64
+        ],
+        "LiberationMono",
+        12
+      ]
+    ],
+    "commandSha256": "5825ec73ebfee7b3d9a5127cd8c873edc4cf03042c777658db3b4eaccccf07a0",
+    "syncSha256": "23adc4ecfd5b5010630b811ed9910b2323d116a1d26e1d1f4b7c08b7392036e0"
+  },
+  {
+    "name": "Courier-New-12-em-kern2",
+    "inputSha256": "3e1711ec573a0b1a206e5e666be63ce61eed128c25127396ebf2fbd8c657948a",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        " ",
+        [
+          61.29999923706055,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        "B",
+        [
+          73.28800201416016,
+          64
+        ],
+        "LiberationMono",
+        12
+      ]
+    ],
+    "commandSha256": "e92708a8bad0960bbef03a036aa2cf1f3b7a3a163a178ecedcbf22bb1357e377",
+    "syncSha256": null
+  },
+  {
+    "name": "Courier-New-12-en-kern0",
+    "inputSha256": "c87430032086c51b5cd2cc34b610f339ca19155becfc0b16ebbb87b7d0ad761e",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        " ",
+        [
+          61.29999923706055,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        "B",
+        [
+          67.30000305175781,
+          64
+        ],
+        "LiberationMono",
+        12
+      ]
+    ],
+    "commandSha256": "1d1305761ecd3a4bc21da8dec815f35cc828e568b4bd7bd9a1deb4a5ae370647",
+    "syncSha256": "e6c877d6c012a276fb0038e7b7c977a08a3e24e6c8008cbedca889dcdd158603"
+  },
+  {
+    "name": "Courier-New-12-en-kern2",
+    "inputSha256": "b9ef97d2bc4a879a5b6ba36eddd78418fcaecbf879d6d6cd2f6046f34e43dd32",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        " ",
+        [
+          61.29999923706055,
+          64
+        ],
+        "LiberationMono",
+        12
+      ],
+      [
+        "B",
+        [
+          67.30000305175781,
+          64
+        ],
+        "LiberationMono",
+        12
+      ]
+    ],
+    "commandSha256": "6fea8d013d350eb1fad58b3fc5c1f1b31975f97f4e9cffa87d64856a571b867c",
+    "syncSha256": null
+  },
+  {
+    "name": "Courier-New-24-em-kern0",
+    "inputSha256": "8415ea45c0eafa615a2c89f19973490e8e33559b258cc0965ec23675c4dbdb5b",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        " ",
+        [
+          68.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        "B",
+        [
+          92.47599792480469,
+          74
+        ],
+        "LiberationMono",
+        24
+      ]
+    ],
+    "commandSha256": "5dee6897a85ac9dec30f1405c4e1a0eff4d2c4e0952c856ca31009c990b723d4",
+    "syncSha256": "960f76a2ac5be8d4b79f4c045396dd891776cf5ad2f0fc9fe390365c9d894e05"
+  },
+  {
+    "name": "Courier-New-24-em-kern2",
+    "inputSha256": "3d07ac9adf5508494a27131b85a3fed425c46151c338edeacf83cfd96413cdd5",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        " ",
+        [
+          68.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        "B",
+        [
+          92.47599792480469,
+          74
+        ],
+        "LiberationMono",
+        24
+      ]
+    ],
+    "commandSha256": "6ce13e399c804676d84bb0a20992219e39f25753fe53249520784fe3e9924c92",
+    "syncSha256": null
+  },
+  {
+    "name": "Courier-New-24-en-kern0",
+    "inputSha256": "42f5fa7cab116d131accaab469ec8b1387484b963d0695ba0f87118737b0887f",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        " ",
+        [
+          68.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        "B",
+        [
+          80.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ]
+    ],
+    "commandSha256": "67c02b00da118287835afeece16a6cbdf525a0840b7f2e66a55a469259ab2479",
+    "syncSha256": "2c879b8ca8277d39b5577bcc8c29f672a386583c586a2373068df5d32764a692"
+  },
+  {
+    "name": "Courier-New-24-en-kern2",
+    "inputSha256": "4aa02782ebf2062acbb17311b517098068ae0d23557c91daa214d57951e382fa",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        " ",
+        [
+          68.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ],
+      [
+        "B",
+        [
+          80.5,
+          74
+        ],
+        "LiberationMono",
+        24
+      ]
+    ],
+    "commandSha256": "50df99fa7939ef4ae4723ceee81a7ac9db5fdd58e6f4c27bba61eda3b70f40d4",
+    "syncSha256": null
+  },
+  {
+    "name": "Times-New-Roman-12-em-kern0",
+    "inputSha256": "b8195fdeb700d374fa47f9320823ae345073834c8e30f41d7d2a0d4492eb1ea3",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        " ",
+        [
+          62.763999938964844,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        "B",
+        [
+          74.76399993896484,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ]
+    ],
+    "commandSha256": "fd3d06754a71f1310fcca0dcbc5aa7d2946c526c6e467434983fc3d46375b0f4",
+    "syncSha256": "8ecbb3f38984fa90d09da12ac572d921148eb967955bad83e14f64a70695f6ef"
+  },
+  {
+    "name": "Times-New-Roman-12-em-kern2",
+    "inputSha256": "8c846578375cec2d796388468b5412e143c95b2b17061bbcc833167b6ed211c2",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        " ",
+        [
+          62.763999938964844,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        "B",
+        [
+          74.76399993896484,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ]
+    ],
+    "commandSha256": "1a3b3378e173952f69f749623e8bacdf95662e42a61eae2e28619dad53983200",
+    "syncSha256": "e9220b1cc57c958b06bf5d89f1518dc7534b5709a7d027bb3b5df021d242746a"
+  },
+  {
+    "name": "Times-New-Roman-12-en-kern0",
+    "inputSha256": "36d15e30f58904f6cd5cf1ecda1fd7a475fc3b93896b59aa8c135e6acbb9d613",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        " ",
+        [
+          62.763999938964844,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        "B",
+        [
+          68.76399993896484,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ]
+    ],
+    "commandSha256": "235ca24d2e952d79d358cc1a264a37ef161c9e1b34ff0f7b49c3a637b0c854a5",
+    "syncSha256": "d5b2b80b13dff256aeee95a81f3af69f10824c1269721c50d881a7679b184591"
+  },
+  {
+    "name": "Times-New-Roman-12-en-kern2",
+    "inputSha256": "acdfe8fbfc71355fb91a0661795b765fc665acfb72656604d15ce475a81922f2",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        " ",
+        [
+          62.763999938964844,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ],
+      [
+        "B",
+        [
+          68.76399993896484,
+          65.20001220703125
+        ],
+        "LiberationSerif",
+        12
+      ]
+    ],
+    "commandSha256": "1dce5abeb9d80f36a010680e2ecc0c8e57e0086d75945a10e5a10eebc61ab0d9",
+    "syncSha256": "194a6211814ded2b2f3e7730d5f8169fbb0eada775f02f305989b33b637d9b19"
+  },
+  {
+    "name": "Times-New-Roman-24-em-kern0",
+    "inputSha256": "41e4d79237e3a95d3d9e4507a0dfe64b698081419f73116702b61ca97b78764f",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        " ",
+        [
+          71.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        "B",
+        [
+          95.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ]
+    ],
+    "commandSha256": "a2e5ea78e9d182bd4d31b97be8b3b3313c1887defd41edda11746704fd3c9942",
+    "syncSha256": "fe36fcf9b50bcdf42099984c1d52094daf9e8f1d6260bf603c0d617094c9112f"
+  },
+  {
+    "name": "Times-New-Roman-24-em-kern2",
+    "inputSha256": "7538d959a2eecd5457224c9f0c08dafd4aae93ae2da41e4608646638866ec569",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        " ",
+        [
+          71.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        "B",
+        [
+          95.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ]
+    ],
+    "commandSha256": "c33961e4b7202aaae90524ad3b7ef05d10bd6e400bcc7a1fefc66f27fabe85d9",
+    "syncSha256": "e490cb26e8008e0c05aba05c7cd771f8d3e20dfc265778f67889429ed8849919"
+  },
+  {
+    "name": "Times-New-Roman-24-en-kern0",
+    "inputSha256": "d042ae7493c63036ebf11cc62619ac363cf43d3975c0665eb970b2fb83ed694e",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        " ",
+        [
+          71.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        "B",
+        [
+          83.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ]
+    ],
+    "commandSha256": "55afc2a5da9ce59332f7f362252071e0d5a205c3a1e1e03d3a89d701e2302d43",
+    "syncSha256": "ee795198fb1781842f10e3be57d8fc79ad1ade812154f7cb7cfb70d2f13db91d"
+  },
+  {
+    "name": "Times-New-Roman-24-en-kern2",
+    "inputSha256": "e971def00674edaebe03a5e4c5f3783f191181dab2e3f880ed0c2505cd2ca0a6",
+    "glyphs": [
+      [
+        "A",
+        [
+          54.099998474121094,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        " ",
+        [
+          71.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ],
+      [
+        "B",
+        [
+          83.4280014038086,
+          76.4000244140625
+        ],
+        "LiberationSerif",
+        24
+      ]
+    ],
+    "commandSha256": "3b6a550d2d889951035345571d65b2d92f1c1935ffd97a8444231de8788ca6f7",
+    "syncSha256": "d202c4100b1e8d8691991ec7163812f80b2ea5fc3e787e6bc1865a7072cf9751"
+  }
+]

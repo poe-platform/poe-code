@@ -1,4 +1,4 @@
-import {docxFitWidth} from "./docx-pdf-font.js";
+import {docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
 import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
 import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
@@ -21,8 +21,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
   // This renderer also receives ordinary LTR body text solely for kerning.
   // Qualify the whole line so bidi, marks and fallback fonts retain their path.
-  const latinGlyphs = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
-    && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0") && !glyph.bidiOriginOffset && !glyph.cluster);
+  const simpleGlyphs = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
+    && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0"
+      || docxTypographicSpaces.has(glyph.unicode) && glyph.style?.fontFamily === "Courier" && glyph.id === glyph.font.getGlyphId(32)) && !glyph.bidiOriginOffset && !glyph.cluster);
+  const latinGlyphs = simpleGlyphs && glyphs.every(glyph => !docxTypographicSpaces.has(glyph.unicode));
   const latinBody = latinGlyphs && glyphs.every(glyph => glyph.unicode !== "\u00a0");
   const first = glyphs[0], underlineStyle = first?.style;
   const hardBlankUnderline = latinGlyphs && !latinBody
@@ -60,21 +62,25 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const left = x + glyph.x, bottom = y + glyph.y + rise;
-    const quantizedKerning = latinGlyphs && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
+    const quantizedKerning = simpleGlyphs && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
       && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
       && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier" || style.fontFamily === "Carlito");
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin
       ? (glyph.bidiOriginOffset ?? 0) + (quantizedKerning ? 0 : glyph.bodyPaintOffset ?? 0) : 0));
     const previous = glyphs[index - 1];
+    // A selected blank changes its PDF mapping, not the physical shaping face
+    // or Writer's cumulative paint portion.
+    const sameFont = previous?.font === glyph.font || previous?.font.bytes === glyph.font.bytes
+      && (docxTypographicSpaces.has(glyph.unicode) || docxTypographicSpaces.has(previous.unicode));
     const portionBoundary = quantizedKerning && trackedGlyphs
       && (((previous?.style?.color ?? "000000") !== (style?.color ?? "000000")
         || previous?.style?.underline && style?.underline
         && (previous?.style?.underlineColor ?? previous?.style?.color ?? "000000") !== (style?.underlineColor ?? style?.color ?? "000000"))
-        && previous?.font === glyph.font && previous.size === glyph.size
-        || previous && (previous.size !== glyph.size || previous.font !== glyph.font || previous.style?.sourceFontFamily !== style?.sourceFontFamily
+        && sameFont && previous?.size === glyph.size
+        || previous && (previous.size !== glyph.size || !sameFont || previous.style?.sourceFontFamily !== style?.sourceFontFamily
           || previous.style?.characterStyle !== style?.characterStyle))
       && Math.abs(previous.x + previous.advance - glyph.x) <= 0.000001;
-    if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
+    if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || !sameFont
       || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;
     // Writer divides a blank's integer expansion between its two adjacent
     // advances inside a portion. Its decoration still owns the whole gap.

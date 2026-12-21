@@ -12,7 +12,7 @@ import createBidi, {type Bidi} from "bidi-js";
 import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
 import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {yieldTurn} from "safe-bash-contracts/yield";
-import {docxEmbeddedFont, docxPdfFont} from "./docx-pdf-font.js";
+import {docxEmbeddedFont, docxPdfFont, docxTypographicSpaces} from "./docx-pdf-font.js";
 import type {RetainedImage, RetainedTextBlocks} from "./retained-blocks.js";
 
 const bidi = (createBidi as unknown as () => Bidi)();
@@ -304,8 +304,13 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         // attached to the reduced capital's advance. Composed glyphs stay reduced.
         const markScale = style?.smallCaps && isLatinMark(glyph.codePoints[0]!) && !position.xAdvance
           && size === docxScript(style.size ?? (heading ? 18 : 11), style.verticalAlign, style.bold ?? heading, !!style.italic, style.fontFamily).size * 0.8 ? 1.25 : 1;
-        const item = {font, bidiOriginOffset, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
-          x: x + position.xOffset * widthScale * markScale, y: position.yOffset * scale * markScale, advance: position.xAdvance * widthScale, size: size * markScale, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
+        // Raw font bytes cannot carry the selected face's synthetic blank mapping.
+        // Restore only a qualified missing blank, leaving real shaping intact.
+        const unicode = String.fromCodePoint(...glyph.codePoints);
+        const blank = !glyph.id && docxTypographicSpaces.has(unicode) ? font.getGlyphId(glyph.codePoints[0]!) : 0;
+        const advance = blank ? font.getAdvanceWidthUnits(blank) : position.xAdvance;
+        const item = {font, bidiOriginOffset, id: blank || glyph.id, unicode, index: start,
+          x: x + position.xOffset * widthScale * markScale, y: position.yOffset * scale * markScale, advance: advance * widthScale, size: size * markScale, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
         x += item.advance;
         return item;
       });

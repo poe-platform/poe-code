@@ -1,3 +1,4 @@
+import { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
 import { odtTableNames, retainOdtTableNames } from "./retained-odt-table-names.js";
 import { retainOdtDocxCellProperties } from "./retained-odt-docx-cell-properties.js";
 import { docxPageEdges } from "./docx-page-borders.js";
@@ -118,6 +119,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let lists: IntegerTable | undefined;
     let runs: OdtDocxRuns | undefined;
+    let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders" | "pageBackground"> = {pageSize: {width: 612, height: 792}};
@@ -129,6 +131,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         options.docx.metadata["word/settings.xml"] = `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/></w:settings>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
+        tables = await retainOdtDocxTableWidths(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];
@@ -230,13 +233,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
     }
     const tableNames = await retainOdtTableNames(xml, storage, context);
-    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues);
+    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues, tables);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellProperties = docx ? await retainOdtDocxCellProperties(xml, storage, signal) : undefined;
@@ -570,7 +573,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) await markup('<w:r><w:br w:type="page"/></w:r>');
     await markup("</w:p>");
   };
-  const table = async () => {
+  const table = async (offset: number) => {
     ordinaryParagraph = false;
     let rows = 0;
     for (;;) {
@@ -590,6 +593,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
+            const geometrySize = Number(await tables?.sizes.get(BigInt(offset)) ?? 0n);
+            if (geometrySize) await add({position: Number(await tables!.positions.get(BigInt(offset))), size: geometrySize});
             blocks++;
             terminalTable = true;
           } else if (!structured) await add(newline);
@@ -599,7 +604,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));
         const shading = fill ? `<w:shd w:val="clear" w:fill="${(fill - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "";
         if (docx) {
-          await markup("<w:tc><w:tcPr>");
+          const width = await tables?.cells.get(BigInt(token.range.start));
+          await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
           const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
           if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
           await markup(`${shading}<w:tcMar>`);
@@ -638,7 +644,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         }
         continue;
       }
-      if (tag === "table:table") { await table(); continue; }
+      if (tag === "table:table") { await table(next.value.range.start); continue; }
       if (hasRuns) {
         await paragraphStart(tag, next.value);
         await docxRuns(tag); await paragraphEnd(next.value); blocks++; continue;

@@ -1,0 +1,112 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import type { RetainedXml } from "@poe-code/office-xml";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { odtLength } from "./odt-length.js";
+
+/** Resolve authored table geometry with style definitions retained in caller storage. */
+export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal) {
+  const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
+  await content.retain();
+  if (definitions) await definitions.retain();
+  const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
+  const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage);
+  let styleCount = 0;
+  const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
+    const range = await source.attribute(element, name);
+    if (!range) return undefined;
+    if (range.length > maximum) throw new Error("Invalid ODT table width attribute");
+    let value = "";
+    const decoder = new TextDecoder();
+    for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
+    return value + decoder.decode();
+  };
+  const retain = async (value: string) => {
+    const bytes = new TextEncoder().encode(value);
+    return {position: await storage.append(bytes), size: bytes.length};
+  };
+  type Style = {width?: number; relative?: number; parent?: string};
+  for (const source of [definitions, content]) if (source) {
+    for await (const style of source.elements(0, source.count, ["style"], true)) {
+      const family = await attribute(source, style, "family");
+      if (family !== "table" && family !== "table-column") continue;
+      const name = await attribute(source, style, "name", 4096);
+      if (name === undefined) continue;
+      const properties: Style = {};
+      for await (const property of source.elements(style.open + 1, style.end, [`${family}-properties`], true)) {
+        const width = await attribute(source, property, family === "table" ? "width" : "column-width");
+        if (width !== undefined) properties.width = odtLength(width);
+        const relative = await attribute(source, property, "rel-column-width");
+        if (relative?.endsWith("*")) properties.relative = Number(relative.slice(0, -1));
+      }
+      if (properties.width !== undefined && properties.width <= 0 || properties.relative !== undefined && (!Number.isFinite(properties.relative) || properties.relative <= 0))
+        throw new Error("Invalid ODT table width");
+      const parent = await attribute(source, style, "parent-style-name", 4096);
+      if (parent !== undefined) properties.parent = parent;
+      await (family === "table" ? tableStyles : columnStyles).set(await retain(name), await retain(JSON.stringify(properties)));
+      styleCount++;
+    }
+  }
+  const resolve = async (element: OfficeElement, styles: SpanMap) => {
+    let name = await attribute(content, element, "style-name", 4096), remaining = styleCount + 1;
+    const result: Style = {};
+    while (name !== undefined) {
+      signal.throwIfAborted();
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await styles.get(await retain(name));
+      if (!span) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as Style;
+      if (style.width !== undefined) result.width ??= style.width;
+      if (style.relative !== undefined) result.relative ??= style.relative;
+      name = style.parent;
+    }
+    return result;
+  };
+  for await (const table of content.elements(0, content.count, ["table"])) {
+    const total = (await resolve(table, tableStyles)).width;
+    // Keep implicit tables on the existing automatic layout path.
+    if (total === undefined) continue;
+    const grid: Style[] = [];
+    for await (const column of content.elements(table.open + 1, table.end, ["table-column"], true)) {
+      const repeats = Number(await attribute(content, column, "number-columns-repeated") ?? 1);
+      if (!Number.isSafeInteger(repeats) || repeats < 1 || grid.length + repeats > 63)
+        throw new Error("Unsupported ODT table grid: expected at most 63 columns");
+      const style = await resolve(column, columnStyles);
+      for (let repeat = 0; repeat < repeats; repeat++) grid.push(style);
+    }
+    if (!grid.length) for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
+      for await (const ignoredCell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
+        if (grid.length === 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
+        grid.push({});
+      }
+      break;
+    }
+    if (!grid.length) continue;
+    const specified = grid.reduce((sum, column) => sum + (column.width ?? 0), 0);
+    const missing = grid.filter(column => column.width === undefined).length;
+    const weights = grid.every(column => column.relative !== undefined) ? grid.map(column => column.relative!) :
+      grid.map(column => column.width ?? (total - specified) / missing);
+    const sum = weights.reduce((sum, width) => sum + width, 0), twips = Math.round(total * 20);
+    if (!Number.isSafeInteger(twips) || twips <= 0 || !Number.isFinite(sum) || weights.some(width => !Number.isFinite(width) || width <= 0))
+      throw new Error("Invalid ODT table width");
+    let edge = 0, previous = 0;
+    const widths = weights.map(weight => {
+      edge += weight;
+      const next = Math.round(twips * edge / sum), width = next - previous;
+      previous = next;
+      return width;
+    });
+    if (widths.some(width => width <= 0)) throw new Error("Invalid ODT table width");
+    const properties = await retain(`<w:tblPr><w:tblW w:w="${twips}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>`);
+    await positions.set(BigInt(table.name.start), BigInt(properties.position));
+    await sizes.set(BigInt(table.name.start), BigInt(properties.size));
+    for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
+      let column = 0;
+      for await (const cell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
+        const width = widths[column++];
+        if (width === undefined) throw new Error("Unsupported ODT table grid");
+        await cells.set(BigInt(cell.name.start), BigInt(width));
+      }
+    }
+  }
+  return {positions, sizes, cells};
+}

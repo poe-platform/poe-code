@@ -4,7 +4,10 @@ import { usage, type ParsedOptions } from "./options.js";
 import { treeRows } from "./tree.js";
 import { jsonOutput, tableOutput } from "./table.js";
 
-async function selected(list: string, count: number, names: readonly string[], budget: ColumnBudget, flags: readonly Set<string>[], named: readonly boolean[], flag?: string): Promise<number[]> {
+const hide = 1, truncate = 2, wrap = 4, noextreme = 8, right = 16, strictwidth = 32;
+const columnFlags: Readonly<Record<string, number>> = { hide, truncate, wrap, noextreme, right, strictwidth };
+
+async function selected(list: string, count: number, names: readonly string[], budget: ColumnBudget, flags: Uint8Array, named: readonly boolean[], flag?: string): Promise<number[]> {
   if (!list) return [];
   const groups = flag !== undefined;
   { const w = budget.work(count + names.length); if (w) await w; }
@@ -28,7 +31,7 @@ async function selected(list: string, count: number, names: readonly string[], b
     if (value === "-1") {
       // Earlier entries in a hide list are already hidden for this selector.
       // Reuse the cursor so each hidden suffix column is visited at most once.
-      while (lastVisible >= 0 && (flags[lastVisible]!.has("hide") || flag === "hide" && result.has(lastVisible))) {
+      while (lastVisible >= 0 && ((flags[lastVisible]! & hide) || flag === "hide" && result.has(lastVisible))) {
         { const s = budget.step(); if (s) await s; }
         lastVisible--;
       }
@@ -49,11 +52,11 @@ async function selected(list: string, count: number, names: readonly string[], b
   return [...result];
 }
 
-async function fitWidths(rows: readonly Cell[][], columns: readonly number[], widths: number[], minimum: readonly number[], flags: readonly Set<string>[], options: ParsedOptions, budget: ColumnBudget): Promise<void> {
+async function fitWidths(rows: readonly Cell[][], columns: readonly number[], widths: number[], minimum: readonly number[], flags: Uint8Array, options: ParsedOptions, budget: ColumnBudget): Promise<void> {
   if (options.width === 0) return;
   const separatorWidth = (await cell(options.outputSeparator, budget)).width;
   let total = separatorWidth * Math.max(0, columns.length - 1);
-  const statistics = new Map<number, { average: number; deviation: number; maximum: number }>();
+  const statistics: { average: number; deviation: number; maximum: number }[] = [];
   for (const index of columns) {
     total += widths[index]!;
     let sum = 0, maximum = 0;
@@ -62,10 +65,10 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
     let squareSum = 0;
     for (const row of rows) { { const s = budget.step(); if (s) await s; } squareSum += ((row[index]?.width ?? 0) - average) ** 2; }
     const deviation = rows.length > 1 ? Math.sqrt(squareSum / (rows.length - 1)) : 0;
-    statistics.set(index, { average, deviation, maximum });
+    statistics[index] = { average, deviation, maximum };
   }
   const sorted = [...columns].sort((first, second) => {
-    const a = statistics.get(first)!, b = statistics.get(second)!;
+    const a = statistics[first]!, b = statistics[second]!;
     return a.average + 3 * a.deviation - b.average - 3 * b.deviation;
   }).reverse();
   const minima = [...minimum];
@@ -79,8 +82,8 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
       { const s = budget.step(); if (s) await s; }
       const index = sorted[position]!, width = widths[index]!, min = minima[index]!;
       if (!width || width <= min) continue;
-      const stat = statistics.get(index)!, extreme = flags[index]!.has("noextreme");
-      const trunc = flags[index]!.has("truncate") || flags[index]!.has("wrap");
+      const stat = statistics[index]!, extreme = flags[index]! & noextreme;
+      const trunc = flags[index]! & (truncate | wrap);
       if (stage === 0 && (position !== 0 || !trunc && !extreme)) continue;
       if (stage === 1 && (!extreme || stat.deviation < stat.average / 2)) continue;
       if (stage === 2 && !extreme) continue;
@@ -99,7 +102,7 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
       const amount = stage <= 4 && Math.floor(stat.average + stat.deviation) > width
         ? Math.min(width, total - options.width) : reduction;
       widths[index] = width - amount;
-      if (amount && !widths[index]) flags[index]!.add("hide");
+      if (amount && !widths[index]) flags[index]! |= hide;
       total -= amount;
     }
     if (total === before) stage++;
@@ -107,8 +110,8 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
   if (total < options.width) {
     for (const index of sorted) {
       { const s = budget.step(); if (s) await s; }
-      if (!flags[index]!.has("noextreme") || !widths[index]) continue;
-      const maximum = statistics.get(index)!.maximum;
+      if (!(flags[index]! & noextreme) || !widths[index]) continue;
+      const maximum = statistics[index]!.maximum;
       const add = maximum ? Math.min(options.width - total, maximum - widths[index]!) : options.width - total;
       widths[index]! += add;
       total += add;
@@ -119,13 +122,12 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
       for (let position = 0; position < sorted.length; position++) widths[sorted[position]!]! += each + (position < remainder ? 1 : 0);
     } else if (total < options.width) {
       const last = columns.at(-1)!;
-      if (!flags[last]!.has("right")) widths[last]! += options.width - total;
+      if (!(flags[last]! & right)) widths[last]! += options.width - total;
     }
   }
 }
 
-async function fragments(entry: Cell | undefined, width: number, wrap: boolean, truncate: boolean, budget: ColumnBudget): Promise<Cell[]> {
-  if (!entry || entry.width <= width || !wrap && !truncate) return entry ? [entry] : [];
+async function fragments(entry: Cell, width: number, truncate: boolean, budget: ColumnBudget): Promise<Cell[]> {
   const result: Cell[] = [];
   let start = 0, offset = 0, used = 0;
   for (const character of entry.text) {
@@ -151,21 +153,21 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
   if (!rows.length) return;
   const count = Math.max(naturalWidths.length, options.names.length);
   { const w = budget.work(count); if (w) await w; }
-  const flags = Array.from({ length: count }, () => new Set<string>());
+  const flags = new Uint8Array(count);
   const named = Array.from({ length: count }, (_, index) => options.definitions.length ? options.definitions[index]?.named ?? false : index < options.names.length);
   for (let index = 0; index < options.definitions.length; index++) {
-    for (const flag of options.definitions[index]!.flags) flags[index]!.add(flag === "trunc" ? "truncate" : flag);
+    for (const flag of options.definitions[index]!.flags) flags[index]! |= columnFlags[flag === "trunc" ? "truncate" : flag]!;
   }
   for (const [flag, list] of Object.entries(options.selectors)) {
-    for (const index of await selected(list, count, options.names, budget, flags, named, flag)) flags[index]!.add(flag);
+    for (const index of await selected(list, count, options.names, budget, flags, named, flag)) flags[index]! |= columnFlags[flag]!;
   }
   if (!options.selectors.noextreme) {
-    for (let index = count - 1; index >= 0; index--) if (!flags[index]!.has("hide")) { flags[index]!.add("noextreme"); break; }
+    for (let index = count - 1; index >= 0; index--) if (!(flags[index]! & hide)) { flags[index]! |= noextreme; break; }
   }
   const ordered = await selected(options.order, count, options.names, budget, flags, named);
   const included = new Set(ordered);
   for (let index = 0; index < count; index++) if (!included.has(index)) ordered.push(index);
-  const columns = ordered.filter(index => !flags[index]!.has("hide"));
+  const columns = ordered.filter(index => !(flags[index]! & hide));
   if (options.json) {
     await jsonOutput(rows, options.names, options.tableName, budget, columns, options.definitions);
     return;
@@ -183,7 +185,7 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
       indices.push(resolved[0]!);
     }
     const treeColumn = indices[0]!;
-    rows = await treeRows(rows, indices[1]!, indices[2]!, treeColumn, !flags[treeColumn]!.has("hide"), budget, remainingCells - options.names.length);
+    rows = await treeRows(rows, indices[1]!, indices[2]!, treeColumn, !(flags[treeColumn]! & hide), budget, remainingCells - options.names.length);
     const widths = [...naturalWidths];
     for (const row of rows) {
       { const s = budget.step(); if (s) await s; }
@@ -203,7 +205,7 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
     if (relative) budget.check(relative, budget.columnLimits.maxWidth, "width");
     minimum[index] = Math.max(1, heading.width, relative - (index === count - 1 ? 0 : 1));
     const natural = widths[index] ?? 0;
-    widths[index] = natural < minimum[index]! && !flags[index]!.has("strictwidth")
+    widths[index] = natural < minimum[index]! && !(flags[index]! & strictwidth)
       ? Math.max(natural, heading.width, relative - (index === count - 1 ? 0 : 1))
       : hint >= 1 && natural < Math.floor(hint) && minimum[index]! < Math.floor(hint) ? Math.floor(hint) : natural;
   }
@@ -212,30 +214,33 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
     return;
   }
   await fitWidths(rows, columns, widths, minimum, flags, options, budget);
-  for (let position = columns.length - 1; position >= 0; position--) if (flags[columns[position]!]!.has("hide")) columns.splice(position, 1);
+  for (let position = columns.length - 1; position >= 0; position--) if (flags[columns[position]!]! & hide) columns.splice(position, 1);
   const separatorWidth = (await cell(options.outputSeparator, budget)).width;
   let lines = 0, nextHeader = 0;
   const emit = async (row: readonly Cell[]): Promise<void> => {
     { const w = budget.work(columns.length); if (w) await w; }
-    const pieces: Cell[][] = [];
+    let pieces: Cell[][] | undefined;
     let height = 1;
     for (const index of columns) {
-      const wrap = flags[index]!.has("wrap");
-      const parts = await fragments(row[index], widths[index]!, wrap && row !== headings, flags[index]!.has("truncate") || wrap && row === headings, budget);
-      pieces.push(parts); height = Math.max(height, parts.length);
+      const entry = row[index];
+      if (!entry || entry.width <= widths[index]! || !(flags[index]! & (wrap | truncate))) continue;
+      const parts = await fragments(entry, widths[index]!, !!(flags[index]! & truncate) || row === headings, budget);
+      (pieces ??= [])[index] = parts;
+      height = Math.max(height, parts.length);
     }
     for (let line = 0; line < height; line++) {
       let indent = 0;
       for (let position = 0; position < columns.length; position++) {
         { const s = budget.step(); if (s) await s; }
-        const index = columns[position]!, entry = pieces[position]![line];
-        const width = widths[index] ?? 0, right = flags[index]!.has("right"), last = position + 1 === columns.length;
+        const index = columns[position]!, parts = pieces?.[index];
+        const entry = parts ? parts[line] : line === 0 ? row[index] : undefined;
+        const width = widths[index] ?? 0, alignedRight = flags[index]! & right, last = position + 1 === columns.length;
         const gap = Math.max(0, width - (entry?.width ?? 0));
-        if (right && entry?.text) await budget.padding(gap);
+        if (alignedRight && entry?.text) await budget.padding(gap);
         if (entry) await budget.text(entry.text);
         if (!last || options.maxout) {
-          if (!right || !entry?.text) await budget.padding(gap);
-          if (!right && (entry?.width ?? 0) > width) {
+          if (!alignedRight || !entry?.text) await budget.padding(gap);
+          if (!alignedRight && (entry?.width ?? 0) > width) {
             await budget.text("\n"); lines++;
             await budget.padding(indent + width);
           }
